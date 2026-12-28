@@ -37,6 +37,8 @@ internal class AttemptSpend {
             is ChatEvent.TextDelta -> started(event.text.length)
             is ChatEvent.ReasoningDelta -> started(event.text.length)
             is ChatEvent.ToolCallStarted -> started(event.name.length)
+            // Billed, though how much a picture costs isn't known before the usage comes.
+            is ChatEvent.Picture -> started(0)
             is ChatEvent.Completed, ChatEvent.StrictOff -> Unit
         }
     }

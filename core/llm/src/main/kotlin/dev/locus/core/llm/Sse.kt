@@ -76,14 +76,16 @@ class StreamIdleException(val idleMs: Long) :
 
 /**
  * How much of one model stream Locus holds in memory. Real streams stay far below these (a long answer
- * is well under 1 MB; a large tool call, a whole file written in one go, a few MB), so they only stop a
+ * is well under 1 MB; a large tool call, a whole file written in one go, a few MB; a picture of the 10 MB
+ * Locus shows, 14 MB in one line), so they only stop a
  * broken or hostile server or proxy that sends one endless line or event, or a model stuck emitting
  * the same tool argument, before it runs the phone out of memory. Over a limit, the stream fails with
- * [streamTooLarge], which the run retries like other transient provider failures and then reports.
+ * [streamTooLarge], which the run retries like other transient provider failures and then reports; a line over
+ * its limit isn't retried, since the same request brings the same picture and is paid for each time.
  */
 data class StreamLimits(
-    /** One SSE line, in UTF-8 bytes. */
-    val lineBytes: Int = 8 * MB,
+    /** One SSE line, in UTF-8 bytes: a reply's picture arrives whole in one. */
+    val lineBytes: Int = 16 * MB,
     /** One event's `data:` lines together, in characters. */
     val eventChars: Int = 16 * MB,
     /** Everything one stream sends, in characters: bounds the providers' own lists of finished items. */
@@ -100,10 +102,14 @@ data class StreamLimits(
 }
 
 /** The error for a stream past one of [StreamLimits]: [what] ("a line", "a tool call's arguments") was over [limit] units. */
-internal fun streamTooLarge(what: String, limit: Long, unit: String = "characters"): LlmException = LlmException(
-    "The model's stream sent $what over ${limit / StreamLimits.MB} MB ($limit $unit), more than any real reply, so Locus stopped reading it.",
-    retryable = true,
+internal fun streamTooLarge(what: String, limit: Long, unit: String = "characters", retryable: Boolean = true): LlmException = LlmException(
+    "The model's stream sent $what over ${limit / StreamLimits.MB} MB ($limit $unit), more than Locus reads, so it stopped there.",
+    retryable = retryable,
+    cause = StreamTooLargeException(what),
 )
+
+/** The cause of a [streamTooLarge] failure, for a run that knows the same request would bring as much again. */
+class StreamTooLargeException(what: String) : Exception("The stream sent $what over its limit.")
 
 /** Appends [s], or fails with [streamTooLarge] when that would take this past [limit] characters. */
 internal fun StringBuilder.appendCapped(s: String, limit: Int, what: String): StringBuilder {
@@ -137,7 +143,7 @@ internal suspend fun ByteReadChannel.forEachSseEvent(
         val line = try {
             readLineWithin(limit, idle.clock, limits.lineBytes)
         } catch (_: TooLongLineException) {
-            throw streamTooLarge("a single line", limits.lineBytes.toLong(), "bytes")
+            throw streamTooLarge("a single line", limits.lineBytes.toLong(), "bytes", retryable = false)
         } ?: break
         total += line.length
         if (total > limits.streamChars) throw streamTooLarge("in all", limits.streamChars)

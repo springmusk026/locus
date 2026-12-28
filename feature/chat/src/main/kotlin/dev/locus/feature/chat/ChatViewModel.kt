@@ -116,6 +116,8 @@ sealed interface ChatItem {
         val replyModel: String? = null,
         /** The web pages the turn read or found, for the Sources row under the reply (docs/design/web-sources.md). UI only. */
         val sources: List<dev.locus.core.model.WebSource> = emptyList(),
+        /** The pictures the reply came with, or why they aren't shown ([ReplyPicturesView]); [text] may then be blank. */
+        val pictures: List<dev.locus.core.model.ToolExtra> = emptyList(),
     ) : ChatItem
 
     /** The end of a turn that has no reply text) (it stopped, failed or ended on a step): its branch controls. */
@@ -2096,7 +2098,9 @@ internal fun turnItems(turn: List<Message>, results: Map<String, Part.ToolResult
                 return@forEach
             }
             message.reasoning?.let { r -> add(ChatItem.Thought("${message.id}:thought", r.content, r.durationMs, inSteps = message.toolCalls.isNotEmpty())) }
-            if (message.text.isNotBlank()) add(ChatItem.Assistant(message.id, message.text, fallbackNote = fallbackNote(message), replyModel = message.reply?.model?.ifBlank { null }))
+            if (message.text.isNotBlank() || message.replyPictures.isNotEmpty()) {
+                add(ChatItem.Assistant(message.id, message.text, fallbackNote = fallbackNote(message), replyModel = message.reply?.model?.ifBlank { null }, pictures = message.replyPictures))
+            }
             message.toolCalls.forEach { made ->
                 // A tool run through call_tool shows as that tool (docs/design/tool-discovery.md).
                 val call = dev.locus.core.model.DiscoveryTools.unwrap(made.name, made.argumentsJson)
@@ -2157,7 +2161,8 @@ internal fun turnItems(turn: List<Message>, results: Map<String, Part.ToolResult
     return entries.mapIndexed { i, item ->
         when {
             item !is ChatItem.Assistant -> item
-            i < lastTool -> ChatItem.Note(item.key, item.text)
+            // Words between steps are narration; a picture there stays a picture.
+            i < lastTool && item.pictures.isEmpty() -> ChatItem.Note(item.key, item.text)
             i == lastText -> item.copy(usage = usage, sources = dev.locus.core.model.WebSources.of(calls))
             else -> item
         }

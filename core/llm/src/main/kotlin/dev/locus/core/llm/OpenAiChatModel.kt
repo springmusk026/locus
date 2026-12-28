@@ -505,6 +505,7 @@ class OpenAiChatModel(
                 text.appendCapped(it, StreamLimits.Default.textChars, "a reply's text")
                 events += ChatEvent.TextDelta(it)
             }
+            events += ReplyPictureData.chat(delta)
             // Servers disagree on the reasoning field name; either is shown, and kept to send back where wanted (#527).
             reasoning.add(delta)?.let { events += ChatEvent.ReasoningDelta(it) }
             val deltas = delta["tool_calls"] as? JsonArray

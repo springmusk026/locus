@@ -47,6 +47,7 @@ class PublishFlowTest {
                 kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default),
             ),
             dev.locus.core.data.repository.AttachmentFiles(dev.locus.core.agent.tools.Workspace(File(dir, "files/workspace"), File(dir, "trash"))),
+            dev.locus.core.data.images.AndroidImagePreparer(),
         ),
     )
 

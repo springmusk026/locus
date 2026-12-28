@@ -281,7 +281,7 @@ class UsageOnFailureTest {
 
     @Test
     fun `chat completions reports a size limit after usage, and nothing for a completed reply`() = runTest {
-        // One line over the 8 MB a line may have: a broken server, failed with the size limit's LlmException.
+        // One line over what a line may have: a broken server, failed with the size limit's LlmException.
         val huge = "data: " + "x".repeat(StreamLimits.Default.lineBytes + 1) + "\n\n"
         val (events, thrown) = run(chat(client(sse(null to textChunk, null to usageChunk) + huge)).stream(request))
         assertTrue("MB" in thrown?.message.orEmpty())

@@ -1,5 +1,8 @@
 package dev.locus.feature.settings
 
+import android.content.Context
+import android.media.AudioManager
+import androidx.test.core.app.ApplicationProvider
 import dev.locus.core.data.repository.RetirementNotices
 import dev.locus.core.data.speech.OwnVoiceSpeech
 import dev.locus.core.data.speech.SpeechPlayer
@@ -22,14 +25,24 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.withTimeout
 import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 import java.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /** Settings → Voice → "Play a sample": what each outcome shows, and that a change or leaving ends it. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class VoiceSettingsViewModelTest {
     @get:Rule val main = MainDispatcherRule()
+
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val audio = shadowOf(context.getSystemService(AudioManager::class.java))
 
     private val provider = ProviderConfig("s", "Speech", ApiFormat.OPENAI_CHAT, "https://speech.example/v1", "m", requiresKey = false)
     private val playing = CompletableDeferred<Unit>()
@@ -51,7 +64,7 @@ class VoiceSettingsViewModelTest {
             g.settingsRepository.saveProvider(provider, null)
             g.settingsRepository.setVoice { it.copy(own = OwnVoice(on = true, providerId = "s", model = "speech-1")) }
             g.http = { respond("ID3 sound") }
-            block(g, host.add(VoiceSettingsViewModel(g.settingsRepository, OwnVoiceSpeech(g.settingsStore, g.access, g.providerClients, g.secrets), player, RetirementNotices(null) { Instant.parse("2026-12-25T00:00:00Z").toEpochMilli() })))
+            block(g, host.add(VoiceSettingsViewModel(context, g.settingsRepository, OwnVoiceSpeech(g.settingsStore, g.access, g.providerClients, g.secrets), player, RetirementNotices(null) { Instant.parse("2026-12-25T00:00:00Z").toEpochMilli() })))
         } finally {
             host.clear()
             scope.cancel()
@@ -88,6 +101,20 @@ class VoiceSettingsViewModelTest {
         assertEquals("2027-01-06", withTimeout(30_000) { vm.retirement.first { it != null } }?.retirement?.day.toString())
         vm.update { it.copy(own = it.own.copy(on = false)) }
         withTimeout(30_000) { vm.retirement.first { it == null } }
+    }
+
+    @Test
+    fun `it has the sound only while it plays, and a call ends it`() = test { _, vm ->
+        vm.playSample("Hello.")
+        vm.sampleWhen { it == VoiceSample.Played }
+        assertNotNull(audio.lastAudioFocusRequest)
+        assertNotNull(audio.lastAbandonedAudioFocusRequest)
+        endless = true
+        vm.playSample("Hello.")
+        withTimeout(30_000) { playing.await() }
+        audio.lastAudioFocusRequest.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        withTimeout(30_000) { silenced.await() }
+        assertEquals(VoiceSample.Idle, vm.sample.value)
     }
 
     @Test

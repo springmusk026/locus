@@ -1082,6 +1082,18 @@
     <string name="chat_readaloud_failed">Couldn\'t read this reply aloud.</string>
     <string name="chat_readaloud_reading">Reading…</string>
     <string name="chat_readaloud_stop">Stop</string>
+    <!-- The reading bar on top of every screen (ReadAloudBar.kt). player: %1$s is the chat's title. part: which paragraph is read, of how many. -->
+    <string name="chat_readaloud_paused">Paused</string>
+    <string name="chat_readaloud_player">Reading aloud: %1$s</string>
+    <string name="chat_readaloud_part">%1$d of %2$d</string>
+    <string name="chat_readaloud_part_spoken">Paragraph %1$d of %2$d</string>
+    <string name="chat_readaloud_pause">Pause reading</string>
+    <string name="chat_readaloud_resume">Go on reading</string>
+    <string name="chat_readaloud_back">Back one paragraph</string>
+    <string name="chat_readaloud_forward">Forward one paragraph</string>
+    <string name="chat_readaloud_speed">Reading speed: %1$s</string>
+    <string name="chat_readaloud_close">Stop reading aloud</string>
+    <string name="chat_readaloud_open_chat">Open the chat</string>
     <!-- ReceiptCard -->
     <string name="chat_receipt_show_details">Show run details</string>
     <string name="chat_receipt_task">Task: %1$s</string>
@@ -2981,6 +2993,18 @@
         <item quantity="one">%1$d picture not shown: Locus couldn\'t keep a copy of it</item>
         <item quantity="other">%1$d pictures not shown: Locus couldn\'t keep a copy of them</item>
     </plurals>
+    <plurals name="chat_tool_pictures_chat_full">
+        <item quantity="one">%1$d picture not shown: this chat\'s space for pictures is full</item>
+        <item quantity="other">%1$d pictures not shown: this chat\'s space for pictures is full</item>
+    </plurals>
+    <plurals name="chat_reply_pictures_address_only">
+        <item quantity="one">%1$d picture not shown: the provider sent a web address for it, and Locus doesn\'t open it</item>
+        <item quantity="other">%1$d pictures not shown: the provider sent web addresses for them, and Locus doesn\'t open them</item>
+    </plurals>
+    <string name="chat_reply_picture_not_sent_back">The model doesn\'t see this picture again. To ask for changes, save it and attach it.</string>
+    <string name="chat_reply_pictures_not_sent_back">The model doesn\'t see these pictures again. To ask for changes, save them and attach them.</string>
+    <string name="chat_voice_picture_reply">The reply is a picture. It\'s on the screen.</string>
+    <string name="chat_voice_picture_not_shown">The reply was a picture, but Locus couldn\'t show it. The screen says why.</string>
     <string name="chat_tool_links_heading">Links from the server. Locus didn\'t open them.</string>
     <string name="chat_tool_link_open">Open link</string>
     <string name="chat_tool_link_label">%1$s, link, %2$s</string>

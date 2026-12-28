@@ -66,15 +66,17 @@ internal object ChatPage {
         scrubber: PublishPage.Scrubber,
         image: (Part.Attachment) -> String?,
         lang: String = "en",
+        /** A model's own picture for the page; one it has no copy of is named instead. */
+        replyImage: (Part.Attachment) -> String? = image,
     ): BuiltPage {
         var removed = 0
         var images = 0
         fun clean(text: String): String = scrubber.scrub(text).also { removed += it.removed }.text
         fun plain(text: String) = PublishPage.escape(clean(text))
         fun md(text: String) = PublishPage.sanitize(markdownToHtml(clean(text)))
-        fun picture(a: Part.Attachment): String? {
+        fun picture(a: Part.Attachment, read: (Part.Attachment) -> String? = image): String? {
             if (!a.mimeType.lowercase().startsWith("image/") || a.mimeType.contains("svg")) return null
-            val data = image(a) ?: return null
+            val data = read(a) ?: return null
             images++
             return "<img src=\"$data\" alt=\"${plain(a.name)}\">"
         }
@@ -109,6 +111,9 @@ internal object ChatPage {
             flushSteps()
             body.append(html).append('\n')
         }
+        fun named(files: List<Part.Attachment>) {
+            if (files.isNotEmpty()) block("<p class=\"files\">" + plain(labels.attached.format(files.joinToString(", ") { it.name })) + "</p>")
+        }
         fun aiBlock(html: String, model: String?) = block("<div class=\"ai\"" + aiAttributes(model) + ">" + html + "</div>")
         fun step(html: String, attributes: String = "") {
             steps.append("<li").append(attributes).append('>').append(html).append("</li>")
@@ -124,15 +129,20 @@ internal object ChatPage {
                     val pictures = item.attachments.mapNotNull { picture(it) }
                     if (pictures.isNotEmpty()) block("<p>" + pictures.joinToString(" ") + "</p>")
                     val others = item.attachments.filter { a -> !a.mimeType.lowercase().startsWith("image/") || a.mimeType.contains("svg") }
-                    if (others.isNotEmpty()) block("<p class=\"files\">" + plain(labels.attached.format(others.joinToString(", ") { it.name })) + "</p>")
+                    named(others)
                 }
                 is ChatItem.Checkpoint -> {
                     close()
                     block("<p class=\"note\">" + PublishPage.escape(labels.summarised) + "</p>")
                 }
-                is ChatItem.Assistant -> if (item.text.isNotBlank()) {
-                    open(labels.locus, "locus")
-                    aiBlock(md(item.text), item.replyModel ?: item.model?.model)
+                is ChatItem.Assistant -> {
+                    val text = if (item.text.isBlank()) "" else md(item.text)
+                    val pictures = item.pictures.shownPictures().map { it to picture(it, replyImage) }
+                    val onPage = pictures.mapNotNull { it.second }
+                    val html = text + if (onPage.isEmpty()) "" else "<p>" + onPage.joinToString(" ") + "</p>"
+                    if (html.isNotEmpty() || pictures.isNotEmpty()) open(labels.locus, "locus")
+                    if (html.isNotEmpty()) aiBlock(html, item.replyModel ?: item.model?.model)
+                    named(pictures.filter { it.second == null }.map { it.first })
                 }
                 is ChatItem.ToolCall -> {
                     open(labels.locus, "locus")

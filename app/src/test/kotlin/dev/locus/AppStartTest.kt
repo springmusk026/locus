@@ -5,6 +5,7 @@ import android.app.Application
 import android.content.Context
 import android.os.Process
 import androidx.hilt.work.HiltWorkerFactory
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ApplicationProvider
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -13,6 +14,8 @@ import dagger.hilt.internal.GeneratedComponentManager
 import dev.locus.core.data.di.ApplicationScope
 import dev.locus.core.data.lock.AppLock
 import dev.locus.core.datastore.DiagnosticsLog
+import dev.locus.feature.chat.ReadAloudViewModel
+import dev.locus.feature.onboarding.OnboardingGateViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -25,6 +28,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -95,6 +99,18 @@ class AppStartTest {
 
         val unexpected = built() - ON_MAIN
         assertEquals(emptySet(), unexpected, "Built on the main thread before the first frame: start it in PromptStarts or LaterStarts")
+    }
+
+    @Test
+    fun `the activity and the view models it has from the first frame don't build the agent`() {
+        start.get().onMain(app)
+        val activity = Robolectric.buildActivity(MainActivity::class.java).create()
+        val models = ViewModelProvider(activity.get())
+        for (model in listOf(OnboardingGateViewModel::class, StartChatViewModel::class, ReadAloudViewModel::class)) {
+            models[model]
+            assertEquals(emptySet(), built() intersect AGENT, "${model.simpleName} builds the agent on the main thread before the first frame: inject it as dagger.Lazy")
+        }
+        activity.close()
     }
 
     @Test
@@ -181,6 +197,9 @@ class AppStartTest {
             "KeystoreIntegrityKey", "NetworkSwitches", "ProviderAccess", "ProviderErrorLog", "ProviderHttpClients", "ProviderLimits",
             "SealedSettingsStore", "SecretStore", "SettingsRepository", "StartTheme", "VaultFormat", "VaultKeys", "Workspace",
         )
+
+        /** The agent with its tools, and what needs it. */
+        val AGENT = setOf("AgentRunner", "SubagentRunner", "ChatDeleter", "StagedChatDeletes", "TelegramRemoteHub", "TaskRepository", "BackupManager")
 
         val STARTED = listOf("PolicyIntegrity", "AttentionNotifier", "RunFinishedWatch", "TelegramRemoteHub", "ShareCopies", "StagedChatDeletes", "LocusWidgetUpdater", "ChatShortcuts", "LinuxAutostart", "Updates")
     }

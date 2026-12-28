@@ -210,6 +210,7 @@ data class ModelRequirements(
                 is Part.ToolResult -> chars(p.content) + p.images.sumOf { if (isImage(it)) IMAGE_TOKENS else 50 }
                 is Part.Attachment -> if (isImage(p)) IMAGE_TOKENS else 50
                 is Part.Checkpoint -> chars(p.summary) + p.recentUserMessages.sumOf(::chars) + chars(p.todos.orEmpty())
+                is Part.ReplyPictures -> chars(dev.locus.core.model.ReplyPictures.NOTE)
                 // Never sent.
                 is Part.Reasoning, is Part.TurnEffort, is Part.SystemInInput, is Part.StrictContent, is Part.FoundTools,
                 is Part.ThinkingDropped, is Part.TurnThinking,

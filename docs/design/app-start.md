@@ -70,7 +70,8 @@ its seal itself (`SealedSettingsStore`, `AgentHome`), whoever reads first; `Poli
 reports a change early. The lock is different: its place, first and on the main thread, is what makes it hold.
 
 Adding something: nothing goes into `onMain` that isn't needed for the first frame. `AppStartTest` lists every
-singleton the main thread may build there and fails on one more.
+singleton the main thread may build there and fails on one more. The activity's own view models are there from the first
+frame too: what needs the agent is injected as `dagger.Lazy` (read aloud's staged deletes), and the same test checks it.
 
 ## The theme
 

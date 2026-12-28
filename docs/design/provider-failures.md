@@ -196,6 +196,7 @@ The adapters map these to `StopReason.MAX_TOKENS` and `StopReason.PAUSE_TURN` (c
   The before-finishing rules and the completion check don't run on a cut-off reply.
   A run that ends this way still gets its title and after-turn jobs (its reply stays in the chat), and a run the
   user started posts its "couldn't finish" notification.
+- **A reply of only a picture isn't continued**: the run ends as `Outcome.CutOff` at once ([reply-pictures.md](reply-pictures.md)).
 - **On-device cut-offs aren't continued.** The on-device engines report `MAX_TOKENS` when they stop decoding for
   critical heat (the reply ends with a note to wait for the phone to cool), at Light mode's length cap, or with the
   context full. Asking the model to go on would start it again on a hot phone or undo the cap, so these replies

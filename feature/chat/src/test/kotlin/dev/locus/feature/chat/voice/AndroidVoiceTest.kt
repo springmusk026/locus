@@ -367,7 +367,7 @@ class AndroidVoiceTest {
     fun `opened during a call voice mode waits for its end`() {
         val audio = shadowOf(context.getSystemService(AudioManager::class.java))
         val s = session()
-        val focus = VoiceFocus.of(context) { holder }
+        val focus = voiceModeFocus(context) { holder }
         s.start()
         assertIs<VoicePhase.Listening>(s.phase.value)
         audio.setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_DELAYED)

@@ -366,7 +366,6 @@ fun ChatRoute(
         lockButton = lockButton,
         onContinueImported = { viewModel.continueImported { id -> onOpenChat(id, continueDraft) } },
         onVoiceMode = if (canVoice) ({ voiceOpen = true }) else null,
-        voiceActive = voiceOpen,
         state = withWebPages,
         sent = sent,
         onShowSent = remember(viewModel) { viewModel::showSent },
@@ -735,8 +734,6 @@ internal fun ChatScreen(
     inProject: Boolean = false,
     /** Opens voice mode over this chat (docs/design/voice-mode.md); null where there's no speech recognizer. */
     onVoiceMode: (() -> Unit)? = null,
-    /** Voice mode is open: read-aloud stays quiet. */
-    voiceActive: Boolean = false,
     /** What Rewind here would do, while its confirm sheet is open (docs/design/rewind.md). */
     rewindPreview: dev.locus.core.data.agent.RewindPreview? = null,
     history: HistoryActions = HistoryActions(),
@@ -811,7 +808,7 @@ internal fun ChatScreen(
         if (ui.editingAny) ui.endEdit() else ui.asideOn = false
     }
     HistorySheets(state, ui, rewindPreview, history)
-    val readAloud = rememberChatReadAloud(state.run.running, voiceActive, state.voice)
+    val readAloud = rememberChatReadAloud(chatId, state.run.running.takeUnless { state.loading }, state.voice)
     // Reply ready, approval needed, run failed and the like, read by TalkBack wherever focus is (#664).
     val status = rememberChatStatus(chatId, state, modelSilent && state.run.running, onStop)
     ChatInfoSheets(state, ui, sent, onCompact, showSent = onShowSent, hideSent = onHideSent, contextBreakdown = contextBreakdown)
@@ -1025,7 +1022,7 @@ private data class TranscriptActions(
     val changes: ChangeActions,
     val queue: QueueActions,
     val receipts: ReceiptActions,
-    val readAloud: ReadAloud,
+    val readAloud: ChatReadAloud,
     val workflows: WorkflowActions,
     /** Opens "What was sent" for a reply's request (its message id). */
     val showSent: (String?) -> Unit,
@@ -1289,15 +1286,6 @@ private fun CheckpointSummaryEditor(state: ChatUiState, ui: ChatScreenState, his
             )
         }
     }
-}
-
-/** Read aloud: one reply at a time; a new message (any run starting), voice mode or leaving the chat stops it. */
-@Composable
-private fun rememberChatReadAloud(running: Boolean, voiceActive: Boolean, voice: dev.locus.core.model.VoiceSettings): ReadAloud {
-    val readAloud = rememberReadAloud(voice)
-    LaunchedEffect(running) { if (running) readAloud.stop() }
-    LaunchedEffect(voiceActive) { if (voiceActive) readAloud.stop() }
-    return readAloud
 }
 
 /** The header's context breakdown, "What was sent", and an error's details. */
@@ -1802,7 +1790,7 @@ private fun UserRow(item: ChatItem.User, state: RowState, messageActions: Messag
 /** A reply with text: its usage, receipt, branches, history menu, Read aloud and "What was sent". */
 @Composable
 private fun AssistantRow(item: ChatItem.Assistant, state: RowState, own: RowOwn, ui: ChatScreenState, actions: TranscriptActions) {
-    if (item.text.isBlank()) return
+    if (item.text.isBlank() && item.pictures.isEmpty()) return
     androidx.compose.runtime.CompositionLocalProvider(
         LocalLinkContext provides state.links.copy(outsideContent = item.outsideContent),
     ) {
@@ -1837,7 +1825,7 @@ private fun AssistantRow(item: ChatItem.Assistant, state: RowState, own: RowOwn,
             archive = state.importedFrom != null,
             onWhatWasSent = { actions.showSent(item.key) },
             whatWasSentKept = { actions.sentKept(item.key) },
-            reading = actions.readAloud.reading == item.key,
+            reading = actions.readAloud.reads(item.key),
             onReadAloud = { actions.readAloud.toggle(item.key, item.text) },
             // The task this reply belongs to: the first receipt after it (a finished task has one).
             onSaveWorkflow = actions.workflows.saveFromTask?.let { save ->
@@ -1851,6 +1839,7 @@ private fun AssistantRow(item: ChatItem.Assistant, state: RowState, own: RowOwn,
             ),
             // The pages the turn read or found (docs/design/web-sources.md); their taps go through the reply's link check.
             sources = { SourcesRow(item.sources, rowKey = "sources:${item.key}") },
+            pictures = item.pictures,
         )
     }
 }
@@ -2598,6 +2587,8 @@ internal fun AssistantText(
     historyActions: HistoryA11y? = null,
     /** Under the text, above the actions: the pages the turn used ([SourcesRow]). */
     sources: @Composable () -> Unit = {},
+    /** The reply's pictures, under its text. Without any text, nothing that needs words (Copy, Read aloud, Quote, Share) is offered. */
+    pictures: List<dev.locus.core.model.ToolExtra> = emptyList(),
 ) {
     val reporting = LocalReplyReporting.current?.takeIf { report != null }
     if (reporting != null && report != null && reporting.isHidden(report.replyId)) {
@@ -2620,7 +2611,7 @@ internal fun AssistantText(
     }
     val shareMarkdown = rememberShareReplyMarkdown(text)
     // Quote reply where this chat quotes (not an imported archive, not while the composer is away).
-    val quoter = LocalQuoteHandler.current
+    val quoter = LocalQuoteHandler.current?.takeIf { text.isNotBlank() }
     val a11yActions = replyCustomActions(
         ReplyA11y(
             text = text,
@@ -2669,14 +2660,15 @@ internal fun AssistantText(
     }
     Column {
         if (model != null) AnswerModelLabel(model, readOnly = compare?.second == true)
-        AssistantMarkdown(text, quotable = true)
+        if (text.isNotBlank()) AssistantMarkdown(text, quotable = true)
+        ReplyPicturesView(pictures, chatId = reporting?.conversationId)
         if (compare != null && !archive) KeepAnswerRow(compare, enabled = branchEnabled, onKeep = onKeep)
         fallbackNote?.let {
             SupportingText(it.asString(), Modifier.padding(top = Spacing.xs), style = LocusType.mono, maxLines = 4)
         }
         sources()
         Row(verticalAlignment = Alignment.CenterVertically) {
-            CompactIconButton(
+            if (text.isNotBlank()) CompactIconButton(
                 if (copied.shown) LocusIcons.Check else LocusIcons.Copy,
                 stringResource(if (copied.shown) R.string.chat_screen_copied else R.string.chat_screen_copy_reply),
                 onClick = copyReply,
@@ -2692,12 +2684,14 @@ internal fun AssistantText(
                 CompactIconButton(LocusIcons.More, stringResource(R.string.chat_screen_more_reply), onClick = { menu = true }, modifier = action.semantics { customActions = a11yActions }, tint = tint)
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     quoter?.let { q -> QuoteReplyMenuItem { menu = false; q.quoteReply(text) } }
-                    DropdownMenuItem(
-                        text = { Text(stringResource(if (reading) R.string.chat_screen_stop_reading else R.string.chat_screen_read_aloud)) },
-                        leadingIcon = { Icon(if (reading) LocusIcons.Stop else LocusIcons.Speaker, null) },
-                        onClick = { menu = false; onReadAloud() },
-                    )
-                    ShareReplyMenuItems(text, shareMarkdown, close = { menu = false }, onImage = { shareImage = true })
+                    if (text.isNotBlank()) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(if (reading) R.string.chat_screen_stop_reading else R.string.chat_screen_read_aloud)) },
+                            leadingIcon = { Icon(if (reading) LocusIcons.Stop else LocusIcons.Speaker, null) },
+                            onClick = { menu = false; onReadAloud() },
+                        )
+                    }
+                    if (text.isNotBlank()) ShareReplyMenuItems(text, shareMarkdown, close = { menu = false }, onImage = { shareImage = true })
                     if (!archive) {
                         DropdownMenuItem(text = { Text(stringResource(R.string.chat_screen_fork)) }, leadingIcon = { Icon(LocusIcons.Branch, null) }, onClick = { menu = false; onFork() })
                         historyMenu { menu = false }
