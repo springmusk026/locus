@@ -44,6 +44,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import kotlinx.coroutines.launch
 import androidx.activity.ComponentActivity
 import androidx.activity.viewModels
+import androidx.activity.compose.LocalFullyDrawnReporterOwner
+import androidx.activity.compose.ReportDrawn
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -92,9 +94,14 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             lifecycle.addObserver(androidx.lifecycle.LifecycleEventObserver { _, event -> inFront.inFront = event.targetState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) })
         }
+        // Both read what the first screen depends on, from now on rather than once the theme and the lock are known.
+        gate
+        startChat
+        val firstScreen = FirstScreen(this, firstFrame::drawn)
+        val theme = startTheme.copy()
         setContent {
-            androidx.compose.runtime.CompositionLocalProvider(LocalAppInFront provides inFront) {
-                AppTheme(settings.appearance, edgeToEdge = true) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalAppInFront provides inFront, LocalFullyDrawnReporterOwner provides firstScreen) {
+                AppTheme(settings.appearance, edgeToEdge = true, copy = theme) {
                     ProvideSecureWindow(window) {
                         LockedRecents()
                         // Shares, notification taps, shortcuts, the tile and the widget all land here, so all of
@@ -109,6 +116,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        firstScreen.holdStartWindow()
         // Only on a fresh start: after recreation (or the process dying) the back stack holds what this intent opened,
         // and [launches] what still waits for setup (#678).
         if (savedInstanceState == null) intent?.let(launches::launched)
@@ -143,6 +151,14 @@ class MainActivity : ComponentActivity() {
 
     /** The intents not handled yet, kept across recreation and process death (see [PendingIntents]). */
     private val launches: LaunchIntentsViewModel by viewModels()
+
+    /** Whether setup comes first, and the chat Locus may open in; [LocusNavigation] finds the same ones. */
+    private val gate: OnboardingGateViewModel by viewModels()
+    private val startChat: StartChatViewModel by viewModels()
+
+    @Inject lateinit var startTheme: StartTheme
+
+    @Inject lateinit var firstFrame: FirstFrame
 
     /** The launch intent's extras never seed a ViewModel's saved state: another app chooses them ([withoutLaunchExtras]). */
     override val defaultViewModelCreationExtras: androidx.lifecycle.viewmodel.CreationExtras
@@ -257,6 +273,8 @@ class MainActivity : ComponentActivity() {
         } else if (enabled) {
             SecretContent()
         }
+        // Locked, the lock screen is the first screen.
+        if (appLock.status.collectAsStateWithLifecycle().value?.appLocked == true) ReportDrawn()
     }
 
     /** Closing the app (not a rotation or a trip to another app) stops the terminal sessions (docs/design/terminal.md). */
@@ -276,6 +294,8 @@ class MainActivity : ComponentActivity() {
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun WithWaitingBanner(route: NavKey?, onOpen: (String) -> Unit, content: @Composable () -> Unit) = ReadAloudHost(onOpenChat = onOpen) {
+    // Home and a chat say themselves when they have something to show; any other screen is there with its first frame.
+    ReportDrawn()
     val waiting = dev.locus.feature.chat.appWaitingBannerState()
     val banner = waiting.takeIf { waitingBannerShown(route) && !WindowInsets.isImeVisible }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), horizontalAlignment = Alignment.CenterHorizontally) {

@@ -68,7 +68,7 @@ class LibraryFailedUiTest {
             LibraryViewModel(
                 LibraryRepository(
                     g.home, g.secrets, g.mcp, g.mcpSignIn, g.linux, g.httpClient, g.secretResolver, g.context, g.io,
-                    g.database.conversationDao, broken, g.keyOrigins,
+                    g.database.conversationDao, broken, g.keyOrigins, scope,
                 ),
             ),
         )

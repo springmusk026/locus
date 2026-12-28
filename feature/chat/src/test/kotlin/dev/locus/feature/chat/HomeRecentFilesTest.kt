@@ -3,6 +3,10 @@ package dev.locus.feature.chat
 import dev.locus.core.data.repository.WorkspaceEntry
 import dev.locus.core.model.Conversation
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -63,16 +67,27 @@ class HomeRecentFilesTest {
     }
 
     @Test
-    fun `a burst of writes walks once, and a walk that fails shows no files`() = runTest {
+    fun `the first walk doesn't wait, a burst of writes after it walks once, and a walk that fails shows no files`() = runTest {
         val chats = MutableSharedFlow<List<Conversation>>()
         var walks = 0
         val shown = mutableListOf<List<WorkspaceEntry>>()
-        backgroundScope.launch { recentFilesOn(chats) { walks++; error("unreadable") }.collect { shown += it } }
+        backgroundScope.launch { recentFilesOn(chats) { if (walks++ == 0) listOf(file) else error("unreadable") }.collect { shown += it } }
         runCurrent()
 
+        chats.emit(listOf(chat("a", 1)))
+        runCurrent()
+        assertEquals(listOf(emptyList(), listOf(file)), shown)
         repeat(10) { chats.emit(listOf(chat("a", 10L + it))) }
         advanceTimeBy(1_001)
-        assertEquals(1, walks)
-        assertEquals(listOf(emptyList(), emptyList()), shown)
+        assertEquals(2, walks)
+        assertEquals(listOf(emptyList(), listOf(file), emptyList()), shown)
+    }
+
+    @Test
+    fun `home shows the last files at once when it comes back`() = runTest {
+        val chats = MutableStateFlow(listOf(chat("a", 1)))
+        val files = recentFilesOn(chats) { listOf(file) }
+        assertEquals(listOf(emptyList(), listOf(file)), files.take(2).toList())
+        assertEquals(listOf(file), files.first())
     }
 }

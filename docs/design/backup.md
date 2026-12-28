@@ -204,7 +204,7 @@ schedule, into a folder the user picks. The code is `AutoBackupRunner` (the job)
 `AutoBackupSchedule` (WorkManager), `SafBackupFolder` (the folder) and `AutoBackups` (the settings screen's side).
 
 - **Schedule.** Unique periodic work `auto-backup`, every 1 or 7 days as the user picks, replaced with
-  `ExistingPeriodicWorkPolicy.UPDATE` when the interval changes and at every start (`LocusApplication`), and cancelled
+  `ExistingPeriodicWorkPolicy.UPDATE` when the interval changes and at every start (`AppStart`), and cancelled
   when turned off. Constraints: charging, device idle and storage not low. Back up now enqueues one `auto-backup-now`
   run of the same worker without the charging and idle conditions; the screen shows it running from WorkManager's
   work info. Both run through one `AutoBackupRunner` (a singleton) whose lock lets only one run write at a time; a

@@ -51,7 +51,7 @@ Written 2026-11-02. Implements [algorithms #9](../research/agent-algorithms-2026
   - `saveMemory` (the agent, the after-task reflection, and Library's Edit) re-indexes the topic.
   - `forgetMemory` removes it.
   - Before every search, `syncIndex` compares each file's `lastModified:length:hash(summary)` with the stored fingerprint, re-reads what changed and drops what's gone. This is one directory listing, and it covers restores and files changed outside Locus.
-  - `LocusApplication.onCreate` calls `openMemoryIndex()` on IO, so a missing index is rebuilt at start.
+  - `AppStart` calls `openMemoryIndex()` on IO once the first screen has drawn, so a missing index is rebuilt at start.
 - **Failure.** Every index call is guarded:
   - A file SQLite calls damaged (`SQLITE_CORRUPT`, `SQLITE_NOTADB`, or a missing table, column or module) is closed and deleted, and the search falls back to scanning the notes, with the same word rules and Unicode-correct folding. The next call rebuilds the index.
   - A busy or locked file (`SQLITE_BUSY`, `SQLITE_LOCKED`, for example two quick saves racing) is never deleted. Each connection sets `busy_timeout` (3 s) first, a call that still finds it busy is tried twice more, and then that one call falls back to scanning. A busy file doesn't count as a failure.

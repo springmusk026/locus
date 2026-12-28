@@ -46,7 +46,8 @@ internal data class ReadingChat(val chatId: String, val title: String?)
 class ReadAloudViewModel @Inject constructor(
     @ApplicationContext context: Context,
     private val conversations: ConversationRepository,
-    private val deletes: StagedChatDeletes,
+    /** Lazy: this view model is there from Locus's first frame, and the deletes bring the agent's whole graph (docs/design/app-start.md). */
+    private val deletes: dagger.Lazy<StagedChatDeletes>,
     private val appLock: AppLock,
     private val settings: SettingsRepository,
     ownVoice: OwnVoiceSpeech,
@@ -97,7 +98,7 @@ class ReadAloudViewModel @Inject constructor(
     /** Returns when chat [id] is deleted (its Undo may still be offered), or locked, or Locus is. */
     private suspend fun awaitGone(id: String) {
         var begun: AppLockStatus? = null
-        combine(conversations.observe(id), deletes.hidden, appLock.status.filterNotNull()) { chat, deleted, lock ->
+        combine(conversations.observe(id), deletes.get().hidden, appLock.status.filterNotNull()) { chat, deleted, lock ->
             val before = begun ?: lock.also { begun = it }
             chat == null || id in deleted || lockEndsReading(before, lock, id)
         }.first { it }

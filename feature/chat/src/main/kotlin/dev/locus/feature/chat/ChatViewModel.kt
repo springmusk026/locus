@@ -1276,7 +1276,7 @@ class ChatViewModel @AssistedInject constructor(
             // Only what the chat shows of its browser: a page load's progress ticks change nothing here.
             combine(browser.stateOf(conversationId).forChat(), browser.handOvers.waiting.map { it[conversationId]?.code }.distinctUntilChanged()) { b, code -> b.copy(code = code) },
             combine(pending, compareWith, planRunWith, browser.attachedPicks) { p, cmp, run, picks -> ExtrasInputs(p, cmp, run, picks[conversationId]?.element) },
-            directory.lists, directory.catalog, library.library,
+            directory.lists, directory.catalog, library.libraryAtOnce,
         ) { b, i, m, cat, lib ->
             Extras(
                 b, i.pending, m, i.compareWith, cat, lib.connectors.filterNot { it.draft }.map { ChatConnector(it.connector.id, it.connector.name, it.connector.kind == "mcp") },

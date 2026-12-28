@@ -107,7 +107,7 @@ class TestGraph(
      * Counts this graph's writes and stops them at one ([Steps], docs/TESTING.md, "Stopped at every step"): every DAO
      * and [settingsStore] go through it. Null: nothing is counted.
      */
-    steps: Steps? = null,
+    private val steps: Steps? = null,
     /** The DAOs the graph runs on, when they aren't [database]'s: the real ones over a file ([RoomFile]). [database] is unused then. */
     storage: LocusDaos = database,
     /** The vault's key; open unless a test closes it. */
@@ -235,7 +235,7 @@ class TestGraph(
         connectorImages = connectorImages,
         replyPictures = dev.locus.core.data.mcp.ReplyPictureStore(currentDecoder, connectorImages),
     )
-    val library = LibraryRepository(home, secrets, mcp, mcpSignIn, linux, httpClient, secretResolver, context, io, daos.conversationDao, daos.projectDao, keyOrigins)
+    val library = LibraryRepository(home, secrets, mcp, mcpSignIn, linux, httpClient, secretResolver, context, io, daos.conversationDao, daos.projectDao, keyOrigins, scope)
     val ssh = SshService(settingsRepository)
     /** Saved site logins, in the vault (docs/design/browser.md, "Saved logins"). */
     val siteLogins = dev.locus.core.data.logins.SiteLoginStore(secrets)
@@ -329,13 +329,15 @@ class TestGraph(
      * real thread (the file tools' IO), instead of jumping straight to the next far timeout (a scheduled run's
      * limit, a parked approval's expiry) and firing it before that work is back.
      */
-    val runner: AgentRunner by lazy {
+    val runner: AgentRunner by lazy(::newRunner)
+
+    /** The runner a new process would have over what's stored: starting it again runs its startup recovery again. */
+    fun newRunner(): AgentRunner =
         AgentRunner(context, scope, access, conversations, settingsRepository, tools, library, onDevice, helper, reviewer, subagents, sentRequests, questions, usage, directory, receipts, projects, deferred, changes, proposals)
             .also { r ->
                 steps?.let { countFileWrites(r, it) }
                 scope.launch { paceWhileRunning(r) }
             }
-    }
 
     /**
      * The runner saves queued messages and half-written replies on threads of their own; here each save is a step instead,

@@ -38,6 +38,8 @@ import dev.locus.core.ui.R as UiR
 class ProcessTextActivity : ComponentActivity() {
     @Inject lateinit var appLock: AppLock
 
+    @Inject lateinit var startTheme: StartTheme
+
     @Inject lateinit var settings: dev.locus.core.data.repository.SettingsRepository
 
     private val model: ProcessTextViewModel by viewModels()
@@ -51,8 +53,9 @@ class ProcessTextActivity : ComponentActivity() {
             return
         }
         val callbacks = Callbacks()
+        val theme = startTheme.copy()
         setContent {
-            AppTheme(settings.appearance, edgeToEdge = false) {
+            AppTheme(settings.appearance, edgeToEdge = false, copy = theme) {
                 ProvideSecureWindow(window) {
                     AppLockGate(appLock, onBack = ::finish) {
                         val ui by model.ui.collectAsStateWithLifecycle()

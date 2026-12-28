@@ -31,6 +31,8 @@ import javax.inject.Inject
  */
 @AndroidEntryPoint
 class AutomationActivity : ComponentActivity() {
+    @Inject lateinit var startTheme: StartTheme
+
     @Inject lateinit var settings: SettingsRepository
 
     @Inject lateinit var appLock: dev.locus.core.data.lock.AppLock
@@ -49,8 +51,9 @@ class AutomationActivity : ComponentActivity() {
         // A request that needs the user is confirmed only after Locus is unlocked: the sheet can turn
         // automation on and remember an app. One that runs without asking shows nothing, so it keeps
         // working while Locus is locked (docs/design/app-lock.md).
+        val theme = startTheme.copy()
         setContent {
-            AppTheme(settings.appearance, edgeToEdge = false) {
+            AppTheme(settings.appearance, edgeToEdge = false, copy = theme) {
                 dev.locus.core.designsystem.ProvideSecureWindow(window) {
                     model.prompt?.let { p ->
                         dev.locus.core.ui.AppLockGate(appLock, onBack = model::decline) {

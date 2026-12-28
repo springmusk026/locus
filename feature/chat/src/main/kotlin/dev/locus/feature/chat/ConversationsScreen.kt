@@ -15,6 +15,7 @@ import dev.locus.core.designsystem.UiText
 import dev.locus.core.designsystem.formatDateTime
 import dev.locus.core.designsystem.asString
 import dev.locus.core.ui.largeFont
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -167,6 +168,8 @@ fun ConversationsRoute(
     viewModel: ConversationsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    // Locus's start window stays until the chats are here (docs/design/app-start.md, "The start window").
+    ReportDrawnWhen { state is ConversationsUiState.Ready }
     val settingsLinks = Locus.settings
     val projects by viewModel.projects.collectAsStateWithLifecycle()
     val composer by viewModel.composer.collectAsStateWithLifecycle()

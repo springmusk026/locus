@@ -91,7 +91,7 @@ class ReadAloudViewModelTest {
                 }
             }
             val speech = OwnVoiceSpeech(g.settingsStore, g.access, g.providerClients, g.secrets)
-            val vm = main.own(ReadAloudViewModel(ApplicationProvider.getApplicationContext<Context>(), g.conversations, deletes, lock, g.settingsRepository, speech, silent))
+            val vm = main.own(ReadAloudViewModel(ApplicationProvider.getApplicationContext<Context>(), g.conversations, { deletes }, lock, g.settingsRepository, speech, silent))
             val chat = g.conversations.create(ScriptedProvider.config.id).id
             g.conversations.rename(chat, "Trip plan")
             lock.start()

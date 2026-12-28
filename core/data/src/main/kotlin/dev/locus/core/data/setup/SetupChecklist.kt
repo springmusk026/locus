@@ -30,7 +30,7 @@ class SetupChecklist @Inject constructor(
         settings.settings,
         linux.status,
         settings.integrationKeys.onStart { emit(emptySet()) },
-        library.library.map { lib -> lib.connectors.count { !it.draft } }.onStart { emit(0) },
+        library.libraryAtOnce.map { lib -> lib.connectors.count { !it.draft } },
     ) { s, status, keys, connectors -> doneItems(s, status, keys, connectors) }.distinctUntilChanged()
 
     /** Deferred items still to set up, in [SetupItem] order. */
