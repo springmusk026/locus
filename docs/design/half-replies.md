@@ -2,7 +2,7 @@
 
 Status: built 2026-12-27. Not yet tried on the phone. Code: `HalfReplies.kt` (core/data, agent), `RunState.half`, `HalfReplyUi.kt` (feature/chat).
 
-A reply is stored in the chat only when it is complete. Until then its text was only in memory, so it was gone when the user tapped Stop, the connection failed for good, Android closed Locus, or a retry started the reply over. Now that text stays on the screen, marked as unfinished or replaced, and nothing else treats it as a reply.
+A reply is stored in the chat only when it is complete. (One case is different: a reply stopped, or failed for good, after a picture arrived is stored with its words so far, [reply-pictures.md](reply-pictures.md).) Until then its text was only in memory, so it was gone when the user tapped Stop, the connection failed for good, Android closed Locus, or a retry started the reply over. Now that text stays on the screen, marked as unfinished or replaced, and nothing else treats it as a reply.
 
 ## What is saved, when and where
 

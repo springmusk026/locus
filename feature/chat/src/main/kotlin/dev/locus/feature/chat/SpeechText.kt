@@ -144,6 +144,12 @@ internal object SpeechText {
         return result
     }
 
+    /** [line]'s sentences, each with the space after it: put together they are [line] again. */
+    fun sentences(line: String): List<String> {
+        val starts = listOf(0) + SENTENCE_END.findAll(line).map { it.range.last + 1 }.map { it.coerceAtLeast(0) }.filter { it in 1 until line.length } + line.length
+        return starts.zipWithNext { from, to -> line.substring(from, to) }.filter { it.isNotEmpty() }
+    }
+
     /** The words of a line, with [link] said for each bare address. */
     private fun inline(text: String, link: String): String =
         PlainMarkdown.marks(text.replace(LINK_MD) { m -> m.groupValues[1] }.replace(PlainMarkdown.AUTOLINK, Regex.escapeReplacement(link)).replace(BARE_URL, Regex.escapeReplacement(link))).trim()

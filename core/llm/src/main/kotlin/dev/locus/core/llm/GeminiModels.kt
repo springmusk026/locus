@@ -25,6 +25,9 @@ internal object GeminiModels {
     private const val MAX_PAGES = 5
     private const val MAX_ERROR_BODY = 2000
 
+    /** Google's image models by their ids (`gemini-3.1-flash-image`, `gemini-nano-banana-3`). */
+    fun drawsPictures(model: String): Boolean = model.lowercase().let { it.startsWith("gemini-") && ("-image" in it || "nano-banana" in it) }
+
     suspend fun list(http: HttpClient, config: ProviderConfig, apiKey: String?): List<RemoteModel> {
         val base = config.baseUrl.trim().trimEnd('/').ifEmpty { GEMINI_BASE_URL }
         val all = mutableListOf<JsonObject>()

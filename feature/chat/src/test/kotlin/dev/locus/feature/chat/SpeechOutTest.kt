@@ -92,26 +92,25 @@ class SpeechOutTest {
 
     @Test
     fun `read aloud gets only cleaned text, a bearer token cut from its scheme by a chunk included`() {
-        val reading = SupervisorJob()
-        val scope = CoroutineScope(reading + Dispatchers.Unconfined)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         val readAloud = ReadAloud(context, scope) { error(it) }
         val max = TextToSpeech.getMaxSpeechInputLength() - 1
         // ReadAloud ends a line with a full stop, so the head is counted without it.
         val markdown = acrossBoundary("the header is Authorization: Bearer", "abcdefgh12345678", max) + "\n\nThe password is `hunter2`."
-        readAloud.start("r1", markdown)
+        readAloud.start(ReadingReply("c", "r1"), markdown, VoiceSettings())
+        waitFor { ShadowTextToSpeech.getLastTextToSpeechInstance() != null }
         val tts = ShadowTextToSpeech.getLastTextToSpeechInstance()
         shadowOf(tts).onInitListener.onInit(TextToSpeech.SUCCESS)
-        shadowOf(Looper.getMainLooper()).idle()
-        // Read aloud prepares and queues the reply in its own coroutine: once that ends, all of it is queued.
-        runBlocking { withTimeout(WAIT_MS) { reading.children.forEach { it.join() } } }
+        // Read aloud prepares the reply in its own coroutine and queues all of it at once.
+        waitFor { spoken(tts).isNotEmpty() }
         assertClean(spoken(tts), "abcdefgh12345678", "hunter2")
-        readAloud.shutdown()
+        readAloud.stop()
         scope.cancel()
     }
 
     /** The own voice ([OwnSpeech]) in Read aloud: a call takes the sound away, and what it couldn't say the system's voice does. */
     @Test
-    fun `read aloud with the own voice stops when audio focus is lost, and hands a failure to the system's voice`() {
+    fun `read aloud with the own voice falls silent when audio focus is lost, and hands a failure to the system's voice`() {
         // The main thread, as on the screen.
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         var silenced = false
@@ -124,30 +123,30 @@ class SpeechOutTest {
             if (fails) throw SpeechException(SpeechProblem.NETWORK)
             ByteArray(0)
         }, player) {}
-        own.settings = VoiceSettings(own = OwnVoice(on = true, providerId = "s", model = "m"))
+        val voice = VoiceSettings(own = OwnVoice(on = true, providerId = "s", model = "m"))
         val readAloud = ReadAloud(context, scope, own) { error(it) }
         val audio = shadowOf(context.getSystemService(AudioManager::class.java))
 
-        readAloud.start("r1", "Hello there.")
+        readAloud.start(ReadingReply("c", "r1"), "Hello there.", voice)
         waitFor { playing }
-        assertEquals("r1", readAloud.reading)
+        assertEquals(ReadingReply("c", "r1"), readAloud.reading)
         audio.lastAudioFocusRequest.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
-        assertNull(readAloud.reading)
+        assertTrue(readAloud.paused)
         waitFor { silenced }
 
-        readAloud.start("r2", "Hello there.")
+        readAloud.start(ReadingReply("c", "r2"), "Hello there.", voice)
         // At once: also while its text is still being prepared.
         readAloud.leftScreen()
         assertNull(readAloud.reading)
 
         fails = true
-        readAloud.start("r3", "The password is `hunter2`. Bye.")
+        readAloud.start(ReadingReply("c", "r3"), "The password is `hunter2`. Bye.", voice)
         waitFor { ShadowTextToSpeech.getLastTextToSpeechInstance() != null }
         val tts = ShadowTextToSpeech.getLastTextToSpeechInstance()
         shadowOf(tts).onInitListener.onInit(TextToSpeech.SUCCESS)
         waitFor { spoken(tts).isNotEmpty() }
         assertEquals(listOf("The password is a secret. Bye."), spoken(tts))
-        readAloud.shutdown()
+        readAloud.stop()
         scope.cancel()
     }
 

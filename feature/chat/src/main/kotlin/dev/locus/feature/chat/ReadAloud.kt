@@ -1,54 +1,69 @@
 package dev.locus.feature.chat
 
 import android.content.Context
-import android.os.Build
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
-import android.view.textclassifier.TextClassificationManager
-import android.view.textclassifier.TextLanguage
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
-import dev.locus.core.designsystem.Locus
+import dev.locus.core.data.speech.VoiceFocus
 import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.model.VoiceSettings
 import dev.locus.feature.chat.voice.MicTurn
-import dev.locus.feature.chat.voice.SpeechWatchdog
-import dev.locus.feature.chat.voice.VoiceFocus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import java.util.Locale
-import kotlin.coroutines.resume
+
+/** The reply being read aloud: [key] is its row in chat [chatId]. */
+internal data class ReadingReply(val chatId: String, val key: String)
+
+/** How far a reply was read. */
+@Stable
+internal class ReadingPlace {
+    /** Null while it's being prepared. */
+    var text by mutableStateOf<SpokenText?>(null)
+
+    /** The sentence being said, or to go on from. */
+    var sentence by mutableIntStateOf(0)
+        private set
+
+    /** The last sentence of what is being said in one go: the own voice may say several short paragraphs at once. */
+    private var upTo by mutableIntStateOf(0)
+
+    /** Where a skip by paragraph goes; null at that end. */
+    val back: Int? get() = text?.back(sentence)
+    val forward: Int? get() = text?.forward(upTo)
+
+    fun moveTo(first: Int, last: Int = first) {
+        sentence = first
+        upTo = last
+    }
+}
 
 /**
- * Reads replies aloud with the user's own voice ([own]) when it's on, else with the system's text-to-speech engine (no
- * extra library; the engine decides whether it needs the network). One reply at a time: starting another, [stop], or leaving the
- * chat ([shutdown]) stops it. [reading] is the key of the reply being read, for the "Reading…" state.
+ * The app's one reader of replies aloud (docs/design/voice-mode.md, "Read aloud"), with the user's own voice ([own])
+ * when it's on, else the phone's. It belongs to no chat: opening another screen leaves it reading, and starting another
+ * reply replaces the one before. It holds audio focus while it reads, whichever voice does: a call or another sound, of
+ * Locus's own too, pauses it, and it goes on by itself when that was for a moment. Main thread only.
  */
 @Stable
 internal class ReadAloud(
@@ -57,196 +72,205 @@ internal class ReadAloud(
     private val own: OwnSpeech? = null,
     private val report: (String) -> Unit,
 ) {
-
-    var reading by mutableStateOf<String?>(null)
+    var reading by mutableStateOf<ReadingReply?>(null)
         private set
 
-    /** Speed from Settings → Voice; 1.0 is the engine's normal speed. */
-    var rate: Float = 1f
+    /** By the user, or while something else has the sound. */
+    var paused by mutableStateOf(false)
+        private set
 
-    /** Held only while the own voice reads: a call or another app's sound stops it. The system's voice reads as it always did. */
-    private val focus by lazy { VoiceFocus(context) { stop() } }
-    private var ownReading = false
+    val place = ReadingPlace()
 
-    private var tts: TextToSpeech? = null
+    private val system = ReadAloudSystemVoice(context, scope)
+    private val focus by lazy { VoiceFocus(context, quietWhenUnplugged = true, gained = { if (waiting) go(ask = false) }) { transient -> interrupted(transient) } }
+
+    /** Paused for something that ends by itself (a call): it goes on when the sound is free again. */
+    private var waiting = false
+
+    /** The own voice reads this reply; once it failed, the phone's reads the rest. */
+    private var withOwn = false
+    private var markdown = ""
+    private var voice = VoiceSettings()
     private var job: Job? = null
 
-    /** For an engine that dies in the middle of a reply: it calls nobody then. */
-    private val watchdog = SpeechWatchdog()
-    @Volatile
-    private var session = 0
-
-    /** The utterance whose end means the reply was read to the end. */
-    @Volatile
-    private var lastUtterance: String? = null
-
-    fun toggle(key: String, markdown: String) = if (reading == key) stop() else start(key, markdown)
-
-    fun start(key: String, markdown: String) {
-        stop()
+    /** Reads [markdown] from the start, in place of what was being read. [voice]: Settings → Voice, for this reply's chat. */
+    fun start(reply: ReadingReply, markdown: String, voice: VoiceSettings) {
         // Dictation would write down what is read.
         MicTurn.giveWay()
-        val id = ++session
-        reading = key
-        // From the start, so leaving the screen while the text is prepared stops it too.
-        ownReading = own?.on == true
-        job = scope.launch {
-            val words = speechWords(context.resources)
-            val rest = if (own != null && ownReading) readOwn(own, prepared(markdown, words), words.secret) ?: return@launch finish(id) else null
-            val engine = engine()
-            if (engine == null) return@launch fail(id, context.getString(R.string.chat_readaloud_no_engine))
-            // Cleaned here too, so the language is guessed from what will be said (SpeechOut cleans it again, a no-op).
-            val text = rest ?: prepared(markdown, words)
-            if (text.isBlank()) return@launch finish(id)
-            val guessed = withContext(Dispatchers.Default) { guessLanguage(context, text) }
-            val device = context.resources.configuration.locales[0] ?: Locale.getDefault()
-            val locale = listOfNotNull(guessed, device).firstOrNull { engine.isLanguageAvailable(it) >= TextToSpeech.LANG_AVAILABLE }
-            if (locale == null || engine.setLanguage(locale) < TextToSpeech.LANG_AVAILABLE) {
-                val name = (guessed ?: device).displayLanguage.ifBlank { context.getString(R.string.chat_readaloud_this_language) }
-                return@launch fail(id, context.getString(R.string.chat_readaloud_no_voice, name))
-            }
-            engine.setSpeechRate(rate)
-            // The engine's process ended: the next tap starts a new one.
-            val ended = {
-                shutdown()
-                report(context.getString(R.string.chat_readaloud_failed))
-            }
-            if (SpeechOut.say(engine, text, words.secret, "locus-$id") { lastUtterance = it }) watchdog.watch(engine::isSpeaking, ended) else ended()
-        }
+        this.voice = voice
+        own?.settings = voice
+        withOwn = own?.on == true
+        this.markdown = markdown
+        place.text = null
+        place.moveTo(0)
+        reading = reply
+        go()
     }
 
-    private suspend fun prepared(markdown: String, words: SpeechWords): String =
-        withContext(Dispatchers.Default) { SpeechSecrets.clean(SpeechText.prepare(markdown, words), words.secret) }
-
-    /** Reads [text] with the own voice; what's left for the system's, or null when all was read ([OwnSpeech.say]). */
-    private suspend fun readOwn(own: OwnSpeech, text: String, secret: String): String? {
-        focus.request()
-        return own.say(text, secret).also { ownDone() }
-    }
-
-    /** The own voice is done or was stopped (by [stop], at once: a cancelled read would do it after the next one began). */
-    private fun ownDone() {
-        if (!ownReading) return
-        ownReading = false
+    fun stop() {
+        job?.cancel()
+        job = null
+        waiting = false
+        paused = false
+        reading = null
+        place.text = null
+        markdown = ""
+        own?.forget()
         focus.abandon()
+        system.shutdown()
+    }
+
+    /** The user's pause: whoever played before may go on. */
+    fun pause() = interrupted(transient = false)
+
+    /** Goes on from the sentence it was paused in. */
+    fun resume() {
+        if (reading != null && paused) go()
+    }
+
+    /** To another sentence ([ReadingPlace.back], [ReadingPlace.forward]); a paused reply stays paused there. */
+    fun skipTo(sentence: Int) {
+        if (reading == null) return
+        place.moveTo(sentence)
+        if (!paused) go(ask = false, settleMs = SKIP_SETTLE_MS)
+    }
+
+    /**
+     * What Settings → Voice says now for the reply's chat. Another own voice, or none (switched off, or the chat moved to
+     * a model on this phone), reads on from this sentence, and nothing more goes to the one before. At another speed the
+     * phone's voice says the sentence again; the own voice's next piece has it.
+     */
+    fun follow(voice: VoiceSettings) {
+        val before = this.voice
+        this.voice = voice
+        if (reading == null) return
+        own?.settings = voice
+        val otherVoice = voice.own != before.own && (voice.own.ready || before.own.ready)
+        if (otherVoice) {
+            job?.cancel()
+            withOwn = own?.on == true
+        }
+        val sayAgain = voice.rate != before.rate && !withOwn
+        if (!paused && (otherVoice || sayAgain)) go(ask = false, settleMs = if (otherVoice) VOICE_SETTLE_MS else 0)
     }
 
     /**
      * Locus left the screen: Android 17 lets it start no sound from there without a service, so the own voice stops
-     * rather than go on paying for speech nobody hears. The system's voice plays in the engine's app and goes on.
+     * rather than go on paying for speech nobody hears, also one that waits for a call to end. The phone's voice plays
+     * in the engine's app and goes on. A reply the user paused makes no sound, and waits.
      */
     fun leftScreen() {
-        if (ownReading) stop()
+        if (withOwn && (!paused || waiting)) stop()
     }
 
-    fun stop() {
-        session++
+    /** A chat was opened: an own voice that was given up on gets another chance with the next reply. */
+    fun retryOwnVoice() {
+        own?.tryAgain()
+    }
+
+    /** Pauses: something else has the sound now ([transient]: for a moment), or the user wants quiet. */
+    private fun interrupted(transient: Boolean) {
+        if (reading == null) return
         job?.cancel()
-        job = null
-        ownDone()
-        lastUtterance = null
-        watchdog.stop()
-        tts?.stop()
-        reading = null
+        paused = true
+        waiting = transient
+        if (!transient) focus.abandon()
     }
 
-    /** Leaving the chat: stop and release the engine. */
-    fun shutdown() {
-        stop()
-        tts?.shutdown()
-        tts = null
+    /**
+     * Says the reply from its place on. [ask]: for the sound; not when it is held already, which Android refuses off
+     * screen. [settleMs]: how long the own voice waits before it asks its provider for anything.
+     */
+    private fun go(ask: Boolean = true, settleMs: Long = 0) {
+        job?.cancel()
+        waiting = false
+        paused = false
+        // During a call this pauses it at once ([interrupted]).
+        if (ask) focus.request()
+        if (!paused) job = scope.launch { read(settleMs) }
     }
 
-    private fun finish(id: Int) {
-        if (id == session) reading = null
-    }
-
-    private fun fail(id: Int, message: String) {
-        if (id != session) return
-        reading = null
-        report(message)
-    }
-
-    /** The engine, started on first use; null when the device has none or it fails to start. */
-    private suspend fun engine(): TextToSpeech? {
-        tts?.let { return it }
-        val engine = suspendCancellableCoroutine<TextToSpeech?> { cont ->
-            var created: TextToSpeech? = null
-            created = TextToSpeech(context) { status ->
-                val e = created
-                // Stopped while the engine was starting: don't leak it.
-                if (!cont.isActive) e?.shutdown()
-                else cont.resume(if (status == TextToSpeech.SUCCESS) e else null.also { e?.shutdown() })
-            }
-        } ?: return null
-        if (engine.engines.isEmpty()) {
-            engine.shutdown()
-            return null
+    private suspend fun read(settleMs: Long) {
+        val text = place.text ?: prepared(context, markdown).also { place.text = it }
+        var from: Int? = if (text.isEmpty) null else place.sentence
+        if (from != null && withOwn) {
+            from = own?.say(text, from, settleMs) { place.moveTo(it.first, it.last) }
+            withOwn = false
+            from?.let { place.moveTo(it) }
         }
-        engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) = current(utteranceId) { watchdog.heard() }
+        val trouble = from?.let { system.say(text, it, voice.rate, place::moveTo) }
+        stop()
+        trouble?.let(report)
+    }
 
-            override fun onDone(utteranceId: String?) = current(utteranceId) { if (utteranceId == lastUtterance) stop() else watchdog.heard() }
+    private companion object {
+        /** Long enough that several skips in a row ask for one clip, short enough not to be felt as a wait. */
+        const val SKIP_SETTLE_MS = 300L
 
-            @Deprecated("Deprecated in Java")
-            override fun onError(utteranceId: String?) = onError(utteranceId, TextToSpeech.ERROR)
-
-            override fun onError(utteranceId: String?, errorCode: Int) = current(utteranceId) {
-                stop()
-                report(
-                    context.getString(
-                        if (errorCode == TextToSpeech.ERROR_NOT_INSTALLED_YET) R.string.chat_readaloud_downloading else R.string.chat_readaloud_failed,
-                    ),
-                )
-            }
-
-            /** Runs [then] where the rest runs, when [utteranceId] is still a chunk of the reply being read. */
-            private fun current(utteranceId: String?, then: () -> Unit) {
-                scope.launch { if (utteranceId?.startsWith("locus-$session-") == true) then() }
-            }
-        })
-        tts = engine
-        return engine
+        /** Settings saves the model's and the voice's name as they are typed: a half-typed one isn't asked for. */
+        const val VOICE_SETTLE_MS = 1_500L
     }
 }
 
-/** Below this the system is guessing. */
-private const val SURE = 0.7f
-
-/** Enough of a reply to tell its language. */
-private const val SAMPLE = 1_000
-
-/** The reply's language when the system can tell with some confidence (Android 10+); else null. */
-private fun guessLanguage(context: Context, text: String): Locale? {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
-    return runCatching {
-        context.getSystemService(TextClassificationManager::class.java)?.textClassifier
-            ?.detectLanguage(TextLanguage.Request.Builder(text.take(SAMPLE)).build())
-            ?.takeIf { it.localeHypothesisCount > 0 && it.getConfidenceScore(it.getLocale(0)) >= SURE }
-            ?.let { Locale.forLanguageTag(it.getLocale(0).toLanguageTag()) }
-    }.getOrNull()
+private suspend fun prepared(context: Context, markdown: String): SpokenText {
+    val words = speechWords(context.resources)
+    return withContext(Dispatchers.Default) { SpokenText.of(SpeechText.prepare(markdown, words), words.secret) }
 }
 
-/** A [ReadAloud] for this screen, with [voice]'s speed and voice; released when the screen leaves composition. */
+/** The app's reader ([ReadAloudHost]); null where there is none (previews, a screen's test). */
+@Suppress("CompositionLocalAllowlist")
+internal val LocalReadAloud = staticCompositionLocalOf<ReadAloud?> { null }
+
+/** Read aloud as chat [chatId]'s rows use it: whether one is being read, and its Read aloud and Stop. */
+@Stable
+internal class ChatReadAloud(private val reader: ReadAloud?, private val chatId: String) {
+    var voice: VoiceSettings = VoiceSettings()
+
+    fun reads(key: String): Boolean = reader?.reading == ReadingReply(chatId, key)
+
+    fun toggle(key: String, markdown: String) {
+        if (reads(key)) reader?.stop() else reader?.start(ReadingReply(chatId, key), markdown, voice)
+    }
+
+    fun runStarted() {
+        if (reader?.reading?.chatId == chatId) reader.stop()
+    }
+
+    fun opened() {
+        reader?.retryOwnVoice()
+    }
+}
+
+/**
+ * Chat [chatId]'s [ChatReadAloud], with [voice] for its replies. A run that starts while the chat is open stops a reply of
+ * this chat; one that was [running] already doesn't, nor does another chat's. [running] is null until it's known.
+ */
 @Composable
-internal fun rememberReadAloud(voice: VoiceSettings): ReadAloud {
-    val context = LocalContext.current.applicationContext
-    val scope = rememberCoroutineScope()
-    val feedback = Locus.feedback
-    val own = rememberOwnSpeech(voice)
-    val readAloud = remember { ReadAloud(context, scope, own) { feedback.show(it, Tone.Critical) } }
-    readAloud.rate = voice.rate
-    DisposableEffect(readAloud) { onDispose { readAloud.shutdown() } }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { readAloud.leftScreen() }
-    LaunchedEffect(readAloud) { MicTurn.dictating.collect { if (it) readAloud.stop() } }
-    return readAloud
+internal fun rememberChatReadAloud(chatId: String?, running: Boolean?, voice: VoiceSettings): ChatReadAloud {
+    val reader = LocalReadAloud.current
+    val aloud = remember(reader, chatId) { ChatReadAloud(reader, chatId.orEmpty()) }
+    aloud.voice = voice
+    DisposableEffect(aloud) {
+        aloud.opened()
+        onDispose {}
+    }
+    val before = remember(aloud) { arrayOf(running) }
+    LaunchedEffect(aloud, running) {
+        if (running == true && before[0] == false) aloud.runStarted()
+        before[0] = running
+    }
+    return aloud
 }
 
-/** Under a reply being read: "Reading…" and a Stop button. */
+/** Under a reply being read: "Reading…" or "Paused", and a Stop button. */
 @Composable
 internal fun ReadingChip(onStop: () -> Unit) {
+    val paused = LocalReadAloud.current?.paused == true
     Row(verticalAlignment = Alignment.CenterVertically) {
-        LocusChip(stringResource(R.string.chat_readaloud_reading), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, tone = Tone.Brand, dot = true)
+        LocusChip(
+            stringResource(if (paused) R.string.chat_readaloud_paused else R.string.chat_readaloud_reading),
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite }, tone = if (paused) Tone.Neutral else Tone.Brand, dot = true,
+        )
         TextButton(onClick = onStop, contentPadding = PaddingValues(horizontal = Spacing.sm)) { Text(stringResource(R.string.chat_readaloud_stop)) }
     }
 }

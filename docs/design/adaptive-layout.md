@@ -33,7 +33,7 @@ The layout is Nav3's own scene API, with no extra library: `ListDetailSceneStrat
 
 **The open chat's row** on home, in All chats and in search results shows as selected: `ListRow(selected = true)`, on the scheme's secondary container inside its card, and TalkBack says "selected". `ListDetail.openChatId` picks it from the back stack: the top chat while it sits right above home and the two panes show. One screen at a time no row is marked and no row has a selected state, as before. While All chats is selecting chats, the checks show instead.
 
-**The soft keyboard lifts only the pane being typed in.** `ListDetailPanes` follows which pane holds focus and consumes the IME inset in the other (`consumeWindowInsets`), so typing in the chat lifts its composer while home's ask bar stays at the bottom, and the other way round. With focus in neither pane, neither is lifted. The dock's cap on its cards' height (`dockCardsMax`) still reads the keyboard's full height in both panes.
+**The soft keyboard lifts only the pane being typed in.** `ListDetailPanes` follows which pane holds focus and consumes the IME inset in the other (`consumeWindowInsets`), so typing in the chat lifts its composer while home's ask bar stays at the bottom, and the other way round. With focus in neither pane, neither is lifted. The dock's cards take a share of the height their own pane has left (`ChatDockFrame`), so they follow the same rule.
 
 **Deleting on home the chat open beside it** (its row menu, or a selection in All chats) closes it too (`AppNavigation.closeDeleted`), so the chat pane goes back to "Pick a chat" rather than saying the chat is gone. Home has no archive.
 

@@ -48,7 +48,7 @@ Best value first.
 
 **Chats and voice**
 - Cloud listening with your own provider and realtime voice (#897).
-- Read aloud that keeps playing with the phone locked, with pause and skip (#839).
+- Read aloud with the phone locked: lock-screen and headset controls (#839). The bar with pause and skip is built.
 - On-device speech with sherpa-onnx and Kokoro.
 - The render guard follow-ups (#734).
 

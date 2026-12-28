@@ -1,7 +1,6 @@
 package dev.locus.core.data.mcp
 
 import dev.locus.core.agent.ToolCallContext
-import dev.locus.core.agent.tools.ImageFiles
 import dev.locus.core.agent.tools.PreparedImage
 import dev.locus.core.data.images.AndroidImagePreparer
 import dev.locus.core.llm.Support
@@ -15,10 +14,6 @@ import io.modelcontextprotocol.kotlin.sdk.types.EmbeddedResource
 import io.modelcontextprotocol.kotlin.sdk.types.ImageContent
 import io.modelcontextprotocol.kotlin.sdk.types.ResourceLink
 import io.modelcontextprotocol.kotlin.sdk.types.TextContent
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import java.util.Base64
 import javax.inject.Inject
 
@@ -63,8 +58,10 @@ class McpReply(val text: String, val images: List<Part.Attachment>, val extras: 
  * is YES); otherwise they are the user's alone ([McpReply.extras]), so a provider that refuses images never gets
  * one because of what a server sent.
  */
-class McpPictures(private val decoder: PictureDecoder, private val store: ConnectorImages?, private val files: McpFiles? = null) {
+class McpPictures(decoder: PictureDecoder, store: ConnectorImages?, private val files: McpFiles? = null) {
     @Inject constructor(preparer: AndroidImagePreparer, store: ConnectorImages, files: McpFiles) : this(PictureDecoder.of(preparer), store, files)
+
+    private val intake = PictureIntake(decoder, store)
 
     /**
      * [blocks] for the call running in [call] (its chat and its model's vision; null: no chat, nothing is kept),
@@ -100,11 +97,11 @@ class McpPictures(private val decoder: PictureDecoder, private val store: Connec
         suspend fun add(data: String): String {
             n++
             return when (val outcome = picture(data, n, call?.conversationId)) {
-                is Outcome.NotShown -> {
+                is PictureIntake.Outcome.NotShown -> {
                     extras += ToolExtra.PictureNotShown(outcome.reason)
                     McpPictureText.notShown(n, outcome.reason)
                 }
-                is Outcome.Kept -> {
+                is PictureIntake.Outcome.Kept -> {
                     val sent = sees && budget.take(outcome.image.sizeBytes)
                     if (sent) images += outcome.image else extras += ToolExtra.Picture(outcome.image)
                     McpPictureText.kept(n, outcome.image, sent = sent, overBudget = sees && !sent)
@@ -113,58 +110,10 @@ class McpPictures(private val decoder: PictureDecoder, private val store: Connec
         }
     }
 
-    private sealed interface Outcome {
-        class Kept(val image: Part.Attachment) : Outcome
-        class NotShown(val reason: NotShownReason) : Outcome
-    }
-
     /** Picture [n] of a result, from its base64 [data]: kept for chat [chatId], or why not. */
-    private suspend fun picture(data: String, n: Int, chatId: String?): Outcome = when {
+    private suspend fun picture(data: String, n: Int, chatId: String?): PictureIntake.Outcome =
         // Past the count, nothing more is decoded.
-        n > ViewImages.MAX_IMAGES -> Outcome.NotShown(NotShownReason.TOO_MANY)
-        data.length > MAX_BASE64_CHARS -> Outcome.NotShown(NotShownReason.TOO_LARGE)
-        else -> checked(base64(data), n, chatId)
-    }
-
-    private suspend fun checked(bytes: ByteArray?, n: Int, chatId: String?): Outcome = when {
-        bytes == null -> Outcome.NotShown(NotShownReason.BROKEN)
-        bytes.size > MAX_PICTURE_BYTES -> Outcome.NotShown(NotShownReason.TOO_LARGE)
-        else -> ImageFiles.sniff(bytes.copyOf(minOf(bytes.size, ImageFiles.HEAD_BYTES)))?.takeIf { it in SHOWN }
-            ?.let { kept(bytes, it, n, chatId) }
-            ?: Outcome.NotShown(NotShownReason.UNSUPPORTED)
-    }
-
-    private suspend fun kept(bytes: ByteArray, mimeType: String, n: Int, chatId: String?): Outcome {
-        val prepared = DECODING.withLock { withContext(Dispatchers.IO) { prepare(bytes, mimeType) } }
-        val image = (prepared as? Prepared.Ready)?.image
-        val file = if (image == null) null else chatId?.let { store?.save(it, image) }
-        // Locus's own name: nothing the server sent becomes a name or a path.
-        val name = "image-$n" + if (image?.mimeType == "image/png") ".png" else ".jpg"
-        return when {
-            prepared is Prepared.Refused -> Outcome.NotShown(prepared.reason)
-            image == null || file == null -> Outcome.NotShown(NotShownReason.STORAGE_FULL)
-            else -> Outcome.Kept(Part.Attachment(name, image.mimeType, file.path, name, image.bytes.size.toLong(), image.width, image.height))
-        }
-    }
-
-    private sealed interface Prepared {
-        class Ready(val image: PreparedImage) : Prepared
-        class Refused(val reason: NotShownReason) : Prepared
-    }
-
-    /** Its size from the header first: a picture over [MAX_PIXELS] is refused before any pixel is decoded. */
-    private fun prepare(bytes: ByteArray, mimeType: String): Prepared {
-        val size = runCatching { decoder.size(bytes) }.getOrNull()
-        return when {
-            size == null -> Prepared.Refused(NotShownReason.BROKEN)
-            size.first.toLong() * size.second > MAX_PIXELS -> Prepared.Refused(NotShownReason.TOO_LARGE)
-            // Anything thrown, an OutOfMemoryError included, costs this picture only.
-            else -> runCatching { decoder.prepare(bytes, mimeType) }.fold(
-                onSuccess = { if (it.bytes.size > ImageFiles.MAX_BYTES) Prepared.Refused(NotShownReason.TOO_LARGE) else Prepared.Ready(it) },
-                onFailure = { Prepared.Refused(if (it is OutOfMemoryError) NotShownReason.TOO_LARGE else NotShownReason.BROKEN) },
-            )
-        }
-    }
+        if (n > ViewImages.MAX_IMAGES) PictureIntake.Outcome.NotShown(NotShownReason.TOO_MANY) else intake.keep(data, n, chatId)
 
     companion object {
         /** The most a picture may be once its base64 is decoded. */
@@ -176,11 +125,8 @@ class McpPictures(private val decoder: PictureDecoder, private val store: Connec
         /** The most pixels a picture may have, read from its header (a 7000 × 7000 photo is 49 million). */
         const val MAX_PIXELS = 50_000_000L
 
-        /** The types shown here, by their bytes ([ImageFiles.sniff]): no SVG or HTML, nor BMP, HEIF or AVIF. */
+        /** The types shown here, by their bytes ([dev.locus.core.agent.tools.ImageFiles.sniff]): no SVG or HTML, nor BMP, HEIF or AVIF. */
         val SHOWN = setOf("image/png", "image/jpeg", "image/gif", "image/webp")
-
-        /** One picture decodes at a time, across every call. */
-        private val DECODING = Mutex()
 
         /** [data] decoded; base64 broken over lines is read too. Null when it isn't base64. */
         internal fun base64(data: String): ByteArray? = runCatching { Base64.getDecoder().decode(data) }.getOrNull()
@@ -216,8 +162,10 @@ internal object McpPictureText {
         NotShownReason.TOO_LARGE -> "larger than 10 MB or 50 million pixels"
         NotShownReason.BROKEN -> "it can't be read"
         NotShownReason.UNSUPPORTED -> "a type Locus doesn't show (it shows PNG, JPEG, GIF and WebP)"
+        NotShownReason.ADDRESS_ONLY -> "only an address for it came"
         NotShownReason.TOO_MANY -> "more than ${ViewImages.MAX_IMAGES} pictures in one result"
         NotShownReason.STORAGE_FULL -> "Locus couldn't keep a copy of it"
+        NotShownReason.CHAT_FULL -> "this chat's space for pictures is full"
     }
 
     /** Content that isn't text or a picture: shown to nobody in this version, said plainly. */

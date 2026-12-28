@@ -23,6 +23,10 @@ internal data class VoiceWords(
     val nothingHeard: String = "Didn't hear anything. Tap to talk",
     val noteAck: String = "Got it. Locus will read that after this step.",
     val noReply: String = "The task ended without a reply to read.",
+    /** A reply of pictures alone. */
+    val pictureReply: String = "The reply is a picture. It's on the screen.",
+    /** The same when Locus couldn't show any of them. */
+    val pictureNotShown: String = "The reply was a picture, but Locus couldn't show it. The screen says why.",
     val micNeeded: String = "Voice mode needs the microphone. Allow it, then tap to try again.",
     val pausedTransient: String = "Paused while another app uses audio. Locus goes on when it's done.",
     val pausedFocus: String = "Paused because another app is playing audio. Tap to go on.",
@@ -197,6 +201,8 @@ private fun sessionWords(resources: Resources, words: VoiceWords): VoiceWords {
         nothingHeard = s(R.string.chat_voice_say_nothing_heard),
         noteAck = s(R.string.chat_voice_say_note_ack),
         noReply = s(R.string.chat_voice_say_no_reply),
+        pictureReply = s(R.string.chat_voice_picture_reply),
+        pictureNotShown = s(R.string.chat_voice_picture_not_shown),
         micNeeded = s(R.string.chat_voice_say_mic_needed),
         pausedTransient = s(R.string.chat_voice_say_paused_transient),
         pausedFocus = s(R.string.chat_voice_say_paused_focus),

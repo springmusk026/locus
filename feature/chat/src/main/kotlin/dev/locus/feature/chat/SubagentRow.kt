@@ -273,7 +273,10 @@ private fun SubagentTranscriptSheet(
                     is Entry.Task -> TaskBlock(entry.text, stringResource(if (entry.followUp) R.string.chat_helper_follow_up else R.string.chat_helper_task))
                     is Entry.Note -> TaskBlock(entry.text, stringResource(R.string.chat_helper_your_note))
                     is Entry.Continued -> ContinuedDivider()
-                    is Entry.Said -> AssistantMarkdown(entry.text)
+                    is Entry.Said -> androidx.compose.foundation.layout.Column {
+                        if (entry.text.isNotBlank()) AssistantMarkdown(entry.text)
+                        ReplyPicturesView(entry.pictures)
+                    }
                     is Entry.Call -> TranscriptCall(entry)
                 }
             }
@@ -397,7 +400,7 @@ internal sealed interface Entry {
 
     /** A note the user sent with Steer while the helper worked. */
     data class Note(override val key: String, val text: String) : Entry
-    data class Said(override val key: String, val text: String) : Entry
+    data class Said(override val key: String, val text: String, val pictures: List<dev.locus.core.model.ToolExtra> = emptyList()) : Entry
     data class Call(override val key: String, val name: String, val argumentsJson: String, val result: Part.ToolResult?) : Entry
 }
 
@@ -417,7 +420,7 @@ internal fun transcriptEntries(messages: List<Message>): List<Entry> {
                     add(Entry.Task(m.id, it, followUp = tasks > 1))
                 }
                 Role.ASSISTANT -> {
-                    if (m.text.isNotBlank()) add(Entry.Said(m.id, m.text))
+                    if (m.text.isNotBlank() || m.replyPictures.isNotEmpty()) add(Entry.Said(m.id, m.text, m.replyPictures))
                     m.toolCalls.forEach { c -> add(Entry.Call("${m.id}:${c.id}", c.name, c.argumentsJson, results[dev.locus.core.model.ToolPairs.key(m.id, c.id)])) }
                 }
                 Role.TOOL -> Unit

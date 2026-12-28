@@ -174,6 +174,15 @@ sealed interface ChatEvent {
     data class Completed(val turn: AssistantTurn) : ChatEvent
 
     /**
+     * A whole picture in the reply, as it arrived (docs/design/reply-pictures.md): untrusted, its type and size not yet
+     * checked. [base64] is null when the reply only named an address for it, which nothing opens.
+     */
+    data class Picture(val base64: String?) : ChatEvent {
+        /** Never the data: events end up in logs and test failures. */
+        override fun toString() = "Picture(${base64?.length} characters)"
+    }
+
+    /**
      * What the request has used so far, before it completes (Anthropic's `message_start` reports the whole input). The
      * agent loop counts it when the attempt fails after this, since the provider bills it all the same (#529); a
      * completed turn's own [AssistantTurn.usage] replaces it.
@@ -250,6 +259,10 @@ class LlmException(
      */
     fun withMessage(message: String, cause: Throwable? = this.cause, retryAfterMs: Long? = this.retryAfterMs, rawBody: String? = this.rawBody): LlmException =
         LlmException(message, httpStatus, retryable, cause, kind, retryAfterMs, rawBody, errorCode, requestId, responseId, text)
+
+    /** This failure as one that isn't tried again, here or with a backup model. */
+    fun asFinal(): LlmException =
+        LlmException(message.orEmpty(), httpStatus, retryable = false, cause, LlmFailure.OTHER, retryAfterMs, rawBody, errorCode, requestId, responseId, text)
 
     /** This failure with the request's ids filled in where it had none. */
     fun withIds(requestId: String?, responseId: String? = null): LlmException =

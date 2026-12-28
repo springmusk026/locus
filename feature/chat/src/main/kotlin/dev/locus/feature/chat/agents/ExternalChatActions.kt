@@ -234,7 +234,7 @@ internal class TranscriptParts(
     val agentName: String,
     val changeActions: ChangeActions,
     val extras: TranscriptExtras,
-    val readAloud: dev.locus.feature.chat.ReadAloud,
+    val readAloud: dev.locus.feature.chat.ChatReadAloud,
     /** The links' context outside a reply (who the user named): a reply sets whether it read outside content. */
     val links: dev.locus.feature.chat.LinkContext,
     val live: LiveParts,

@@ -1,6 +1,7 @@
 package dev.locus.core.model
 
 import kotlinx.serialization.Serializable
+import kotlin.math.roundToInt
 
 /**
  * Settings → Voice (docs/design/voice-mode.md). The phone's voice and speech engine are Android's
@@ -39,6 +40,14 @@ data class VoiceSettings(
     companion object {
         const val MIN_RATE = 0.5f
         const val MAX_RATE = 2.0f
+        private const val RATE_STEP = 0.25f
+        private const val PERCENT = 100
+
+        /** The speeds offered, slowest first: the slider's stops in Settings and the reading bar's choices. */
+        val RATES: List<Float> = generateSequence(MIN_RATE) { it + RATE_STEP }.takeWhile { it <= MAX_RATE }.toList()
+
+        /** "1×", "1.25×". */
+        fun rateLabel(rate: Float): String = "${(rate * PERCENT).roundToInt() / PERCENT.toFloat()}".removeSuffix(".0") + "×"
     }
 }
 

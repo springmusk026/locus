@@ -79,6 +79,7 @@ import dev.locus.core.data.lock.AppLock
 import dev.locus.core.ui.AppLockGate
 import dev.locus.core.terminal.TerminalSessions
 import javax.inject.Inject
+import dev.locus.feature.chat.ReadAloudHost
 import dev.locus.feature.onboarding.OnboardingGateViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
@@ -270,10 +271,11 @@ class MainActivity : ComponentActivity() {
  * home and the chats show it themselves, and screens with their own bottom controls (terminal, browser) don't. The
  * banner takes its own room, so it never covers a screen's last rows: while it shows the screen above it ends there
  * (the navigation bar is the banner's). It steps aside while the keyboard is open, so it never sits over a field.
+ * Over all of it, at the top, the bar of a reply being read aloud (docs/design/voice-mode.md, "Read aloud").
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun WithWaitingBanner(route: NavKey?, onOpen: (String) -> Unit, content: @Composable () -> Unit) {
+private fun WithWaitingBanner(route: NavKey?, onOpen: (String) -> Unit, content: @Composable () -> Unit) = ReadAloudHost(onOpenChat = onOpen) {
     val waiting = dev.locus.feature.chat.appWaitingBannerState()
     val banner = waiting.takeIf { waitingBannerShown(route) && !WindowInsets.isImeVisible }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), horizontalAlignment = Alignment.CenterHorizontally) {

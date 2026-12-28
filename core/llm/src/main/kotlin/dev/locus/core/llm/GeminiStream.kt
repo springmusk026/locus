@@ -21,6 +21,9 @@ import kotlinx.serialization.json.put
  * https://aistudio.google.com/docs/thought-signatures.md?generate-content=true). So streamed text pieces are joined
  * only while neither carries a signature, and a part with a signature is kept even when its text is empty (the guide:
  * "the model may return the thought signature in a part with an empty text content part").
+ *
+ * A picture is reported as it comes ([ChatEvent.Picture]) and not kept: a note stands in its place
+ * ([ReplyPictureData]). Any other part that isn't text or a call (a sound, say) is kept for replay only, as before.
  */
 internal class GeminiStream(
     private val provider: String,
@@ -35,6 +38,12 @@ internal class GeminiStream(
     private val calls = mutableListOf<Part.ToolCall>()
     private val seen = HashSet(usedIds)
     private val idPrefix = CallIds.replyPrefix()
+
+    /** The reply's text so far, thoughts and pictures left out. */
+    private val answer = StringBuilder()
+
+    /** A picture came after some text, and no text since. */
+    private var afterPicture = false
     private var finishReason: String? = null
     private var finishMessage: String? = null
     private var blockReason: String? = null
@@ -79,6 +88,12 @@ internal class GeminiStream(
                 events += ChatEvent.ToolCallStarted(callFrom(call).id, call.string("name").orEmpty())
             }
             text != null -> addText(part, text, events)
+            ReplyPictureData.gemini(part) -> {
+                ReplyPictureData.withoutGemini(listOf(part)).forEach { parts += Built(it, null) }
+                if (ReplyPictureData.thought(part)) return
+                afterPicture = answer.isNotBlank()
+                events += ChatEvent.Picture((part["inlineData"] as? JsonObject)?.string("data").orEmpty())
+            }
             else -> parts += Built(part, null)
         }
     }
@@ -92,7 +107,15 @@ internal class GeminiStream(
             text.isEmpty() && incoming.joinable -> return
             else -> parts += incoming.also { it.text!!.appendCapped(text, StreamLimits.Default.textChars, "a reply's text") }
         }
-        if (text.isNotEmpty()) events += if (incoming.thought) ChatEvent.ReasoningDelta(text) else ChatEvent.TextDelta(text)
+        if (text.isNotEmpty()) events += if (incoming.thought) ChatEvent.ReasoningDelta(text) else ChatEvent.TextDelta(answered(text))
+    }
+
+    /** [text] as the reply's next words: a new paragraph after a picture, since the pictures are shown under the text. */
+    private fun answered(text: String): String {
+        val next = if (afterPicture && !text.startsWith("\n")) "\n\n$text" else text
+        afterPicture = false
+        answer.append(next)
+        return next
     }
 
     /** The call [call] is, with the API's id when it gave one the chat hasn't used, else a fresh one. */
@@ -118,10 +141,9 @@ internal class GeminiStream(
 
     fun finish(): AssistantTurn {
         val built = parts.map { it.build() }
-        val text = built.filter { (it["thought"] as? JsonPrimitive)?.booleanOrNull != true }.mapNotNull { it.string("text") }.joinToString("")
         val refused = blockReason ?: finishReason?.takeIf(GeminiErrors::blocked)
         return AssistantTurn(
-            text = text,
+            text = answer.toString(),
             toolCalls = calls.toList(),
             stopReason = if (blockReason != null) StopReason.REFUSAL else GeminiErrors.stopReason(finishReason, calls.isNotEmpty()),
             format = ApiFormat.GEMINI,

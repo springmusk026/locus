@@ -52,7 +52,7 @@ A published page opens a small sheet: its address, Copy, Share, Open, **Unpublis
 - **Who said what**: "You" and "Locus" turns, the chat's title, its date and "Published from Locus". The words come from string resources, so the page is in the app's language (`lang` is set to it).
 - **Steps** are one line each (the chat's own labels, `ChatExport.stepLabel`, which already blanks `password=…`-style arguments), in a muted list. With **Include tool results**, each step is a `<details>` with its result (scrubbed, escaped, cut at 4,000 characters) and any pictures it showed.
 - **Never on the page**: reasoning, the system prompt, memory (a `memory_*` step reads "Used memory", without what was searched or saved, and its result says "Memory isn't published." even with tool results on), helper transcripts, receipts, provider drafts, and branch controls.
-- **Pictures**: images the user attached (and, with tool results, images a tool showed) go in as `data:` URLs, PNG, JPEG, GIF or WebP up to 3 MB each. Other attachments are listed by name.
+- **Pictures**: images the user attached (and, with tool results, images a tool showed) go in as `data:` URLs, PNG, JPEG, GIF or WebP up to 3 MB each. A picture in a model's own reply that is larger goes on as a scaled copy, or by name ([reply-pictures.md](reply-pictures.md)). Other attachments are listed by name.
 - **Design**: neutral system fonts, greys and one link colour; light and dark through `prefers-color-scheme`; readable at phone width; no script that runs (the one script element is JSON-LD, a data block).
 
 ### Escaping and sanitising (in this order)

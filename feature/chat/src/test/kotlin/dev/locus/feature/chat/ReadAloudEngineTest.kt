@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.os.Looper
 import android.speech.tts.TextToSpeech
 import androidx.test.core.app.ApplicationProvider
+import dev.locus.core.model.VoiceSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -45,6 +46,8 @@ class ReadAloudEngineTest {
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val first = ReadingReply("chat", "r1")
+    private val second = ReadingReply("chat", "r2")
     private val reports = mutableListOf<String>()
     private val readAloud = ReadAloud(context, scope) { reports += it }
 
@@ -66,7 +69,7 @@ class ReadAloudEngineTest {
             },
         )
         ShadowTextToSpeech.addLanguageAvailability(Locale.US)
-        readAloud.start("r1", reply)
+        readAloud.start(first, reply, VoiceSettings())
         waitUntil { ShadowTextToSpeech.getLastTextToSpeechInstance() != null }
         val engine = ShadowTextToSpeech.getLastTextToSpeechInstance()
         shadowOf(engine).onInitListener.onInit(TextToSpeech.SUCCESS)
@@ -86,8 +89,8 @@ class ReadAloudEngineTest {
     @Test
     fun `an engine that dies while it reads doesn't leave Reading there for ever`() {
         val engine = read(TextToSpeech.SUCCESS)
-        assertEquals("r1", readAloud.reading)
-        shadowOf(engine).utteranceProgressListener.onStart("locus-2-0")
+        assertEquals(first, readAloud.reading)
+        shadowOf(engine).utteranceProgressListener.onStart("locus-1-0")
         // It has begun, so it doesn't get the 15 seconds of a voice that may still be loading.
         passes(6)
         assertLetGo(engine)
@@ -97,11 +100,11 @@ class ReadAloudEngineTest {
     fun `a finished piece of a long reply starts the wait again`() {
         val engine = read(TextToSpeech.SUCCESS, "Hello there. ".repeat(TextToSpeech.getMaxSpeechInputLength() / 10))
         val listener = shadowOf(engine).utteranceProgressListener
-        listener.onStart("locus-2-0")
+        listener.onStart("locus-1-0")
         passes(4)
-        listener.onDone("locus-2-0")
+        listener.onDone("locus-1-0")
         passes(3)
-        assertEquals("r1", readAloud.reading)
+        assertEquals(first, readAloud.reading)
         passes(3)
         assertLetGo(engine)
     }
@@ -110,11 +113,11 @@ class ReadAloudEngineTest {
     fun `a late error of one reply doesn't stop the next`() {
         val engine = read(TextToSpeech.SUCCESS)
         // Waits for the main thread, where the user starts the next reply first.
-        shadowOf(engine).utteranceProgressListener.onError("locus-2-0", TextToSpeech.ERROR)
+        shadowOf(engine).utteranceProgressListener.onError("locus-1-0", TextToSpeech.ERROR)
         EndedEngine.asked = false
-        readAloud.start("r2", "And hello again.")
+        readAloud.start(second, "And hello again.", VoiceSettings())
         waitUntil { EndedEngine.asked }
-        assertEquals("r2", readAloud.reading)
+        assertEquals(second, readAloud.reading)
         assertEquals(emptyList(), reports)
     }
 

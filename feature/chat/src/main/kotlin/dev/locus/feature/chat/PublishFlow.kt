@@ -95,6 +95,7 @@ class PublishViewModel @Inject constructor(
     private val service: PublishService,
     /** Reads the chat's pictures without following a link a Linux program put in their place (#597). */
     private val attachments: dev.locus.core.data.repository.AttachmentFiles,
+    private val preparer: dev.locus.core.data.images.AndroidImagePreparer,
 ) : ViewModel() {
     private val _ui = MutableStateFlow(PublishUi())
     internal val ui: StateFlow<PublishUi> = _ui.asStateFlow()
@@ -226,6 +227,7 @@ class PublishViewModel @Inject constructor(
                 val page = ChatPage.build(
                     source.title, source.date, source.items, labels, includeToolResults, scrubber,
                     image = { dataUrl(it, attachments) }, lang = java.util.Locale.getDefault().toLanguageTag(),
+                    replyImage = { replyDataUrl(it, attachments, preparer) },
                 )
                 Triple(page.html, page.removed, page.images)
             }
@@ -249,10 +251,25 @@ class PublishViewModel @Inject constructor(
             val file = File(a.path)
             val type = a.mimeType.lowercase().takeIf { it in IMAGE_TYPES }
             val bytes = if (type != null && file.isFile && file.length() <= MAX_IMAGE_BYTES) reader.read(file, MAX_IMAGE_BYTES) else null
-            return bytes?.let { "data:$type;base64," + Base64.getEncoder().encodeToString(it) }
+            return bytes?.let { dataUrl(type.orEmpty(), it) }
         }
 
+        private fun dataUrl(type: String, bytes: ByteArray) = "data:$type;base64," + Base64.getEncoder().encodeToString(bytes)
+
+        /**
+         * A model's own picture: kept at full size, it may be over the page's 3 MB, and then goes on as the scaled copy
+         * view_image would get, with the AI mark again ([dev.locus.core.agent.publish.AiPictureMark]). Null when that is
+         * too large too, or can't be made.
+         */
+        fun replyDataUrl(a: Part.Attachment, reader: dev.locus.core.llm.AttachmentReader, preparer: dev.locus.core.agent.tools.ImagePreparer): String? =
+            dataUrl(a, reader) ?: reader.read(File(a.path), MAX_REPLY_BYTES)
+                ?.let { whole -> runCatching { preparer.prepare(whole, a.mimeType) }.getOrNull() }
+                ?.let { small -> dataUrl(small.mimeType, dev.locus.core.agent.publish.AiPictureMark.mark(small.bytes)).takeIf { small.bytes.size <= MAX_IMAGE_BYTES } }
+
         private const val MAX_IMAGE_BYTES = 3L * 1024 * 1024
+
+        /** The most a kept picture of a reply is, with room for its mark. */
+        private const val MAX_REPLY_BYTES = dev.locus.core.data.mcp.McpPictures.MAX_PICTURE_BYTES + 64L * 1024
         private val IMAGE_TYPES = setOf("image/png", "image/jpeg", "image/gif", "image/webp")
     }
 }

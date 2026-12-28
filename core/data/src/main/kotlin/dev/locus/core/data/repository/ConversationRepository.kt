@@ -76,6 +76,8 @@ class ConversationRepository @Inject constructor(
      * fork's copied messages may still show the deleted chat's. Null in tests without them.
      */
     private val connectorImages: dev.locus.core.data.mcp.ConnectorImages? = null,
+    /** Keeps the pictures in models' replies (docs/design/reply-pictures.md). Null in tests without them. */
+    private val replyPictures: dev.locus.core.data.mcp.ReplyPictureStore? = null,
 ) : TranscriptStore {
 
     /** A project's name, for a memory write's approval card (docs/design/memory-approval.md); null when unknown. */
@@ -730,6 +732,9 @@ class ConversationRepository @Inject constructor(
     }
 
     override suspend fun record(entry: AuditEntry) = audit.insert(entry.toEntity())
+
+    override suspend fun keepPicture(conversationId: String, base64: String, n: Int): dev.locus.core.model.ToolExtra =
+        replyPictures?.keep(conversationId, base64, n) ?: super.keepPicture(conversationId, base64, n)
 
     /** Deleted: its run stops at the next write or card ([dev.locus.core.agent.ChatDeleted]). */
     override suspend fun gone(conversationId: String): Boolean = conversations.get(conversationId) == null

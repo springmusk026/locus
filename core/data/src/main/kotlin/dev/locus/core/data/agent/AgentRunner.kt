@@ -2928,13 +2928,13 @@ class AgentRunner @Inject constructor(
             if (event.message.role == Role.USER) queue.delivered(conversationId, event.message.id)
             helperReports.storedIn(event.message)
             // This run's latest reply: what it answers with if it ends here.
-            if (event.message.role == Role.ASSISTANT) runRecords[conversationId]?.reply = event.message.text.ifBlank { null }
+            if (event.message.role == Role.ASSISTANT) runRecords[conversationId]?.reply = event.message.text.ifBlank { dev.locus.core.model.ReplyPictures.inWords(event.message.replyPictures) }
             checklist.ran(event.message)?.let { todos -> update(conversationId) { it.copy(todos = todos.ifEmpty { null }) } }
             synchronized(stream) {
                 publish(stream::flush)
                 stream.clearText()
                 // An empty answer keeps only its reasoning: what an earlier attempt said still has no reply.
-                val replied = event.message.role != Role.ASSISTANT || event.message.text.isNotBlank() || event.message.toolCalls.isNotEmpty()
+                val replied = event.message.role != Role.ASSISTANT || event.message.hasReply
                 if (replied) half.stored(event.message.id) else half.movedAfter(event.message.id)
                 if (event.message.role == Role.ASSISTANT) {
                     // The saved turn now carries its reasoning ("Thought for Ns"); drop the live block.

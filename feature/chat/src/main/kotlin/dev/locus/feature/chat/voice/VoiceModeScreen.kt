@@ -90,9 +90,11 @@ import dev.locus.core.designsystem.OrbHold
 import dev.locus.core.designsystem.VoiceOrb
 import dev.locus.core.designsystem.VoiceSizes
 import androidx.compose.ui.platform.LocalDensity
+import dev.locus.core.data.speech.VoiceFocus
 import dev.locus.core.designsystem.screenContentPadding
 import dev.locus.core.model.VoicePause
 import dev.locus.core.model.VoiceSettings
+import dev.locus.feature.chat.LocalReadAloud
 import dev.locus.feature.chat.ChatItem
 import dev.locus.feature.chat.ChatUiState
 import dev.locus.feature.chat.R
@@ -123,7 +125,7 @@ internal fun voiceView(state: ChatUiState, words: VoiceWords = VoiceWords()): Vo
         },
         questionId = question?.key,
         replyKey = reply?.key,
-        replyText = reply?.text,
+        replyText = reply?.let { r -> r.text.ifBlank { if (dev.locus.core.model.ReplyPictures.anyShown(r.pictures)) words.pictureReply else words.pictureNotShown } },
         activeTool = state.run.activeTool,
         error = state.run.error,
         clockAsked = state.items.lastOrNull { it is ChatItem.ToolCall && it.askedClock }?.key,
@@ -241,9 +243,11 @@ private fun VoiceLoop(
     LaunchedEffect(view) { session.onAgent(view) }
     val front = LocalAppInFront.current
     val unsent = rememberUnsent(session)
+    val aloud = LocalReadAloud.current
     DisposableEffect(parts) {
         // Dictation in the box under it lets go of the recognizer first.
         MicTurn.giveWay()
+        aloud?.stop()
         session.onAgent(view)
         parts.mouth.rate = settings.rate
         parts.ears.language = listenIn
@@ -318,7 +322,7 @@ private fun rememberVoiceParts(settings: VoiceSettings, agent: VoiceAgent, extra
         var holder: VoiceSession? = null
         val ears = SystemEars(context, words) { holder }
         val mouth = SystemMouth(context, words, language) { holder }
-        val focus = VoiceFocus.of(context) { holder }
+        val focus = voiceModeFocus(context) { holder }
         val either = OwnMouth(mouth, own, scope, words.speech.secret) { holder?.spoken(it) }
         val session = VoiceSession(ears, either, forwardingAgent { agentNow.value }, System::currentTimeMillis, settings, words, extras.rules)
         holder = session

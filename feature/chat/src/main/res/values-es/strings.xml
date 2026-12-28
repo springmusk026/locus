@@ -1125,6 +1125,18 @@
     <string name="chat_readaloud_failed">No se pudo leer esta respuesta en voz alta.</string>
     <string name="chat_readaloud_reading">Leyendo…</string>
     <string name="chat_readaloud_stop">Detener</string>
+    <!-- The reading bar on top of every screen (ReadAloudBar.kt). player: %1$s is the chat's title. part: which paragraph is read, of how many. -->
+    <string name="chat_readaloud_paused">En pausa</string>
+    <string name="chat_readaloud_player">Lectura en voz alta: %1$s</string>
+    <string name="chat_readaloud_part">%1$d de %2$d</string>
+    <string name="chat_readaloud_part_spoken">Párrafo %1$d de %2$d</string>
+    <string name="chat_readaloud_pause">Pausar la lectura</string>
+    <string name="chat_readaloud_resume">Seguir leyendo</string>
+    <string name="chat_readaloud_back">Retroceder un párrafo</string>
+    <string name="chat_readaloud_forward">Avanzar un párrafo</string>
+    <string name="chat_readaloud_speed">Velocidad de lectura: %1$s</string>
+    <string name="chat_readaloud_close">Detener la lectura en voz alta</string>
+    <string name="chat_readaloud_open_chat">Abrir el chat</string>
     <string name="chat_receipt_show_details">Mostrar detalles de la ejecución</string>
     <string name="chat_receipt_task">Tarea: %1$s</string>
     <string name="chat_receipt_title">Detalles de la ejecución</string>
@@ -3050,6 +3062,20 @@
         <item quantity="many">%1$d imágenes no se muestran: Locus no pudo guardar una copia</item>
         <item quantity="other">%1$d imágenes no se muestran: Locus no pudo guardar una copia</item>
     </plurals>
+    <plurals name="chat_tool_pictures_chat_full">
+        <item quantity="one">%1$d imagen no se muestra: el espacio de este chat para imágenes está lleno</item>
+        <item quantity="many">%1$d imágenes no se muestran: el espacio de este chat para imágenes está lleno</item>
+        <item quantity="other">%1$d imágenes no se muestran: el espacio de este chat para imágenes está lleno</item>
+    </plurals>
+    <plurals name="chat_reply_pictures_address_only">
+        <item quantity="one">%1$d imagen no se muestra: el proveedor envió una dirección web y Locus no la abre</item>
+        <item quantity="many">%1$d imágenes no se muestran: el proveedor envió direcciones web y Locus no las abre</item>
+        <item quantity="other">%1$d imágenes no se muestran: el proveedor envió direcciones web y Locus no las abre</item>
+    </plurals>
+    <string name="chat_reply_picture_not_sent_back">El modelo no vuelve a ver esta imagen. Para pedir cambios, guárdala y adjúntala.</string>
+    <string name="chat_reply_pictures_not_sent_back">El modelo no vuelve a ver estas imágenes. Para pedir cambios, guárdalas y adjúntalas.</string>
+    <string name="chat_voice_picture_reply">La respuesta es una imagen. Está en la pantalla.</string>
+    <string name="chat_voice_picture_not_shown">La respuesta era una imagen, pero Locus no pudo mostrarla. En la pantalla se explica por qué.</string>
     <string name="chat_tool_links_heading">Enlaces del servidor. Locus no los abrió.</string>
     <string name="chat_tool_link_open">Abrir enlace</string>
     <string name="chat_tool_link_label">%1$s, enlace, %2$s</string>

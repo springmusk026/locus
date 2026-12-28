@@ -202,13 +202,14 @@ class TestGraph(
 
     /** Reads MCP pictures' sizes and prepares them; nothing decodes on the JVM, so tests that need it set their own. */
     var pictureDecoder: dev.locus.core.data.mcp.PictureDecoder = dev.locus.core.data.mcp.PictureDecoder.NONE
+    private val currentDecoder = object : dev.locus.core.data.mcp.PictureDecoder {
+        override fun size(bytes: ByteArray) = pictureDecoder.size(bytes)
+        override fun prepare(bytes: ByteArray, mimeType: String) = pictureDecoder.prepare(bytes, mimeType)
+    }
     val mcp = McpClients(
         home, secretResolver, mcpSignIn, localMcp, okhttp3.OkHttpClient(), keyOrigins, mcpPins,
         dev.locus.core.data.mcp.McpPictures(
-            object : dev.locus.core.data.mcp.PictureDecoder {
-                override fun size(bytes: ByteArray) = pictureDecoder.size(bytes)
-                override fun prepare(bytes: ByteArray, mimeType: String) = pictureDecoder.prepare(bytes, mimeType)
-            },
+            currentDecoder,
             connectorImages,
             mcpFiles,
         ),
@@ -232,6 +233,7 @@ class TestGraph(
         externalChats = daos.externalAgentChatDao,
         windowRule = { p, m -> (chatWindowRule ?: dev.locus.core.data.repository.ModelChatWindowRule(settingsRepository, directory)).contextWindow(p, m) },
         connectorImages = connectorImages,
+        replyPictures = dev.locus.core.data.mcp.ReplyPictureStore(currentDecoder, connectorImages),
     )
     val library = LibraryRepository(home, secrets, mcp, mcpSignIn, linux, httpClient, secretResolver, context, io, daos.conversationDao, daos.projectDao, keyOrigins)
     val ssh = SshService(settingsRepository)

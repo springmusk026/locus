@@ -155,8 +155,8 @@ class McpPicturesTest {
     @Test
     fun `a chat's space is bounded, and a call outside a chat keeps nothing`() = runBlocking {
         val full = pictures(store(max = 10)).read(listOf(image(Pictures.png(5, 5))), call(Support.YES))
-        assertEquals(listOf(ToolExtra.PictureNotShown(NotShownReason.STORAGE_FULL)), full.extras)
-        assertEquals("[Image 1: not shown, Locus couldn't keep a copy of it.]", full.text)
+        assertEquals(listOf(ToolExtra.PictureNotShown(NotShownReason.CHAT_FULL)), full.extras)
+        assertEquals("[Image 1: not shown, this chat's space for pictures is full.]", full.text)
         val nowhere = pictures().read(listOf(image(Pictures.png(5, 5))), null)
         assertEquals(listOf(ToolExtra.PictureNotShown(NotShownReason.STORAGE_FULL)), nowhere.extras)
         // A chat id that isn't one never becomes a folder.
@@ -193,7 +193,7 @@ class McpPicturesTest {
         assertEquals("[A sound the server returned; not shown]\n[A link the server returned; not shown]", reply.text)
     }
 
-    private object NoRows : KeptPictureRows {
+    internal object NoRows : KeptPictureRows {
         override suspend fun existing(chatIds: List<String>) = chatIds.toSet()
         override suspend fun mentioning(fragment: String) = emptyList<String>()
     }
