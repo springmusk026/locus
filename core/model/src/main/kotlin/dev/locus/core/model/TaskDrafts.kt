@@ -38,7 +38,7 @@ object TaskDrafts {
         "weekly" to ScheduleIntervals.WEEKLY,
     )
 
-    private val BREAKS = Regex("[\\p{Cc}\\s]+")
+    private val BREAKS = Regex("[\\p{Cc}\\s\\p{Zl}\\p{Zp}]+")
 
     private val CLOCK = Regex("""^([01]?\d|2[0-3]):([0-5]\d)$""")
 

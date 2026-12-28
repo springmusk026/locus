@@ -165,7 +165,7 @@ private val toolLabels: Map<String, ToolCall.() -> ToolLabelText> = buildMap {
     on("device_email") { say(ToolPhrase.DRAFT_EMAIL, arg("to")) }
     on("device_sms") { say(ToolPhrase.DRAFT_SMS, arg("to")) }
     on("device_dial") { say(ToolPhrase.OPEN_DIALER, arg("number")) }
-    on(DeviceIntegrations.DIRECTIONS) { say(if (opt("navigate") == "true") ToolPhrase.ASK_NAVIGATION else ToolPhrase.OPEN_MAP, arg("place")) }
+    on(DeviceIntegrations.DIRECTIONS) { say(if (opt("navigate") == "true") ToolPhrase.ASK_NAVIGATION else ToolPhrase.OPEN_MAP, TaskDrafts.oneLine(arg("place"))) }
     on(DeviceIntegrations.PLAY_MEDIA) { MusicWords.of(this::opt).ifEmpty { null }?.let { say(ToolPhrase.ASK_MUSIC, it) } ?: say(ToolPhrase.ASK_MUSIC_ANY) }
     on("device_open_url") { say(ToolPhrase.OPEN, arg("url")) }
     on("device_open_app") { say(ToolPhrase.OPEN, arg("name")) }

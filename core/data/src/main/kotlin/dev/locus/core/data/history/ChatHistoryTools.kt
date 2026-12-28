@@ -146,7 +146,7 @@ internal class ChatHistoryRead(
             .integer("max_chars", "Return at most this many characters. Default 12000.")
             .integer("offset", "Start at this entry number and read forward (to page through a long chat). Leave out to read the end. With query: search from this entry on.")
             .integer("entry_offset", "With offset: skip this many characters of that entry, to read on in one that was cut.")
-            .boolean("include_tool_results", "Also show what tools returned (each cut to $RESULT_CHARS characters); with query, search it too. Default false.")
+            .boolean("include_tool_results", "Also show what tools returned (each cut to $RESULT_CHARS characters, except in the entry at offset); with query, search it too. Default false.")
             .build(),
     )
 
@@ -163,10 +163,13 @@ internal class ChatHistoryRead(
         val history = conversations.history(id)
         val numbers = history.withIndex().associate { (i, m) -> m.id to i }
         val scrub = scrubber()
-        fun shown(i: Int): String? = entry(i, history[i], if (withResults) RESULT_CHARS else null, numbers, scrub)?.let(scrub::scrub)
+        // The entry a page starts at is whole, or what a query finds deep in a tool's output couldn't be read.
+        fun shown(i: Int): String? =
+            entry(i, history[i], if (!withResults) null else if (i == offset) Int.MAX_VALUE else RESULT_CHARS, numbers, scrub)?.let(scrub::scrub)
         val query = ChatQuery.of(args.str("query"))
         val body = when {
-            query != null -> query.find(searchable(history, withResults, scrub), offset ?: 0, max) + notSearched(history, withResults)
+            query != null -> query.find(history.size, offset ?: 0, max, withResults) { searchable(it, history[it], withResults, scrub) } +
+                notSearched(history, withResults)
             offset == null -> end(history.size, max, ::shown)
             else -> page(offset.coerceIn(0, history.size), args.int("entry_offset") ?: 0, max, history.size, ::shown)
         }
@@ -186,11 +189,10 @@ internal class ChatHistoryRead(
         return ToolResult(scrub.scrub(text))
     }
 
-    /** The entries a query looks through: whole and scrubbed. A summary's own entry says nothing of the chat, so it's left out. */
-    private fun searchable(history: List<Message>, withResults: Boolean, scrub: SecretScrubber): List<ChatQuery.Entry> =
-        history.withIndex().filter { (_, m) -> m.parts.none { it is Part.Checkpoint } }.mapNotNull { (i, m) ->
-            entry(i, m, if (withResults) Int.MAX_VALUE else null, emptyMap(), scrub)?.let { ChatQuery.Entry(i, m.role, scrub.scrub(it)) }
-        }
+    /** Entry [i] as a query looks through it: whole and scrubbed. A summary's own entry says nothing of the chat, so it's left out. */
+    private fun searchable(i: Int, m: Message, withResults: Boolean, scrub: SecretScrubber): ChatQuery.Entry? =
+        if (m.parts.any { it is Part.Checkpoint }) null
+        else entry(i, m, if (withResults) Int.MAX_VALUE else null, emptyMap(), scrub)?.let { ChatQuery.Entry(i, m.role, scrub.scrub(it)) }
 
     /** What a query's answer adds when the chat has tool output it didn't look through. */
     private fun notSearched(history: List<Message>, withResults: Boolean): String =
@@ -306,7 +308,7 @@ internal class ChatHistoryRead(
                 when {
                     resultChars != null -> {
                         val output = scrub.scrub(r.content)
-                        val content = if (output.length > resultChars) output.take(resultChars) + "…[${output.length - resultChars} more characters]" else output
+                        val content = if (output.length > resultChars) output.take(resultChars) + "…[${output.length - resultChars} more characters; offset $i reads them]" else output
                         appendLine("#$i   [${if (r.isError) "failed" else "result"}: ${r.toolName}]")
                         appendLine(UntrustedContent.forDisplay(content))
                     }

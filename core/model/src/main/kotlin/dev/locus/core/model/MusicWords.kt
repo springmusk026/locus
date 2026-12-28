@@ -14,5 +14,5 @@ object MusicWords {
         FIELDS.mapNotNull { clean(arg(it)) }.joinToString(" ").ifEmpty { clean(arg("query")).orEmpty() }
 
     /** [text] on one line and of a sane length, or null when nothing is left. */
-    fun clean(text: String?): String? = text.orEmpty().replace(Regex("[\\s\\p{Cntrl}]+"), " ").trim().take(MAX).trim().ifEmpty { null }
+    fun clean(text: String?): String? = TaskDrafts.oneLine(text.orEmpty()).take(MAX).trim().ifEmpty { null }
 }

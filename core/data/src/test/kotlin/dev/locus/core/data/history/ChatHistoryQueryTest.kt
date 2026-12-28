@@ -24,6 +24,10 @@ class ChatHistoryQueryTest {
     private var clock = 1_000L
     private val secret = "correct-horse-battery-staple"
 
+    private companion object {
+        const val NOTHING = "(no entry has these exact words"
+    }
+
     private inner class Chat(scope: TestScope) {
         val repo = TestGraph(scope.backgroundScope).conversations
         var id = ""
@@ -37,6 +41,10 @@ class ChatHistoryQueryTest {
             agent(Part.ToolCall(call, tool, "{}"))
             repo.append(Message("r$clock", id, Role.TOOL, listOf(Part.ToolResult(call, tool, output)), clock++))
         }
+
+        suspend fun read(offset: Int, skip: Int, max: Int): String = ChatHistoryRead(repo) { SecretScrubber(listOf(secret)) }.execute(
+            buildJsonObject { put("id", id); put("offset", offset); put("entry_offset", skip); put("max_chars", max); put("include_tool_results", true) },
+        ).content
 
         suspend fun find(query: String, offset: Int? = null, max: Int? = null, results: Boolean = false): String =
             ChatHistoryRead(repo) { SecretScrubber(listOf(secret)) }.execute(
@@ -79,7 +87,7 @@ class ChatHistoryQueryTest {
         chat.repo.append(Message("cp", chat.id, Role.USER, listOf(Part.Checkpoint("a kayak trip", 2)), clock++))
         for (q in listOf("kayak", "user", "summary", "#0")) {
             val found = chat.find(q)
-            assertTrue("(no entry mentions this)" in found && numbers(found).isEmpty(), found)
+            assertTrue(NOTHING in found && numbers(found).isEmpty(), found)
         }
         assertTrue("earlier ones do" in chat.find("hello", offset = 1))
         // A query without a word reads the chat as before.
@@ -117,7 +125,7 @@ class ChatHistoryQueryTest {
             val found = chat.find("kayak")
             assertTrue("kayak" in found && "correct" !in found && "horse" !in found, found)
         }
-        assertTrue("(no entry mentions this)" in Chat(this).open().user("it is $secret").find("battery-staple"))
+        assertTrue(NOTHING in Chat(this).open().user("it is $secret").find("battery-staple"))
     }
 
     @Test
@@ -148,12 +156,52 @@ class ChatHistoryQueryTest {
     fun `what tools returned is searched on request only, past where reading cuts it`() = runTest {
         val chat = Chat(this).open().user("check the log").ran("run_command", "line ".repeat(2_000) + "$secret kayak failed")
         val without = chat.find("kayak")
-        assertTrue("no entry mentions this" in without && "wasn't searched" in without, without)
+        assertTrue(NOTHING in without && "wasn't searched" in without, without)
         val with = chat.find("kayak", results = true)
         assertEquals(listOf(2), numbers(with), with)
         assertTrue("kayak failed" in with && "wasn't searched" !in with && "staple" !in with, with)
         assertTrue(Taint.isSource("chat_history_read", with))
     }
+
+    @Test
+    fun `what's found deep in a tool's output can be read the way the answer says`() = runTest {
+        val chat = Chat(this).open().user("check the log").ran("run_command", "line ".repeat(8_000) + "kayak " + "failed ".repeat(200) + "at the pier")
+        val found = chat.find("kayak", results = true)
+        assertTrue("use its number as offset with include_tool_results, without query" in found, found)
+        val skip = Regex("entry_offset (\\d+)").find(found)!!.groupValues[1].toInt()
+        val read = chat.read(offset = 2, skip = skip, max = 2_000)
+        assertTrue("kayak failed" in read && "at the pier" in read, read)
+        // An entry further on is still cut, and says how to get the rest.
+        assertTrue("more characters; offset 2 reads them]" in chat.read(offset = 0, skip = 0, max = 12_000))
+        // One that a page holds needs no place to start at.
+        assertFalse("entry_offset" in Chat(this).open().ran("run_command", "line ".repeat(1_500) + "kayak").find("kayak", results = true))
+    }
+
+    @Test
+    fun `words are found whatever their accents, vowel marks and the punctuation around them`() = runTest {
+        val cases = listOf(
+            "cafe" to "Meet at the café", "CAFÉ" to "Meet at the cafe", "port?" to "Which port is it", "database: port" to "the port of the database",
+            "مرحبا" to "مَرْحَبًا", "السعر،" to "السعر 300", "航班，价格？" to "价格是航班的 300", "ΟΔΟΣ" to "η οδός μου", "don’t" to "I don't know",
+            "C++" to "written in C++", "a@b.c" to "mail a@b.c now", "v5.4." to "it is v5.4",
+        )
+        for ((query, text) in cases) {
+            val found = chat(this, text).find(query)
+            assertTrue(numbers(found) == listOf(0) && "No entry has all" !in found, "$query: $found")
+        }
+        assertTrue(NOTHING in chat(this, "written in C").find("C++"))
+        // Accents and letters that become several don't move the part that's shown.
+        val far = chat(this, "é한ﷺ ".repeat(300) + "the CAFÉ here " + "é한 ".repeat(300)).find("cafe")
+        assertTrue("the CAFÉ here" in far, far)
+    }
+
+    @Test
+    fun `a query with too many words says which were left out`() = runTest {
+        val words = (1..14).map { "word${'a' + it}" }
+        val found = chat(this, words.joinToString(" ")).find(words.joinToString(" "))
+        assertTrue("Only the first ${ChatQuery.MAX_WORDS} words were looked for." in found && numbers(found) == listOf(0), found)
+    }
+
+    private suspend fun chat(scope: TestScope, text: String) = Chat(scope).open().user(text)
 
     @Test
     fun `a snippet never starts or ends with half an emoji`() = runTest {
