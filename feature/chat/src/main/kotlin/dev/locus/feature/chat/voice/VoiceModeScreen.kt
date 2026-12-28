@@ -65,7 +65,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.style.TextAlign
 import androidx.core.content.ContextCompat
@@ -75,6 +74,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.locus.core.ui.AnswersLayout
 import dev.locus.core.ui.ApprovalBody
+import dev.locus.core.ui.ApprovalReasons
 import dev.locus.core.ui.DenyButton
 import dev.locus.core.agent.ApprovalRequest
 import dev.locus.core.designsystem.Emphasis
@@ -657,19 +657,17 @@ private fun VoiceApprovalCard(request: ApprovalRequest, phase: VoicePhase, onAns
     val reason = VoiceApprovals.tapReason(request, rememberVoiceWords())
     LocusCard(Modifier.padding(top = Spacing.lg).fillMaxWidth(), outline = Locus.colors.caution.copy(alpha = Emphasis.toneOutline)) {
         ApprovalBody(request, diffHighlighter = dev.locus.feature.chat.ChatDiffHighlighter)
-        if (reason != null) CardHint(stringResource(R.string.chat_voice_cannot_answer, reason), Locus.colors.onCautionContainer)
+        if (reason != null) ApprovalReasons(listOf(stringResource(R.string.chat_voice_cannot_answer, reason)))
         AnswersLayout(
             deny = { DenyButton(onDeny = { onAnswer(request.key, false) }, label = stringResource(R.string.chat_voice_deny)) },
             allow = { Button(onClick = { onAnswer(request.key, true) }) { Text(stringResource(R.string.chat_voice_allow)) } },
             modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm),
         )
-        if (reason == null) CardHint(stringResource(if (phase is VoicePhase.TapApproval) R.string.chat_voice_unclear else R.string.chat_voice_say))
+        if (reason == null) {
+            SupportingText(stringResource(if (phase is VoicePhase.TapApproval) R.string.chat_voice_unclear else R.string.chat_voice_say), Modifier.padding(top = Spacing.sm))
+        }
     }
 }
-
-@Composable
-private fun CardHint(text: String, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) =
-    Text(text, Modifier.padding(top = Spacing.sm), style = LocusType.supporting, color = color)
 
 /** Before the microphone is allowed: why it's needed, and how to allow it. */
 @Composable
