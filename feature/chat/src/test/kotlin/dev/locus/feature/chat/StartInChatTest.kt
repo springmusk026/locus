@@ -37,9 +37,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -106,6 +108,17 @@ class StartInChatTest {
         compose.waitForIdle()
     }
 
+    /** Runs the main thread until the report comes, which is posted there; `waitUntil` only runs frames. */
+    private fun awaitReport() = runBlocking {
+        withTimeoutOrNull(WAIT_MS) {
+            while (!reported) {
+                compose.waitForIdle()
+                delay(POLL_MS)
+            }
+        }
+        assertTrue(reported, "the chat never says it's there")
+    }
+
     private fun gate() = host.add(ChatGateViewModel(CHAT, TestGraph(scope, storage = SlowRow()).conversations))
 
     @Test
@@ -115,7 +128,7 @@ class StartInChatTest {
         assertFalse(reported, "the start window goes while the chat is looked up")
 
         row.tryEmit(null)
-        compose.waitUntil(WAIT_MS) { reported }
+        awaitReport()
         compose.onNodeWithText("This chat is gone").assertExists()
     }
 
@@ -137,12 +150,12 @@ class StartInChatTest {
         assertFalse(reported, "the start window goes before the agent's chat is read")
 
         header = ExternalChatHeader("Port the API routes", AgentCatalog.builtIn.first { it.id == "claude-acp" }, ExternalWhere.Phone("projects/garden-app"))
-        compose.waitUntil(WAIT_MS) { reported }
-        assertTrue(reported)
+        awaitReport()
     }
 
     private companion object {
         const val CHAT = "c1"
         const val WAIT_MS = 10_000L
+        const val POLL_MS = 5L
     }
 }

@@ -121,7 +121,7 @@ class AppStartTest {
         WorkManager.initialize(app, Configuration.Builder().setWorkerFactory(workerFactory.get()).build())
         start.get().onMain(app)
         var failure: Throwable? = null
-        val behind = thread {
+        val behind = thread(name = BEHIND) {
             failure = runCatching { runBlocking { prompt.get().start(rescheduleTasks = false); later.get().start() } }.exceptionOrNull()
         }
         // The main thread waits here, as it does while the first screen is built: anything that needed it would hang.
@@ -130,8 +130,8 @@ class AppStartTest {
         assertFalse(behind.isAlive, "Something waits for the main thread: " + behind.stackTrace.joinToString("\n"))
         assertNull(failure)
         // A step that fails is only recorded, so the ones after it still start: here none may, but for the bundled
-        // SQLite's library, which only a phone has.
-        val errors = DiagnosticsLog.forApp(app).entries().filter { it.kind == DiagnosticsLog.Kind.ERROR && "BundledSQLiteDriver" !in it.text }
+        // SQLite's library, which only a phone has. What the steps left running has no Keystore here and may fail.
+        val errors = DiagnosticsLog.forApp(app).entries().filter { it.kind == DiagnosticsLog.Kind.ERROR && "Thread: $BEHIND" in it.text && "BundledSQLiteDriver" !in it.text }
         assertEquals(emptyList(), errors.map { it.title + "\n" + it.text.take(2_000) })
         val built = built()
         for (name in STARTED) assertTrue(name in built, "$name didn't start; built: $built")
@@ -196,6 +196,8 @@ class AppStartTest {
     }
 
     private companion object {
+        const val BEHIND = "behind-the-screen"
+
         /** What the lock and the theme need: the settings with their seals, and what the settings are built from. */
         val ON_MAIN = setOf(
             "AppLock", "ChatGptSignIn", "ConnectedFolderRepository", "DiagnosticsLog", "EndpointIntegrityKey", "FirstFrame", "IntegrityAlerts",
