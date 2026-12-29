@@ -16,6 +16,9 @@ internal sealed interface EditTarget {
     /** Its path as change records keep it (the whole workspace's, or `folders/<name>/…`). */
     val stored: String
 
+    /** Where its content came from is remembered under this key ([FileOrigins]). */
+    val originKey: String
+
     fun state(chat: String): FileReads.State
 
     fun record(chat: String)
@@ -35,6 +38,7 @@ internal class FileEdit(private val ws: Workspace, private val reads: FileReads,
     override val display get() = ws.relative(file)
     override val key: String get() = file.canonicalPath
     override val stored get() = ws.stored(file)
+    override val originKey get() = ws.originKey(file)
     override fun state(chat: String) = reads.state(chat, file)
     override fun record(chat: String) = reads.record(chat, file)
     override fun readText() = Utf8Text.decode(ws.readBytes(file)) ?: throw Utf8Text.refusal(display, connected = false)
@@ -55,6 +59,7 @@ internal class ConnectedEdit(private val c: ConnectedFiles, private val reads: F
     override val display get() = target.path
     override val key get() = target.readKey
     override val stored get() = target.path
+    override val originKey get() = target.originKey
     override fun state(chat: String) = c.readState(reads, chat, target)
     override fun record(chat: String) = c.recordRead(reads, chat, target, last ?: c.readBytes(target))
     override fun readText() = Utf8Text.decode(c.readBytes(target).also { last = it }) ?: throw Utf8Text.refusal(display, connected = true)

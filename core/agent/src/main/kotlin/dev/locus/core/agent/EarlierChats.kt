@@ -25,11 +25,8 @@ object EarlierChats {
     }
 
     /** Whether [content], a result of one of [TOOLS], is marked only for the workspace's own output. */
-    internal fun isLocal(content: String): Boolean = noteOf(content).startsWith(LOCAL_NOTE)
+    internal fun isLocal(content: String): Boolean = UntrustedContent.afterLast(content).startsWith(LOCAL_NOTE)
 
     /** Whether [content] ends with the user's own marked chats (an imported chat has another note). */
-    internal fun isOwn(content: String): Boolean = noteOf(content).let { it.startsWith(OUTSIDE_NOTE) || it.startsWith(LOCAL_NOTE) }
-
-    /** What follows the last closing marker: Locus's own words, which nothing inside the markers can write. */
-    private fun noteOf(content: String): String = content.substringAfterLast(UntrustedContent.CLOSE, "").trimStart()
+    internal fun isOwn(content: String): Boolean = UntrustedContent.afterLast(content).let { it.startsWith(OUTSIDE_NOTE) || it.startsWith(LOCAL_NOTE) }
 }

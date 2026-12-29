@@ -2,6 +2,7 @@ package dev.locus.core.agent.tools
 
 import dev.locus.core.agent.ApprovalPreview
 import dev.locus.core.agent.FileDiff
+import dev.locus.core.agent.FileOrigin
 import dev.locus.core.agent.ObjectSchema
 import dev.locus.core.agent.ReviewerClearance
 import dev.locus.core.agent.Tool
@@ -59,6 +60,15 @@ fun workspaceTools(ws: Workspace, syntaxCheck: SyntaxCheck? = null, reads: FileR
 /** A path a tool changed, with where its earlier state is kept and what the tool left there (see [FileChange]). */
 internal data class Touched(val path: String, val existedBefore: Boolean, val beforeTrashId: String?, val isDirectory: Boolean = false, val left: LeftState? = null)
 
+/**
+ * One call of a file tool, made by [chat]: the conversation (or helper), or null outside a chat (tests, tools calling
+ * tools). A tool that changes paths adds each to [changes], once the change is made. [origin]: what a file it writes
+ * is remembered to hold, since the run had read outside content; null when it had read none ([FileOrigin.written]).
+ */
+private class FileCall(val chat: String?, val origin: FileOrigin?) {
+    val changes = mutableListOf<Touched>()
+}
+
 private abstract class WorkspaceTool(protected val ws: Workspace) : Tool {
     /** Told about the paths this tool changes; set once when the tools are made. */
     var recorder: ChangeRecorder? = null
@@ -107,19 +117,19 @@ private abstract class WorkspaceTool(protected val ws: Workspace) : Tool {
 
     override suspend fun execute(args: JsonObject): ToolResult {
         val ctx = currentCoroutineContext()[ToolCallContext]
-        val touched = mutableListOf<Touched>()
+        val call = FileCall(ctx?.conversationId, FileOrigin.written(ctx?.taint?.sources.orEmpty()))
         val result = try {
             withContext(Dispatchers.IO) {
                 val job = currentCoroutineContext()[Job]
-                StopSignal.during({ job?.isActive != false }) { run(args, ctx?.conversationId, touched) }
+                StopSignal.during({ job?.isActive != false }) { run(args, call) }
             }
         } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
             // A failed call can still have changed something (a write cut off half-way), and so can one that was stopped:
             // it runs to its end before the stop is seen. That is recorded too.
-            withContext(NonCancellable) { record(ctx, touched) }
+            withContext(NonCancellable) { record(ctx, call.changes) }
             throw e
         }
-        withContext(NonCancellable) { record(ctx, touched) }
+        withContext(NonCancellable) { record(ctx, call.changes) }
         return result
     }
 
@@ -139,11 +149,7 @@ private abstract class WorkspaceTool(protected val ws: Workspace) : Tool {
         }
     }
 
-    /**
-     * [chat] is the conversation (or helper) making the call, or null outside a chat (tests, tools calling
-     * tools). A tool that changes paths adds each to [changes], once the change is made.
-     */
-    protected abstract fun run(args: JsonObject, chat: String?, changes: MutableList<Touched>): ToolResult
+    protected abstract fun run(args: JsonObject, call: FileCall): ToolResult
 }
 
 /**
@@ -192,9 +198,10 @@ private abstract class ChangingTool(ws: Workspace, protected val reads: FileRead
      * Applies [edits] to [file] in order, all or nothing, for [chat]. The chat must have read the file;
      * if it changed on disk since then, only exact matches are trusted (as Claude Code does) and the
      * result says so. Returns the result's text, or throws with what to fix. The file's lock is held from
-     * the check to the new stamp, so a run writing it at the same time can't slip in between.
+     * the check to the new stamp, so a run writing it at the same time can't slip in between ([edit]).
      */
-    protected fun applyEdits(file: EditTarget, chat: String?, edits: List<Replacement>, multi: Boolean, changes: MutableList<Touched>): String = reads.locked(file.key) {
+    protected fun applyEdits(file: EditTarget, call: FileCall, edits: List<Replacement>, multi: Boolean): String {
+        val chat = call.chat
         val state = chat?.let { file.state(it) }
         if (chat != null && (state == FileReads.State.NOT_READ || state == FileReads.State.REVERTED)) throw ToolException(readProblem(chat, file).orEmpty())
         val stale = state == FileReads.State.CHANGED
@@ -208,8 +215,10 @@ private abstract class ChangingTool(ws: Workspace, protected val reads: FileRead
         val replacements = edited.replacements
         val notes = edited.notes.map { (i, note) -> if (multi) "Edit ${i + 1}: $note" else note }.toMutableList()
         val before = file.backup()
-        FailedWrites.replacing(ws, file, before, changes) { file.write(content) }
-        changes += Touched(file.stored, existedBefore = true, beforeTrashId = before.id, left = LeftState.of(content))
+        // What was there before stays part of it, so an edit never takes a mark away.
+        call.origin?.let { ws.origins.mark(file.originKey, it) }
+        FailedWrites.replacing(ws, file, before, call.changes) { file.write(content) }
+        call.changes += Touched(file.stored, existedBefore = true, beforeTrashId = before.id, left = LeftState.of(content))
         if (chat != null) file.record(chat)
         val what = when {
             multi -> " (${edits.size} ${if (edits.size == 1) "change" else "changes"})"
@@ -217,8 +226,18 @@ private abstract class ChangingTool(ws: Workspace, protected val reads: FileRead
             else -> ""
         }
         if (stale) notes += "The file had other changes since this chat read it; read it again before edits that depend on the lines around this one."
-        "Edited ${file.display}$what." + notes.joinToString("") { "\n$it" } + (if (notes.isEmpty()) " " else "\n") +
+        return "Edited ${file.display}$what." + notes.joinToString("") { "\n$it" } + (if (notes.isEmpty()) " " else "\n") +
             "It now reads:\n${changedLines(original, content)}"
+    }
+
+    /** [applyEdits] under the file's lock. The result, or what went wrong, shows some of the file: it is marked as read_file marks it. */
+    protected fun edit(file: EditTarget, call: FileCall, edits: List<Replacement>, multi: Boolean): ToolResult = reads.locked(file.key) {
+        val origins = setOfNotNull(ws.origins.of(file.originKey))
+        try {
+            ToolResult(FileOrigin.marked(applyEdits(file, call, edits, multi), origins))
+        } catch (e: ToolException) {
+            throw if (origins.isEmpty()) e else ToolException(FileOrigin.marked(e.message.orEmpty(), origins)).apply { initCause(e) }
+        }
     }
 
     /** [edits] applied to [original] in order, as [applyEdits] makes them; [failed] is told which edit didn't apply and why. */
@@ -275,7 +294,7 @@ private abstract class ChangingTool(ws: Workspace, protected val reads: FileRead
         } catch (e: Exception) {
             null
         }
-        return if (problems.isNullOrBlank()) result else result.copy(content = result.content + "\n\n" + problems.trim())
+        return if (problems.isNullOrBlank()) result else result.copy(content = result.content + "\n\n" + FileOrigin.markedLike(result.content, problems.trim()))
     }
 
     companion object {
@@ -370,7 +389,7 @@ private class ListFiles(ws: Workspace) : WorkspaceTool(ws) {
 
     override fun describe(args: JsonObject) = "List ${args.str("path") ?: "workspace"}"
 
-    override fun run(args: JsonObject, chat: String?, changes: MutableList<Touched>): ToolResult {
+    override fun run(args: JsonObject, call: FileCall): ToolResult {
         val c = ws.connected
         val path = args.str("path") ?: "."
         if (c != null && c.isTop(path)) return listTop(c)
@@ -461,13 +480,13 @@ private class ReadFile(ws: Workspace, private val reads: FileReads) : WorkspaceT
 
     override fun describe(args: JsonObject) = "Read ${args.str("path")}"
 
-    override fun run(args: JsonObject, chat: String?, changes: MutableList<Touched>): ToolResult {
-        connectedTarget(args)?.let { t -> return readConnected(t, args, chat) }
+    override fun run(args: JsonObject, call: FileCall): ToolResult {
+        connectedTarget(args)?.let { t -> return readConnected(t, args, call.chat) }
         val file = ws.existing(arg(args, "path"))
         if (file.isDirectory) throw ToolException("'${ws.relative(file)}' is a folder; use list_files or find_files.")
         // Locked like the writes: record hashes the file on disk, so a write between showing it and
         // recording it would count as read a version this chat never saw.
-        return reads.locked(file.canonicalPath) { readText(file, args, chat) }
+        return reads.locked(file.canonicalPath) { readText(file, args, call.chat) }
     }
 
     private fun readText(file: File, args: JsonObject, chat: String?): ToolResult {
@@ -476,23 +495,33 @@ private class ReadFile(ws: Workspace, private val reads: FileReads) : WorkspaceT
             if (chat != null) reads.record(chat, file)
             return ToolResult("'${ws.relative(file)}' is a binary file (${file.length()} bytes).")
         }
-        return ws.read(file) { input -> render(ws.relative(file), args, input.bufferedReader()) { if (chat != null) reads.record(chat, file) } }
+        val (shown, origins) = ws.origins.reading(ws.originKey(file)) {
+            ws.read(file) { input -> render(ws.relative(file), args, input.bufferedReader()) { if (chat != null) reads.record(chat, file) } }
+        }
+        return shown.result(origins)
     }
 
     private fun readConnected(t: ConnectedFiles.Target, args: JsonObject, chat: String?): ToolResult {
         val c = ws.connected!!
         if (c.existing(t).isDirectory) throw ToolException("'${t.path}' is a folder; use list_files or find_files.")
-        val bytes = c.readBytes(t)
+        val (bytes, origins) = ws.origins.reading(t.originKey) { c.readBytes(t) }
         val seen = { if (chat != null) c.recordRead(reads, chat, t, bytes) }
         if ((0 until minOf(bytes.size, 4096)).any { bytes[it] == 0.toByte() }) {
             seen()
             return ToolResult("'${t.path}' is a binary file (${bytes.size} bytes).")
         }
-        return render(t.path, args, bytes.inputStream().bufferedReader(), seen)
+        return render(t.path, args, bytes.inputStream().bufferedReader(), seen).result(origins)
+    }
+
+    /** The [lines] of a file, and what Locus adds after them. */
+    private class Shown(private val lines: String, private val notes: String) {
+        /** Marked when the file has [origins] outside; an empty file has nothing to mark. */
+        fun result(origins: Set<FileOrigin>) =
+            ToolResult((if (lines.isEmpty() || origins.isEmpty()) lines else FileOrigin.marked(lines.trimEnd('\n'), origins)) + notes)
     }
 
     /** The numbered lines [args] ask for from [reader] ([display] names the file); [seen] runs once the read counts. */
-    private fun render(display: String, args: JsonObject, reader: java.io.BufferedReader, seen: () -> Unit): ToolResult {
+    private fun render(display: String, args: JsonObject, reader: java.io.BufferedReader, seen: () -> Unit): Shown {
         val start = (args.int("start_line") ?: 1).coerceAtLeast(1)
         val max = (args.int("max_lines") ?: 2000).coerceIn(1, 5000)
         val out = StringBuilder()
@@ -521,12 +550,12 @@ private class ReadFile(ws: Workspace, private val reads: FileReads) : WorkspaceT
         }
         if (total == 0) {
             seen()
-            return ToolResult("(empty file)")
+            return Shown("", "(empty file)")
         }
         if (start > total) throw ToolException("'$display' has $total lines; start_line $start is past the end.")
         seen()
         val note = if (last < total) "\n[lines $start–$last of $total${if (capped) ", output limit reached" else ""}; continue with start_line=${last + 1}]" else ""
-        return ToolResult(out.toString() + note + hiddenNote(hidden) + unreadableNote(out))
+        return Shown(out.toString(), note + hiddenNote(hidden) + unreadableNote(out))
     }
 
     private fun unreadableNote(shown: CharSequence) = if ('\uFFFD' in shown) NOT_UTF8 else ""
@@ -562,7 +591,7 @@ private class FindFiles(ws: Workspace) : WorkspaceTool(ws) {
 
     override fun describe(args: JsonObject) = "Find ${args.str("pattern")}"
 
-    override fun run(args: JsonObject, chat: String?, changes: MutableList<Touched>): ToolResult {
+    override fun run(args: JsonObject, call: FileCall): ToolResult {
         val pattern = arg(args, "pattern")
         val regex = runCatching { CodeFiles.globRegex(pattern) }.getOrElse { throw ToolException("Invalid glob '$pattern': ${it.message}") }
         val max = (args.int("max_results") ?: 200).coerceIn(1, 1000)
@@ -613,7 +642,7 @@ private class SearchFiles(ws: Workspace) : WorkspaceTool(ws) {
 
     override fun describe(args: JsonObject) = "Search for \"${args.str("pattern")}\""
 
-    override fun run(args: JsonObject, chat: String?, changes: MutableList<Touched>): ToolResult {
+    override fun run(args: JsonObject, call: FileCall): ToolResult {
         val query = Query.of(args, arg(args, "pattern"))
         val includeIgnored = args.bool("include_ignored") == true
         var capped = ""
@@ -666,7 +695,7 @@ private class SearchFiles(ws: Workspace) : WorkspaceTool(ws) {
             .filter { (at, entry) -> query.wants(at.name, entry.size) { if (isFile) at.name else at.segments.drop(t.segments.size).joinToString("/") } }
             .sortedBy { it.first.path }
             .map { (at, entry) ->
-                Item(at.path, entry.modified) {
+                Item(at.path, entry.modified, at.originKey) {
                     runCatching { c.readBytes(at, MAX_FILE_BYTES) }.getOrNull()
                         ?.takeIf { b -> (0 until minOf(b.size, TEXT_SNIFF_BYTES)).none { b[it] == 0.toByte() } }
                         ?.inputStream()?.bufferedReader()?.readLines()
@@ -680,18 +709,21 @@ private class SearchFiles(ws: Workspace) : WorkspaceTool(ws) {
             .filter { f -> query.wants(f.name, f.length()) { (if (start.isFile) f.name else f.relativeTo(start).path).replace(File.separatorChar, '/') } }
             .sortedBy { it.path }
             .filter { CodeFiles.isText(it) }
-            .map { f -> Item(ws.relative(f), f.lastModified()) { runCatching { ws.readLines(f) }.getOrNull() } }
+            .map { f -> Item(ws.relative(f), f.lastModified(), ws.originKey(f)) { runCatching { ws.readLines(f) }.getOrNull() } }
 
     // ---- output=content
 
     private fun contentResult(items: Sequence<Item>, query: Query, capped: String): ToolResult {
         val content = ContentLines(query.context, query.max)
+        val origins = mutableSetOf<FileOrigin>()
         for (file in items) {
             if (content.stopped) break
-            val text = file.lines() ?: continue
+            val (lines, from) = ws.origins.reading(file.originKey, file.lines)
+            val text = lines ?: continue
             val matched = text.indices.filter { query.regex.containsMatchIn(text[it]) }
             if (matched.isEmpty()) continue
             content.add(file.display, text, matched)
+            origins += from
         }
         val out = content.out
         val stop = when {
@@ -700,7 +732,7 @@ private class SearchFiles(ws: Workspace) : WorkspaceTool(ws) {
             else -> "\n…stopped at ${counted(query.max, "match", "matches")}; narrow the search."
         }
         val more = stop + capped
-        return if (out.isEmpty()) ToolResult("No matches.$capped") else ToolResult(out.toString().trimEnd('\n') + more + ReadFile.hiddenNote(content.hidden))
+        return if (out.isEmpty()) ToolResult("No matches.$capped") else ToolResult(FileOrigin.marked(out.toString().trimEnd('\n'), origins) + more + ReadFile.hiddenNote(content.hidden))
     }
 
     /** Matching lines as `path:line: text` with their context as `path-line- text`, groups split by `--`. */
@@ -783,8 +815,8 @@ private class SearchFiles(ws: Workspace) : WorkspaceTool(ws) {
         }
     }
 
-    /** A file to search: its path as shown, when it changed, and its lines (null when it can't be read as text). */
-    private class Item(val display: String, val modified: Long, val lines: () -> List<String>?)
+    /** A file to search: its path as shown, when it changed, its key in [FileOrigins], and its lines (null when it can't be read as text). */
+    private class Item(val display: String, val modified: Long, val originKey: String, val lines: () -> List<String>?)
 
     companion object {
         const val MAX_MATCHES = 200
@@ -822,8 +854,8 @@ private class WriteFile(ws: Workspace, reads: FileReads, check: SyntaxCheck?) : 
         return ApprovalLineText.counted(if (existed) ApprovalPhrase.OVERWRITE_FILE else ApprovalPhrase.CREATE_FILE, characters, "$path", characters)
     }
 
-    override fun run(args: JsonObject, chat: String?, changes: MutableList<Touched>): ToolResult {
-        connectedTarget(args)?.let { t -> return writeConnected(t, args, chat, changes) }
+    override fun run(args: JsonObject, call: FileCall): ToolResult {
+        connectedTarget(args)?.let { t -> return writeConnected(t, args, call) }
         val file = ws.resolve(arg(args, "path"))
         if (file.isDirectory) throw ToolException("'${ws.relative(file)}' is a folder.")
         val content = arg(args, "content")
@@ -832,9 +864,11 @@ private class WriteFile(ws: Workspace, reads: FileReads, check: SyntaxCheck?) : 
             val existed = file.exists()
             val stored = ws.stored(file)
             // Folders are created and the file opened without following a link (Workspace.writeText).
-            val before = put(FileEdit(ws, reads, file).takeIf { existed }, stored, content, chat, changes, { FileTrees.exists(file) }) { ws.writeText(file, content) }
-            changes += Touched(stored, existedBefore = existed, beforeTrashId = before?.id, left = LeftState.of(content))
-            if (chat != null) reads.record(chat, file)
+            val before = put(FileEdit(ws, reads, file).takeIf { existed }, stored, content, call, { FileTrees.exists(file) }) {
+                whole(ws.originKey(file), call.origin) { ws.writeText(file, content) }
+            }
+            call.changes += Touched(stored, existedBefore = existed, beforeTrashId = before?.id, left = LeftState.of(content))
+            if (call.chat != null) reads.record(call.chat, file)
             existed to file.length()
         }
         return ToolResult("${if (existed) "Replaced" else "Created"} ${ws.relative(file)} ($length ${if (length == 1L) "byte" else "bytes"}).")
@@ -844,14 +878,21 @@ private class WriteFile(ws: Workspace, reads: FileReads, check: SyntaxCheck?) : 
      * Runs [write], which puts [content] at [stored]: over the file [existing] (checked, and kept in the trash: its entry is
      * returned), or as a new file when null. [left] says whether a failed write left a new file there.
      */
-    private fun put(existing: EditTarget?, stored: String, content: String, chat: String?, changes: MutableList<Touched>, left: () -> Boolean, write: () -> Unit): TrashEntry? {
+    private fun put(existing: EditTarget?, stored: String, content: String, call: FileCall, left: () -> Boolean, write: () -> Unit): TrashEntry? {
         if (existing == null) {
-            FailedWrites.creating(stored, changes, left, write)
+            FailedWrites.creating(stored, call.changes, left, write)
             return null
         }
-        if (chat != null) readProblem(chat, existing)?.let { throw ToolException(it) }
+        if (call.chat != null) readProblem(call.chat, existing)?.let { throw ToolException(it) }
         Utf8Text.requireNoLoss(existing, content)
-        return existing.backup().also { FailedWrites.replacing(ws, existing, it, changes, write) }
+        return existing.backup().also { FailedWrites.replacing(ws, existing, it, call.changes, write) }
+    }
+
+    /** Runs [write], which replaces the whole file [key]: nothing of what it held is left, so [origin] alone says what it holds now. */
+    private fun whole(key: String, origin: FileOrigin?, write: () -> Unit) {
+        origin?.let { ws.origins.mark(key, it) }
+        write()
+        ws.origins.replaced(key, origin)
     }
 
     override fun diffOf(args: JsonObject, path: String, chat: String?): FileDiff? {
@@ -883,7 +924,7 @@ private class WriteFile(ws: Workspace, reads: FileReads, check: SyntaxCheck?) : 
         }
     }
 
-    private fun writeConnected(t: ConnectedFiles.Target, args: JsonObject, chat: String?, changes: MutableList<Touched>): ToolResult {
+    private fun writeConnected(t: ConnectedFiles.Target, args: JsonObject, call: FileCall): ToolResult {
         val c = ws.connected!!
         c.requireWritable(t)
         val content = arg(args, "content")
@@ -893,9 +934,11 @@ private class WriteFile(ws: Workspace, reads: FileReads, check: SyntaxCheck?) : 
         val existed = reads.locked(t.readKey) {
             val e = c.stat(t, fresh = true)
             if (e?.isDirectory == true) throw ToolException("'${t.path}' is a folder.")
-            val before = put(ConnectedEdit(c, reads, t).takeIf { e != null }, t.path, content, chat, changes, { c.stat(t, fresh = true) != null }) { c.writeFile(t, bytes) }
-            changes += Touched(t.path, existedBefore = e != null, beforeTrashId = before?.id, left = LeftState.of(bytes, content))
-            if (chat != null) c.recordRead(reads, chat, t, bytes)
+            val before = put(ConnectedEdit(c, reads, t).takeIf { e != null }, t.path, content, call, { c.stat(t, fresh = true) != null }) {
+                whole(t.originKey, call.origin) { c.writeFile(t, bytes) }
+            }
+            call.changes += Touched(t.path, existedBefore = e != null, beforeTrashId = before?.id, left = LeftState.of(bytes, content))
+            if (call.chat != null) c.recordRead(reads, call.chat, t, bytes)
             e != null
         }
         return ToolResult("${if (existed) "Replaced" else "Created"} ${t.path} (${bytes.size} ${if (bytes.size == 1) "byte" else "bytes"}).")
@@ -925,9 +968,9 @@ private class EditFile(ws: Workspace, reads: FileReads, check: SyntaxCheck?) : E
     override fun replacements(args: JsonObject) =
         listOf(Replacement(arg(args, "old_text"), args.str("new_text") ?: throw ToolException("Missing 'new_text'."), args.bool("replace_all") == true))
 
-    override fun run(args: JsonObject, chat: String?, changes: MutableList<Touched>): ToolResult {
+    override fun run(args: JsonObject, call: FileCall): ToolResult {
         val file = editable(ws, reads, arg(args, "path"))
-        return ToolResult(applyEdits(file, chat, replacements(args), multi = false, changes))
+        return edit(file, call, replacements(args), multi = false)
     }
 }
 
@@ -985,10 +1028,10 @@ private class MultiEdit(ws: Workspace, reads: FileReads, check: SyntaxCheck?) : 
 
     override fun replacements(args: JsonObject) = parse(edits(args))
 
-    override fun run(args: JsonObject, chat: String?, changes: MutableList<Touched>): ToolResult {
+    override fun run(args: JsonObject, call: FileCall): ToolResult {
         val edits = edits(args)
         val file = editable(ws, reads, arg(args, "path"))
-        return ToolResult(applyEdits(file, chat, parse(edits), multi = true, changes))
+        return edit(file, call, parse(edits), multi = true)
     }
 
     companion object {
@@ -1060,9 +1103,9 @@ private class MovePath(ws: Workspace) : WorkspaceTool(ws) {
         }
     }
 
-    override fun run(args: JsonObject, chat: String?, changes: MutableList<Touched>): ToolResult {
+    override fun run(args: JsonObject, call: FileCall): ToolResult {
         val asked = MoveAsked(arg(args, "from"), arg(args, "to"), connectedTarget(args, "from"), connectedTarget(args, "to"), args.bool("overwrite") == true)
-        return PathMove(ws, ws.connected).run(asked, changes)
+        return PathMove(ws, ws.connected).run(asked, call.changes)
     }
 }
 
@@ -1083,7 +1126,7 @@ private class CopyPath(ws: Workspace) : WorkspaceTool(ws) {
 
     override val changedKeys = listOf("to")
 
-    override fun run(args: JsonObject, chat: String?, changes: MutableList<Touched>): ToolResult {
+    override fun run(args: JsonObject, call: FileCall): ToolResult {
         val fromT = connectedTarget(args, "from")
         val toT = connectedTarget(args, "to")
         val c = ws.connected
@@ -1100,10 +1143,13 @@ private class CopyPath(ws: Workspace) : WorkspaceTool(ws) {
         val copying = transfers.copying(from, to)
         // A folder that can't be copied whole is refused before anything is made.
         if (fromT != null) transfers.survey(from)
-        transfers.attempt(to, null, changes, isDirectory, copying) { copying.copy(from, to) }
+        transfers.attempt(to, null, call.changes, isDirectory, copying) {
+            transfers.carry(from, to)
+            copying.copy(from, to)
+        }
         // A copied file holds what its source does, never the destination read back (folders are read when recorded).
         val left = if (isDirectory) null else copiedFile(c, fromT, from.file)
-        changes += Touched(transfers.stored(to), existedBefore = false, beforeTrashId = null, isDirectory = isDirectory, left = left)
+        call.changes += Touched(transfers.stored(to), existedBefore = false, beforeTrashId = null, isDirectory = isDirectory, left = left)
         val note = if (fromT != null && toT == null) " Linux sees it at /workspace/$target." else ""
         return ToolResult("Copied to $target.$note${leftOutNote(copying, "still in the original")}")
     }
@@ -1131,12 +1177,12 @@ private class DeletePath(ws: Workspace) : WorkspaceTool(ws) {
         runCatching { connectedTarget(args) }.getOrNull()?.let { t -> ApprovalLineText(ApprovalPhrase.REASON_CONNECTED_DELETE, t.path, t.folder.name) }
     }
 
-    override fun run(args: JsonObject, chat: String?, changes: MutableList<Touched>): ToolResult {
+    override fun run(args: JsonObject, call: FileCall): ToolResult {
         connectedTarget(args)?.let { t ->
             val c = ws.connected!!
             c.requireWritable(t)
             val entry = c.trash(t, TrashEntry.Reason.DELETED)
-            changes += Touched(entry.originalPath, existedBefore = true, beforeTrashId = entry.id, isDirectory = entry.isDirectory, left = LeftState.Absent)
+            call.changes += Touched(entry.originalPath, existedBefore = true, beforeTrashId = entry.id, isDirectory = entry.isDirectory, left = LeftState.Absent)
             return ToolResult("Deleted ${t.path} from the connected folder; a copy is in Locus's trash.")
         }
         val file = ws.entry(arg(args, "path"))
@@ -1145,7 +1191,7 @@ private class DeletePath(ws: Workspace) : WorkspaceTool(ws) {
         val shown = if (link) args.str("path").orEmpty() else ws.relative(file)
         val entry = ws.trash(file, TrashEntry.Reason.DELETED)
         // A link has no content of its own for the chat to show; the trash can restore it.
-        if (!link) changes += Touched(entry.originalPath, existedBefore = true, beforeTrashId = entry.id, isDirectory = entry.isDirectory, left = LeftState.Absent)
+        if (!link) call.changes += Touched(entry.originalPath, existedBefore = true, beforeTrashId = entry.id, isDirectory = entry.isDirectory, left = LeftState.Absent)
         return ToolResult(if (link) "Moved the link $shown to the trash. What it leads to is unchanged." else "Moved $shown to the trash.")
     }
 }
@@ -1163,7 +1209,7 @@ private class MakeDirectory(ws: Workspace) : WorkspaceTool(ws) {
 
     override val changedKeys = listOf("path")
 
-    override fun run(args: JsonObject, chat: String?, changes: MutableList<Touched>): ToolResult {
+    override fun run(args: JsonObject, call: FileCall): ToolResult {
         connectedTarget(args)?.let { t ->
             ws.connected!!.requireWritable(t)
             ws.connected.mkdirs(t)

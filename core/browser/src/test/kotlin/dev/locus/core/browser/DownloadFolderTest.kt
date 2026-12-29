@@ -34,21 +34,33 @@ class DownloadFolderTest {
     fun `downloads with one name running at once each keep their own file`() = runTest {
         // Two chats' browsers save into the same folder.
         val answer = CompletableDeferred<Unit>()
-        val first = async { folder.save("report.pdf") { answer.await(); ws.write(it) { out -> out.write("one".toByteArray()) } } }
-        val second = async { DownloadFolder(ws).save("report.pdf") { answer.await(); ws.write(it) { out -> out.write("two".toByteArray()) } } }
+        val first = async { folder.save("report.pdf", "example.com") { answer.await(); ws.write(it) { out -> out.write("one".toByteArray()) } } }
+        val second = async { DownloadFolder(ws).save("report.pdf", "example.com") { answer.await(); ws.write(it) { out -> out.write("two".toByteArray()) } } }
         runCurrent()
         answer.complete(Unit)
         assertEquals(setOf("report.pdf", "report (2).pdf"), setOf(first.await().name, second.await().name))
         assertEquals(setOf("one", "two"), files().values.toSet())
+        // Known as a download in every later chat (docs/design/taint.md, "Files from outside").
+        files().keys.forEach { assertEquals("a file downloaded from example.com", ws.origins.of("${Transfers.DOWNLOAD_DIR}/$it")?.label) }
+    }
+
+    @Test
+    fun `a saved page is known by its site, and what it replaces can be restored`() {
+        val file = File(ws.base, "page.md").apply { writeText("mine") }
+        SavePaths.prepare(ws, file, "https://www.example.com/a?b")
+        assertEquals("a file downloaded from example.com", ws.origins.of("page.md")?.label)
+        ws.restore(ws.trashEntries().single().id)
+        assertEquals("mine", file.readText())
+        assertEquals(null, ws.origins.of("page.md"))
     }
 
     @Test
     fun `a download that fails or is stopped removes its own file only`() = runTest {
         val answer = CompletableDeferred<Unit>()
-        val good = async { folder.save("a.txt") { answer.await(); ws.write(it) { out -> out.write("good".toByteArray()) } } }
+        val good = async { folder.save("a.txt", "example.com") { answer.await(); ws.write(it) { out -> out.write("good".toByteArray()) } } }
         runCurrent()
-        assertFailsWith<IOException> { folder.save("a.txt") { throw IOException("HTTP 500") } }
-        val stopped = launch { folder.save("a.txt") { CompletableDeferred<Unit>().await() } }
+        assertFailsWith<IOException> { folder.save("a.txt", "example.com") { throw IOException("HTTP 500") } }
+        val stopped = launch { folder.save("a.txt", "example.com") { CompletableDeferred<Unit>().await() } }
         runCurrent()
         assertEquals(setOf("a.txt", "a (2).txt"), files().keys)
         stopped.cancelAndJoin()

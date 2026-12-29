@@ -82,11 +82,12 @@ object Taint {
      * The name a taint source is recorded under once [isSource] said so: the tool's name, except for a
      * memory note saved after reading outside content, which is named for where its text came from
      * ("a memory note from an imported chat", [dev.locus.core.agent.home.MemoryTrust.sourceOf]), and one of the
-     * user's own chats, which is [EarlierChats.SOURCE].
+     * user's own chats, which is [EarlierChats.SOURCE]. A file that came from outside is named for where it came from ([FileOrigin.label]).
      */
     fun sourceName(toolName: String, content: String): String = when {
         toolName in MEMORY_READS -> dev.locus.core.agent.home.MemoryTrust.sourceOf(content) ?: toolName
         toolName in EarlierChats.TOOLS && EarlierChats.isOwn(content) -> EarlierChats.SOURCE
+        toolName in FileOrigin.READERS -> FileOrigin.sourceIn(content) ?: toolName
         else -> toolName
     }
 
@@ -116,10 +117,11 @@ object Taint {
 
     /**
      * [isLocalOutput] for a call that returned [content]: also a chat read back that had itself read nothing but the
-     * workspace's own output ([EarlierChats]).
+     * workspace's own output ([EarlierChats]), and a file Locus wrote itself after reading outside content ([FileOrigin.own]).
      */
     fun isLocalResult(toolName: String, args: JsonObject?, content: String): Boolean =
-        isLocalOutput(toolName, args) || (toolName in EarlierChats.TOOLS && EarlierChats.isLocal(content))
+        isLocalOutput(toolName, args) || (toolName in EarlierChats.TOOLS && EarlierChats.isLocal(content)) ||
+            (toolName in FileOrigin.READERS && FileOrigin.sourceIn(content)?.let(FileOrigin::isOwn) == true)
 
     /**
      * The sources already in [history]: tool results, and outside text Locus added to a user turn (a helper's report, a "Run anyway" result,
@@ -157,7 +159,7 @@ object Taint {
                     }
                     m.parts.forEach { p ->
                         // A compaction summary of a run that had read outside text (docs/design/compaction.md).
-                        if (p is Part.Checkpoint) addAll(p.untrustedSources)
+                        if (p is Part.Checkpoint) addAll(p.untrustedSources.filterNot { skipLocal && FileOrigin.isOwn(it) })
                         // Passages the user quoted: as strong as what their chat had read when quoted, never stronger
                         // (docs/design/quote-reply.md, "Trust"); never "a call you ran", though an outside one is marked.
                         if (p is Part.Text && ModeNote.isQuotes(p.text)) {

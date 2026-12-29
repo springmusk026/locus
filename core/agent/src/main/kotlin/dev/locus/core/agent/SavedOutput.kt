@@ -80,6 +80,12 @@ fun interface OutputSpill {
      * agent's file tools name it, or null when it couldn't be saved.
      */
     suspend fun save(toolName: String, text: String): String?
+
+    /** [save] for a result with outside text in it, which the file is remembered to hold ([origin]; [dev.locus.core.agent.tools.FileOrigins]). */
+    suspend fun save(toolName: String, text: String, origin: FileOrigin?): String? = save(toolName, text)
+
+    /** Remembers that the file a tool saved itself at [path] ([ToolResult.savedTo]) holds [origin]; returns [path], or null when that failed and the file went. */
+    suspend fun remember(path: String, origin: FileOrigin): String? = path
 }
 
 /**
@@ -90,15 +96,24 @@ class WorkspaceOutputSpill(
     private val workspace: Workspace,
     private val scrubber: suspend () -> SecretScrubber = { SecretScrubber() },
 ) : OutputSpill {
-    override suspend fun save(toolName: String, text: String): String? = withContext(Dispatchers.IO) {
+    override suspend fun save(toolName: String, text: String): String? = save(toolName, text, origin = null)
+
+    override suspend fun save(toolName: String, text: String, origin: FileOrigin?): String? = withContext(Dispatchers.IO) {
         runCatching {
             val dir = workspace.resolve(SavedOutput.DIR)
             val file = File(dir, SavedOutput.name(toolName))
             // Linux can leave a link at the name, or swap a folder on the way for one; replace the
             // name, and refuse a linked folder, rather than write through either.
+            // Remembered first: a file whose origin couldn't be kept isn't made.
+            origin?.let { workspace.origins.mark(workspace.originKey(file), it) }
             FileTrees.writeReplacing(workspace.base, file, scrubber().scrub(text))
             runCatching { SavedOutput.prune(dir) }
             workspace.relative(file)
         }.getOrNull()
+    }
+
+    override suspend fun remember(path: String, origin: FileOrigin): String? = withContext(Dispatchers.IO) {
+        val file = runCatching { workspace.resolve(path) }.getOrNull()
+        runCatching { path.also { workspace.origins.mark(workspace.originKey(file!!), origin) } }.getOrElse { file?.delete(); null }
     }
 }

@@ -2312,7 +2312,8 @@ class AgentLoop(
         // Concurrent sets: calls that run together read them while finished ones add to them.
         RunTaint(
             sources = concurrentSetOf(limits.taint?.sources.orEmpty() + Taint.sourcesIn(history) + extra),
-            outside = concurrentSetOf(limits.taint?.sources.orEmpty() + Taint.sourcesIn(history, skipLocal = true) + extra),
+            // A file Locus wrote itself is no outside content here in the run it came from either (FileOrigin.own).
+            outside = concurrentSetOf((limits.taint?.sources.orEmpty() + extra).filterNot(FileOrigin::isOwn) + Taint.sourcesIn(history, skipLocal = true)),
             userHosts = concurrentSetOf(
                 limits.taint?.trustedHosts
                     ?: Taint.hostsIn(config.reviewer?.trustedMessages ?: trustedUserMessages(history, limit = Int.MAX_VALUE)),
@@ -2459,6 +2460,7 @@ class AgentLoop(
         val reviewed = ran.review
         val startedAt = ran.startedAt
         // From here on the run has read whatever this call brought in. Locus's own refusals don't count.
+        var origin: FileOrigin? = null
         if (decision in RAN && Taint.isSource(call.name, result.content)) {
             // A flagged memory note or an earlier chat is named for where its text came from (Taint.sourceName).
             val source = Taint.sourceName(call.name, result.content)
@@ -2466,6 +2468,7 @@ class AgentLoop(
             // For remembered approvals, a plain local command's output is the workspace's own (Taint.isLocalResult).
             val local = Taint.isLocalResult(call.name, runCatching { LlmJson.parseToJsonElement(call.argumentsJson) as? JsonObject }.getOrNull(), result.content)
             if (!local) taint.outside += source
+            origin = FileOrigin.result(call.name, local)
         }
         // ...and whatever private data it read, and the addresses it has opened (Taint.disclosureReason).
         if (decision in RAN && !result.isError && Taint.isPrivateRead(call.name)) taint.privateReads += call.name
@@ -2476,7 +2479,7 @@ class AgentLoop(
         // From here on the skill it loaded is active, and its manifest applies (SkillScope).
         if (decision in RAN && call.name == "skill_use" && !result.isError) SkillScope.loadedName(result.content)?.let { taint.skills.active += it }
 
-        val bounded = bound(ran.tool, call.name, result)
+        val bounded = bound(ran.tool, call.name, result, origin)
         if (audit) {
             recorded?.add(call.id)
             store.record(
@@ -2933,14 +2936,18 @@ class AgentLoop(
      * ([AgentConfig.inlineResultChars]) and all of it is saved to a workspace file the result names,
      * the file a tool saved itself ([ToolResult.savedTo], run_command) or one [AgentConfig.spill]
      * writes. Tools that page their own output, and results that couldn't be saved, are only capped at
-     * [AgentConfig.maxResultChars]. Marked outside text stays marked (see [LongOutput]).
+     * [AgentConfig.maxResultChars]. Marked outside text stays marked (see [LongOutput]), and the saved file is
+     * remembered as coming from [origin], when the result had outside text in it.
      */
-    private suspend fun bound(tool: Tool?, name: String, result: ToolResult): ToolResult {
+    private suspend fun bound(tool: Tool?, name: String, result: ToolResult, origin: FileOrigin?): ToolResult {
         val content = result.content
         if (tool?.pagesOwnOutput == true || (content.length <= config.inlineResultChars && result.savedTo == null)) {
             return if (content.length > config.maxResultChars) result.copy(content = LongOutput.shorten(content, config.maxResultChars, null)) else result
         }
-        val savedTo = result.savedTo ?: config.spill?.let { spill -> withContext(ChatScope.element(limits.project)) { spill.save(name, content) } }
+        val savedTo = withContext(ChatScope.element(limits.project)) {
+            result.savedTo?.let { path -> if (origin == null) path else config.spill?.remember(path, origin) ?: path.takeIf { config.spill == null } }
+                ?: config.spill?.save(name, content, origin)
+        }
         val limit = if (savedTo != null) config.inlineResultChars else config.maxResultChars
         return result.copy(content = LongOutput.shorten(content, limit, savedTo), savedTo = savedTo)
     }

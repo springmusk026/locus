@@ -316,6 +316,9 @@ object TaskReceipts {
 
         /** The user's own chats read back, ones that had read outside content ([EarlierChats.SOURCE]). */
         EARLIER_CHATS("earlier chats"),
+
+        /** Workspace files that came from outside ([FileOrigin]). */
+        FILES("files from outside"),
         ;
 
         companion object {
@@ -333,6 +336,7 @@ object TaskReceipts {
                 source.startsWith(dev.locus.core.agent.home.MemoryTrust.SOURCE_PREFIX) -> MEMORY_NOTES
                 source == QuotedReplies.SOURCE -> QUOTED_REPLIES
                 source == EarlierChats.SOURCE -> EARLIER_CHATS
+                source.startsWith(FileOrigin.SOURCE_PREFIX) -> FILES
                 else -> null
             }
 

@@ -185,6 +185,9 @@ class ConnectedFiles internal constructor(
 
         /** The key [FileReads] knows it by: stable while the folder stays connected. */
         val readKey: String get() = "connected:${folder.id}/${segments.joinToString("/")}"
+
+        /** The key [FileOrigins] knows it by. */
+        val originKey: String get() = "/$readKey".trimEnd('/')
     }
 
     /** Every connected folder, whatever the chat. */
@@ -537,6 +540,7 @@ class ConnectedFiles internal constructor(
             forget(t)
         }
         ownWrites.forget(key(t))
+        ws.origins.forget(t.originKey)
         return entry
     }
 
@@ -668,6 +672,8 @@ class ConnectedFiles internal constructor(
         }
         if (got == t.name) throw ToolException("The storage app kept the name of '${t.path}'.")
         ownWrites.moved(key(t), key(parent.child(got)))
+        ws.origins.copied(t.originKey, parent.child(got).originKey)
+        ws.origins.forget(t.originKey)
         return parent.child(got)
     }
 
@@ -680,13 +686,17 @@ class ConnectedFiles internal constructor(
             ?: throw ToolException("${entry.originalPath} was in a folder that is no longer connected. Connect it again to restore this.")
         val p = parts(entry.originalPath)
         if (p.size < 3 || p[1] != folder.name) throw ToolException("${entry.originalPath} was in a folder that is now connected under another name.")
-        replace(Target(folder, checkSegments(entry.originalPath, p.drop(2))), payload)
+        replace(Target(folder, checkSegments(entry.originalPath, p.drop(2))), payload, entry.id)
     }
 
-    private fun replace(t: Target, payload: File) {
+    /** Puts [payload], kept in trash entry [id], at [t]. */
+    private fun replace(t: Target, payload: File, id: String) {
         val displaced = if (stat(t, fresh = true, all = true) != null) trash(t, TrashEntry.Reason.MOVED_OVER) else null
         val placing = Copying(ws, this, limits = null, Made(keptNames = true))
-        runCatching { placing.copy(TransferEnd(null, payload), TransferEnd(t, null)) }.onFailure { e ->
+        runCatching {
+            ws.origins.copied(FileOrigins.kept(id), t.originKey)
+            placing.copy(TransferEnd(null, payload), TransferEnd(t, null))
+        }.onFailure { e ->
             placing.clear()
             throw if (runCatching { bringBack(t, displaced) }.isSuccess) e else RestoreIncompleteException(t.path, displaced != null, e)
         }
@@ -712,10 +722,13 @@ class ConnectedFiles internal constructor(
     internal fun bringBack(t: Target, displaced: TrashEntry?) {
         forget(t.parent!!)
         if (stat(t, fresh = true, all = true) != null) throw ToolException("Something is at '${t.path}'.")
-        if (displaced == null) return
+        if (displaced == null) return ws.origins.forget(t.originKey)
         val payload = ws.trashPayload(displaced.id) ?: throw ToolException("Its copy is gone.")
         val placing = Copying(ws, this, limits = null, Made(keptNames = true))
-        runCatching { placing.copy(TransferEnd(null, payload), TransferEnd(t, null)) }.onFailure { placing.clear() }.getOrThrow()
+        runCatching {
+            ws.origins.copied(FileOrigins.kept(displaced.id), t.originKey)
+            placing.copy(TransferEnd(null, payload), TransferEnd(t, null))
+        }.onFailure { placing.clear() }.getOrThrow()
         requireWhole(t, payload)
         ws.purgeTrash(displaced.id)
     }
@@ -770,6 +783,11 @@ class ConnectedFiles internal constructor(
     companion object {
         /** How long a folder listing is trusted: other apps (Syncthing, Obsidian) change files too. */
         const val LISTING_TTL_MS = 3_000L
+
+        /** [Target.originKey] for the item at [path] (`folders/<name>/…`) in the folder [folderId]. */
+        internal fun originKey(folderId: String, path: String): String =
+            (listOf("/connected:$folderId") + path.split('/').filter { it.isNotEmpty() && it != "." }.drop(2)).joinToString("/")
+
         const val MAX_LISTINGS = 256
 
         /** Entries a find or search walks before it stops and says so. */

@@ -224,6 +224,7 @@ class WorkspaceReadRaceTest {
     fun `a folder copied out of a connected folder is written with the same checks`() = runTest {
         val vault = File(tmp, "vault/box").apply { mkdirs(); File(this, "notes.md").writeText("vault") }
         val ws = Workspace(ws.base, File(tmp, "trash"), connectedFolders = Folder(vault.parentFile))
+        ws.origins.of("") // Its record of files from outside is made on first use, apart from the copy.
         val opened = mutableListOf<String>()
         NoFollowFiles.opener = object : NoFollowOpener by JvmNoFollowOpener {
             override fun open(path: Path, create: Boolean): NoFollowOpener.Opened = JvmNoFollowOpener.open(path, create).also { opened += path.fileName.toString() }

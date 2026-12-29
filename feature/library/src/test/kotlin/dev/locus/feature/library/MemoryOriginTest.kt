@@ -80,6 +80,14 @@ class MemoryOriginTest {
     }
 
     @Test
+    fun `a file from outside has words of its own`() {
+        assertEquals(
+            "a file from outside, an email",
+            taintSources(res, listOf("a file sent by the connector docs", "a file written after reading web_read", "email_read")),
+        )
+    }
+
+    @Test
     fun `an earlier chat and an unknown origin have words of their own`() {
         assertEquals("an earlier chat, outside content", taintSources(res, listOf("an earlier chat", "content of unknown origin")))
     }

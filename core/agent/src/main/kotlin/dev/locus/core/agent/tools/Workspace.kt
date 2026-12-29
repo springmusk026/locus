@@ -1,6 +1,7 @@
 package dev.locus.core.agent.tools
 
 import dev.locus.core.agent.ChatScope
+import dev.locus.core.agent.FileOrigin
 import dev.locus.core.agent.ToolException
 import dev.locus.core.model.FileTrees
 import dev.locus.core.model.NoFollowFiles
@@ -60,6 +61,16 @@ class Workspace(
 
     /** The whole workspace, whatever chat is running. */
     val base: File get() = canonicalBase
+
+    /**
+     * Which files hold content from outside (docs/design/taint.md, "Files from outside"). Kept beside the trash, in
+     * Locus's own storage. What moves files here ([trash], [restore] and so on) keeps it right; a tool that writes one
+     * says so with [write]'s `origin`, or after a whole rewrite with [FileOrigins.replaced].
+     */
+    val origins: FileOrigins by lazy { FileOrigins.at(File(trashDir.path + ".origins.json"), canonicalBase) }
+
+    /** What [origins] knows [file] by; a link by its own path. */
+    fun originKey(file: File): String = storedEntry(file)
 
     /** The folder paths resolve in: the project's in a project chat, otherwise the whole workspace. */
     val root: File get() = scopedRoot()
@@ -150,10 +161,16 @@ class Workspace(
      * Streams content into [file] (from [resolve]) with the same checks as [writeText]: downloads,
      * imports, screenshots, synced and copied files. A partly written file is left when [block] throws. With
      * [createNew], [file] must be a new file ([java.nio.file.FileAlreadyExistsException] otherwise, before [block] runs).
+     * [origin]: where the content comes from, when that is outside; it is remembered before any of it is written.
      */
-    inline fun <T> write(file: File, createNew: Boolean = false, block: (java.io.OutputStream) -> T): T =
+    inline fun <T> write(file: File, createNew: Boolean = false, origin: FileOrigin? = null, block: (java.io.OutputStream) -> T): T =
         try {
-            NoFollowFiles.writeStream(base, file, createNew = createNew, block = block)
+            if (origin != null && !createNew) origins.mark(originKey(file), origin)
+            NoFollowFiles.writeStream(base, file, createNew = createNew) { out ->
+                // A new file is only what is written now, whatever was at its path before.
+                if (createNew) origins.replaced(originKey(file), origin)
+                block(out)
+            }
         } catch (e: NoFollowFiles.LinkException) {
             throw ToolException("${e.message} A program in Linux may have put it there.")
         }
@@ -216,11 +233,14 @@ class Workspace(
         val entry = TrashEntry(id, storedEntry(file), reason, clock(), !FileTrees.isLink(file) && file.isDirectory)
         writeEntry(entryDir, entry)
         try {
+            origins.copied(entry.originalPath, FileOrigins.kept(id))
             mover(file, File(entryDir, PAYLOAD))
         } catch (e: Exception) {
             FileTrees.delete(entryDir)
+            origins.forget(FileOrigins.kept(id))
             throw e
         }
+        origins.forget(entry.originalPath)
         return entry
     }
 
@@ -261,7 +281,10 @@ class Workspace(
         val id = entryDir.name
         val entry = TrashEntry(id, stored(file), reason, clock(), file.isDirectory)
         val payload = File(entryDir, PAYLOAD)
-        runCatching { copyForBackup(file, payload) }.onFailure { FileTrees.delete(entryDir) }.getOrThrow()
+        runCatching {
+            origins.copied(entry.originalPath, FileOrigins.kept(id))
+            copyForBackup(file, payload)
+        }.onFailure { FileTrees.delete(entryDir); origins.forget(FileOrigins.kept(id)) }.getOrThrow()
         writeEntry(entryDir, entry)
         return entry
     }
@@ -336,9 +359,11 @@ class Workspace(
         val entryDir = newEntryDir()
         val id = entryDir.name
         try {
+            origins.copied(ConnectedFiles.originKey(folderId, originalPath), FileOrigins.kept(id))
             fill(File(entryDir, PAYLOAD))
         } catch (e: Exception) {
             FileTrees.delete(entryDir)
+            origins.forget(FileOrigins.kept(id))
             throw e
         }
         val entry = TrashEntry(id, originalPath, reason, clock(), isDirectory, folderId)
@@ -398,15 +423,16 @@ class Workspace(
         if (entry.folderId != null) {
             val c = connected ?: throw ToolException("${entry.originalPath} was in a connected folder, which isn't available here.")
             c.restore(entry, File(entryDir, PAYLOAD))
-            FileTrees.delete(entryDir)
+            purgeTrash(id)
             return entry.originalPath
         }
         val payload = File(entryDir, PAYLOAD)
         replacing(entry.originalPath) { target ->
+            origins.copied(FileOrigins.kept(id), originKey(target))
             target.parentFile?.mkdirs()
             if (!payload.renameTo(target)) FileTrees.copy(payload, target, overwrite = true)
         }
-        FileTrees.delete(entryDir)
+        purgeTrash(id)
         return entry.originalPath
     }
 
@@ -430,11 +456,7 @@ class Workspace(
         // Only while the path still leads where it did: never through a link put there meanwhile.
         if (runCatching { named(storedPath) }.getOrNull() != target) return displaced == null
         FileTrees.delete(target)
-        if (displaced != null) {
-            val kept = File(trashDir, displaced.id)
-            TrashStore.move(File(kept, PAYLOAD), target)
-            FileTrees.delete(kept)
-        }
+        if (displaced == null) origins.forget(originKey(target)) else takeBack(displaced.id, target)
         return FileTrees.exists(target) == (displaced != null)
     }
 
@@ -449,9 +471,14 @@ class Workspace(
     /** Puts [displaced], which made way for something at [file], there again; throws, and leaves it in the trash, when something is there. */
     internal fun bringBack(file: File, displaced: TrashEntry) {
         if (FileTrees.exists(file)) throw java.nio.file.FileAlreadyExistsException(file.name)
-        val kept = File(trashDir, displaced.id)
-        TrashStore.move(File(kept, PAYLOAD), file)
-        FileTrees.delete(kept)
+        takeBack(displaced.id, file)
+    }
+
+    /** Moves the item in trash entry [id] to [target], where nothing is, and removes the entry. */
+    private fun takeBack(id: String, target: File) {
+        origins.copied(FileOrigins.kept(id), originKey(target))
+        TrashStore.move(File(File(trashDir, id), PAYLOAD), target)
+        purgeTrash(id)
     }
 
     private fun restorable(entryDir: File, allowRecovered: Boolean): TrashEntry {
@@ -466,10 +493,12 @@ class Workspace(
      * Puts [payload] (a command snapshot's blob; docs/design/shell-snapshots.md) back at [originalPath], a path
      * relative to the whole workspace, with permission bits [mode]. Whatever is there now goes to the trash
      * first, as [restore] does. The payload is copied, never moved: other snapshots share it. Written without
-     * following a link ([NoFollowFiles]).
+     * following a link ([NoFollowFiles]). Nothing says what the earlier version held, so the path's origin stays.
      */
     fun restoreCopy(originalPath: String, payload: File, mode: Int) {
+        val origin = origins.of(originKey(named(originalPath)))
         replacing(originalPath) { target ->
+            origin?.let { origins.mark(originKey(target), it) }
             write(target) { out -> java.nio.file.Files.newInputStream(payload.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS).use { it.copyTo(out) } }
             ShellSnapshots.setMode(target.toPath(), mode)
         }
@@ -487,6 +516,7 @@ class Workspace(
     fun purgeTrash(id: String) {
         // A trashed folder can hold links Linux made; deleting must never follow them.
         File(trashDir, id).let(FileTrees::delete)
+        origins.forget(FileOrigins.kept(id))
     }
 
     /** Where trashed items are kept, for measuring it (Settings → … → Storage). Read it, never write into it. */
@@ -497,7 +527,7 @@ class Workspace(
      * Undo for changes whose earlier version was here then says it's gone. Returns how many were removed.
      */
     fun emptyTrash(): Int =
-        trashDir.listFiles().orEmpty().count { entry -> FileTrees.delete(entry) }
+        trashDir.listFiles().orEmpty().count { entry -> FileTrees.delete(entry) }.also { origins.forget(FileOrigins.KEPT) }
 
     private companion object {
         const val PAYLOAD = TrashStore.PAYLOAD

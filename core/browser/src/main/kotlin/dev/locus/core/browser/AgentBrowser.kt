@@ -1294,13 +1294,15 @@ class AgentBrowser @Inject constructor(
         }
         s.downloadBudget.start()
         val referer = tab.view.url
+        // data: and blob: addresses name no site; the page that made them does.
+        val site = PickedElement.hostOf(if (url.startsWith("http")) url else referer.orEmpty())
         val cookieManager = cookies()
         s.downloadsInFlight++
         // Given back however the job ends, even cancelled before it ran, so the budget can't leak a slot.
         var written = 0L
         io.launch {
             val result = runCatching {
-                downloadFolder.save(name) { file ->
+                downloadFolder.save(name, site) { file ->
                     when {
                         url.startsWith("data:") -> {
                             val bytes = Transfers.decodeDataUrl(url)?.first ?: throw IOException("it isn't valid data")

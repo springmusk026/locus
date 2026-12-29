@@ -319,6 +319,7 @@ class RemoteExecutionTest {
 
         call("sftp_download", "host" to "build", "remote_path" to "${out.path}/big.bin", "workspace_path" to "one.bin")
         kotlin.test.assertContentEquals(big, File(local(), "one.bin").readBytes())
+        assertEquals("a file copied from the machine build", graph.workspace.origins.of("projects/app/one.bin")?.label)
         val missing = assertFailsWith<ToolException> { call("sftp_download", "host" to "build", "remote_path" to "${out.path}/nope", "workspace_path" to "x") }
         assertTrue("doesn't exist" in missing.message.orEmpty(), missing.message)
     }

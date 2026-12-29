@@ -518,23 +518,25 @@ internal fun receiptCompletionCheck(resources: Resources, r: TaskReceipt): Strin
     r.completionCheck?.let { n -> resources.getQuantityString(R.plurals.chat_receipt_completion_items, n, n) }
 
 /** The outside content a task read, each kind in the user's language. */
-internal fun receiptOutside(resources: Resources, r: TaskReceipt): String = resources.wordList(r.outsideContent.map { label ->
-    when (TaskReceipts.OutsideSource.ofLabel(label)) {
-        TaskReceipts.OutsideSource.WEB_SEARCH -> resources.getString(R.string.chat_receipt_source_web_search)
-        TaskReceipts.OutsideSource.WEB_PAGES -> resources.getString(R.string.chat_receipt_source_web_pages)
-        TaskReceipts.OutsideSource.WIKIPEDIA -> resources.getString(R.string.chat_receipt_source_wikipedia)
-        TaskReceipts.OutsideSource.CONNECTORS -> resources.getString(R.string.chat_receipt_source_connectors)
-        TaskReceipts.OutsideSource.EMAIL -> resources.getString(R.string.chat_receipt_source_email)
-        TaskReceipts.OutsideSource.GITHUB -> resources.getString(R.string.chat_receipt_source_github)
-        TaskReceipts.OutsideSource.COMMAND_OUTPUT -> resources.getString(R.string.chat_receipt_source_command_output)
-        TaskReceipts.OutsideSource.REMOTE_MACHINES -> resources.getString(R.string.chat_receipt_source_remote_machines)
-        TaskReceipts.OutsideSource.HELPER_REPORTS -> resources.getString(R.string.chat_receipt_source_helper_reports)
-        TaskReceipts.OutsideSource.MEMORY_NOTES -> resources.getString(R.string.chat_receipt_source_memory_notes)
-        TaskReceipts.OutsideSource.QUOTED_REPLIES -> resources.getString(R.string.chat_receipt_source_quoted_replies)
-        TaskReceipts.OutsideSource.EARLIER_CHATS -> resources.getString(R.string.chat_receipt_source_earlier_chats)
-        null -> label
-    }
-})
+internal fun receiptOutside(resources: Resources, r: TaskReceipt): String = resources.wordList(
+    r.outsideContent.map { label -> TaskReceipts.OutsideSource.ofLabel(label)?.let { resources.getString(outsideWords(it)) } ?: label },
+)
+
+private fun outsideWords(source: TaskReceipts.OutsideSource): Int = when (source) {
+    TaskReceipts.OutsideSource.WEB_SEARCH -> R.string.chat_receipt_source_web_search
+    TaskReceipts.OutsideSource.WEB_PAGES -> R.string.chat_receipt_source_web_pages
+    TaskReceipts.OutsideSource.WIKIPEDIA -> R.string.chat_receipt_source_wikipedia
+    TaskReceipts.OutsideSource.CONNECTORS -> R.string.chat_receipt_source_connectors
+    TaskReceipts.OutsideSource.EMAIL -> R.string.chat_receipt_source_email
+    TaskReceipts.OutsideSource.GITHUB -> R.string.chat_receipt_source_github
+    TaskReceipts.OutsideSource.COMMAND_OUTPUT -> R.string.chat_receipt_source_command_output
+    TaskReceipts.OutsideSource.REMOTE_MACHINES -> R.string.chat_receipt_source_remote_machines
+    TaskReceipts.OutsideSource.HELPER_REPORTS -> R.string.chat_receipt_source_helper_reports
+    TaskReceipts.OutsideSource.MEMORY_NOTES -> R.string.chat_receipt_source_memory_notes
+    TaskReceipts.OutsideSource.QUOTED_REPLIES -> R.string.chat_receipt_source_quoted_replies
+    TaskReceipts.OutsideSource.EARLIER_CHATS -> R.string.chat_receipt_source_earlier_chats
+    TaskReceipts.OutsideSource.FILES -> R.string.chat_receipt_source_files
+}
 
 /**
  * The receipt in one line ([TaskReceipts.summary]) in the user's language:

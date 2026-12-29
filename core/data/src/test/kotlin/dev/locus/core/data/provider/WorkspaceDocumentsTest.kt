@@ -1,5 +1,6 @@
 package dev.locus.core.data.provider
 
+import dev.locus.core.agent.FileOrigin
 import dev.locus.core.agent.tools.TrashEntry
 import dev.locus.core.agent.tools.Workspace
 import org.junit.After
@@ -58,6 +59,18 @@ class WorkspaceDocumentsTest {
         assertEquals("v1.2 (1)", docs.create("inbox", directory = true, displayName = "v1.2").name)
         docs.create("inbox", directory = false, displayName = ".env")
         assertEquals(".env (1)", docs.create("inbox", directory = false, displayName = ".env").name)
+    }
+
+    @Test
+    fun `a file's origin goes along with a rename, and a new file has none`() {
+        val docsFile = FileOrigin.of(FileOrigin.Kind.CONNECTOR, "docs")
+        ws.write(File(ws.root, "a.txt"), createNew = true, origin = docsFile) { it.write(1) }
+        docs.rename("a.txt", "b.txt")
+        assertEquals(listOf(null, docsFile), listOf("a.txt", "b.txt").map(ws.origins::of))
+        // The user's app wrote over it in Linux, or removed it there; a file it makes here is the user's.
+        File(ws.root, "b.txt").delete()
+        docs.create(WorkspaceDocuments.ROOT_DOC, directory = false, displayName = "b.txt")
+        assertEquals(null, ws.origins.of("b.txt"))
     }
 
     @Test

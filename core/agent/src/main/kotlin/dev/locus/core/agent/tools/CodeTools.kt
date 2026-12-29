@@ -1,5 +1,6 @@
 package dev.locus.core.agent.tools
 
+import dev.locus.core.agent.FileOrigin
 import dev.locus.core.agent.ObjectSchema
 import dev.locus.core.agent.Tool
 import dev.locus.core.agent.ToolException
@@ -42,8 +43,10 @@ internal class CodeOutline(private val ws: Workspace) : Tool {
         }
         val out = StringBuilder()
         var shown = 0
+        val origins = mutableSetOf<FileOrigin>()
         for (file in files) {
-            val symbols = Outline.of(file.name, runCatching { ws.readLines(file) }.getOrDefault(emptyList()))
+            val (lines, from) = ws.origins.reading(ws.originKey(file)) { runCatching { ws.readLines(file) }.getOrDefault(emptyList()) }
+            val symbols = Outline.of(file.name, lines)
             val block = buildString {
                 append(ws.relative(file)).append(" (").append(symbols.lines).append(" lines)\n")
                 symbols.entries.take(MAX_PER_FILE).forEach { (line, text) -> append("  ").append(line).append(": ").append(text).append('\n') }
@@ -51,10 +54,11 @@ internal class CodeOutline(private val ws: Workspace) : Tool {
             }
             if (out.length + block.length > MAX_CHARS && shown > 0) break
             out.append(block)
+            if (symbols.entries.isNotEmpty()) origins += from
             shown++
         }
         val more = if (shown < files.size) "…${files.size - shown} more files not shown; outline a subfolder." else ""
-        ToolResult(out.toString() + more)
+        ToolResult(if (origins.isEmpty()) "$out$more" else FileOrigin.marked(out.toString().trimEnd(), origins) + "\n$more")
     }
 
     private companion object {
@@ -147,7 +151,8 @@ internal object Projects {
         report.dotnetOrStatic()
         val out = report.out
         out.append("\n## Version control\n- ").append(versionControl(ws, dir)).append('\n')
-        return header(ws, dir, rel, report.found) + out.toString().trimEnd() +
+        // Scripts and targets are named in the project's files: marked when one of those came from outside.
+        return FileOrigin.marked(header(ws, dir, rel, report.found) + out.toString().trimEnd(), report.origins) +
             "\n\nAfter changing code, run the project's test or build command with run_command and fix what fails before saying it's done."
     }
 
@@ -172,12 +177,16 @@ private class ProjectReport(val ws: Workspace, val dir: File, val cd: String) {
     val out = StringBuilder()
     val found = mutableListOf<String>()
 
+    /** Where the files read with [text] came from, when that is outside. */
+    val origins = mutableSetOf<FileOrigin>()
+
     fun has(name: String) = File(dir, name).exists()
 
     /** The text of the file [name] in the project, read without following a link out of the workspace (#592); null when it isn't a readable file. */
     fun text(name: String): String? = File(dir, name).takeIf { it.isFile }
         // Through resolve, so a link to another project's file (outside a project chat's folder) isn't followed either.
-        ?.let { runCatching { ws.readText(ws.resolve(ws.relative(it))) }.getOrNull() }
+        ?.let { runCatching { ws.resolve(ws.relative(it)).let { real -> ws.origins.reading(ws.originKey(real)) { ws.readText(real) } } }.getOrNull() }
+        ?.let { (text, from) -> text.also { origins += from } }
 
     fun hasAny(vararg names: String) = names.any(::has)
 

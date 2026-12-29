@@ -251,6 +251,7 @@ class KeepsFilesTest {
 
     /** Writes half of what it's given, [times] times, then as usual: a disk that is full for a while. */
     private fun fullDisk(times: Int) {
+        ws.origins.of("") // Its record of files from outside is made on first use, apart from the write that fails.
         var left = times
         NoFollowFiles.opener = object : NoFollowOpener by JvmNoFollowOpener {
             override fun open(path: Path, create: Boolean): NoFollowOpener.Opened {
@@ -536,6 +537,17 @@ class KeepsFilesTest {
         assertTrue(file("old/run.sh").canExecute())
         assertTrue(FileTrees.isLink(file("old/0-first.md")))
         assertFalse(file("site").exists())
+    }
+
+    @Test
+    fun `a copy that fails leaves no record of where its content came from`() = runTest {
+        site()
+        ws.origins.mark("site/a.md", FileOrigin.of(FileOrigin.Kind.AGENT))
+        fullDisk(times = 1)
+        val args = mapOf("from" to JsonPrimitive("site/a.md"), "to" to JsonPrimitive("copy.md"))
+        assertTrue(runCatching { tools["copy_path"]!!.execute(JsonObject(args)) }.isFailure)
+        assertFalse(file("copy.md").exists())
+        assertEquals(listOf(true, false), listOf("site/a.md", "copy.md").map { ws.origins.of(it) != null })
     }
 
     // ---- Names a listing can't be trusted with

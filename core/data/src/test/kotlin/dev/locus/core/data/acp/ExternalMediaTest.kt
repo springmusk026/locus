@@ -85,6 +85,8 @@ class ExternalMediaTest {
         assertTrue(again.path != saved.path)
         val text = sink.save("chat-1", ExternalFile("notes.md", "text/markdown", "", stored = false, text = "# Hi"))
         assertEquals("# Hi", File(ws.base, text.path).readText())
+        // Known as the agent's in every later chat (docs/design/taint.md, "Files from outside").
+        listOf(saved.path, text.path).forEach { assertEquals("a file sent by a coding agent", ws.origins.of(it)?.label) }
         val big = sink.save("chat-1", ExternalFile("big.bin", "application/octet-stream", "", stored = false, data = Base64.getEncoder().encodeToString(ByteArray(4096))))
         assertFalse(big.stored)
         assertNull(big.data)
@@ -164,6 +166,7 @@ class ExternalMediaTest {
         val ready = assertIs<ExternalFileView.Ready>(resolver.resolve("c1", "/root/p.jpg", "p.jpg", null, stored = false, onPhone = true))
         assertEquals("image/jpeg", ready.mimeType)
         assertTrue(ready.storedPath.startsWith("inbox/agents/c1/linux/"), ready.storedPath)
+        assertEquals("a file sent by a coding agent", ws.origins.of(ready.storedPath)?.label)
         assertEquals("jpeg", File(ready.absolutePath).readText())
         assertIs<ExternalFileView.Missing>(resolver.resolve("c1", "/root/gone.jpg", "gone.jpg", null, stored = false, onPhone = true))
         assertIs<ExternalFileView.Missing>(resolver.resolve("c1", "/root/../../../etc/passwd", "passwd", null, stored = false, onPhone = true))

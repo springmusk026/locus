@@ -89,7 +89,10 @@ internal class PathMove(private val ws: Workspace, private val c: ConnectedFiles
         val (copying, seen) = transfers.attempt(m.to, m.replaced, changes, isFolder = !m.isFile) {
             transfers.copying(m.from, m.to) to (m.seen ?: transfers.survey(m.from))
         }
-        transfers.attempt(m.to, m.replaced, changes, isFolder = !m.isFile, copying) { copying.copy(m.from, m.to) }
+        transfers.attempt(m.to, m.replaced, changes, isFolder = !m.isFile, copying) {
+            transfers.carry(m.from, m.to)
+            copying.copy(m.from, m.to)
+        }
         // The source goes to the trash: the copy kept there is what undo puts back.
         val trashed = try {
             transfers.trash(m.from, TrashEntry.Reason.MOVED_AWAY, ConnectedFiles.Copied(seen) { transfers.open(m.to) })
@@ -114,8 +117,13 @@ internal class PathMove(private val ws: Workspace, private val c: ConnectedFiles
 
     private fun renameFile(m: Move): Moved? {
         ws.makeFolder(m.to.file!!.parentFile)
+        transfers.carry(m.from, m.to)
         val kept = if (m.isFile) ws.backup(m.from.file!!, TrashEntry.Reason.MOVED_AWAY) else null
-        if (ws.renamer(m.from.file!!, m.to.file)) return Moved(kept, null)
+        if (ws.renamer(m.from.file!!, m.to.file)) {
+            transfers.forget(m.from)
+            return Moved(kept, null)
+        }
+        transfers.forget(m.to)
         kept?.let { ws.purgeTrash(it.id) }
         return null
     }
@@ -149,6 +157,12 @@ internal class Transfers(private val ws: Workspace, private val c: ConnectedFile
     fun exists(end: TransferEnd) = end.t?.let { c!!.stat(it, fresh = true, all = true) != null } ?: FileTrees.exists(end.file!!)
 
     fun stored(end: TransferEnd) = end.t?.path ?: ws.stored(end.file!!)
+
+    /** Before [to] gets what [from] holds: what is remembered about where that came from goes with it ([FileOrigins]). */
+    fun carry(from: TransferEnd, to: TransferEnd) = ws.origins.copied(ws.originKey(from), ws.originKey(to))
+
+    /** Nothing is at [end] any more. */
+    fun forget(end: TransferEnd) = ws.origins.forget(ws.originKey(end))
 
     /** Moves [end] to the trash; refused when it isn't as when it was [copied], so the copy would miss something. */
     fun trash(end: TransferEnd, reason: TrashEntry.Reason, copied: ConnectedFiles.Copied? = null): TrashEntry {
@@ -188,6 +202,7 @@ internal class Transfers(private val ws: Workspace, private val c: ConnectedFile
     } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
         copying?.clear()
         val partly = runCatching { exists(to) }.getOrDefault(true) && copying?.made(to) == true
+        if (!partly) forget(to)
         val back = replaced == null || runCatching { putBack(replaced, to) }.isSuccess
         val empty = runCatching { !exists(to) }.getOrDefault(false)
         if (back && !partly) throw e
@@ -201,6 +216,9 @@ internal class Transfers(private val ws: Workspace, private val c: ConnectedFile
         if (to.t != null) c!!.bringBack(to.t, replaced) else ws.bringBack(to.file!!, replaced)
     }
 }
+
+/** What [FileOrigins] knows [end] by. */
+internal fun Workspace.originKey(end: TransferEnd): String = end.t?.originKey ?: originKey(end.file!!)
 
 /** A connected-folder destination must be writable, and inside the folder rather than the folder itself. */
 internal fun requireConnectedDestination(c: ConnectedFiles?, toT: ConnectedFiles.Target?) {

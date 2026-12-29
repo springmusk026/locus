@@ -2,6 +2,7 @@ package dev.locus.feature.library
 
 import android.content.res.Resources
 import dev.locus.core.agent.EarlierChats
+import dev.locus.core.agent.FileOrigin
 import dev.locus.core.agent.home.MemoryAuthor
 import dev.locus.core.agent.home.MemoryProvenance
 import dev.locus.core.agent.home.MemoryTrust
@@ -89,6 +90,8 @@ internal fun taintSources(resources: Resources, tools: List<String>): String = t
         tool.startsWith("agent_") -> resources.getString(R.string.library_memory_taint_helper)
         // A run that read a note saved after outside content (docs/design/taint.md, "Memory notes from outside content").
         tool.startsWith(MemoryTrust.SOURCE_PREFIX) -> resources.getString(R.string.library_memory_taint_memory_note)
+        // A workspace file that came from outside (docs/design/taint.md, "Files from outside").
+        tool.startsWith(FileOrigin.SOURCE_PREFIX) -> resources.getString(R.string.library_memory_taint_file)
         // A tool Locus has no words for is named by its id.
         else -> tool.replace('_', ' ')
     }
