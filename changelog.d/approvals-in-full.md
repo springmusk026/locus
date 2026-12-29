@@ -1,5 +1,5 @@
 ### Changed
-- **You see all of what you allow.** Every approval now shows the whole action, each reason and warning on a line of its own, and the whole message or other content it would send, at any text size: in the chat, in Needs you, in the browser, in voice mode and when you deny with a reason. Not tried on a phone yet.
+- **You see all of what you allow.** Every approval now shows the whole action, each reason and warning on a line of its own, and the whole message or other content it would send, at any text size: in the chat, in Needs you, in the browser, in voice mode and when you deny with a reason.
 - **Every part of a request has its line.** Whatever a tool's own list doesn't mention, such as the labels of a GitHub issue, stands under it by name, an empty value too. Values named as a password, token or API key are named but not printed; Details has them. A long file change opens whole with Show all. Characters you can't see are written out with a warning, and in a file change counted.
 - **The bold line says what will happen.** "Run this command on pi?" or "Send this email?" instead of "Allow this?".
 - **Coding agents ask with the same card as Locus.** It says what the agent wants to do, as its notification does, shows the command once, every file it would change and the rest of what it sent, and keeps the agent's own choices.
