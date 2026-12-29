@@ -118,6 +118,12 @@ data class AppLockStatus(
     fun chatNeedsAuth(conversationId: String?): Boolean = isLockedChat(conversationId) && available && !session.unlocked
 
     /**
+     * Something that takes every chat out of Locus at once (a backup) needs authentication first: a chat is locked, and
+     * opening it would ask ([chatNeedsAuth]). Whether Lock Locus is on makes no difference.
+     */
+    val lockedChatsNeedAuth: Boolean get() = settings.lockedChats.any(::chatNeedsAuth)
+
+    /**
      * Inside Locus, [conversationId]'s title and text are replaced ("Locked chat") and it's left out of
      * search: a locked chat until this session is unlocked.
      */

@@ -676,6 +676,7 @@
     <string name="settings_network_no_proxy">بدون خادم وسيط</string>
     <string name="settings_network_with_sign_in">مع تسجيل دخول</string>
     <string name="settings_network_no_sign_in">بدون تسجيل دخول</string>
+    <string name="settings_network_password_needed">يلزم إدخال كلمة المرور مجددًا لهذا العنوان</string>
     <string name="settings_network_direct">يتصل مزوّدو النماذج مباشرةً</string>
     <string name="settings_network_proxy_note">يستخدمه كل مزوّد نماذج مضبوط على «افتراضي». العناوين الموجودة على هذا الهاتف تتصل دائمًا مباشرةً. لا تستخدمه عمليات التكامل وخوادم MCP وجلب صفحات الويب. يمكن للمزوّد اختيار «بدون خادم وسيط» أو خادم وسيط خاص به ضمن «الشبكة» عند تعديله.</string>
     <string name="settings_network_certificates_section">الشهادات الموثوقة</string>
@@ -778,6 +779,7 @@
     <string name="settings_pnet_username">اسم المستخدم</string>
     <string name="settings_pnet_password_saved">كلمة المرور (محفوظة — اكتب لاستبدالها)</string>
     <string name="settings_pnet_password">كلمة المرور</string>
+    <string name="settings_pnet_password_needed">لا توجد كلمة مرور محفوظة لهذا العنوان. يلزم إدخالها مجددًا: لا يرسل Locus كلمة المرور إلا إلى الخادم الوسيط الذي حُفظت له.</string>
     <string name="settings_pnet_proxy_note">لا تستخدم هذا الخادم الوسيط إلا طلبات النماذج. العناوين الموجودة على هذا الهاتف (localhost و127.0.0.1) تتصل دائمًا مباشرةً.</string>
     <string name="settings_pnet_certs_expired">انتهت صلاحيتها في %1$s</string>
     <string name="settings_pnet_certs_expires">تنتهي صلاحيتها في %1$s</string>
@@ -934,6 +936,97 @@
     <string name="settings_backup_run_active_title">توجد مهمة قيد التنفيذ</string>
     <string name="settings_backup_run_active_text">أوقفها أولًا، ثم ابدأ الاستعادة.</string>
     <string name="settings_backup_restore_confirm">الاستعادة وإعادة التشغيل</string>
+    <string name="settings_backup_allows_title">تسمح هذه النسخة الاحتياطية بما يلي بدون سؤال</string>
+    <string name="settings_backup_allows_switch">استعادة هذه الأذونات أيضًا</string>
+    <string name="settings_backup_allows_switch_text">عند الإيقاف: يسأل Locus كالمعتاد، وتبقى المهام متوقفة إلى أن تشغّلها. أما ما تحظره النسخة الاحتياطية أو تسأل عنه فيُستعاد دائمًا.</string>
+    <string name="settings_backup_allows_reviewer">يمكن لمراجع السلامة الإجابة نيابةً عنك</string>
+    <string name="settings_backup_allows_automation">يمكن لتطبيقات أخرى بدء المهام</string>
+    <string name="settings_backup_allows_telegram">يمكن عبر Telegram الموافقة على الإجراءات أو بدء المهام</string>
+    <plurals name="settings_backup_allows_tools">
+        <item quantity="zero">%1$d أداة مضبوطة على «سماح»</item>
+        <item quantity="one">أداة واحدة مضبوطة على «سماح»</item>
+        <item quantity="two">أداتان مضبوطتان على «سماح» (%1$d)</item>
+        <item quantity="few">%1$d أدوات مضبوطة على «سماح»</item>
+        <item quantity="many">%1$d أداة مضبوطة على «سماح»</item>
+        <item quantity="other">%1$d أداة مضبوطة على «سماح»</item>
+    </plurals>
+    <plurals name="settings_backup_allows_approvals">
+        <item quantity="zero">%1$d إجابة محفوظة</item>
+        <item quantity="one">إجابة محفوظة واحدة</item>
+        <item quantity="two">إجابتان محفوظتان (%1$d)</item>
+        <item quantity="few">%1$d إجابات محفوظة</item>
+        <item quantity="many">%1$d إجابة محفوظة</item>
+        <item quantity="other">%1$d إجابة محفوظة</item>
+    </plurals>
+    <plurals name="settings_backup_allows_projects">
+        <item quantity="zero">%1$d مشروع بأذونات أوسع</item>
+        <item quantity="one">مشروع واحد بأذونات أوسع</item>
+        <item quantity="two">مشروعان بأذونات أوسع (%1$d)</item>
+        <item quantity="few">%1$d مشاريع بأذونات أوسع</item>
+        <item quantity="many">%1$d مشروعًا بأذونات أوسع</item>
+        <item quantity="other">%1$d مشروع بأذونات أوسع</item>
+    </plurals>
+    <plurals name="settings_backup_allows_tasks">
+        <item quantity="zero">%1$d مهمة تعمل من تلقاء نفسها</item>
+        <item quantity="one">مهمة واحدة تعمل من تلقاء نفسها</item>
+        <item quantity="two">مهمتان تعملان من تلقاء نفسيهما (%1$d)</item>
+        <item quantity="few">%1$d مهام تعمل من تلقاء نفسها</item>
+        <item quantity="many">%1$d مهمة تعمل من تلقاء نفسها</item>
+        <item quantity="other">%1$d مهمة تعمل من تلقاء نفسها</item>
+    </plurals>
+    <plurals name="settings_backup_allows_rules">
+        <item quantity="zero">%1$d قاعدة مشروع تشغّل أمرًا</item>
+        <item quantity="one">قاعدة مشروع واحدة تشغّل أمرًا</item>
+        <item quantity="two">قاعدتا مشروع تشغّلان أمرًا (%1$d)</item>
+        <item quantity="few">%1$d قواعد مشاريع تشغّل أمرًا</item>
+        <item quantity="many">%1$d قاعدة مشروع تشغّل أمرًا</item>
+        <item quantity="other">%1$d قاعدة مشروع تشغّل أمرًا</item>
+    </plurals>
+    <plurals name="settings_backup_allows_remotes">
+        <item quantity="zero">%1$d مشروع يعمل على حاسوب SSH</item>
+        <item quantity="one">مشروع واحد يعمل على حاسوب SSH</item>
+        <item quantity="two">مشروعان يعملان على حاسوب SSH (%1$d)</item>
+        <item quantity="few">%1$d مشاريع تعمل على حاسوب SSH</item>
+        <item quantity="many">%1$d مشروعًا يعمل على حاسوب SSH</item>
+        <item quantity="other">%1$d مشروع يعمل على حاسوب SSH</item>
+    </plurals>
+    <plurals name="settings_backup_allows_agents">
+        <item quantity="zero">%1$d وكيل برمجة أضفته</item>
+        <item quantity="one">وكيل برمجة واحد أضفته</item>
+        <item quantity="two">وكيلا برمجة أضفتهما (%1$d)</item>
+        <item quantity="few">%1$d وكلاء برمجة أضفتهم</item>
+        <item quantity="many">%1$d وكيل برمجة أضفته</item>
+        <item quantity="other">%1$d وكيل برمجة أضفته</item>
+    </plurals>
+    <plurals name="settings_backup_allows_agent_instructions">
+        <item quantity="zero">%1$d مشروع يرسل تعليماته إلى وكيل برمجة</item>
+        <item quantity="one">مشروع واحد يرسل تعليماته إلى وكيل برمجة</item>
+        <item quantity="two">مشروعان يرسلان تعليماتهما إلى وكيل برمجة (%1$d)</item>
+        <item quantity="few">%1$d مشاريع ترسل تعليماتها إلى وكيل برمجة</item>
+        <item quantity="many">%1$d مشروعًا يرسل تعليماته إلى وكيل برمجة</item>
+        <item quantity="other">%1$d مشروع يرسل تعليماته إلى وكيل برمجة</item>
+    </plurals>
+    <plurals name="settings_backup_allows_connector_tools">
+        <item quantity="zero">%1$d أداة موصل تمت الموافقة عليها</item>
+        <item quantity="one">أداة موصل واحدة تمت الموافقة عليها</item>
+        <item quantity="two">أداتا موصل تمت الموافقة عليهما (%1$d)</item>
+        <item quantity="few">%1$d أدوات موصلات تمت الموافقة عليها</item>
+        <item quantity="many">%1$d أداة موصل تمت الموافقة عليها</item>
+        <item quantity="other">%1$d أداة موصل تمت الموافقة عليها</item>
+    </plurals>
+    <plurals name="settings_backup_allows_folders">
+        <item quantity="zero">%1$d مجلد متصل</item>
+        <item quantity="one">مجلد متصل واحد</item>
+        <item quantity="two">مجلدان متصلان (%1$d)</item>
+        <item quantity="few">%1$d مجلدات متصلة</item>
+        <item quantity="many">%1$d مجلدًا متصلًا</item>
+        <item quantity="other">%1$d مجلد متصل</item>
+    </plurals>
+    <string name="settings_backup_unknown_title">لن تُستعاد بعض الإعدادات</string>
+    <string name="settings_backup_unknown_text">لا يعرفها هذا الإصدار من Locus، لذلك تُترك.</string>
+    <string name="settings_backup_unreadable_title">لن تُستعاد إعدادات النسخة الاحتياطية</string>
+    <string name="settings_backup_unreadable_text">تعذّر على Locus قراءتها. تبقى إعدادات هذا الهاتف كما هي.</string>
+    <string name="settings_backup_unlock">فتح القفل لنسخ المحادثات المقفلة احتياطيًا</string>
     <string name="settings_backup_restoring_title">جارٍ الاستعادة</string>
     <string name="settings_backup_restoring_subtitle">يُعاد تشغيل Locus بعد لحظات.</string>
     <string name="settings_backup_no_space_title">لا توجد مساحة كافية</string>

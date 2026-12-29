@@ -8,6 +8,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.locus.core.data.agent.AgentRunner
 import dev.locus.core.data.agent.OpenChatLink
 import dev.locus.core.data.di.ApplicationScope
+import dev.locus.core.data.network.NetworkSettingsRepository
+import dev.locus.core.data.network.withoutProxySignIns
 import dev.locus.core.data.tasks.TaskRepository
 import dev.locus.core.database.DatabaseBackup
 import dev.locus.core.datastore.DataStoreFiles
@@ -61,6 +63,7 @@ class BackupManager @Inject constructor(
     private val integrity: dev.locus.core.data.integrity.PolicyIntegrity,
     private val projects: dev.locus.core.database.ProjectDao,
     private val reminder: BackupReminder,
+    private val proxies: NetworkSettingsRepository,
 ) {
     private val pending = PendingRestore.forApp(context)
     private val agentHomeDir get() = File(context.filesDir, PendingRestore.AGENT_HOME_DIR)
@@ -78,6 +81,9 @@ class BackupManager @Inject constructor(
 
     /** A verified backup waiting for the user to confirm; the vault stays in memory only. */
     @Volatile private var verified: ExtractedBackup? = null
+
+    /** What [verified] allows without asking, held or restored as the user chooses. */
+    @Volatile private var permissions: RestoredPermissions? = null
 
     suspend fun estimate(): BackupEstimate = withContext(Dispatchers.IO) {
         val db = context.getDatabasePath(DatabaseBackup.NAME)
@@ -220,13 +226,15 @@ class BackupManager @Inject constructor(
     /**
      * Decrypts and checks the whole file, unpacking it into private staging. Nothing current is
      * touched. Throws [BackupException] (wrong password, damaged, newer). [onProgress] gets bytes
-     * unpacked so far and the total from the manifest once it is known.
+     * unpacked so far and the total from the manifest once it is known. The manifest says what the backup
+     * allows without asking ([BackupManifest.permissions]).
      */
     suspend fun verify(source: Uri, password: CharArray, onProgress: (Long, Long) -> Unit): BackupManifest = withContext(Dispatchers.IO) {
         // An earlier restore's rollback that couldn't finish keeps its journal in the staging folder; a new stage
         // there would be thrown away with it, and the user's previous files with it (docs/design/backup.md).
         if (pending.swapInProgress()) throw BackupException(BackupError.RollbackPending)
         verified = null
+        permissions = null
         pending.discard()
         val maxSchema = database.schemaVersion()
         val context = currentCoroutineContext()
@@ -240,8 +248,10 @@ class BackupManager @Inject constructor(
                     onProgress(done, total)
                 }
             }
+            val allowed = RestoredPermissions(pending.staged)
+            permissions = allowed
             verified = extracted
-            extracted.manifest
+            extracted.manifest.copy(permissions = allowed.summary)
         } catch (e: Throwable) {
             pending.discard()
             throw e
@@ -257,6 +267,7 @@ class BackupManager @Inject constructor(
      */
     fun discardVerified() {
         verified = null
+        permissions = null
         val aside = runCatching { pending.setAside() }.getOrNull() ?: return
         scope.launch(Dispatchers.IO) { FileTrees.delete(aside) }
     }
@@ -291,10 +302,11 @@ class BackupManager @Inject constructor(
      * Restores the verified backup on the next start, all of it or none of it, then restarts the app.
      * The vault, if the backup has it, is staged encrypted and swapped in with the rest (otherwise
      * this phone's keys are kept); nothing current changes before the restart. Refuses while a run is
-     * active. Doesn't return on success.
+     * active. Doesn't return on success. [withPermissions]: the user chose to restore what the backup allows
+     * without asking too ([BackupPermissions]); otherwise those items get Locus's defaults and tasks are off.
      */
-    suspend fun restoreAndRestart() {
-        confirmRestore()
+    suspend fun restoreAndRestart(withPermissions: Boolean = false) {
+        confirmRestore(withPermissions)
         restart()
     }
 
@@ -303,12 +315,17 @@ class BackupManager @Inject constructor(
      * applies at the next start of the process. Instrumentation tests call it directly, since a
      * restart would end the test; the orchestrator's next test is that next start (app/src/androidTest).
      */
-    suspend fun confirmRestore() {
+    suspend fun confirmRestore(withPermissions: Boolean = false) {
         val extracted = verified ?: error("Nothing verified to restore")
+        val allowed = checkNotNull(permissions) { "Nothing verified to restore" }
         if (runActive()) throw BackupException(BackupError.RunActive)
         try {
             extracted.vault?.let { secrets.writeVaultFile(it, pending.stagedVault) }
             withContext(Dispatchers.IO) {
+                // This phone's proxy passwords get their address before another proxy can be set (docs/design/network.md).
+                // While the vault is closed they can't, so the backup's proxies come back without a sign-in.
+                val bound = proxies.bindProxyPasswords()
+                allowed.apply(withPermissions) { if (bound || extracted.vault != null) it else it.withoutProxySignIns() }
                 // A backup is a snapshot: what it holds as waiting in Needs you may have run since. It comes back as
                 // something to read, never to run (docs/design/needs-you.md).
                 restoredProposals.retire(File(pending.staged, BackupArchive.DATABASE_ENTRY))

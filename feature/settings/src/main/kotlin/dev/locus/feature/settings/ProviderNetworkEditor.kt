@@ -92,6 +92,9 @@ internal class NetworkDraft(initial: ProviderNetwork) {
     var http1Only by mutableStateOf(initial.http1Only)
     private val start = initial
 
+    /** The provider's own proxy took a sign-in when the editor opened. */
+    val hadProxyPassword: Boolean = initial.proxy?.hasCredentials == true
+
     /** Anything changed from what the provider has saved, for the editor's "Discard your changes?" (#554). */
     val dirty: Boolean
         get() = headers.map { it.name } != start.headerNames || headers.any { it.newValue != null } ||
@@ -263,15 +266,19 @@ internal fun ProviderNetworkSheet(
             ProxyMode.DIRECT -> SupportingText(
                 stringResource(R.string.settings_pnet_proxy_direct_hint),
             )
-            ProxyMode.CUSTOM -> ProxyFields(
-                type = draft.proxyType, onType = { draft.proxyType = it },
-                host = draft.proxyHost, onHost = { draft.proxyHost = it },
-                port = draft.proxyPort, onPort = { draft.proxyPort = it },
-                auth = draft.proxyAuth, onAuth = { draft.proxyAuth = it },
-                user = draft.proxyUser, onUser = { draft.proxyUser = it },
-                password = draft.proxyPassword, onPassword = { draft.proxyPassword = it },
-                credentialsSaved = providerId in savedSecrets.proxyScopes,
-            )
+            ProxyMode.CUSTOM -> {
+                val passwordSaved = draft.customProxy?.let { savedSecrets.hasProxyPassword(providerId, it) } == true
+                ProxyFields(
+                    type = draft.proxyType, onType = { draft.proxyType = it },
+                    host = draft.proxyHost, onHost = { draft.proxyHost = it },
+                    port = draft.proxyPort, onPort = { draft.proxyPort = it },
+                    auth = draft.proxyAuth, onAuth = { draft.proxyAuth = it },
+                    user = draft.proxyUser, onUser = { draft.proxyUser = it },
+                    password = draft.proxyPassword, onPassword = { draft.proxyPassword = it },
+                    credentialsSaved = passwordSaved,
+                    passwordNeeded = draft.hadProxyPassword && draft.customProxy != null && !passwordSaved,
+                )
+            }
         }
 
         // ---- Certificates
@@ -384,6 +391,8 @@ internal fun ProxyFields(
     password: String,
     onPassword: (String) -> Unit,
     credentialsSaved: Boolean,
+    /** The proxy had a sign-in, but nothing is saved for the address as it is now: says that it has to be entered again. */
+    passwordNeeded: Boolean = false,
 ) {
     val types = listOf(ProxyType.HTTP, ProxyType.SOCKS5)
     Segmented(types.map { it.label() }, selected = types.indexOf(type), onSelect = { onType(types[it]) }, modifier = Modifier.fillMaxWidth())
@@ -421,6 +430,7 @@ internal fun ProxyFields(
     }
     SwitchLine(stringResource(R.string.settings_pnet_auth), auth, onAuth)
     if (auth) {
+        if (passwordNeeded) Banner(stringResource(R.string.settings_pnet_password_needed), Tone.Caution)
         OutlinedTextField(
             user,
             onUser,

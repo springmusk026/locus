@@ -106,6 +106,16 @@ A locked chat this session hasn't unlocked:
 - **Activity**: its steps (and its helpers') are left out of the list. **Analytics**: listed as "Locked chat".
 - Once the session is unlocked it shows normally, still with the padlock.
 
+## Backups
+
+A backup holds every chat, locked ones included. While any chat is locked, these ask for the same unlock as opening a locked chat, whether or not Lock Locus is on:
+- **Back up now**, and again at "Choose where to save" if the session has ended meanwhile, so before a file exists.
+- **Automatic backups**: switching them on, changing or entering their password, changing their folder, and their own Back up now.
+
+The rules are the locked chats' own (`AppLockStatus.lockedChatsNeedAuth`): one unlock covers the session, and a phone without a screen lock doesn't ask. Backing out changes nothing and leaves no file. When the unlock fails or is locked out, the reason shows under the row it was asked from. The code is `BackupUnlock` (feature/settings) over `rememberUnlock`.
+
+Automatic backups that are already set up go on while Locus is locked, as scheduled tasks do. Turning them off, how often they run and how many are kept don't ask, and neither does restoring.
+
 ## Not covered
 
 - What the agent itself can read: a run in another chat can still look up recent chats or memory as before (point 5 above: no tool changes).
@@ -124,6 +134,7 @@ A locked chat this session hasn't unlocked:
 - `DeviceAuthTest` (core/ui): the authenticators constant and the error mapping. `LockScreenScreenshots`: app, prompting, lockout, permanent lockout, failure, cancelled, locked chat.
 - `LockedChatsListTest` (feature/chat): redaction in the list, search leaving locked chats out, no screen lock, delete. `HomeScreenshots`: locked rows on home and in All chats (a row's menu is a popup the screenshot steps can't settle, so the Lock and Unlock items aren't drawn).
 - `ChatLockViewModelTest` (feature/chat), `TaskWorkerNotificationTest` and `TaskRepositoryTest` (core/data): a locked chat's notices, a chat locked during its run, the result left unread.
+- `BackupUnlockRouteTest` (feature/settings): the unlock before a backup and before switching on automatic ones, backing out, no locked chat, no screen lock.
 - `LockedActivityTest` (feature/activity), `AppLockSettingsTest` (feature/settings: the switch disabled without a screen lock) and `SettingsScreenshots` (the Lock section off, on, without a screen lock, suspended, locked out).
 
 On the phone, still to check: the Files app losing "Locus workspace" when Locus locks (and Open with still working with "Now"); the prompt on Android 10, 11+ and 8–9; Recents on 13+ and below; notification actions on a locked phone; a share and a notification tap while locked; the photo picker with "Now".

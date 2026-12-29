@@ -18,6 +18,9 @@ data class ProxyConfig(
     val hasCredentials: Boolean = false,
 ) {
     val isValid: Boolean get() = host.isNotBlank() && !host.any { it.isWhitespace() || it == '/' || it == '@' } && port in 1..65535
+
+    /** Where its sign-in is sent: protocol, host and port (`http://proxy.corp:3128`). A saved password belongs to one address. */
+    val address: String get() = "${type.name.lowercase()}://${host.trim().lowercase()}:$port"
 }
 
 /** How a provider picks its proxy. */

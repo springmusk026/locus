@@ -84,7 +84,6 @@ class ClosedVaultSavesTest {
     fun `the default proxy saves with its sign-in or not at all, and one without a sign-in needs no vault`() = runTest {
         val g = graph()
         val network = NetworkSettingsRepository(g.context, g.settingsStore, g.secrets)
-        val key = SecretStore.proxyCredentials(SecretStore.DEFAULT_PROXY_SCOPE)
         val plain = ProxyConfig(ProxyType.HTTP, "proxy.corp", 3128)
         network.setDefaultProxy(plain, null)
         assertEquals(plain, network.defaults.first().proxy)
@@ -101,7 +100,7 @@ class ClosedVaultSavesTest {
         vault.setOpen(true)
         network.setDefaultProxy(null, null)
         assertNull(network.defaults.first().proxy)
-        assertNull(g.secrets.get(key))
+        assertEquals(emptyMap(), g.secrets.entries("proxy:"))
     }
 
     @Test

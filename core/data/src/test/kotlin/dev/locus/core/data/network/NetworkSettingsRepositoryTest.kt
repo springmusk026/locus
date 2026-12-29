@@ -46,20 +46,63 @@ class NetworkSettingsRepositoryTest {
     fun `the default proxy's credentials live in the vault and go when the proxy does`() = runTest {
         val graph = TestGraph(backgroundScope)
         val repo = NetworkSettingsRepository(graph.context, graph.settingsStore, graph.secrets)
-        val key = SecretStore.proxyCredentials(SecretStore.DEFAULT_PROXY_SCOPE)
+        val proxy = ProxyConfig(ProxyType.SOCKS5, "socks.corp", 1080, hasCredentials = true)
+        val key = SecretStore.proxyCredentials(SecretStore.DEFAULT_PROXY_SCOPE, proxy.address)
 
         repo.setDefaultProxy(ProxyConfig(ProxyType.SOCKS5, " socks.corp ", 1080, hasCredentials = true), "alice" to "pw-123456")
-        assertEquals(ProxyConfig(ProxyType.SOCKS5, "socks.corp", 1080, hasCredentials = true), repo.defaults.first().proxy)
+        assertEquals(proxy, repo.defaults.first().proxy)
         assertFalse("pw-123456" in graph.settingsStore.value.toString())
         assertEquals(ProxyCredentials("alice", "pw-123456"), ProviderHttpClients.readProxyCredentials(graph.secrets.get(key)))
-        assertTrue(SavedNetworkSecrets.DEFAULT_SCOPE in repo.saved.first().proxyScopes)
+        assertTrue(repo.saved.first().hasProxyPassword(SavedNetworkSecrets.DEFAULT_SCOPE, proxy))
 
         // Saving again without typing keeps them; turning the proxy off removes them.
-        repo.setDefaultProxy(ProxyConfig(ProxyType.SOCKS5, "socks.corp", 1081, hasCredentials = true), null)
+        repo.setDefaultProxy(proxy.copy(host = "SOCKS.corp"), null)
         assertEquals(ProxyCredentials("alice", "pw-123456"), ProviderHttpClients.readProxyCredentials(graph.secrets.get(key)))
         repo.setDefaultProxy(null, null)
         assertNull(repo.defaults.first().proxy)
         assertNull(graph.secrets.get(key))
+    }
+
+    @Test
+    fun `a proxy moved to another address has no password until one is entered, and the old one is gone`() = runTest {
+        val graph = TestGraph(backgroundScope)
+        val repo = NetworkSettingsRepository(graph.context, graph.settingsStore, graph.secrets)
+        val proxy = ProxyConfig(ProxyType.HTTP, "proxy.corp", 3128, hasCredentials = true)
+        listOf(proxy.copy(host = "other.corp"), proxy.copy(port = 3129), proxy.copy(type = ProxyType.SOCKS5)).forEach { moved ->
+            repo.setDefaultProxy(proxy, "alice" to "pw-123456")
+            assertTrue(repo.saved.first().hasProxyPassword(SavedNetworkSecrets.DEFAULT_SCOPE, proxy))
+            assertFalse(repo.saved.first().hasProxyPassword(SavedNetworkSecrets.DEFAULT_SCOPE, moved))
+            repo.setDefaultProxy(moved, null)
+            assertEquals(emptyMap(), graph.secrets.entries("proxy:"), "$moved")
+        }
+    }
+
+    @Test
+    fun `a password saved without an address is bound once to the proxy set now, or removed without one`() = runTest {
+        val graph = TestGraph(backgroundScope)
+        val repo = NetworkSettingsRepository(graph.context, graph.settingsStore, graph.secrets)
+        val proxy = ProxyConfig(ProxyType.HTTP, "proxy.corp", 3128, hasCredentials = true)
+        val own = proxy.copy(host = "own.corp")
+        val stored = ProviderHttpClients.writeProxyCredentials("alice", "pw-123456")
+        graph.settingsStore.updateData {
+            it.copy(
+                network = it.network.copy(proxy = proxy),
+                providers = listOf(ProviderConfig("p", "P", ApiFormat.OPENAI_CHAT, "https://x", "m", network = ProviderNetwork(proxyMode = ProxyMode.CUSTOM, proxy = own))),
+            )
+        }
+        listOf(SecretStore.DEFAULT_PROXY_SCOPE, "p", "gone").forEach { graph.secrets.put(SecretStore.proxyCredentials(it), stored) }
+
+        assertTrue(repo.bindProxyPasswords())
+        val bound = mapOf(
+            SecretStore.proxyCredentials(SecretStore.DEFAULT_PROXY_SCOPE, proxy.address) to stored,
+            SecretStore.proxyCredentials("p", own.address) to stored,
+        )
+        assertEquals(bound, graph.secrets.entries("proxy:"))
+
+        // Later the proxies are others: what was bound stays with the address it had.
+        graph.settingsStore.updateData { it.copy(network = it.network.copy(proxy = proxy.copy(host = "other.corp"))) }
+        assertTrue(repo.bindProxyPasswords())
+        assertEquals(bound, graph.secrets.entries("proxy:"))
     }
 
     @Test
@@ -70,17 +113,23 @@ class NetworkSettingsRepositoryTest {
             "p", "P", ApiFormat.OPENAI_CHAT, "https://x", "m",
             network = ProviderNetwork(proxyMode = ProxyMode.CUSTOM, proxy = ProxyConfig(ProxyType.HTTP, "proxy", 3128, hasCredentials = true)),
         )
+        val key = SecretStore.proxyCredentials("p", provider.network.proxy!!.address)
         settings.saveProvider(provider, null, NetworkSecretEdits(proxyCredentials = "bob" to "pw-abcdef"))
-        assertEquals(ProxyCredentials("bob", "pw-abcdef"), ProviderHttpClients.readProxyCredentials(graph.secrets.get(SecretStore.proxyCredentials("p"))))
-        assertEquals(setOf("p"), settings.networkSecrets.first().proxyScopes)
+        assertEquals(ProxyCredentials("bob", "pw-abcdef"), ProviderHttpClients.readProxyCredentials(graph.secrets.get(key)))
+        assertTrue(settings.networkSecrets.first().hasProxyPassword("p", provider.network.proxy!!))
+
+        // Moved to another address without a new password: the saved one goes.
+        settings.saveProvider(provider.copy(network = provider.network.copy(proxy = provider.network.proxy!!.copy(host = "elsewhere"))), null)
+        assertEquals(emptyMap(), graph.secrets.entries("proxy:"))
+        settings.saveProvider(provider, null, NetworkSecretEdits(proxyCredentials = "bob" to "pw-abcdef"))
 
         // An invalid custom proxy is stored as Default, and its credentials are dropped.
         settings.saveProvider(provider.copy(network = provider.network.copy(proxy = ProxyConfig(ProxyType.HTTP, "", 0, hasCredentials = true))), null)
         assertEquals(ProxyMode.DEFAULT, settings.current().providers.single().network.proxyMode)
-        assertNull(graph.secrets.get(SecretStore.proxyCredentials("p")))
+        assertNull(graph.secrets.get(key))
 
         settings.saveProvider(provider, null, NetworkSecretEdits(proxyCredentials = "bob" to "pw-abcdef"))
         settings.deleteProvider("p")
-        assertNull(graph.secrets.get(SecretStore.proxyCredentials("p")))
+        assertNull(graph.secrets.get(key))
     }
 }

@@ -627,6 +627,7 @@
     <string name="settings_network_no_proxy">Sin proxy</string>
     <string name="settings_network_with_sign_in">Con inicio de sesión</string>
     <string name="settings_network_no_sign_in">Sin inicio de sesión</string>
+    <string name="settings_network_password_needed">Hay que volver a introducir la contraseña para esta dirección</string>
     <string name="settings_network_direct">Los proveedores de modelos se conectan directamente</string>
     <string name="settings_network_proxy_note">Lo usan todos los proveedores de modelos configurados en Predeterminado. Las direcciones de este teléfono siempre se conectan directamente. Las integraciones, los servidores MCP y las descargas web no lo usan. Un proveedor puede elegir Sin proxy o su propio proxy en Red al editarlo.</string>
     <string name="settings_network_certificates_section">Certificados de confianza</string>
@@ -729,6 +730,7 @@
     <string name="settings_pnet_username">Usuario</string>
     <string name="settings_pnet_password_saved">Contraseña (guardada — escribe para reemplazarla)</string>
     <string name="settings_pnet_password">Contraseña</string>
+    <string name="settings_pnet_password_needed">No hay ninguna contraseña guardada para esta dirección. Vuelve a introducirla: Locus solo envía una contraseña al proxy para el que se guardó.</string>
     <string name="settings_pnet_proxy_note">Solo las solicitudes de modelos usan este proxy. Las direcciones de este teléfono (localhost, 127.0.0.1) siempre se conectan directamente.</string>
     <string name="settings_pnet_certs_expired">Caducado %1$s</string>
     <string name="settings_pnet_certs_expires">Caduca %1$s</string>
@@ -879,6 +881,67 @@
     <string name="settings_backup_run_active_title">Hay una tarea en curso</string>
     <string name="settings_backup_run_active_text">Deténla primero y luego restaura.</string>
     <string name="settings_backup_restore_confirm">Restaurar y reiniciar</string>
+    <string name="settings_backup_allows_title">Esta copia permite sin preguntar</string>
+    <string name="settings_backup_allows_switch">Restaurar también estos permisos</string>
+    <string name="settings_backup_allows_switch_text">Si está desactivado, Locus pregunta como siempre y las tareas quedan desactivadas hasta que las actives. Lo que la copia bloquea o pregunta se restaura siempre.</string>
+    <string name="settings_backup_allows_reviewer">El revisor de seguridad puede responder por ti</string>
+    <string name="settings_backup_allows_automation">Otras apps pueden iniciar tareas</string>
+    <string name="settings_backup_allows_telegram">Telegram puede aprobar acciones o iniciar tareas</string>
+    <plurals name="settings_backup_allows_tools">
+        <item quantity="one">%1$d herramienta en Permitir</item>
+        <item quantity="many">%1$d herramientas en Permitir</item>
+        <item quantity="other">%1$d herramientas en Permitir</item>
+    </plurals>
+    <plurals name="settings_backup_allows_approvals">
+        <item quantity="one">%1$d respuesta recordada</item>
+        <item quantity="many">%1$d respuestas recordadas</item>
+        <item quantity="other">%1$d respuestas recordadas</item>
+    </plurals>
+    <plurals name="settings_backup_allows_projects">
+        <item quantity="one">%1$d proyecto con permisos más amplios</item>
+        <item quantity="many">%1$d proyectos con permisos más amplios</item>
+        <item quantity="other">%1$d proyectos con permisos más amplios</item>
+    </plurals>
+    <plurals name="settings_backup_allows_tasks">
+        <item quantity="one">%1$d tarea que se ejecuta sola</item>
+        <item quantity="many">%1$d tareas que se ejecutan solas</item>
+        <item quantity="other">%1$d tareas que se ejecutan solas</item>
+    </plurals>
+    <plurals name="settings_backup_allows_rules">
+        <item quantity="one">%1$d regla de proyecto que ejecuta un comando</item>
+        <item quantity="many">%1$d reglas de proyecto que ejecutan un comando</item>
+        <item quantity="other">%1$d reglas de proyecto que ejecutan un comando</item>
+    </plurals>
+    <plurals name="settings_backup_allows_remotes">
+        <item quantity="one">%1$d proyecto que se ejecuta en una máquina SSH</item>
+        <item quantity="many">%1$d proyectos que se ejecutan en una máquina SSH</item>
+        <item quantity="other">%1$d proyectos que se ejecutan en una máquina SSH</item>
+    </plurals>
+    <plurals name="settings_backup_allows_agents">
+        <item quantity="one">%1$d agente de programación que añadiste</item>
+        <item quantity="many">%1$d agentes de programación que añadiste</item>
+        <item quantity="other">%1$d agentes de programación que añadiste</item>
+    </plurals>
+    <plurals name="settings_backup_allows_agent_instructions">
+        <item quantity="one">%1$d proyecto que envía sus instrucciones a un agente de programación</item>
+        <item quantity="many">%1$d proyectos que envían sus instrucciones a un agente de programación</item>
+        <item quantity="other">%1$d proyectos que envían sus instrucciones a un agente de programación</item>
+    </plurals>
+    <plurals name="settings_backup_allows_connector_tools">
+        <item quantity="one">%1$d herramienta de conector aprobada</item>
+        <item quantity="many">%1$d herramientas de conector aprobadas</item>
+        <item quantity="other">%1$d herramientas de conector aprobadas</item>
+    </plurals>
+    <plurals name="settings_backup_allows_folders">
+        <item quantity="one">%1$d carpeta conectada</item>
+        <item quantity="many">%1$d carpetas conectadas</item>
+        <item quantity="other">%1$d carpetas conectadas</item>
+    </plurals>
+    <string name="settings_backup_unknown_title">Algunos ajustes no se restaurarán</string>
+    <string name="settings_backup_unknown_text">Esta versión de Locus no los conoce, así que quedan fuera.</string>
+    <string name="settings_backup_unreadable_title">Los ajustes de la copia no se restaurarán</string>
+    <string name="settings_backup_unreadable_text">Locus no pudo leerlos. Se mantienen los ajustes de este teléfono.</string>
+    <string name="settings_backup_unlock">Desbloquea para hacer una copia de los chats bloqueados</string>
     <string name="settings_backup_restoring_title">Restaurando</string>
     <string name="settings_backup_restoring_subtitle">Locus se reinicia en un momento.</string>
     <string name="settings_backup_no_space_title">No hay espacio suficiente</string>

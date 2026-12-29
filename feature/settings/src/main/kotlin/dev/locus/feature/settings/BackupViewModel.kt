@@ -61,6 +61,8 @@ sealed interface RestoreStep {
         val error: UiText? = null,
         /** Not enough room to restore: Restore stays off until there is. */
         val noSpace: SpaceNeeded? = null,
+        /** "Also restore these permissions": what the backup allows without asking ([BackupManifest.permissions]). Off until the user turns it on. */
+        val withPermissions: Boolean = false,
     ) : RestoreStep
     data object Restoring : RestoreStep
 }
@@ -131,7 +133,7 @@ internal interface BackupActions {
     suspend fun backup(target: Uri, password: CharArray, options: BackupOptions, onProgress: (Long, Long) -> Unit): BackupManifest
     suspend fun inspect(uri: Uri)
     suspend fun verify(uri: Uri, password: CharArray, onProgress: (Long, Long) -> Unit): BackupManifest
-    suspend fun restoreAndRestart()
+    suspend fun restoreAndRestart(withPermissions: Boolean)
     fun discardVerified()
     fun recoveryCopies(): Flow<List<RecoveryCopy>>
     suspend fun saveRecoveryCopy(name: String, target: Uri)
@@ -147,7 +149,7 @@ private class ManagerActions(private val manager: BackupManager) : BackupActions
         manager.inspect(uri)
     }
     override suspend fun verify(uri: Uri, password: CharArray, onProgress: (Long, Long) -> Unit) = manager.verify(uri, password, onProgress)
-    override suspend fun restoreAndRestart() = manager.restoreAndRestart()
+    override suspend fun restoreAndRestart(withPermissions: Boolean) = manager.restoreAndRestart(withPermissions)
     override fun discardVerified() = manager.discardVerified()
     override fun recoveryCopies() = manager.recoveryCopies()
     override suspend fun saveRecoveryCopy(name: String, target: Uri) = manager.saveRecoveryCopy(name, target)
@@ -284,12 +286,18 @@ class BackupViewModel internal constructor(private val manager: BackupActions) :
         }
     }
 
+    /** The preview's switch. */
+    fun setWithPermissions(on: Boolean) = _state.update {
+        val step = it.restore as? RestoreStep.Preview ?: return@update it
+        it.copy(restore = step.copy(withPermissions = on))
+    }
+
     fun confirmRestore() {
         val step = state.value.restore as? RestoreStep.Preview ?: return
         viewModelScope.launch {
             _state.update { it.copy(restore = RestoreStep.Restoring) }
             try {
-                manager.restoreAndRestart() // Ends the process on success.
+                manager.restoreAndRestart(step.withPermissions) // Ends the process on success.
             } catch (e: Exception) {
                 _state.update { it.copy(restore = step.copy(error = message(e), noSpace = e.spaceNeeded())) }
             }

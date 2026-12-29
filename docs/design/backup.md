@@ -210,7 +210,8 @@ schedule, into a folder the user picks. The code is `AutoBackupRunner` (the job)
   work info. Both run through one `AutoBackupRunner` (a singleton) whose lock lets only one run write at a time; a
   second run returns "retry" to WorkManager.
 - **What's in it.** `BackupManager.backup` with the default options: base data only, no workspace and no saved keys,
-  encrypted with the saved password. The manual flow is unchanged; both go through the same code, which now takes
+  encrypted with the saved password. With a locked chat, switching this on, another password or folder, and Back up now ask for the unlock
+  first ([app lock](app-lock.md), "Backups"); a scheduled backup doesn't. The manual flow is unchanged; both go through the same code, which now takes
   either the chosen `Uri` or a stream. While a manual backup or a restore is under way (`BackupManager.busy()`), the
   job asks WorkManager to try again later. Agent runs don't hold it back: the snapshot is `VACUUM INTO`, as for a
   manual backup.
@@ -451,15 +452,46 @@ Tests: `RecoveryCopiesTest` (list order, save check, a short or failed save, a f
 4. **Versions.**
    - A newer file format, a database newer than the app's (`PRAGMA user_version` of the open database), or newer content (`manifest.contentVersion` above `BackupArchive.CONTENT_VERSION`: the settings or agent-home layout changed while the database didn't) is refused: "update Locus first". Content is refused rather than restored with a warning because this version would drop whatever fields it doesn't know, and the restore replaces the phone's own copy.
    - An older database is restored as-is. Room's migrations (v1 → current; v20 → v21 is a manual one that rebuilds `audit_log` and builds its search index, docs/design/search.md) upgrade it when it next opens, as for any app update. The search indexes' shadow tables are ordinary tables in the snapshot, and their rowids point at INTEGER PRIMARY KEY columns (`messages.seq`, `audit_log.seq`), which `VACUUM INTO` keeps, so a restored index still matches its rows.
-5. **Preview and confirm.** Created date, app version, database version and each part with its size. The text says what is replaced (database, settings, agent-home; the workspace only if included; keys only if included) and what is kept. Confirming is disabled while a chat, helper or scheduled run is active.
+5. **Preview and confirm.** Created date, app version, database version and each part with its size. The text says what is replaced (database, settings, agent-home; the workspace only if included; keys only if included) and what is kept. What the backup allows without asking is listed, with one switch, off ("Permissions in a backup"). Confirming is disabled while a chat, helper or scheduled run is active.
 6. **Apply.**
    - The vault (if included) is staged as `staged/vault.enc` by `SecretStore.writeVaultFile`: the vault's own file format (the same Tink keyset and the same associated data, the file name `secrets.enc`), read back once to check. The current vault isn't touched; the staged one is swapped in with everything else. (Until this was fixed the vault was written straight away, before the restart, so a restore that then rolled back had already replaced the keys.)
+   - This phone's proxy passwords are tied to their addresses (docs/design/network.md, "A proxy's password belongs to its address"), then the staged settings and tasks are written as the user chose ("Permissions in a backup").
    - On the staged database, waiting proposals are retired (docs/design/needs-you.md, "Backups") and each event trigger starts over from now (`RestoredTriggers`, #537): ntfy's cursor becomes the restore's time, the mailbox takes its newest message as the starting point at its next check, and the calendar skips entries due before the restore (`TriggerState.notBefore`). The backup's cursors are where the tasks stood when it was made; kept, the first check would run every message and mail handled since then again. A backup from before triggers has no such columns and is left byte for byte.
    - The staged database's reach-me outbox is emptied (`RestoredOutbox`; reach-me-channels.md, "Outbox"): results waiting on the phone the backup came from aren't sent, late or twice, from this one. A backup from before the outbox has no such table and is left byte for byte.
    - `noBackupFilesDir/restore-reschedule` is written, scheduled-task work is cancelled (`TaskWork.cancelAllWork`; each task's time of day in `TaskTimes` stays, #740), a `CONFIRMED` marker is written, and the app restarts (`Intent.makeRestartActivityTask` and process exit). The marker is written whole or not at all (a temporary file, then a rename). If anything here fails or is cancelled, the marker is deleted first and then the staged vault (a confirmed stage without its keys would restore a mix, #874), and the tasks are scheduled again straight away. A cancel, from leaving the screen, also throws the stage away. All of that runs inside the one non-cancellable block: a cancelled caller gets no further than its end.
    - On the next start, `LocusApplication.attachBaseContext` calls `PendingRestore.apply()` before any ContentProvider, Room or DataStore opens the files. The swap is all-or-nothing; see "Applying a restore" below.
    - A stage without `CONFIRMED` is a cancelled preview and is deleted (so is a `READY` stage left by 0.1.2–0.1.3, which could never apply it and may be long out of date).
    - After Hilt starts, while `restore-reschedule` exists, enabled scheduled tasks are re-registered with WorkManager from whichever database is in place: the restored one, or the old one after a rollback (its tasks were cancelled too). A task keeps the time of day `TaskTimes` has for its id (a backup doesn't carry that file, and a rollback leaves it as it was), so a daily task at 07:00 is enqueued for 07:00 again (`TaskTiming.dailyRun` with the stored time) and a paused task keeps its time for when it is turned on; entries for ids the database doesn't have are forgotten once the schedules are set up (`TaskWork.cancelAllWork(forgetTimesExcept = …)`). The file is deleted once that works. If it fails, the reason is written into it, the app says so once ("Scheduled tasks are off", with the reason), and the next start tries again.
+
+## Permissions in a backup
+
+Some settings let Locus do things without asking first. A restore doesn't switch those on by itself: the preview names them in one card, **This backup allows without asking**, one line for each kind with how many there are, and one switch, **Also restore these permissions**, off each time a preview opens. The card isn't there when the backup has nothing of the kind.
+
+- **Off.** Those items get Locus's defaults, and every scheduled and event task comes back switched off.
+- **On.** They come back as they were in the backup.
+- **Always restored.** What is stricter than the defaults: Ask and Deny for a tool, everywhere or in a project; an app set to never start tasks; a project's list of connectors; a rule that blocks a command; Always ask before saving to memory.
+
+| Kind | In the backup | Off |
+|---|---|---|
+| Tools set to Allow | `toolPolicies` | The tool's default |
+| Remembered answers ([remembered approvals](remembered-approvals.md)) | `rememberedApprovals` | None |
+| Projects with looser permissions | `projectPolicies`, the widened tools | Ask and Deny stay, nothing is widened |
+| The safety reviewer | `reviewerMode`, `reviewerApprovesOutward` | Off |
+| Tasks that are on | `scheduled_tasks.enabled` in the database | Every task off |
+| Project rules that run a command | `projectRules`, after an edit or before finishing | Kept, waiting for the user to resume them |
+| Projects that run on an SSH machine | `projectRemotes` | Not linked |
+| Coding agents the user added | `customAgents` | None |
+| Projects that send their instructions to a coding agent | `agentInstructions` | None |
+| Approved connector tools | `mcpToolPins` | Each waits for review |
+| Connected folders the agent may change, or that project chats see | `connectedFolders` | Read-only and out of projects |
+| Other apps may start tasks | `automationEnabled`, `automationCallers` | Off |
+| Telegram may approve or start tasks | `telegramRemote` | Off |
+
+`BackupPermissions.of` counts them and `BackupPermissions.held` is the settings without them, built on `PolicySeal.restricted`, which already defines "only what restricts" for sealed settings. `RestoredTasks` switches tasks off in the staged database. `RestoredPermissions` reads the stage once, when the backup is verified, so a restore that failed can be tried again with the other choice. A new setting has to be put in the list of permissions or in the list of the rest: `BackupPermissionsTest` fails until it is.
+
+**What this version can't read isn't restored, and the card says so.** `BackedUpSettings` reads the settings one by one. A setting this version doesn't know, or a value it can't read, is left out: "Some settings won't be restored". In the settings above, a detail it doesn't know leaves out the whole item, since the detail may be a limit. When none of the settings can be read, this phone's settings stay: "The backup's settings won't be restored". Neither has a switch.
+
+Custom instructions, the persona, skills, helpers and memory are restored as they are: they say how the agent works, and what it may do is still decided by the permissions. Connectors are restored too. None starts by itself: a server on the phone starts when a chat first uses it. Nothing restores without the preview: automatic backups only write files.
 
 ## Checking the database
 
@@ -539,6 +571,8 @@ Errors (as opposed to exceptions) aren't caught by `PendingRestore`: they're tre
 **Connectors to set up again** (#833). Before the restart, `BackupManager.confirmRestore` notes in the stage which of the backup's active connectors (`agent-home/connectors/*.json`, not drafts or history) have `REMOVED` in their address, command or an argument (`PendingRestore.noteMissingConnectors`, `RestoredConnectors`; an older backup's marker is the same word). The note (`CONNECTORS_MISSING`) stays with the stage, kept like the swap's markers while Room hasn't opened the restored database, so a restore that rolls back (at the swap, or because Room can't open its database) takes it away and says nothing. When the restore is final (`finish`, once nothing can roll it back) the note becomes `noBackupFilesDir/restore-connectors`, one name per line, replacing an earlier restore's; when nothing was left out, the earlier record is deleted. It survives process death until the user dismisses the notice. `RestoreNoticeViewModel` reads it through `BackupRestoreNotices.missingConnectors()`, again once this start's restore becomes final, and adds a paragraph to the same sheet (titled "Some connectors need details again" when it's the only one): "Some details of these connectors weren't in the backup: Brave, Zap. Open Library → Connectors and type them in again." After three names it says "A, B, C and 2 more". Library isn't a Settings page, so there's no link, as for the integrity notice's connectors. OK deletes the record. In Library → Connectors, a local server whose command still has `REMOVED` says so under its command, in the caution colour of "Key not added yet": "Part of this command wasn't in the backup and shows as REMOVED. Add the server again with the same name and the whole command." (adding a server under the same name replaces it). A remote server's row shows only its host, which is never removed.
 
 ## Tests
+
+`BackupPermissionsTest.kt` counts every kind and takes it away, checks that each setting is in one of the two lists, and reads settings with parts this version doesn't know. `RestoredPermissionsStageTest.kt` covers the choice on a staged backup, a second try with the other choice, and settings that can't be read. `RestoredPermissionsTest.kt` restores on another phone, start included, with the switch off and on, and with a proxy that isn't this phone's. `BackupUnlockRouteTest.kt` (feature/settings) covers the unlock before a backup with a locked chat ([app lock](app-lock.md), "Backups").
 
 `core/data/src/test/.../backup/BackupTest.kt` covers:
 - a round trip (backup, then restore, gives the same files, settings, database bytes, vault and timestamps);

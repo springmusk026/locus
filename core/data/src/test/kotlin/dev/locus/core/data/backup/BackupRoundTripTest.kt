@@ -71,8 +71,8 @@ class BackupRoundTripTest {
         assertEquals(before, old.contents(), "a backup changes nothing on the phone it is made on")
 
         val new = phone(emptyDisk(), "new phone").also { it.start() }
-        assertEquals(manifest, new.check(old.picked))
-        new.confirm()
+        assertEquals(manifest, new.check(old.picked).copy(permissions = BackupPermissions()))
+        new.confirm(withPermissions = true)
         assertTrue(new.contents().tables.getValue("conversations").isEmpty(), "nothing changes before the restart")
         val restored = new.reopened("new phone")
         val after = restored.contents()
@@ -114,7 +114,7 @@ class BackupRoundTripTest {
         other.check(old.picked)
         val staged = File(other.context.noBackupFilesDir, "restore")
         assertEquals(emptyList(), staged.walkTopDown().filter { f -> f.isFile && f.readBytes().decodeToString().let { "Ada-provider-key" in it || "Ada-weather-key" in it } }.toList())
-        other.confirm()
+        other.confirm(withPermissions = true)
         val after = other.reopened("this phone").contents()
         assertEquals(before.tables.getValue("messages"), after.tables.getValue("messages"))
         assertEquals(noSeals(before.agentHome), noSeals(after.agentHome))

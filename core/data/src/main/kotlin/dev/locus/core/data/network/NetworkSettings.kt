@@ -43,23 +43,23 @@ data class NetworkSecretEdits(
         }
         before?.fieldNames?.filter { it !in after.fieldNames }?.forEach { secrets.put(SecretStore.providerField(providerId, it), null) }
         for ((name, value) in fieldValues) if (name in after.fieldNames) secrets.put(SecretStore.providerField(providerId, name), value)
-        val proxyKey = SecretStore.proxyCredentials(providerId)
+        val proxy = signedInProxy(after)
         when {
-            !wantsProxyCredentials(after) -> if (before != null && wantsProxyCredentials(before)) secrets.put(proxyKey, null)
-            proxyCredentials != null -> secrets.put(
-                proxyKey,
-                proxyCredentials.takeUnless { it.first.isEmpty() && it.second.isEmpty() }?.let { ProviderHttpClients.writeProxyCredentials(it.first, it.second) },
-            )
+            proxy == null -> if (before != null && signedInProxy(before) != null) ProxyPasswords.forget(secrets, providerId)
+            proxyCredentials != null -> ProxyPasswords.save(secrets, providerId, proxy, proxyCredentials)
+            before != null && ProxyPasswords.moves(signedInProxy(before), proxy) -> ProxyPasswords.forget(secrets, providerId, keep = proxy)
         }
     }
 
     /** Whether [apply] with the same [before] and [after] writes to the vault, so a save can open it before anything else. */
     internal fun writesSecrets(before: ProviderNetwork?, after: ProviderNetwork): Boolean =
         headerValues.isNotEmpty() || fieldValues.isNotEmpty() || proxyCredentials != null ||
-            before != null && (wantsProxyCredentials(before) && !wantsProxyCredentials(after) || (before.headerNames - after.headerNames.toSet()).isNotEmpty() || (before.fieldNames - after.fieldNames.toSet()).isNotEmpty())
+            before != null && (ProxyPasswords.moves(signedInProxy(before), signedInProxy(after)) || (before.headerNames - after.headerNames.toSet()).isNotEmpty() || (before.fieldNames - after.fieldNames.toSet()).isNotEmpty())
 
     companion object {
-        private fun wantsProxyCredentials(network: ProviderNetwork) = network.proxyMode == ProxyMode.CUSTOM && network.proxy?.hasCredentials == true
+        /** The provider's own proxy, when it takes a sign-in. */
+        internal fun signedInProxy(network: ProviderNetwork): ProxyConfig? =
+            network.proxy?.takeIf { network.proxyMode == ProxyMode.CUSTOM && it.hasCredentials }
 
         /** Drops header names that may never be sent, duplicates, and the credential override when unused. */
         fun sanitize(network: ProviderNetwork): ProviderNetwork {
@@ -82,19 +82,26 @@ data class NetworkSecretEdits(
         internal suspend fun forget(secrets: SecretStore, providerId: String) {
             val prefixes = listOf(SecretStore.providerHeader(providerId, ""), SecretStore.providerField(providerId, ""))
             secrets.names.first().filter { name -> prefixes.any(name::startsWith) }.forEach { secrets.put(it, null) }
-            secrets.put(SecretStore.proxyCredentials(providerId), null)
+            ProxyPasswords.forget(secrets, providerId)
         }
     }
 }
 
 /**
- * Which network secrets exist, never their values: header names (lowercase) and added request fields by provider id, and the
- * proxy credential scopes (provider ids, or [DEFAULT_SCOPE]).
+ * Which network secrets exist, never their values: header names (lowercase) and added request fields by provider id, and
+ * the addresses ([ProxyConfig.address]) a proxy password is saved for, by scope (a provider id, or [DEFAULT_SCOPE]).
  */
-data class SavedNetworkSecrets(val headers: Map<String, Set<String>> = emptyMap(), val proxyScopes: Set<String> = emptySet(), val fields: Map<String, Set<String>> = emptyMap()) {
+data class SavedNetworkSecrets(
+    val headers: Map<String, Set<String>> = emptyMap(),
+    val proxies: Map<String, Set<String>> = emptyMap(),
+    val fields: Map<String, Set<String>> = emptyMap(),
+) {
     fun hasHeader(providerId: String, name: String) = name.trim().lowercase() in headers[providerId].orEmpty()
 
     fun hasField(providerId: String, name: String) = name in fields[providerId].orEmpty()
+
+    /** Whether the password for [proxy] is saved: one saved for another address isn't this proxy's. */
+    fun hasProxyPassword(scope: String, proxy: ProxyConfig) = proxy.address in proxies[scope].orEmpty()
 
     companion object {
         const val DEFAULT_SCOPE = SecretStore.DEFAULT_PROXY_SCOPE
@@ -103,10 +110,9 @@ data class SavedNetworkSecrets(val headers: Map<String, Set<String>> = emptyMap(
             fun byProvider(prefix: String) = names.filter { it.startsWith(prefix) }.map { it.removePrefix(prefix) }
                 .groupBy({ it.substringBefore(':') }, { it.substringAfter(':') })
                 .mapValues { it.value.toSet() }
-            val prefix = SecretStore.proxyCredentials("")
             return SavedNetworkSecrets(
                 byProvider(SecretStore.PROVIDER_HEADER_PREFIX),
-                names.filter { it.startsWith(prefix) }.map { it.removePrefix(prefix) }.toSet(),
+                byProvider(SecretStore.PROXY_PREFIX),
                 byProvider(SecretStore.PROVIDER_FIELD_PREFIX),
             )
         }
@@ -130,25 +136,31 @@ class NetworkSettingsRepository @Inject constructor(
     val saved: Flow<SavedNetworkSecrets> = secrets.names.map(SavedNetworkSecrets::from)
 
     /**
-     * [credentials]: null keeps the saved ones, two empty strings remove them. With credentials to write or remove and
-     * the vault closed, it throws and nothing is changed.
+     * [credentials]: null keeps the saved ones while the address stays the same ([ProxyPasswords]); two empty strings
+     * remove them. With credentials to write or remove, or a new address for a
+     * proxy with a sign-in, and the vault closed, it throws and nothing is changed.
      */
     suspend fun setDefaultProxy(proxy: ProxyConfig?, credentials: Pair<String, String>?) {
         val clean = proxy?.copy(host = proxy.host.trim())?.takeIf { it.isValid }
-        val signsIn = clean?.hasCredentials == true
-        val hadCredentials = defaults.first().proxy?.hasCredentials == true
-        if (if (signsIn) credentials != null else hadCredentials) secrets.requireOpen()
+        val signedIn = clean?.takeIf { it.hasCredentials }
+        val before = store.data.first()
+        val moves = ProxyPasswords.moves(before.network.proxy?.takeIf { it.hasCredentials }, signedIn)
+        if (moves || signedIn != null && credentials != null) secrets.requireOpen()
+        ProxyPasswords.bind(secrets, before)
         store.updateData { it.copy(network = it.network.copy(proxy = clean)) }
-        val key = SecretStore.proxyCredentials(SecretStore.DEFAULT_PROXY_SCOPE)
         when {
             // Nothing was saved with a proxy that had no sign-in, so a closed vault doesn't stop that save.
-            !signsIn -> if (secrets.openVault() == VaultState.Ready) secrets.put(key, null)
-            credentials != null -> secrets.put(
-                key,
-                credentials.takeUnless { it.first.isEmpty() && it.second.isEmpty() }?.let { ProviderHttpClients.writeProxyCredentials(it.first, it.second) },
-            )
+            signedIn == null -> if (secrets.openVault() == VaultState.Ready) ProxyPasswords.forget(secrets, SecretStore.DEFAULT_PROXY_SCOPE)
+            credentials != null -> ProxyPasswords.save(secrets, SecretStore.DEFAULT_PROXY_SCOPE, signedIn, credentials)
+            moves -> ProxyPasswords.forget(secrets, SecretStore.DEFAULT_PROXY_SCOPE, keep = signedIn)
         }
     }
+
+    /**
+     * At start, and before a restore can bring other proxies: ties the proxy passwords saved without an address to the
+     * proxies set now ([ProxyPasswords.bind]). False when the vault is closed, so it couldn't.
+     */
+    suspend fun bindProxyPasswords(): Boolean = ProxyPasswords.bind(secrets, store.data.first())
 
     /** Adds the certificates in the file at [uri]; returns how many were new. */
     suspend fun importCertificates(uri: Uri): Int {
