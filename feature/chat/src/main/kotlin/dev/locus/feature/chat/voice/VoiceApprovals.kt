@@ -2,6 +2,8 @@ package dev.locus.feature.chat.voice
 
 import dev.locus.core.agent.ApprovalFlag
 import dev.locus.core.agent.ApprovalRequest
+import dev.locus.core.agent.approvalCommand
+import dev.locus.core.agent.showsAsWritten
 import dev.locus.feature.chat.SpeechText
 
 /** What voice mode heard in answer to an approval. */
@@ -11,7 +13,7 @@ internal enum class VoiceReply { ALLOW, DENY, CONFIRM, UNCLEAR }
  * Approvals in voice mode (docs/design/voice-mode.md). Only a plain Ask-level request may be answered
  * by voice, and then only with two steps: "allow" (or "yes"), then the confirmation word "confirm".
  * Anything flagged by taint, the safety reviewer, a tool's own confirmation (payment-like actions) or
- * a scope limit, and any request whose flags are unknown, needs a tap on the screen. Pure, so it is
+ * a scope limit, any request whose flags are unknown, and any with more to it than is said aloud, needs a tap on the screen. Pure, so it is
  * unit tested.
  */
 internal object VoiceApprovals {
@@ -29,6 +31,7 @@ internal object VoiceApprovals {
             ApprovalFlag.TAINTED in flags -> words.tapTainted
             ApprovalFlag.PRIVATE_DATA in flags -> words.tapPrivateData
             ApprovalFlag.SKILL_SCOPE in flags || ApprovalFlag.ESCALATED in flags -> words.tapScope
+            !saidAloud(request, words) -> words.tapMore
             else -> null
         }
     }
@@ -145,3 +148,36 @@ private val THAT = setOf("ذلك", "هذا", "هذه")
 private fun unspaced(word: String): Boolean = word.any { Character.UnicodeScript.of(it.code) in UNSPACED }
 
 private val UNSPACED = setOf(Character.UnicodeScript.HAN, Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA, Character.UnicodeScript.HANGUL)
+
+/**
+ * Whether [VoiceApprovals.spokenSummary] says all of [request]: its summary is the whole call ([ApprovalRequest.lineSaysAll]), on
+ * one line, no word of it is lost in speech (an address is said as "link"), and nothing in it is a sign or a character a voice
+ * leaves out.
+ */
+private fun saidAloud(request: ApprovalRequest, words: VoiceWords): Boolean {
+    val line = words.approvalLine(request).lines().filter { it.isNotBlank() }.singleOrNull()
+    val command = approvalCommand(request.argumentsJson).orEmpty()
+    val plain = showsAsWritten(request.summary + command) && command.all { it.isLetterOrDigit() || it == ' ' }
+    return line != null && plain && request.lineSaysAll && letters(line) == letters(SpeechText.prepare(line, words.speech)) && onlyPunctuation(line)
+}
+
+private fun letters(text: String): String = text.filter { it.isLetterOrDigit() }
+
+/**
+ * Whether every sign in [line] is one a sentence has, where a sentence has it: `notes.md` and `well-known` read as words, while
+ * the `>` of `a > b`, the dash of `-5` and a `;` between two words are signs the ear doesn't get.
+ */
+private fun onlyPunctuation(line: String): Boolean = line.indices.all { i ->
+    val c = line[i]
+    val before = line.getOrNull(i - 1)
+    val after = line.getOrNull(i + 1)?.isLetterOrDigit() == true
+    when {
+        c.isLetterOrDigit() || c == ' ' || c in QUOTES -> true
+        c in JOINERS && after -> before?.isLetterOrDigit() == true
+        else -> c in ENDS && !after && before != null && before != ' '
+    }
+}
+
+private const val QUOTES = "“”‘’\"'`«»「」\u2066\u2068\u2069"
+private const val JOINERS = ".-_"
+private const val ENDS = ".,:;?!…。，：；？！、،؛؟"

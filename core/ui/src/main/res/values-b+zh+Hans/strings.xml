@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="ui_approval_title">要允许吗？</string>
+    <string name="ui_approval_title_command">要运行此命令吗？</string>
+    <string name="ui_approval_title_command_on">要在 %1$s 上运行此命令吗？</string>
+    <string name="ui_approval_title_email">要发送这封邮件吗？</string>
     <string name="ui_approval_origin_wants">%1$s 想要…</string>
     <string name="ui_approval_details">详情</string>
     <string name="ui_approval_hide_details">隐藏详情</string>
@@ -28,11 +31,8 @@
     <string name="ui_approval_memory_profile">关于你（你的档案）</string>
     <string name="ui_approval_memory_this_project">此项目的记忆</string>
     <string name="ui_approval_memory_project">项目“%1$s”</string>
-    <string name="ui_approval_memory_topic">主题</string>
     <string name="ui_approval_memory_change">更改</string>
-    <string name="ui_approval_memory_new">新笔记</string>
     <string name="ui_approval_memory_replace">替换已保存的笔记</string>
-    <string name="ui_approval_memory_forget">忘记此笔记</string>
     <string name="ui_approval_memory_replaces">替换</string>
     <string name="ui_approval_memory_summary">摘要</string>
     <string name="ui_approval_memory_note">笔记</string>
@@ -53,6 +53,7 @@
     <plurals name="ui_approval_diff_hidden">
         <item quantity="other">这些行中有 %1$s 个隐藏字符（人眼看不到的文字），上面没有显示。</item>
     </plurals>
+    <string name="ui_approval_hidden_written">其中有隐藏字符（人眼看不到的文字），这里以 [U+200B] 这样的形式写出。</string>
     <string name="ui_save_login_title">保存 %1$s 的登录信息？</string>
     <string name="ui_save_login_title_update">更新已保存的 %1$s 登录信息？</string>
     <string name="ui_save_login_subtitle">这样 Locus 就能替你登录 %1$s，并会先征求你的同意。AI 永远看不到密码。</string>

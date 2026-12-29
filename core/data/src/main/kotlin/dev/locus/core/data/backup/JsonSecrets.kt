@@ -1,5 +1,7 @@
 package dev.locus.core.data.backup
 
+import dev.locus.core.model.KeyNames
+import dev.locus.core.model.NameKind
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -36,7 +38,7 @@ internal object JsonSecrets {
     private fun obj(o: JsonObject, kind: NameKind, depth: Int): JsonObject {
         val commandLine = if (kind == NameKind.PLAIN) commandLine(o, depth) else emptyMap()
         // `{"name": "X-API-Key", "value": "…"}`: the value is under the name its pair gives.
-        val pair = PAIR_NAMES.firstNotNullOfOrNull { (o[it] as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }?.let(KeyNames::of)
+        val pair = KeyNames.PAIR_NAMES.firstNotNullOfOrNull { (o[it] as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }?.let(KeyNames::of)
         return JsonObject(
             o.mapValues { (name, value) ->
                 val under = when {
@@ -81,5 +83,4 @@ internal object JsonSecrets {
     }
 
     private val BOOLEANS = setOf("true", "false")
-    private val PAIR_NAMES = listOf("name", "key", "header")
 }

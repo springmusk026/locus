@@ -71,7 +71,7 @@ class VoiceAwakeTest {
     @Test
     fun `the screen stays on only while voice mode talks, listens or waits for the agent`() {
         scenario.onActivity { it.setContent { if (open) KeepScreenOn(phase) } }
-        val request = ApprovalRequest("c", "k", "run_command", ToolRisk.EXECUTE, "Run `ls`", "{}", flags = emptySet())
+        val request = ApprovalRequest("c", "k", "run_command", ToolRisk.EXECUTE, "Run `ls`", "{}", flags = emptySet(), lineSaysAll = true)
         val on = listOf(
             VoicePhase.Listening("", ListenFor.MESSAGE), VoicePhase.Speaking("Hi", SpeechKind.REPLY), VoicePhase.Working("Thinking"),
             VoicePhase.Listening("", ListenFor.STOP),

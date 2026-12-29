@@ -6,6 +6,8 @@ import dev.locus.core.agent.ApprovalRequest
 import dev.locus.core.model.ToolRisk
 import org.junit.Test
 import kotlin.test.assertEquals
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -14,7 +16,7 @@ import kotlin.test.assertTrue
 class VoiceApprovalsTest {
 
     private fun request(flags: Set<ApprovalFlag>? = emptySet(), note: String? = null, summary: String = "Write `notes.md`") =
-        ApprovalRequest("chat", "c1", "write_file", ToolRisk.WRITE, summary, "{}", reviewerNote = note, flags = flags)
+        ApprovalRequest("chat", "c1", "write_file", ToolRisk.WRITE, summary, "{}", reviewerNote = note, flags = flags, lineSaysAll = true)
 
     @Test
     fun `only a plain Ask request may be answered by voice`() {
@@ -52,12 +54,33 @@ class VoiceApprovalsTest {
     }
 
     @Test
+    fun `what isn't said aloud whole needs a tap, whatever is answered`() {
+        val more = listOf(
+            request(summary = "Write notes.md\nand delete the rest"),
+            request(summary = "Open https://example.com/pay?to=mallory"),
+            request().copy(lineSaysAll = false),
+            command("ls > notes"), command("ls; reboot"), command("ls -la"), command("ls\nreboot"), command("echo \u0024HOME"), command("cat notes.md"),
+            request(summary = "Set the limit to -5"), request(summary = "Set it to a;b"), request(summary = "Merge a > b"), request(summary = "Open ~ notes"),
+            // Letters no voice says and no eye sees.
+            command("rm\u3164x"), command("rm\uFFA0x"), command("rm\u200Bx"), request(summary = "Write note\u3164s"),
+        )
+        for (request in more) {
+            assertTrue("more to read" in VoiceApprovals.tapReason(request)!!, request.summary)
+            assertFalse(VoiceApprovals.voiceAllowed(request))
+        }
+        for (plain in listOf(command("npm test"), request(summary = "Write “notes.md”."), request(summary = "Turn on the well-known lamp, please"))) assertTrue(VoiceApprovals.voiceAllowed(plain), plain.summary)
+    }
+
+    private fun command(command: String) =
+        request(summary = "Run: $command").copy(argumentsJson = JsonObject(mapOf("command" to JsonPrimitive(command))).toString())
+
+    @Test
     fun `the prompt reads the summary without markdown, and names a helper`() {
         assertEquals("Locus wants to: Write notes.md. Say allow, or deny.", VoiceApprovals.askPrompt(request()))
         val helper = request().copy(origin = ApprovalOrigin("a1", "Researcher #2"))
         assertTrue(VoiceApprovals.spokenSummary(helper).startsWith("Researcher #2 wants to:"))
         // Only the first line: the confirmation reasons under it aren't read as the action.
-        assertEquals("Locus wants to: Send it", VoiceApprovals.spokenSummary(request(summary = "Send it\nTainted run: read web_read")))
+        assertEquals("Locus wants to: Send it", VoiceApprovals.spokenSummary(request(summary = "Send it\nThis task has read web_read")))
     }
 
     @Test

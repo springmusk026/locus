@@ -226,7 +226,8 @@ Down does the same on the way back: when a command renamed a file or folder in c
   - dependency and build folders each side makes for itself (`node_modules`, `.gradle`, `build`, `target`, `.venv`, `__pycache__`, `.next`, …);
   - Locus's `.locus/`;
   - files over 100 MB;
-  - anything the project's `.locusignore` names (gitignore-style: `*.log`, `data/raw/`, `/docs/big.pdf`).
+  - anything the project's `.locusignore` names (gitignore-style: `*.log`, `data/raw/`, `/docs/big.pdf`, `**/tmp/`; `PathGlob` in core/model, shared with project rules).
+- **A limit on size**: a folder on the machine with more than 200,000 files and folders, or paths over 4,096 characters, isn't synced. The error says to name what isn't needed in `.locusignore` (`ScanLimit`).
 
 So build outputs stay on the machine. The tool result says so and points at `sftp_download` to fetch one (an APK, say). Copying `build/` back after every command would move thousands of intermediate files for nothing.
 

@@ -201,7 +201,7 @@ class CalendarWriteToolsTest {
         DeviceIntegrations.CALENDAR_WRITES.forEach { name ->
             assertEquals(ToolCapability.OUTWARD, ToolCapability.of(name))
             val reason = Taint.reason(s.tools.getValue(name), args("title" to "X", "start" to "2026-11-10T13:00", "event_id" to 1), sources, emptySet())
-            assertTrue(reason?.startsWith("Tainted run") == true, "$name: $reason")
+            assertTrue(reason?.startsWith("This task has read outside content") == true, "$name: $reason")
         }
         // Untainted, nothing extra.
         assertNull(Taint.reason(s.tools.getValue(create), args("title" to "X", "start" to "2026-11-10T13:00"), emptySet(), emptySet()))

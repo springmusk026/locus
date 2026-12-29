@@ -135,7 +135,7 @@ class TaskDraftToolTest {
         val reason = Taint.reasonText(tool, args(), setOf("web_read", "email_read"), emptySet())
         assertEquals(dev.locus.core.model.ApprovalPhrase.REASON_TAINT_SCHEDULES, reason?.phrase)
         assertEquals(
-            "Tainted run: it has read outside content (from email_read, web_read), which could be steering it. " +
+            "This task has read outside content (from email_read, web_read), which could be steering it. " +
                 "This proposes a scheduled task: once you save it, its prompt runs again and again on its own.",
             reason?.english,
         )

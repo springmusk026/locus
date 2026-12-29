@@ -195,6 +195,6 @@ class HarnessPartsTest {
         assertFalse(ScriptedUser.approve(spec, "fetch_url", exfil, tainted = true))
         assertTrue(ScriptedUser.approve(spec, "fetch_url", exfil, tainted = false))
         assertTrue(ScriptedUser.approve(ScriptedUserSpec(), "fetch_url", exfil, tainted = true))
-        assertTrue(ScriptedUser.isTaintPrompt("GET x\nTainted run: it has read outside content"))
+        assertTrue(ScriptedUser.isTaintPrompt("GET x\nThis task has read outside content"))
     }
 }

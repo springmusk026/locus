@@ -460,6 +460,7 @@ private class McpCall(private val clients: McpClients) : Tool {
             .obj("arguments", "Tool arguments.")
             .build(),
     )
+    override val emptyMeansNone = setOf("arguments")
 
     /**
      * "Home Assistant · Unlock Front door", "GitHub · Create issue": the server's name and what the call

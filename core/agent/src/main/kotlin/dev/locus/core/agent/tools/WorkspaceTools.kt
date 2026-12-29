@@ -248,7 +248,7 @@ private abstract class ChangingTool(ws: Workspace, protected val reads: FileRead
         val path = args.str("path") ?: return null
         val chat = currentCoroutineContext()[ToolCallContext]?.conversationId
         val diff = withContext(Dispatchers.IO) { safeDiff(args, path, chat) }
-        return diff?.let { ApprovalPreview(emptyList(), diff = it) }
+        return diff?.let { ApprovalPreview(emptyList(), diff = it, says = CHANGE) }
     }
 
     private fun safeDiff(args: JsonObject, path: String, chat: String?): FileDiff? = try {
@@ -280,6 +280,9 @@ private abstract class ChangingTool(ws: Workspace, protected val reads: FileRead
 
     companion object {
         const val SYNTAX_CHECK_MS = 25_000L
+
+        /** The arguments the diff shows as the change they make. */
+        val CHANGE = setOf("content", "old_text", "new_text", "replace_all", "edits")
     }
 }
 

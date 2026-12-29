@@ -1,5 +1,6 @@
 package dev.locus.core.ui
 
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
@@ -13,12 +14,12 @@ import dev.locus.core.designsystem.Spacing
  * preview's menu, drawn in place under Allow, leaves the rest put.
  */
 @Composable
-internal fun AnswersLayout(
-    stack: Boolean,
-    details: @Composable () -> Unit,
+fun AnswersLayout(
     deny: @Composable () -> Unit,
     allow: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    stack: Boolean = largeFont(),
+    details: @Composable () -> Unit = { Spacer(Modifier) },
 ) {
     Layout(contents = listOf(details, deny, allow), modifier = modifier) { (detailsPart, denyPart, allowPart), constraints ->
         val (d, n, a) = Triple(detailsPart.first(), denyPart.first(), allowPart.first())

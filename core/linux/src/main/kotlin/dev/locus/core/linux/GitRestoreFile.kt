@@ -192,7 +192,7 @@ internal fun restoreCommand(path: String): String =
 
 /**
  * The approval card's [FileDiff] from git's unified diff of one file ([restoreDiffCommand]'s output): the lines
- * from the first hunk on (the `diff --git`, `index`, `---` and `+++` lines before it are headers), cut and
+ * from the first hunk on (the `diff --git`, `index`, `---` and `+++` lines before it are headers),
  * cleaned of hidden characters as the edit tools' cards are.
  */
 internal fun restoreDiff(path: String, output: String): FileDiff {
@@ -206,18 +206,16 @@ internal fun restoreDiff(path: String, output: String): FileDiff {
     }
 }
 
-/** [restoreDiff]'s card from the diff's [body] (its hunks), cut to [FileDiff.MAX_LINES] lines. */
+/** [restoreDiff]'s card from the diff's [body] (its hunks). */
 private fun hunks(path: String, body: List<String>, newFile: Boolean): FileDiff {
     val added = body.count { it.startsWith("+") }
     val removed = body.count { it.startsWith("-") }
-    val shown = body.take(FileDiff.MAX_LINES)
     var hidden = 0
-    val cleaned = shown.map { line ->
+    val cleaned = body.map { line ->
         val c = HiddenText.clean(line)
         hidden += c.removed
-        c.text.let { if (it.length > FileDiff.MAX_LINE_CHARS) it.take(FileDiff.MAX_LINE_CHARS) + "…" else it }
+        c.text
     }
-    val shownChanged = shown.count { it.startsWith("+") || it.startsWith("-") }
     val state = if (newFile) FileDiff.State.NEW_FILE else FileDiff.State.CHANGE
-    return FileDiff(path, state, cleaned, added, removed, moreChanged = (added + removed - shownChanged).coerceAtLeast(0), hiddenChars = hidden)
+    return FileDiff(path, state, cleaned, added, removed, hiddenChars = hidden)
 }

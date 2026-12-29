@@ -349,7 +349,7 @@ class VoicePauseTest {
         for (pause in VoicePause.entries) {
             agent.answers.clear()
             val s = session(pause)
-            s.onAgent(VoiceAgentView(running = true, approval = ApprovalRequest("chat", "c1", "run_command", ToolRisk.EXECUTE, "Run `ls`", "{}", flags = emptySet())))
+            s.onAgent(VoiceAgentView(running = true, approval = ApprovalRequest("chat", "c1", "run_command", ToolRisk.EXECUTE, "Run `ls`", "{}", flags = emptySet(), lineSaysAll = true)))
             s.spoken(mouth.said.last().second)
             assertFalse(ears.patient)
             s.hold()

@@ -87,6 +87,28 @@ fun localizedApprovalSummary(resources: Resources, summary: String, line: Approv
     return (head ?: "") + lines.joinToString("\n")
 }
 
+/**
+ * An approval's words apart, in the user's language: what the call does ([action], the tool's own words) and why it asks
+ * ([reasons], Locus's), so a surface can give each its own text and never cut one by joining it to the other.
+ */
+data class ApprovalWords(val action: String, val reasons: List<String>)
+
+/**
+ * [summary] split at [why] (its end, word for word) where that is known, else at the end of [line]'s English; each part
+ * worded as [localizedApprovalSummary] does. With neither, all of it is the action: a tool's own lines must not pass for
+ * Locus's reasons.
+ */
+fun approvalWords(resources: Resources, summary: String, line: ApprovalLineText?, reasons: List<ApprovalLineText> = emptyList(), why: String? = null): ApprovalWords {
+    val action = when {
+        !why.isNullOrEmpty() && summary.endsWith("\n$why") -> summary.removeSuffix("\n$why")
+        line != null && (summary == line.english || summary.startsWith(line.english + "\n")) -> line.english
+        else -> summary
+    }
+    val rest = summary.removePrefix(action).removePrefix("\n")
+    val words = if (rest.isEmpty()) emptyList() else localizedApprovalSummary(resources, rest, null, reasons).split("\n").filter { it.isNotBlank() }
+    return ApprovalWords(localizedApprovalSummary(resources, action, line), words)
+}
+
 /** [localizedApprovalSummary] in the composition's resources, so it follows a language change. */
 @Composable
 @ReadOnlyComposable
@@ -128,6 +150,16 @@ private val APPROVAL_RES: Map<ApprovalPhrase, Int> = mapOf(
     ApprovalPhrase.BROWSER_CHOOSE to R.string.designsystem_approval_browser_choose,
     ApprovalPhrase.BROWSER_FILL_FIELDS to R.plurals.designsystem_approval_browser_fill_fields,
     ApprovalPhrase.BROWSER_PRESS to R.string.designsystem_approval_browser_press,
+    ApprovalPhrase.BROWSER_TAP_NAMED to R.string.designsystem_approval_browser_tap_named,
+    ApprovalPhrase.BROWSER_TAP to R.string.designsystem_approval_browser_tap,
+    ApprovalPhrase.BROWSER_TYPE_NAMED to R.string.designsystem_approval_browser_type_named,
+    ApprovalPhrase.BROWSER_TYPE_NAMED_SUBMIT to R.string.designsystem_approval_browser_type_named_submit,
+    ApprovalPhrase.BROWSER_TYPE_FIELD to R.string.designsystem_approval_browser_type_field,
+    ApprovalPhrase.BROWSER_TYPE_FIELD_SUBMIT to R.string.designsystem_approval_browser_type_field_submit,
+    ApprovalPhrase.BROWSER_CHOOSE_NAMED to R.string.designsystem_approval_browser_choose_named,
+    ApprovalPhrase.BROWSER_CHOOSE_ON to R.string.designsystem_approval_browser_choose_on,
+    ApprovalPhrase.BROWSER_PRESS_NAMED to R.string.designsystem_approval_browser_press_named,
+    ApprovalPhrase.BROWSER_PRESS_ON to R.string.designsystem_approval_browser_press_on,
     ApprovalPhrase.BROWSER_DIALOG_ACCEPT to R.string.designsystem_approval_browser_dialog_accept,
     ApprovalPhrase.BROWSER_DIALOG_CANCEL to R.string.designsystem_approval_browser_dialog_cancel,
     ApprovalPhrase.BROWSER_UPLOAD to R.string.designsystem_approval_browser_upload,
@@ -245,8 +277,13 @@ private val APPROVAL_RES: Map<ApprovalPhrase, Int> = mapOf(
     ApprovalPhrase.ROW_CC to R.string.designsystem_approval_row_cc,
     ApprovalPhrase.ROW_SUBJECT to R.string.designsystem_approval_row_subject,
     ApprovalPhrase.ROW_MESSAGE to R.string.designsystem_approval_row_message,
+    ApprovalPhrase.ROW_TEXT to R.string.designsystem_approval_row_text,
+    ApprovalPhrase.ROW_FILE to R.string.designsystem_approval_row_file,
+    ApprovalPhrase.ROW_PAGE_WORDS to R.string.designsystem_approval_row_page_words,
     ApprovalPhrase.ROW_VALUE_NO_TITLE to R.string.designsystem_approval_row_value_no_title,
     ApprovalPhrase.ROW_VALUE_CLEARED to R.string.designsystem_approval_row_value_cleared,
+    ApprovalPhrase.ROW_VALUE_EMPTY to R.string.designsystem_approval_row_value_empty,
+    ApprovalPhrase.ROW_VALUE_NOT_SHOWN to R.string.designsystem_approval_row_value_not_shown,
     ApprovalPhrase.ROW_VALUE_EVENT to R.string.designsystem_approval_row_value_event,
     ApprovalPhrase.ROW_VALUE_EVERY_OCCURRENCE to R.string.designsystem_approval_row_value_every_occurrence,
     ApprovalPhrase.ROW_VALUE_EVERY_OCCURRENCE_GOES to R.string.designsystem_approval_row_value_every_occurrence_goes,

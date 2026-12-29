@@ -139,6 +139,9 @@ private fun savedFields(args: JsonObject, taintedBy: Collection<String>): List<H
     listOf("topic", "summary", "content").map { args.str(it).orEmpty() }
         .map { if (taintedBy.isEmpty()) HiddenText.Cleaned(it, 0) else HiddenText.clean(it) }
 
+/** What a memory card says of a save: exactly the text that will be written. */
+private val NOTE = setOf("topic", "summary", "content")
+
 private class MemorySave(home: AgentHome, private val writes: MemoryWrites) : MemoryWrite(home, writes) {
     override val spec = ToolSpec(
         "memory_save",
@@ -226,6 +229,7 @@ private class MemorySave(home: AgentHome, private val writes: MemoryWrites) : Me
                 ApprovalPreview.Row("Note", change.content),
             ),
             memory = change,
+            says = NOTE,
         )
     }
 
@@ -248,6 +252,7 @@ private class MemorySave(home: AgentHome, private val writes: MemoryWrites) : Me
                 ApprovalPreview.Row("Profile", change.content),
             ),
             memory = change,
+            says = NOTE,
         )
     }
 
@@ -384,6 +389,7 @@ private class MemoryForget(home: AgentHome, writes: MemoryWrites) : MemoryWrite(
                 ApprovalPreview.Row("Note", change.content),
             ),
             memory = change,
+            says = setOf("topic"),
         )
     }
 
@@ -523,6 +529,7 @@ private class ConnectorCall(
             .obj("arguments", "Parameters for the operation, by name.")
             .build(),
     )
+    override val emptyMeansNone = setOf("arguments")
 
     override fun describe(args: JsonObject) = "${args.str("connector")} → ${args.str("operation")}"
 

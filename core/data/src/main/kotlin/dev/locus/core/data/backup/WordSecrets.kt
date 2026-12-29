@@ -1,5 +1,8 @@
 package dev.locus.core.data.backup
 
+import dev.locus.core.model.KeyNames
+import dev.locus.core.model.NameKind
+
 /** What the next word of a command line is, after the words read so far. */
 internal sealed interface Expect {
     /** A word of its own. */

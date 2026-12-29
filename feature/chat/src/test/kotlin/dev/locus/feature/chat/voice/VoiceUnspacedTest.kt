@@ -120,7 +120,7 @@ class VoiceUnspacedTest {
     fun `over an approval's prompt nothing unspaced is taken for an answer`() {
         val s = session()
         s.start()
-        s.onAgent(VoiceAgentView(running = true, approval = ApprovalRequest("chat", "c1", "run_command", ToolRisk.EXECUTE, "运行 ls", "{}", flags = emptySet())))
+        s.onAgent(VoiceAgentView(running = true, approval = ApprovalRequest("chat", "c1", "run_command", ToolRisk.EXECUTE, "运行 ls", "{}", flags = emptySet(), lineSaysAll = true)))
         for (heard in listOf("请说允许或拒绝", "请说，允许", "运行，请说，允许或", "允许", "可以可以可以", "我同意这个请允许", "确认确认确认")) {
             s.heardPartial(heard)
             s.heard(heard)

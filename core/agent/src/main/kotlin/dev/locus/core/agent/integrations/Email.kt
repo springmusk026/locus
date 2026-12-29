@@ -453,6 +453,7 @@ private class EmailSend(private val mail: MailClient, private val disclosure: Ag
             sentRow(ApprovalPhrase.ROW_SUBJECT, shownSubject(args)),
             sentText(disclosure.email(args.str("body").orEmpty())),
         ),
+        says = setOf("to", "cc", "subject", "body"),
     )
 
     override suspend fun mustConfirmText(args: JsonObject) = ApprovalLineText(ApprovalPhrase.REASON_EMAIL_SEND, EmailFormat.shownRecipientsText(args.str("to"), "to"))

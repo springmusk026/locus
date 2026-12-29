@@ -183,7 +183,8 @@ private fun rememberedTitleText(res: Resources, rule: RememberedApproval): Strin
     }
 }
 
-private const val FOLDER_SLOT = "\u0000"
+/** Stands for the folder while the sentence is made. In plain characters: one that can't be seen would be written out ([dev.locus.core.designsystem.directionShown]). */
+private const val FOLDER_SLOT = "{folder}"
 
 /** Where and how long it applies: "This chat only", "Always · 12 days left", plus "in its project" when made in one. */
 internal fun rememberedSubtitle(res: Resources, rule: RememberedApproval, now: Long): String {

@@ -269,7 +269,7 @@ class RemoteSync(
 
     /**
      * Lists the project folder on the machine level by level, several folders at once: a deep tree costs
-     * a round trip per level rather than per folder.
+     * a round trip per level rather than per folder. A project larger than [ScanLimit] is refused with a [ToolException].
      */
     suspend fun scanRemote(): RemoteScan {
         val top = fs.list(remoteRoot) ?: return RemoteScan(null)
@@ -277,11 +277,13 @@ class RemoteSync(
         val refused = mutableListOf<String>()
         val listings = HashMap<String, List<RemoteEntry>>()
         val leftovers = mutableListOf<String>()
+        val limit = ScanLimit(remoteRoot)
         // (folder on the machine, its path in the project with a trailing '/', its entries)
         var level = listOf(Triple(remoteRoot, "", top))
         while (level.isNotEmpty()) {
             val folders = mutableListOf<Pair<String, String>>()
             for ((dir, prefix, entries) in level) {
+                limit.add(prefix, entries)
                 listings[prefix.removeSuffix("/")] = entries
                 for (e in entries.sortedBy { it.name }) {
                     // A name is one path part: a server sending "..", "a/b" or a NUL is refused, not followed.

@@ -52,7 +52,7 @@ internal data class AgentVoiceWords(
     val locusAsks: String = "Locus asks before changing %1\$s's settings: %2\$s",
     /** The refusing word comes first, so the prompt's own last words coming back through the microphone aren't a no. */
     val permissionTail: String = "To refuse, say no. Allowing needs a tap on the screen.",
-    val permissionReason: String = "Allowing needs a tap. Choose on the card below.",
+    val permissionReason: String = "Allowing needs a tap. Choose on the card.",
     // A question: a spoken answer is filled in, Send is a tap.
     val questionAsks: String = "%1\$s asks: %2\$s",
     val questionSay: String = "Say your answer, then tap Send.",
@@ -62,7 +62,7 @@ internal data class AgentVoiceWords(
     /** A question that may ask for one (SecretLevel.MAYBE) and would take a typed answer. */
     val maybeSecretAsks: String = "%1\$s asks something that may be a password or key. Answer it on the screen; voice doesn't take it.",
     val fillReason: String = "Check the answer on the card, then tap Send.",
-    val tapReason: String = "Answer on the card below.",
+    val tapReason: String = "Answer on the card.",
     // Why the agent can't take a message.
     val signIn: String = "%1\$s isn't signed in. Go back to the chat to sign in.",
     val linuxMissing: String = "Locus's Linux isn't set up, so %1\$s can't start. Set it up from the chat.",

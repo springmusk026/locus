@@ -322,6 +322,7 @@ private class NetlifyEnvSet(private val api: NetlifyApi) : Tool {
     )
 
     // The value is left out on purpose so it never appears in the approval card or activity log.
+    override val unprintedArguments = setOf("value")
     override fun describe(args: JsonObject) = describeText(args).english
     override fun describeText(args: JsonObject) = ApprovalLineText(ApprovalPhrase.NETLIFY_ENV_SET, "${args.str("key")}", "${args.str("site")}")
 

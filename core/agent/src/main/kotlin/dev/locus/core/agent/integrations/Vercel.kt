@@ -387,6 +387,7 @@ private class VercelEnvSet(private val api: VercelApi) : Tool {
     )
 
     // The value is deliberately left out so it never lands in the approval card or activity log.
+    override val unprintedArguments = setOf("value")
     override fun describe(args: JsonObject) = describeText(args).english
     override fun describeText(args: JsonObject) = ApprovalLineText(ApprovalPhrase.VERCEL_ENV_SET, "${args.str("key")}", "${args.str("project")}")
 

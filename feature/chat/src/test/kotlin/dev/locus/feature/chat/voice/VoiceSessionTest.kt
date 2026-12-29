@@ -46,7 +46,7 @@ class VoiceSessionTest {
         VoiceSession(ears, mouth, agent, { clock }, settings)
 
     private fun approval(id: String = "c1", flags: Set<ApprovalFlag>? = emptySet(), note: String? = null) =
-        ApprovalRequest("chat", id, "run_command", ToolRisk.EXECUTE, "Run `ls -la`", "{}", reviewerNote = note, flags = flags)
+        ApprovalRequest("chat", id, "run_command", ToolRisk.EXECUTE, "Run `npm test`", "{}", reviewerNote = note, flags = flags, lineSaysAll = true)
 
     /** Finishes whatever is being said. */
     private fun VoiceSession.done() = spoken(mouth.lastId)
@@ -207,7 +207,7 @@ class VoiceSessionTest {
         s.start()
         s.heard("list files")
         s.onAgent(VoiceAgentView(running = true, approval = approval()))
-        assertEquals("Locus wants to: Run ls -la. Say allow, or deny.", mouth.lastText)
+        assertEquals("Locus wants to: Run npm test. Say allow, or deny.", mouth.lastText)
         s.done()
         assertEquals(VoicePhase.Listening("", ListenFor.APPROVAL), s.phase.value)
         s.heard("yes allow it")

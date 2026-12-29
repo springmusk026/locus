@@ -1284,11 +1284,9 @@
     <string name="chat_voice_say_other_language_note">它不支持 Locus 的语言，因此使用自己的语言聆听。</string>
     <string name="chat_voice_speech_settings">语音设置</string>
     <string name="chat_voice_back">返回对话</string>
-    <string name="chat_voice_wants_to">%1$s 想要…</string>
-    <string name="chat_voice_allow_this">允许这个操作？</string>
     <string name="chat_voice_cannot_answer">语音无法回答这一项。%1$s</string>
     <string name="chat_voice_unclear">语音没有得到明确的回答。请点按选择。</string>
-    <string name="chat_voice_say">说“允许”，再说“确认”；或说“拒绝”。付款、读取外部内容之后的任何操作，以及安全审查器标记的操作，始终需要你点按。</string>
+    <string name="chat_voice_say">说“允许”，再说“确认”；或说“拒绝”。</string>
     <string name="chat_voice_deny">拒绝</string>
     <string name="chat_voice_allow">允许</string>
     <string name="chat_voice_needs_mic">语音模式需要使用麦克风</string>
@@ -1682,7 +1680,6 @@
     <string name="chat_needs_you_locked_proposal">提议了一项操作</string>
     <string name="chat_needs_you_question">向你提问</string>
     <string name="chat_needs_you_budget">已达预算，已暂停</string>
-    <string name="chat_needs_you_agent_permission">%1$s 请求许可</string>
     <string name="chat_needs_you_agent_plan">%1$s 已为你准备好计划</string>
     <string name="chat_needs_you_agent_question">%1$s 向你提问</string>
     <string name="chat_needs_you_agent_sign_in_title">登录 %1$s</string>
@@ -1994,6 +1991,7 @@
     <string name="chat_voice_say_first_status">正在处理。%1$s。</string>
     <string name="chat_voice_say_status">%1$s。</string>
     <string name="chat_voice_say_tap_memory">这会更改 Locus 记住的内容，笔记显示在屏幕上，需要你看一下并点按。</string>
+    <string name="chat_voice_say_tap_more">要看的内容比能念出来的多，需要你看一下并点按。</string>
     <string name="chat_voice_say_tap_reviewer">安全审查器标记了此操作，需要你点按。</string>
     <string name="chat_voice_say_tap_unknown">这需要你点按。</string>
     <string name="chat_voice_say_tap_must_confirm">这看起来像付款或其他必须确认的操作，需要你点按。</string>
@@ -2087,7 +2085,7 @@
     <string name="agent_voice_asks_other">%1$s 请求：%2$s</string>
     <string name="agent_voice_locus_asks">Locus 在更改 %1$s 的设置前询问：%2$s</string>
     <string name="agent_voice_permission_tail">要拒绝，请说“不”。允许需要在屏幕上点按。</string>
-    <string name="agent_voice_permission_reason">允许需要点按。请在下方卡片上选择。</string>
+    <string name="agent_voice_permission_reason">允许需要点按。请在卡片上选择。</string>
     <string name="agent_voice_question_asks">%1$s 问：%2$s</string>
     <string name="agent_voice_question_say">说出你的回答，然后点按发送。</string>
     <string name="agent_voice_question_tap">请在屏幕上回答。</string>
@@ -2095,7 +2093,7 @@
     <string name="agent_voice_secret_asks">%1$s 需要密码、令牌或密钥。请在屏幕上输入，语音不会接收。</string>
     <string name="agent_voice_maybe_secret_asks">%1$s 问的可能是密码或密钥。请在屏幕上回答，语音不会接收。</string>
     <string name="agent_voice_fill_reason">请检查卡片上的回答，然后点按发送。</string>
-    <string name="agent_voice_tap_reason">请在下方卡片上回答。</string>
+    <string name="agent_voice_tap_reason">请在卡片上回答。</string>
     <string name="agent_voice_sign_in">%1$s 尚未登录。请返回对话登录。</string>
     <string name="agent_voice_linux_missing">Locus 的 Linux 尚未设置，%1$s 无法启动。请在对话中设置。</string>
     <string name="agent_voice_not_installed">%1$s 尚未安装。请在对话中安装。</string>
@@ -2269,8 +2267,7 @@
     <string name="external_switch_failed">无法与该智能体开始对话。请重试。</string>
     <string name="external_notice_failed">消息发送失败</string>
     <string name="external_notice_failed_detail">消息发送失败：%1$s</string>
-    <string name="external_permission_title">%1$s 请求</string>
-    <string name="external_permission_locus_title">允许 %1$s 修改此文件？</string>
+    <string name="external_permission_cut">%1$s 发送的内容超出了 Locus 在此能显示的范围。</string>
     <string name="external_permission_locus_body">它会配置智能体，或在项目打开、提交时运行代码。</string>
     <string name="external_permission_allow">允许</string>
     <string name="external_permission_deny">拒绝</string>
