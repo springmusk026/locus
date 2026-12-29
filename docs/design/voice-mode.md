@@ -168,7 +168,7 @@ Voice may answer only a **plain Ask-level request**: one whose tool is set to As
 | `ESCALATED` | A workflow approval point, or a helper's parent limits | Tap only |
 | `reviewerNote` set | The safety reviewer looked and didn't clear it | Tap only |
 | flags `null` | A request not built by `AgentLoop` (unknown) | Tap only |
-| The spoken line isn't all of it | It has more lines, an address (spoken as "link"), a command with anything but words in it (`ls > notes`, `ls -la`: a voice doesn't say the signs), a sign outside a sentence's own punctuation, or a message, note, change or other value only the card shows | Tap only |
+| The spoken line isn't all of it | It has more lines, an address (spoken as "link"), a command with anything but words in it (`ls > notes`, `ls -la`: a voice doesn't say the signs), a sign outside a sentence's own punctuation, a character that can't be seen, or a message, note, change or other value only the card shows | Tap only |
 | `memory_save` / `memory_forget` | Any memory change, whatever made it ask (with "Ask before saving to memory = Always" it's a plain Ask) | Tap only |
 
 A memory change is tap-only because voice reads only the one-line summary ("Remember “coffee”"), while what gets saved is the whole note ([memory approval](memory-approval.md)). Voice says "This changes what Locus remembers, and the note is on the screen, so it needs a look and a tap. Tap Allow or Deny on the screen." and leaves the card pending; the voice screen's card shows the memory, summary and the whole note, as the chat's card does.

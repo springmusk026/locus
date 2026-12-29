@@ -157,7 +157,7 @@ Keys are `chatId:id` because an agent's request ids are only unique in its sessi
 A pop-up shows its buttons beside one line of text, and people press them there. So Allow is on an approval's notification and on the Live Update only when that line holds the whole request (`AttentionActions.mayAllow`, `NotificationLine`):
 
 - Locus's approval: it may be answered outside the card at all ([approvals](approvals-waiting.md#where-an-approval-can-be-answered)).
-- A coding agent's: its words and command are all of its input, with no file change, file or place they don't name (`AcpToolCall.saidInWords`).
+- A coding agent's: its title and command are all of its input, with no file change, file or place they don't name (`AcpToolCall.saidInWords`). A title is the agent's own and can be about anything, so it says at most one value beside the command, as words of its own, and never a switch: with two values, a switch that is on or off, or an empty value, the request is answered in Locus. The folder a command runs in is such a value too, `/workspace` included. The notification's title is the card's, by the kind of call: "Claude wants to delete a file" (`ExternalPermission.title`).
 - The text is one line, with no character that can't be seen, and fits the pop-up at the phone's width and font size.
 
 Otherwise the notification keeps Deny, says "Open Locus to answer", and its tap opens the card. Its opened text has the request, the reasons and the reviewer's note whole.
