@@ -1,5 +1,7 @@
 package dev.locus.core.data.remote
 
+import dev.locus.core.model.PathGlob
+
 /**
  * What a project sync leaves out (docs/design/remote-execution.md, "What is never copied"). Paths are
  * relative to the project folder, with `/` separators.
@@ -19,7 +21,8 @@ class SyncRules(ignoreFile: String? = null) {
         STAYS,
     }
 
-    private val ignores: List<String> = ignoreFile.orEmpty().lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") && !it.startsWith("!") }
+    private val ignores: List<Ignore> =
+        ignoreFile.orEmpty().lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") && !it.startsWith("!") }.map(::Ignore)
 
     /** Why [path] (a folder when [isDir]) isn't synced, or null when it is. */
     fun skip(path: String, isDir: Boolean): Skip? {
@@ -28,16 +31,20 @@ class SyncRules(ignoreFile: String? = null) {
         if (!isDir && isSecretName(name)) return Skip.SECRET
         // A worktree's or submodule's `.git` is a file: git stays either way.
         if ((isDir && name in STAY_DIRS) || name == ".git") return Skip.STAYS
-        if (ignores.any { matches(it, path, name, isDir) }) return Skip.STAYS
+        if (ignores.any { it.matches(path, name, isDir) }) return Skip.STAYS
         return null
     }
 
-    private fun matches(pattern: String, path: String, name: String, isDir: Boolean): Boolean {
-        val dirOnly = pattern.endsWith("/")
-        if (dirOnly && !isDir) return false
-        val p = pattern.trimEnd('/')
-        // With a slash inside, the pattern is anchored at the project folder; otherwise it matches any name.
-        return if ('/' in p) glob(p.trimStart('/')).matches(path) else glob(p).matches(name)
+    /** One line of the ignore file. */
+    private class Ignore(line: String) {
+        private val dirOnly = line.endsWith("/")
+        private val pattern = line.trimEnd('/')
+
+        /** With a slash inside, the pattern is anchored at the project folder; otherwise it matches any name. */
+        private val anchored = '/' in pattern
+        private val glob = PathGlob(pattern.trimStart('/'))
+
+        fun matches(path: String, name: String, isDir: Boolean): Boolean = (isDir || !dirOnly) && glob.matches(if (anchored) path else name)
     }
 
     companion object {
@@ -102,22 +109,5 @@ class SyncRules(ignoreFile: String? = null) {
         }
 
         private const val SCAN_CHUNK = 64 * 1024
-
-        /** A `.gitignore`-style glob: `*` within a name, `**` across folders, `?` one character. */
-        internal fun glob(pattern: String): Regex {
-            val out = StringBuilder()
-            var i = 0
-            while (i < pattern.length) {
-                val c = pattern[i]
-                when {
-                    c == '*' && pattern.getOrNull(i + 1) == '*' -> { out.append(".*"); i++ }
-                    c == '*' -> out.append("[^/]*")
-                    c == '?' -> out.append("[^/]")
-                    else -> out.append(Regex.escape(c.toString()))
-                }
-                i++
-            }
-            return Regex(out.toString())
-        }
     }
 }

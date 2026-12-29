@@ -58,7 +58,7 @@ data class ProjectRule(
         if (globs.isEmpty()) return true
         return globs.any { g ->
             val glob = g.removePrefix("./").removePrefix("/")
-            if ('/' in glob) ProjectRules.glob(glob).matches(clean) else ProjectRules.glob(glob).matches(clean.substringAfterLast('/'))
+            PathGlob(glob).matches(if ('/' in glob) clean else clean.substringAfterLast('/'))
         }
     }
 
@@ -121,33 +121,6 @@ object ProjectRules {
         while (p.startsWith("./")) p = p.removePrefix("./")
         if (p.isEmpty() || p.split('/').any { it == ".." }) return null
         return p
-    }
-
-    /** A file glob as a regex: `**` any text, `*` any text without `/`, `?` one character but `/`. */
-    fun glob(glob: String): Regex {
-        val out = StringBuilder()
-        var i = 0
-        while (i < glob.length) {
-            val c = glob[i]
-            when {
-                c == '*' && glob.getOrNull(i + 1) == '*' -> {
-                    // `**/` also matches no folder at all.
-                    if (glob.getOrNull(i + 2) == '/') {
-                        out.append("(?:.*/)?")
-                        i += 3
-                        continue
-                    }
-                    out.append(".*")
-                    i += 2
-                    continue
-                }
-                c == '*' -> out.append("[^/]*")
-                c == '?' -> out.append("[^/]")
-                else -> out.append(Regex.escape(c.toString()))
-            }
-            i++
-        }
-        return Regex(out.toString())
     }
 
     /** A command pattern as a regex that may match anywhere: `*` any text, everything else literal. */

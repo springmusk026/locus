@@ -1,5 +1,6 @@
 package dev.locus.core.data.remote
 
+import dev.locus.core.agent.ToolException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -89,6 +90,24 @@ class RemoteSyncTest {
     private fun link(at: File, to: File) = Files.createSymbolicLink(at.toPath(), to.toPath())
 
     private fun everythingUnder(dir: File) = dir.walkTopDown().filter { it.isFile }.map { it.relativeTo(dir).path }.toSet()
+
+    @Test
+    fun `folders nested deeper than a path can be are refused`() = runBlocking<Unit> {
+        val endless = object : RemoteFs by FakeFs() {
+            override suspend fun list(dir: String) = listOf(RemoteEntry("deeper", RemoteEntry.Kind.DIR, RemoteStat(0, 0, false)))
+        }
+        val e = assertFailsWith<ToolException> { RemoteSync(endless, project, REMOTE, SyncRules(null), emptyList(), tmpParent, anchor = project.parentFile).scanRemote() }
+        assertTrue(SyncRules.IGNORE_FILE in e.message.orEmpty(), e.message)
+    }
+
+    @Test
+    fun `a project with more entries than a scan takes in is refused, one below that isn't`() {
+        val entry = RemoteEntry("a.txt", RemoteEntry.Kind.FILE, RemoteStat(1, 1, false))
+        ScanLimit("/srv/app").add("src/", List(ScanLimit.MAX_ENTRIES) { entry })
+        assertFailsWith<ToolException> { ScanLimit("/srv/app").add("src/", List(ScanLimit.MAX_ENTRIES + 1) { entry }) }
+        val long = RemoteEntry("n".repeat(200), RemoteEntry.Kind.FILE, RemoteStat(1, 1, false))
+        assertFailsWith<ToolException> { ScanLimit("/srv/app").add("", List(100_000) { long }) }
+    }
 
     @Test
     fun `names from the machine that leave the folder are refused`() = runBlocking {
