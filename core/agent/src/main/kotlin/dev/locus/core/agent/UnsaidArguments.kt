@@ -23,7 +23,7 @@ class UnsaidArguments(val rows: List<ApprovalPreview.Row>, val withheld: Set<Str
  * The line of a call of Locus's own may say what stands right in the arguments: a value as a word of its own, a tool as it is
  * worded (`create_issue` is "Create issue"), a switch that is on by its name. [parts] are the values the line was made with, said
  * even where it joins two of them ("a/b#12"). [byAgent]: the words are a coding agent's own, which can be about anything, so they
- * never say a switch, and no value where the input has more than one.
+ * say nothing but the one value they consist of: "Tidy up, keeps a.txt" has a.txt in it and says the opposite of deleting it.
  */
 class CallTexts(val line: String, val drawn: List<String> = emptyList(), val parts: List<String> = emptyList(), val byAgent: Boolean = false)
 
@@ -40,7 +40,7 @@ class ShownElsewhere(val names: Set<String> = emptySet(), val empties: Int = 0)
  * value with nothing in it ("", null, []) is never said, since it may clear something: it has a row wherever it is given.
  *
  * [secrets] are arguments never printed, beside every one whose name is a credential's ([KeyNames.holdsSecret]) or whose text
- * starts as a credential's header does ([readsAsCredential]), at any depth.
+ * is a credential's header ([readsAsCredential]), at any depth.
  */
 fun unsaidArguments(args: JsonObject, texts: CallTexts, secrets: Set<String> = emptySet(), elsewhere: ShownElsewhere = ShownElsewhere()): UnsaidArguments {
     val reader = ArgumentReader(secrets)
@@ -141,7 +141,7 @@ private class SaidValues(private val texts: CallTexts, private val alone: Boolea
     /** Whether the line can say [value] at all ([CallTexts]). */
     private fun mayBeWorded(value: ArgumentValue): Boolean = when {
         value in elsewhere -> true
-        texts.byAgent -> alone && !value.switch
+        texts.byAgent -> alone && !value.switch && texts.line.oneLine() == value.text.oneLine()
         else -> value.path.size == 1
     }
 

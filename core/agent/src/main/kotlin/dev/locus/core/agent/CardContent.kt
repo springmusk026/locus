@@ -29,7 +29,7 @@ suspend fun Tool.cardContent(args: JsonObject, line: ApprovalLineText?): CardCon
     val words = line?.english ?: describe(args)
     val nameless = line?.phrase in NAMELESS
     val ref = if (refersToPage(args, line)) setOf("ref") else emptySet()
-    val rest = JsonObject(args - ref)
+    val rest = JsonObject(args.given().filterNot { (name, value) -> name in ref || name in emptyMeansNone && value == NO_FIELDS })
     val parts = line?.args.orEmpty().filterIsInstance<String>()
     val left = unsaidArguments(rest, CallTexts(words, own.rows.map { it.value }, parts), unprintedArguments, own.elsewhere(args))
     val lineOnly = own.diff == null && own.memory == null && own.rows.all { saysWhole(words, it.value) } && !nameless
@@ -39,6 +39,11 @@ suspend fun Tool.cardContent(args: JsonObject, line: ApprovalLineText?): CardCon
         lineSaysAll = lineOnly && saysCall(CallTexts(words, parts = parts), rest, unprintedArguments),
     )
 }
+
+/** The arguments of a call of Locus's own that are there: its tools read null as left out ([str], [int], [bool]). One inside a value goes to a service as it is. */
+private fun JsonObject.given(): JsonObject = JsonObject(filterValues { it !is JsonNull })
+
+private val NO_FIELDS = JsonObject(emptyMap())
 
 /**
  * The arguments the tool's own list says in its own way, and the command block's. A row of its own with nothing in it, or a
@@ -66,12 +71,17 @@ private fun saysCall(texts: CallTexts, args: JsonObject, secrets: Set<String>): 
 
 /**
  * Whether [words], a coding agent's own ([CallTexts.byAgent]) with the command on a line of its own ([commandShown]), say every
- * argument in [args]. The folder counts too: where an agent works isn't Locus's to know.
+ * argument in [args]. The folder counts too: where an agent works isn't Locus's to know. [looksOnly]: the call changes nothing
+ * (it reads, searches or opens a page), so a title with its one text in it is enough ("Read a.txt"). For any other call it could
+ * say the opposite of what is done ("Tidy up, keeps a.txt").
  */
-fun agentSaysCall(words: String, args: JsonObject, commandShown: Boolean): Boolean =
-    unsaidArguments(args, CallTexts(words, byAgent = true), elsewhere = if (commandShown) ShownElsewhere(commandName(args)) else ShownElsewhere()).rows.isEmpty()
+fun agentSaysCall(words: String, args: JsonObject, commandShown: Boolean, looksOnly: Boolean): Boolean {
+    val rows = unsaidArguments(args, CallTexts(words, byAgent = true), elsewhere = if (commandShown) ShownElsewhere(commandName(args)) else ShownElsewhere()).rows
+    val text = (args.values.singleOrNull() as? JsonPrimitive)?.takeIf { it.isString }?.content
+    return rows.isEmpty() || looksOnly && text != null && rows.single().value == text && saysWhole(words, text)
+}
 
-private fun goesWithoutSaying(name: String, value: JsonPrimitive): Boolean = if (value.isString) name == "cwd" && value.content in DEFAULT_FOLDER else name in TIME_LIMITS && value !is JsonNull
+private fun goesWithoutSaying(name: String, value: JsonPrimitive): Boolean = if (value.isString) name == "cwd" && value.content in DEFAULT_FOLDER else name in TIME_LIMITS
 
 /** Whether `ref` is a browser tool's name for an element of the page, which [line] is about; any other tool's is an argument like the rest. */
 private fun refersToPage(args: JsonObject, line: ApprovalLineText?): Boolean =
@@ -99,7 +109,7 @@ private val TIME_LIMITS = setOf("timeout", "timeout_seconds", "timeout_ms")
  * stands as rows then.
  */
 fun ApprovalPreview.storedRows(summary: String, argumentsJson: String): List<ApprovalPreview.Row> {
-    val args = argumentsOf(argumentsJson).takeIf { diff != null } ?: return allRows
+    val args = argumentsOf(argumentsJson)?.takeIf { diff != null }?.given() ?: return allRows
     return rows + unsaidArguments(args, CallTexts(summary, rows.map { it.value }), elsewhere = ShownElsewhere(commandName(args))).rows
 }
 
@@ -108,7 +118,7 @@ fun ApprovalPreview.storedRows(summary: String, argumentsJson: String): List<App
  * only, since what it is set on may make it a secret. Null when there is none.
  */
 fun rowsOfArguments(line: String, argumentsJson: String): ApprovalPreview? {
-    val args = argumentsOf(argumentsJson) ?: return null
+    val args = argumentsOf(argumentsJson)?.given() ?: return null
     return ApprovalPreview(emptyList(), rest = unsaidArguments(args, CallTexts(line), setOf("value"), ShownElsewhere(commandName(args))).rows).takeUnless { it.isEmpty }
 }
 

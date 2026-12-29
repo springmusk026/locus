@@ -529,6 +529,7 @@ private class ConnectorCall(
             .obj("arguments", "Parameters for the operation, by name.")
             .build(),
     )
+    override val emptyMeansNone = setOf("arguments")
 
     override fun describe(args: JsonObject) = "${args.str("connector")} → ${args.str("operation")}"
 

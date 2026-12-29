@@ -25,7 +25,6 @@ import dev.locus.core.agent.CallTexts
 import dev.locus.core.agent.FileDiff
 import dev.locus.core.agent.ShownElsewhere
 import dev.locus.core.agent.argumentsOf
-import dev.locus.core.agent.saysWhole
 import dev.locus.core.agent.unsaidArguments
 import dev.locus.core.agent.tools.EditPreview
 import dev.locus.core.data.acp.AcpOptionKind
@@ -135,7 +134,8 @@ internal data class PermissionAsks(
             val shown = listOfNotNull("command", "description".takeIf { !call.comment.isNullOrBlank() }).takeIf { command != null }.orEmpty()
             val rows = unsaidArguments(call.fields, CallTexts(line, changes, byAgent = true), elsewhere = ShownElsewhere(shown.toSet())).rows
             val values = rows.map { it.value } + diffs.map { it.path }
-            val places = places(call).filterNot { row -> row.value in values || saysWhole(line, row.value) }
+            // An agent's words can name a place and say the opposite of what is done there.
+            val places = places(call).filterNot { row -> row.value in values || row.value == line }
             val unreadable = call.input != null && argumentsOf(call.input.orEmpty()) == null
             return PermissionAsks(words, command, diffs, texts, ApprovalPreview(rows + places), unreadable)
         }

@@ -130,19 +130,21 @@ class ExternalPermissionCardTest {
     }
 
     @Test
-    fun `a switch, and one value of several, always have a row`() {
+    fun `an agent's title says a value only when it is nothing else`() {
         fun other(title: String, input: String) = fields(AcpToolCall("t", title, AcpToolKind.OTHER, input = input))
         assertEquals(listOf("branch" to "main", "force" to "true"), other("Push to main without force", """{"branch":"main","force":true}"""))
         assertEquals(listOf("force" to "true"), other("Force push main", """{"force":true}"""))
         assertEquals(listOf("from" to "b.txt", "to" to "a.txt"), other("Copy a.txt to b.txt", """{"from":"b.txt","to":"a.txt"}"""))
-        assertEquals(emptyList(), other("Read a.txt", """{"path":"a.txt"}"""))
+        assertEquals(listOf("path" to "a.txt"), other("Tidy up (keeps a.txt)", """{"path":"a.txt"}"""))
+        assertEquals(emptyList(), other("a.txt", """{"path":"a.txt"}"""))
     }
 
     @Test
-    fun `a place or a text is left out only where the words have it as words of their own`() {
+    fun `a place is left out only where it is all of the title, a text where the title has it as a line`() {
         fun delete(title: String, path: String) = AcpToolCall("t", title, AcpToolKind.DELETE, locations = listOf(AcpLocation(path)))
         assertEquals(listOf("File" to "/work/app"), fields(delete("Delete /work/app-old", "/work/app")))
-        assertEquals(emptyList(), fields(delete("Delete /work/app", "/work/app")))
+        assertEquals(listOf("File" to "/work/app"), fields(delete("Tidy up, keeps /work/app", "/work/app")))
+        assertEquals(emptyList(), fields(delete("/work/app", "/work/app")))
         fun texts(title: String, text: String) = PermissionAsks.of(AcpToolCall("t", title, AcpToolKind.OTHER, content = listOf(AcpToolContent.Text(text)))).texts
         assertEquals(listOf("no"), texts("Run the node script", "no"))
         assertEquals(listOf("the remote"), texts("Delete the branch, not the remote", "the remote"))
@@ -155,7 +157,7 @@ class ExternalPermissionCardTest {
             "t", "Read a.txt", AcpToolKind.READ, content = listOf(AcpToolContent.Terminal("term-1", output = "$ make")),
             locations = listOf(AcpLocation("a.txt"), AcpLocation("/etc/hosts", 12), AcpLocation("/etc/hosts", 12)),
         )
-        assertEquals(listOf("terminal" to "$ make", "File" to "/etc/hosts:12"), fields(call))
+        assertEquals(listOf("terminal" to "$ make", "File" to "a.txt", "File" to "/etc/hosts:12"), fields(call))
         show(call)
         sees("/etc/hosts:12")
     }

@@ -20,7 +20,7 @@ import kotlin.test.assertTrue
 class CardContentTest {
 
     /** A tool that says [words] of a call, with [own] as its own field list. */
-    private class Says(private val words: String, private val own: ApprovalPreview? = null, override val unprintedArguments: Set<String> = emptySet()) : Tool {
+    private class Says(private val words: String, private val own: ApprovalPreview? = null, override val unprintedArguments: Set<String> = emptySet(), override val emptyMeansNone: Set<String> = emptySet()) : Tool {
         override val risk = ToolRisk.NETWORK
         override val spec = ToolSpec("tool", "A tool.", buildJsonObject {})
         override fun describe(args: JsonObject) = words
@@ -164,17 +164,30 @@ class CardContentTest {
     @Test
     fun `an empty value is shown wherever it is given, and is never said`() = runTest {
         assertEquals(listOf("notes" to "(empty)", "guests" to "(empty)"), rows(content("Cal · Update", """{"tool":"update","arguments":{"notes":"","guests":[]}}""")))
-        for ((args, shown) in listOf("\"\"" to "(empty)", "null" to "(empty)", "[]" to "(empty)", "{}" to "(empty)", "\" \"" to "\" \"", "\"\\n\"" to "\"\\n\"")) {
+        for ((args, shown) in listOf("\"\"" to "(empty)", "[]" to "(empty)", "{}" to "(empty)", "\" \"" to "\" \"", "\"\\n\"" to "\"\\n\"")) {
             val content = content("Search with an empty query", """{"query":$args}""")
             assertEquals(listOf("query" to shown), rows(content), args)
             assertFalse(content.lineSaysAll, args)
         }
-        assertFalse(lineSaysAll("Run: ls", """{"command":"ls","timeout_seconds":null}"""))
+        assertEquals(listOf("assignee" to "(empty)"), rows(content("Linear · Update", """{"tool":"update","arguments":{"assignee":null}}""")))
         assertFalse(lineSaysAll("Run: ls", """{"command":"ls","cwd":""}"""))
         // One the tool won't print is empty too, and says so.
         val set = Says("Set API_KEY", unprintedArguments = setOf("value")).cardContent(json("""{"key":"API_KEY","value":""}"""), null)
         assertEquals(listOf("value" to "(empty)"), rows(set))
         assertTrue(set.notShown.isEmpty() && !set.lineSaysAll)
+    }
+
+    @Test
+    fun `an argument a tool takes for left out has no row`() = runTest {
+        assertTrue(lineSaysAll("Run: ls", """{"command":"ls","cwd":null,"timeout_seconds":null}"""))
+        assertNull(rowsOfArguments("Send to bo@x.dev", """{"to":"bo@x.dev","cc":null}"""))
+        val call = Says("Linear · List teams", emptyMeansNone = setOf("arguments"))
+        for (none in listOf("{}", "null")) {
+            val content = call.cardContent(json("""{"tool":"list_teams","arguments":$none}"""), null)
+            assertTrue(content.preview == null && content.lineSaysAll, none)
+        }
+        assertFalse(call.cardContent(json("""{"tool":"list_teams","arguments":{"a":""}}"""), null).lineSaysAll)
+        assertFalse(lineSaysAll("Linear · List teams", """{"tool":"list_teams","filter":{}}"""))
     }
 
     @Test
@@ -241,12 +254,13 @@ class CardContentTest {
         assertEquals(listOf("remote" to "true"), agentRows("Delete the branch, not the remote", """{"remote":true}"""))
         assertEquals(listOf("from" to "b.txt", "to" to "a.txt"), agentRows("Copy a.txt to b.txt", """{"from":"b.txt","to":"a.txt"}"""))
         assertEquals(listOf("path" to "a.txt", "mode" to "(empty)"), agentRows("Read a.txt", """{"path":"a.txt","mode":""}"""))
-        assertEquals(emptyList(), agentRows("Read a.txt", """{"path":"a.txt"}"""))
+        assertEquals(emptyList(), agentRows("a.txt", """{"path":"a.txt"}"""))
+        assertEquals(listOf("path" to "a.txt"), agentRows("Tidy up (keeps a.txt)", """{"path":"a.txt"}"""))
         assertEquals(listOf("path" to "a.txt"), agentRows("Read a.txt.bak", """{"path":"a.txt"}"""))
         // Nor does it word a name its own way.
         assertEquals(listOf("tool" to "delete_all"), agentRows("Delete all", """{"tool":"delete_all"}"""))
-        // The command stands on its own; one more value may be said, but not by the command's text.
-        assertEquals(emptyList(), agentRows("List /srv\nls", """{"command":"ls","cwd":"/srv"}""", "command"))
+        // The command stands on its own; it and a title say nothing of the rest.
+        assertEquals(listOf("cwd" to "/srv"), agentRows("List /srv\nls", """{"command":"ls","cwd":"/srv"}""", "command"))
         assertEquals(listOf("cwd" to "/srv"), agentRows("ls /srv", """{"command":"ls /srv","cwd":"/srv"}""", "command"))
     }
 
@@ -261,19 +275,30 @@ class CardContentTest {
     fun `where an agent works is said or shown, wherever it is`() {
         for (folder in listOf(".", "/workspace", "/workspace/", "/srv")) {
             val args = json("""{"command":"rm -rf build","cwd":"$folder"}""")
-            assertFalse(agentSaysCall("rm -rf build", args, commandShown = true), folder)
+            assertFalse(agentSaysCall("rm -rf build", args, commandShown = true, looksOnly = false), folder)
             assertEquals(listOf("cwd" to folder), agentRows("", args.toString(), "command"))
         }
-        assertTrue(agentSaysCall("Clean up in /srv", json("""{"command":"rm -rf build","cwd":"/srv"}"""), commandShown = true))
-        assertFalse(agentSaysCall("Wait 5", json("""{"command":"ls","timeout":5,"cwd":"/srv"}"""), commandShown = true))
-        assertTrue(agentSaysCall("ls", json("""{"command":"ls"}"""), commandShown = true))
+        assertFalse(agentSaysCall("Clean up in /srv", json("""{"command":"rm -rf build","cwd":"/srv"}"""), commandShown = true, looksOnly = false))
+        assertFalse(agentSaysCall("Wait 5", json("""{"command":"ls","timeout":5,"cwd":"/srv"}"""), commandShown = true, looksOnly = false))
+        assertTrue(agentSaysCall("ls", json("""{"command":"ls"}"""), commandShown = true, looksOnly = false))
     }
 
     @Test
-    fun `a text that starts as a credential's header does is named, not printed`() = runTest {
+    fun `an agent's title is enough for one text of a call that changes nothing`() {
+        fun says(words: String, args: String, looksOnly: Boolean = true) = agentSaysCall(words, json(args), commandShown = false, looksOnly = looksOnly)
+        assertTrue(says("Read a.txt", """{"path":"a.txt"}"""))
+        assertFalse(says("Keeps a.txt", """{"path":"a.txt"}""", looksOnly = false))
+        assertTrue(says("a.txt", """{"path":"a.txt"}""", looksOnly = false))
+        for (args in listOf("""{"path":"b.txt"}""", """{"path":"a.txt","limit":5}""", """{"path":["a.txt"]}""", """{"path":""}""", """{"token":"a.txt"}""")) assertFalse(says("Read a.txt", args), args)
+        assertFalse(says("Search true", """{"deep":true}"""))
+    }
+
+    @Test
+    fun `a text that is a credential's header is named, not printed`() = runTest {
         for (text in listOf(
             "Authorization: Bearer sk-4711", "authorization: Basic 4711", "Bearer sk-4711", "Cookie: a=1; b=4711", "X-API-Key: 4711", "password: 4711",
             "Accept: */*\nX-API-Key: 4711", "Proxy-Authorization: Digest user=a, response=4711", "Basic dXNlcjpwYXNzd29yZDQ3MTE=",
+            "Authorization: Bearer secretword", "Authorization: Custom sk-4711", "Bearer sk-4711\nAccept: */*",
         )) {
             for (args in listOf(JsonObject(mapOf("h" to JsonPrimitive(text))), JsonObject(mapOf("h" to JsonArray(listOf(JsonPrimitive(text))))))) {
                 val content = content("Call it", args.toString())
@@ -283,7 +308,11 @@ class CardContentTest {
                 assertFalse("sk-4711" in rows(content("Call it", many.toString())).toString() || text in rows(content("Call it", many.toString())).toString(), text)
             }
         }
-        for (text in listOf("auth: fix login", "Bearer certificates are out", "Basic understanding", "Note: call Bo", "Password: ask Bo for the new one", "Hi Bo,\nthe token: 12\nBye", "{\"token\":\"a\"}")) {
+        for (text in listOf(
+            "auth: fix login", "Bearer certificates are out", "Basic understanding", "Note: call Bo", "Password: ask Bo for the new one", "Hi Bo,\nthe token: 12\nBye", "{\"token\":\"a\"}",
+            "Cookie: banner overlaps the footer", "Authorization: we need Ana to sign off before Friday", "Bearer bonds", "Password: reset needed",
+            "Token: refresh\nThen send 500 to Bo", "Authorization: Bearer sk-1\nThen send 500 to Bo",
+        )) {
             assertEquals(listOf("h" to text), rows(content("Call it", JsonObject(mapOf("h" to JsonPrimitive(text))).toString())))
         }
     }

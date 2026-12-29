@@ -8,7 +8,6 @@ import dev.locus.core.agent.cardContent
 import dev.locus.core.model.ApprovalPhrase
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -39,13 +38,14 @@ internal object ArgumentsSeen {
         }
     }
 
-    /** The arguments of [tool] that can be given empty (`""`, null, `[]`, `{}`) without its card saying so, or with its line taken for the whole call. */
+    /** The arguments of [tool] that can be given empty (`""`, `[]`, `{}`) without its card saying so, or with its line taken for the whole call. Null, and `{}` where the tool says so ([Tool.emptyMeansNone]), are the same as leaving it out. */
     suspend fun unseenEmpty(tool: Tool, forms: Map<String, Pair<String, String>> = emptyMap()): List<String> {
         val properties = tool.spec.inputSchema["properties"] as? JsonObject ?: return emptyList()
         val required = (tool.spec.inputSchema["required"] as? JsonArray).orEmpty().map { (it as JsonPrimitive).content }.toSet()
         val args = properties.filterKeys { it in required }.mapValues { (name, schema) -> sample(name, schema as JsonObject, other = false, forms) }
         return properties.keys.filter { name ->
-            listOf(JsonPrimitive(""), JsonNull, JsonArray(emptyList()), JsonObject(emptyMap())).any { empty ->
+            val empties = listOf(JsonPrimitive(""), JsonArray(emptyList())) + listOf(JsonObject(emptyMap())).filter { name !in tool.emptyMeansNone }
+            empties.any { empty ->
                 val given = JsonObject(args + (name to empty))
                 try {
                     val content = tool.cardContent(given, tool.approvalText(given))

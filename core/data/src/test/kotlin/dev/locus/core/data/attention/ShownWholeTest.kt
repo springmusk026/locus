@@ -117,12 +117,13 @@ class ShownWholeTest {
             ask("rm -rf build", """{"command":"rm -rf build","cwd":"/workspace"}"""), ask("rm -rf build", """{"command":"rm -rf build","cwd":"/srv"}"""),
             ask("ls", """{"command":"ls","timeout":5}"""), ask("ls", """{"command":"ls","run_in_background":true}"""), ask("ls", """{"command":"ls","description":""}"""),
             ask("Fetch it", """{"header":"Authorization: Bearer sk-4711"}"""),
+            at("Tidy up, keeps /work/app", "/work/app"), ask("Tidy up (keeps a.txt)", """{"path":"a.txt"}""", kind = AcpToolKind.DELETE), ask("Read a.txt", """{"path":"a.txt"}""", kind = AcpToolKind.OTHER),
         )
         for (a in inApp) {
             assertFalse(actions.mayAllow(a), a.permission.call.toString())
             assertFalse(AgentTelegram.request(a).answerableOutside, a.permission.call.toString())
         }
-        val said = listOf(at("Delete /work/app", "/work/app"), ask("Read a.txt", """{"path":"a.txt"}"""), ask("Say no", content = listOf(AcpToolContent.Text("Say no"))))
+        val said = listOf(at("/work/app", "/work/app"), ask("Read a.txt", """{"path":"a.txt"}""", kind = AcpToolKind.READ), ask("Say no", content = listOf(AcpToolContent.Text("Say no"))))
         for (a in said) assertTrue(actions.mayAllow(a), a.permission.call.toString())
         // The command has a line of its own unless the title is the command, not one that has it inside.
         assertEquals("Check the tools\nls", ask("Check the tools", """{"command":"ls"}""").permission.call.asked())

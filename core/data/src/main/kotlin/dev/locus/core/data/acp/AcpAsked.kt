@@ -49,12 +49,16 @@ val AcpToolCall.saidInWords: Boolean
         val comment = comment?.takeIf { command != null && it.isNotBlank() }
         val rest = if (input == null) JsonObject(emptyMap()) else argumentsOf(input)?.let { if (comment != null) JsonObject(it - "description") else it }
         // An input that isn't an object of fields can't be held against the words.
-        return asked().isNotEmpty() && !cut && rest != null && nothingBeside(listOfNotNull(title, comment).joinToString("\n")) && agentSaysCall(title, rest, command != null)
+        return asked().isNotEmpty() && !cut && rest != null && nothingBeside(listOfNotNull(title, comment).joinToString("\n")) &&
+            agentSaysCall(title, rest, command != null, looksOnly)
     }
 
-/** Whether [words] hold every text and place beside them; a change, a file or a terminal they can't. */
+/** Whether the call changes nothing, by its kind, which the request's title names ([ExternalPermission.title]). */
+private val AcpToolCall.looksOnly: Boolean get() = kind == AcpToolKind.READ || kind == AcpToolKind.SEARCH || kind == AcpToolKind.FETCH
+
+/** Whether [words] hold every text beside them, and the title every place; a change, a file or a terminal they can't. */
 private fun AcpToolCall.nothingBeside(words: String): Boolean =
-    content.all { it is AcpToolContent.Text } && textsBeside(words).isEmpty() && locations.all { it.line == null && saysWhole(title, it.path) }
+    content.all { it is AcpToolContent.Text } && textsBeside(words).isEmpty() && locations.all { it.line == null && if (looksOnly) saysWhole(title, it.path) else title.trim() == it.path }
 
 /** What the agent wants to do, by the kind it gave the call: "Claude wants to delete a file" (%1$s is its name); "Claude asks" where the kind doesn't say. */
 val ExternalPermission.title: Int
