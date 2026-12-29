@@ -3,7 +3,6 @@ package dev.locus.core.agent
 import dev.locus.core.model.ApprovalLineText
 import dev.locus.core.model.ApprovalPhrase
 import dev.locus.core.model.UnseenText
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -73,18 +72,6 @@ fun agentSaysCall(words: String, args: JsonObject, commandShown: Boolean): Boole
     unsaidArguments(args, CallTexts(words, byAgent = true), elsewhere = if (commandShown) ShownElsewhere(commandName(args)) else ShownElsewhere()).rows.isEmpty()
 
 private fun goesWithoutSaying(name: String, value: JsonPrimitive): Boolean = if (value.isString) name == "cwd" && value.content in DEFAULT_FOLDER else name in TIME_LIMITS && value !is JsonNull
-
-/** The call's `command` argument (run_command, ssh_exec, a coding agent's shell call) as sent; null when there's none, it's blank, or the JSON doesn't parse. */
-fun approvalCommand(argumentsJson: String): String? = argumentsOf(argumentsJson)?.let(::commandOf)
-
-/** The command the card shows in a block of its own: only a text right in the arguments. */
-private fun commandOf(args: JsonObject): String? = (args["command"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
-
-/** The name of the argument that block shows, if there is one. */
-private fun commandName(args: JsonObject): Set<String> = if (commandOf(args) != null) setOf("command") else emptySet()
-
-/** [argumentsJson] as an object; null when it is anything else. */
-fun argumentsOf(argumentsJson: String): JsonObject? = runCatching { Json.parseToJsonElement(argumentsJson) as? JsonObject }.getOrNull()
 
 /** Whether `ref` is a browser tool's name for an element of the page, which [line] is about; any other tool's is an argument like the rest. */
 private fun refersToPage(args: JsonObject, line: ApprovalLineText?): Boolean =
