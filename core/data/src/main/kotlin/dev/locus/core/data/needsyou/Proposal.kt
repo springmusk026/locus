@@ -2,6 +2,7 @@ package dev.locus.core.data.needsyou
 
 import dev.locus.core.agent.ApprovalFlag
 import dev.locus.core.agent.ApprovalPreview
+import dev.locus.core.agent.rowsOfArguments
 import dev.locus.core.agent.storedRows
 import dev.locus.core.agent.ApprovalRequest
 import dev.locus.core.agent.ProposalDraft
@@ -105,7 +106,7 @@ data class Proposal(
             reason = e.reason,
             flags = e.flags.lines().mapNotNull { name -> ApprovalFlag.entries.firstOrNull { it.name == name } }.toSet(),
             taintSources = e.taintSources.lines().filter { it.isNotBlank() }.toSet(),
-            preview = previewOf(e.previewJson),
+            preview = previewOf(e.previewJson) ?: rowsOfArguments(e.summary, e.argumentsJson),
             createdAt = e.createdAt,
             expiresAt = e.expiresAt,
             status = ProposalStatus.parse(e.status),

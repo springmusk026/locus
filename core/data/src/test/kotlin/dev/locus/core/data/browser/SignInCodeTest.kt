@@ -320,6 +320,9 @@ class SignInCodeTest {
         // The snapshot's own number for an element: the line names the element instead.
         assertEquals(setOf("ref"), unseen.values.flatten().toSet(), "$unseen")
         assertEquals(tools.size, unseen.size)
+        val empty = mutableMapOf<String, List<String>>()
+        finish(main.launch(ToolCallContext("c", "k", 0, null)) { tools.forEach { empty[it.spec.name] = ArgumentsSeen.unseenEmpty(it, forms) } })
+        assertEquals(tools.associate { it.spec.name to emptyList() }, empty)
     }
 
     @Test

@@ -52,7 +52,7 @@ import kotlin.test.assertTrue
 class HandOverPlacesTest {
     private val context: Application = RuntimeEnvironment.getApplication()
 
-    private object Phrases : NotificationPhrases {
+    internal object Phrases : NotificationPhrases {
         override fun toolActivity(resources: Resources, tool: String) = tool
         override fun toolLabel(resources: Resources, tool: String, argumentsJson: String) = tool
         override fun budgetReached(resources: Resources, reached: dev.locus.core.agent.BudgetReached) = "Paused"

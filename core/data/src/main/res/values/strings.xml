@@ -278,7 +278,16 @@
     <string name="data_notif_question_title">%1$s asks</string>
     <string name="data_notif_question_title_locus">Locus asks</string>
     <string name="data_notif_question_choices">Reply with your choices.</string>
-    <string name="data_notif_agent_permission_title">%1$s asks for permission</string>
+    <!-- A coding agent's request, on its card and its notification; %1$s is the agent's name (Claude). -->
+    <string name="data_agent_asks">%1$s asks</string>
+    <string name="data_agent_wants_run">%1$s wants to run a command</string>
+    <string name="data_agent_wants_edit">%1$s wants to change a file</string>
+    <string name="data_agent_wants_delete">%1$s wants to delete a file</string>
+    <string name="data_agent_wants_move">%1$s wants to move a file</string>
+    <string name="data_agent_wants_read">%1$s wants to read a file</string>
+    <string name="data_agent_wants_search">%1$s wants to search files</string>
+    <string name="data_agent_wants_fetch">%1$s wants to open a web page</string>
+    <string name="data_agent_file_title">Let %1$s change this file?</string>
     <string name="data_notif_agent_plan_title">%1$s has a plan ready</string>
     <string name="data_notif_agent_link_title">%1$s asks you to open a link</string>
     <string name="data_notif_agent_link_text">Open the chat to check the whole address first: %1$s</string>

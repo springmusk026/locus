@@ -3,6 +3,7 @@ package dev.locus.feature.chat.voice
 import dev.locus.core.agent.ApprovalFlag
 import dev.locus.core.agent.ApprovalRequest
 import dev.locus.core.agent.approvalCommand
+import dev.locus.core.agent.showsAsWritten
 import dev.locus.feature.chat.SpeechText
 
 /** What voice mode heard in answer to an approval. */
@@ -150,13 +151,14 @@ private val UNSPACED = setOf(Character.UnicodeScript.HAN, Character.UnicodeScrip
 
 /**
  * Whether [VoiceApprovals.spokenSummary] says all of [request]: its summary is the whole call ([ApprovalRequest.lineSaysAll]), on
- * one line, no word of it is lost in speech (an address is said as "link"), and nothing in it is a sign a voice leaves out.
+ * one line, no word of it is lost in speech (an address is said as "link"), and nothing in it is a sign or a character a voice
+ * leaves out.
  */
 private fun saidAloud(request: ApprovalRequest, words: VoiceWords): Boolean {
     val line = words.approvalLine(request).lines().filter { it.isNotBlank() }.singleOrNull()
     val command = approvalCommand(request.argumentsJson).orEmpty()
-    return line != null && request.lineSaysAll && letters(line) == letters(SpeechText.prepare(line, words.speech)) &&
-        command.all { it.isLetterOrDigit() || it == ' ' } && onlyPunctuation(line)
+    val plain = showsAsWritten(request.summary + command) && command.all { it.isLetterOrDigit() || it == ' ' }
+    return line != null && plain && request.lineSaysAll && letters(line) == letters(SpeechText.prepare(line, words.speech)) && onlyPunctuation(line)
 }
 
 private fun letters(text: String): String = text.filter { it.isLetterOrDigit() }

@@ -91,6 +91,17 @@ class StoredApprovalWholeTest {
     }
 
     @Test
+    fun `a card or proposal kept without rows lists what its line doesn't say`() {
+        val arguments = """{\"to\":\"bo@x.dev\",\"body\":\"Hi Bo\",\"value\":\"sk-4711\"}"""
+        val old = Json.decodeFromString<ParkedRecord>("""{"chatId":"c","assistantId":"a","since":1,"expiresAt":2,"callId":"t","toolName":"x","risk":"WRITE","summary":"Send to bo@x.dev\nIt names Hi Bo.","argumentsJson":"$arguments","flags":[]}""")
+        val draft = ProposalDraft("c", "t", "x", arguments.replace("\\", ""), "Send to bo@x.dev", why, emptySet(), emptySet(), null)
+        for (request in listOf(old.request(), Proposal.of(Proposal.entity("p", draft, ProposalOrigin("task", "Inbox"), 1, 2)).request())) {
+            assertEquals(listOf("body" to "Hi Bo", "value" to ApprovalPhrase.ROW_VALUE_NOT_SHOWN.english), request.preview?.allRows?.map { it.label to it.value })
+            assertFalse(request.answerableOutside)
+        }
+    }
+
+    @Test
     fun `a proposal keeps its reason and its message`() {
         val draft = ProposalDraft("c", "t", "email_send", "{}", "Send “Keys”", why, setOf(ApprovalFlag.MUST_CONFIRM), emptySet(), ApprovalPreview(rows))
         val back = Proposal.of(Proposal.entity("p", draft, ProposalOrigin("task", "Inbox"), 1, 2)).request()

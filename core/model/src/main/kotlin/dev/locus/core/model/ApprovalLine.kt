@@ -247,6 +247,7 @@ enum class ApprovalPhrase(val english: String, val englishOne: String? = null) {
     ROW_PAGE_WORDS("The page's words"),
     ROW_VALUE_NO_TITLE("(no title)"),
     ROW_VALUE_CLEARED("(cleared)"),
+    ROW_VALUE_EMPTY("(empty)"),
     ROW_VALUE_NOT_SHOWN("Not shown here, it may be a secret. Details has it."),
     ROW_VALUE_EVENT("%1\$s · %2\$s"),
     ROW_VALUE_EVERY_OCCURRENCE("Every occurrence (%1\$s)"),

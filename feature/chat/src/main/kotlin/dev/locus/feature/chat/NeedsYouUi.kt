@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.agent.ApprovalAnswer
+import dev.locus.core.data.acp.title
 import dev.locus.core.data.agent.ProposalApproval
 import dev.locus.core.data.needsyou.NeedsYouFeed
 import dev.locus.core.data.needsyou.ProposalItem
@@ -202,7 +203,7 @@ private fun AgentAskRow(w: Waiting.Agent, actions: NeedsYouActions) {
     val ask = w.ask
     val (title, status) = when (ask) {
         is dev.locus.core.data.attention.Attention.AgentPermission -> ask.permission.call.title to stringResource(
-            if (ask.plan) R.string.chat_needs_you_agent_plan else R.string.chat_needs_you_agent_permission,
+            if (ask.plan) R.string.chat_needs_you_agent_plan else ask.permission.title,
             ask.agent,
         )
         is dev.locus.core.data.attention.Attention.AgentQuestion -> ask.question.request.message to stringResource(R.string.chat_needs_you_agent_question, ask.agent)

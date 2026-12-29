@@ -2206,7 +2206,6 @@
     <string name="chat_needs_you_locked_proposal">اقترحت إجراءً</string>
     <string name="chat_needs_you_question">تطرح عليك سؤالًا</string>
     <string name="chat_needs_you_budget">متوقفة مؤقتًا عند ميزانيتها</string>
-    <string name="chat_needs_you_agent_permission">يطلب %1$s الإذن</string>
     <string name="chat_needs_you_agent_plan">لدى %1$s خطة جاهزة لك</string>
     <string name="chat_needs_you_agent_question">يطرح عليك %1$s سؤالًا</string>
     <string name="chat_needs_you_agent_sign_in_title">تسجيل الدخول إلى %1$s</string>
@@ -2839,16 +2838,7 @@
     <string name="external_switch_failed">تعذّر بدء محادثة مع هذا الوكيل. أعد المحاولة.</string>
     <string name="external_notice_failed">فشلت الرسالة</string>
     <string name="external_notice_failed_detail">فشلت الرسالة: %1$s</string>
-    <string name="external_permission_title">طلب من %1$s</string>
-    <string name="external_permission_run">يريد %1$s تشغيل أمر</string>
-    <string name="external_permission_edit">يريد %1$s تغيير ملف</string>
-    <string name="external_permission_delete">يريد %1$s حذف ملف</string>
-    <string name="external_permission_move">يريد %1$s نقل ملف</string>
-    <string name="external_permission_read">يريد %1$s قراءة ملف</string>
-    <string name="external_permission_search">يريد %1$s البحث في الملفات</string>
-    <string name="external_permission_fetch">يريد %1$s فتح صفحة ويب</string>
     <string name="external_permission_cut">أرسل %1$s أكثر مما يستطيع Locus عرضه هنا.</string>
-    <string name="external_permission_locus_title">هل تريد السماح للوكيل %1$s بتغيير هذا الملف؟</string>
     <string name="external_permission_locus_body">يُعدّ هذا الملف وكيلًا أو يشغّل كودًا عند فتح المشروع أو عند إنشاء commit فيه.</string>
     <string name="external_permission_allow">سماح</string>
     <string name="external_permission_deny">رفض</string>

@@ -244,7 +244,15 @@
     <string name="data_notif_question_title">%1$s 提问</string>
     <string name="data_notif_question_title_locus">Locus 提问</string>
     <string name="data_notif_question_choices">请回复你的选择。</string>
-    <string name="data_notif_agent_permission_title">%1$s 请求许可</string>
+    <string name="data_agent_asks">%1$s 请求</string>
+    <string name="data_agent_wants_run">%1$s 想要运行一条命令</string>
+    <string name="data_agent_wants_edit">%1$s 想要修改一个文件</string>
+    <string name="data_agent_wants_delete">%1$s 想要删除一个文件</string>
+    <string name="data_agent_wants_move">%1$s 想要移动一个文件</string>
+    <string name="data_agent_wants_read">%1$s 想要读取一个文件</string>
+    <string name="data_agent_wants_search">%1$s 想要搜索文件</string>
+    <string name="data_agent_wants_fetch">%1$s 想要打开一个网页</string>
+    <string name="data_agent_file_title">允许 %1$s 修改此文件？</string>
     <string name="data_notif_agent_plan_title">%1$s 的计划已就绪</string>
     <string name="data_notif_agent_link_title">%1$s 请你打开一个链接</string>
     <string name="data_notif_agent_link_text">请先打开聊天查看完整地址：%1$s</string>

@@ -63,22 +63,28 @@ class EveryArgumentShownTest {
         }
     }
 
-    @Test
-    fun `an argument a tool adds stands on its card`() {
-        val unseen = sortedMapOf<String, List<String>>()
+    /** The arguments of each of the app's tools that [unseen] finds. */
+    private fun unseenIn(unseen: suspend (Tool, Map<String, Pair<String, String>>) -> List<String>) {
+        val found = sortedMapOf<String, List<String>>()
         val failed = sortedMapOf<String, String>()
         val tools = offMain { app ->
             val tools = allTools(TestGraph(app))
             for (tool in tools) {
-                runCatching { withTimeout(TOOL_MS) { ArgumentsSeen.unseen(tool, FORMS[tool.spec.name] ?: REF) } }.onSuccess { if (it.isNotEmpty()) unseen[tool.spec.name] = it }.onFailure { failed[tool.spec.name] = it.toString() }
+                runCatching { withTimeout(TOOL_MS) { unseen(tool, FORMS[tool.spec.name] ?: REF) } }.onSuccess { if (it.isNotEmpty()) found[tool.spec.name] = it }.onFailure { failed[tool.spec.name] = it.toString() }
             }
             tools.size
         }
         assertTrue(tools > 90)
         // These act on an open page: SignInCodeTest has one, and asks the same of them.
-        assertEquals(PAGE_TOOLS, failed.keys, "tools whose card couldn't be worked out: $failed")
-        assertEquals("", unseen.entries.joinToString("\n"), "arguments no one sees")
+        assertEquals(emptySet(), failed.keys - PAGE_TOOLS, "tools whose card couldn't be worked out: $failed")
+        assertEquals("", found.entries.joinToString("\n"), "arguments no one sees")
     }
+
+    @Test
+    fun `an argument a tool adds stands on its card`() = unseenIn(ArgumentsSeen::unseen)
+
+    @Test
+    fun `an argument given with nothing in it stands on its card`() = unseenIn(ArgumentsSeen::unseenEmpty)
 
     @Test
     fun `an argument that neither stands on the card nor is reported is found`() = runTest {
@@ -93,6 +99,8 @@ class EveryArgumentShownTest {
             override suspend fun execute(args: JsonObject) = ToolResult("ok")
         }
         assertEquals(listOf("forgotten"), ArgumentsSeen.unseen(forgets))
+        // The tool says nothing of it, so an empty one has a row all the same.
+        assertEquals(emptyList(), ArgumentsSeen.unseenEmpty(forgets))
     }
 
     internal companion object {

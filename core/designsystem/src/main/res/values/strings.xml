@@ -917,6 +917,7 @@
     <string name="designsystem_approval_row_page_words">The page\'s words</string>
     <string name="designsystem_approval_row_value_no_title">(no title)</string>
     <string name="designsystem_approval_row_value_cleared">(cleared)</string>
+    <string name="designsystem_approval_row_value_empty">(empty)</string>
     <string name="designsystem_approval_row_value_not_shown">Not shown here, it may be a secret. Details has it.</string>
     <string name="designsystem_approval_row_value_event">%1$s · %2$s</string>
     <string name="designsystem_approval_row_value_every_occurrence">Every occurrence (%1$s)</string>

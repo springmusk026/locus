@@ -1,6 +1,8 @@
 package dev.locus.core.data.attention
 
 import android.app.Application
+import android.app.Notification
+import android.app.NotificationManager
 import android.content.Context
 import dev.locus.core.agent.ApprovalFlag
 import dev.locus.core.agent.ApprovalRequest
@@ -13,15 +15,24 @@ import dev.locus.core.data.acp.ExternalFile
 import dev.locus.core.data.acp.ExternalPermission
 import dev.locus.core.data.acp.asked
 import dev.locus.core.data.acp.saidInWords
+import dev.locus.core.data.acp.title
+import dev.locus.core.data.browser.HandOverPlacesTest
+import dev.locus.core.data.lock.AppLock
+import dev.locus.core.data.lock.DeviceSecurity
 import dev.locus.core.model.AppLockSettings
 import dev.locus.core.model.ToolRisk
+import dev.locus.core.testing.TestGraph
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.ConscryptMode
 import org.robolectric.annotation.GraphicsMode
@@ -78,7 +89,7 @@ class ShownWholeTest {
     }
 
     @Test
-    fun `an agent's words can't say that they are all`() {
+    fun `an address an agent's title doesn't have is read on the card`() {
         val details = ask("Details More in Locus", """{"url":"https://x.dev/?q=1"}""", kind = AcpToolKind.FETCH)
         assertFalse(details.permission.call.saidInWords)
         assertFalse(AgentTelegram.request(details).answerableOutside)
@@ -95,6 +106,42 @@ class ShownWholeTest {
         val other = ask("List files", """{"command":"rm -rf /workspace"}""")
         assertEquals("List files\nrm -rf /workspace", other.permission.call.asked())
         assertFalse(actions.mayAllow(other))
+    }
+
+    @Test
+    fun `an agent's words hold a value, a text or a place only as words of their own`() {
+        fun at(title: String, path: String) = ask(title, kind = AcpToolKind.DELETE).let { it.copy(permission = it.permission.copy(call = it.permission.call.copy(locations = listOf(AcpLocation(path))))) }
+        val inApp = listOf(
+            ask("Push to main without force", """{"branch":"main","force":true}"""), ask("Copy a.txt to b.txt", """{"from":"b.txt","to":"a.txt"}"""),
+            ask("Force push main", """{"force":true}"""), at("Delete /work/app-old", "/work/app"), ask("Run the node script", content = listOf(AcpToolContent.Text("no"))),
+            ask("rm -rf build", """{"command":"rm -rf build","cwd":"/workspace"}"""), ask("rm -rf build", """{"command":"rm -rf build","cwd":"/srv"}"""),
+            ask("ls", """{"command":"ls","timeout":5}"""), ask("ls", """{"command":"ls","run_in_background":true}"""), ask("ls", """{"command":"ls","description":""}"""),
+            ask("Fetch it", """{"header":"Authorization: Bearer sk-4711"}"""),
+        )
+        for (a in inApp) {
+            assertFalse(actions.mayAllow(a), a.permission.call.toString())
+            assertFalse(AgentTelegram.request(a).answerableOutside, a.permission.call.toString())
+        }
+        val said = listOf(at("Delete /work/app", "/work/app"), ask("Read a.txt", """{"path":"a.txt"}"""), ask("Say no", content = listOf(AcpToolContent.Text("Say no"))))
+        for (a in said) assertTrue(actions.mayAllow(a), a.permission.call.toString())
+        // The command has a line of its own unless the title is the command, not one that has it inside.
+        assertEquals("Check the tools\nls", ask("Check the tools", """{"command":"ls"}""").permission.call.asked())
+        assertEquals("`ls`", ask("`ls`", """{"command":"ls"}""").permission.call.asked())
+    }
+
+    @Test
+    fun `an agent's notification says what it wants to do, as its card does`() = runTest {
+        val g = TestGraph(backgroundScope)
+        val lock = AppLock.forTest(g.settingsRepository, DeviceSecurity { true }, backgroundScope)
+        lock.loaded()
+        val asks = AcpToolKind.entries.mapIndexed { i, kind -> Attention.AgentPermission("c$i", "Claude", AttentionFixtures.permission(i.toLong(), "notes.txt", kind)) }
+        val own = asks.first().let { it.copy(chatId = "own", permission = it.permission.copy(fromLocus = true)) }
+        AttentionNotifier(context, AttentionList.forTest(flowOf(asks + own), backgroundScope) { 5L }, lock, HandOverPlacesTest.Phrases, backgroundScope).start()
+        runCurrent()
+        val posted = shadowOf(context.getSystemService(NotificationManager::class.java)).allNotifications
+        val titles = posted.map { it.extras.getCharSequence(Notification.EXTRA_TITLE).toString() }
+        assertTrue(titles.containsAll(listOf("Claude wants to run a command", "Claude wants to change a file", "Claude wants to delete a file", "Claude wants to open a web page", "Claude has a plan ready", "Claude asks", "Let Claude change this file?")), "$titles")
+        for (ask in (asks + own).filterNot { it.plan }) assertTrue(context.getString(ask.permission.title, "Claude") in titles)
     }
 
     @Test

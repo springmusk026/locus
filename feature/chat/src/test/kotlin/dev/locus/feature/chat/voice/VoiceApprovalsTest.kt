@@ -61,6 +61,8 @@ class VoiceApprovalsTest {
             request().copy(lineSaysAll = false),
             command("ls > notes"), command("ls; reboot"), command("ls -la"), command("ls\nreboot"), command("echo \u0024HOME"), command("cat notes.md"),
             request(summary = "Set the limit to -5"), request(summary = "Set it to a;b"), request(summary = "Merge a > b"), request(summary = "Open ~ notes"),
+            // Letters no voice says and no eye sees.
+            command("rm\u3164x"), command("rm\uFFA0x"), command("rm\u200Bx"), request(summary = "Write note\u3164s"),
         )
         for (request in more) {
             assertTrue("more to read" in VoiceApprovals.tapReason(request)!!, request.summary)

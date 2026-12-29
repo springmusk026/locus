@@ -1,8 +1,12 @@
 package dev.locus.core.data.acp
 
+import androidx.annotation.StringRes
+import dev.locus.core.agent.agentSaysCall
 import dev.locus.core.agent.approvalCommand
 import dev.locus.core.agent.argumentsOf
-import dev.locus.core.agent.saysCall
+import dev.locus.core.agent.saysLines
+import dev.locus.core.agent.saysWhole
+import dev.locus.core.data.R
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -18,24 +22,49 @@ val AcpToolCall.fields: JsonObject get() = input?.let(::argumentsOf) ?: JsonObje
 /** Whether Locus kept only a part of what the agent sent: of the input ([AcpToolContent.MAX_TEXT]), or of a text or change beside it. */
 val AcpToolCall.cut: Boolean get() = (input?.length ?: 0) >= AcpToolContent.MAX_TEXT || content.any { it is AcpToolContent.Text && it.cut }
 
-/** What a surface without the card says of the request: the agent's title and, where that isn't the command itself, the command. */
-fun AcpToolCall.asked(): String {
-    val command = command?.trim()?.takeIf { it !in title }
-    return listOfNotNull(title.trim().ifEmpty { null }, command).joinToString("\n")
-}
+/** Whether [text] is the command itself, as an agent writes it (in backticks, or plain). */
+private fun AcpToolCall.isCommand(text: String): Boolean = command?.trim().let { it != null && text.trim().trim('`').trim() == it }
+
+/** What a surface without the card says of the request: the agent's title and, where that isn't the command itself, the command on a line of its own. */
+fun AcpToolCall.asked(): String = listOfNotNull(title.trim().ifEmpty { null }, command?.trim()?.takeUnless { isCommand(title) }).joinToString("\n")
+
+/**
+ * The texts the agent sent beside its title that [words] don't already hold line for line, and that aren't the command again.
+ */
+fun AcpToolCall.textsBeside(words: String): List<String> =
+    content.filterIsInstance<AcpToolContent.Text>().map { it.text.trim() }.filterNot { it.isEmpty() || isCommand(it) || saysLines(words, it) }
+
+/**
+ * What the card has as the agent's words: its title and, for a command, its comment on it; null where they are the command again.
+ */
+val AcpToolCall.words: String?
+    get() = listOfNotNull(title, comment.takeIf { command != null }).map { it.trim() }.distinct().filterNot { it.isEmpty() || isCommand(it) }.joinToString("\n").ifEmpty { null }
 
 /**
  * Whether [asked] is all there is to read: no change to a file, no text, picture or place beyond it, and nothing in the
- * input it leaves out ([saysCall]). Only then may a surface without the card offer to allow it.
+ * input it leaves out ([agentSaysCall]). Only then may a surface without the card offer to allow it.
  */
 val AcpToolCall.saidInWords: Boolean
     get() {
-        val asked = asked()
-        val comment = comment?.takeIf { command != null }
-        val texts = content.all { it is AcpToolContent.Text && (it.text.trim() in asked || it.text.trim() == comment?.trim()) }
-        val places = locations.all { it.line == null && it.path in asked }
+        val comment = comment?.takeIf { command != null && it.isNotBlank() }
+        val rest = if (input == null) JsonObject(emptyMap()) else argumentsOf(input)?.let { if (comment != null) JsonObject(it - "description") else it }
         // An input that isn't an object of fields can't be held against the words.
-        val args = if (input == null) JsonObject(emptyMap()) else argumentsOf(input)
-        val rest = if (comment != null) args?.let { JsonObject(it - "description") } else args
-        return asked.isNotEmpty() && !cut && texts && places && rest != null && saysCall(asked, rest, passedOn = true)
+        return asked().isNotEmpty() && !cut && rest != null && nothingBeside(listOfNotNull(title, comment).joinToString("\n")) && agentSaysCall(title, rest, command != null)
+    }
+
+/** Whether [words] hold every text and place beside them; a change, a file or a terminal they can't. */
+private fun AcpToolCall.nothingBeside(words: String): Boolean =
+    content.all { it is AcpToolContent.Text } && textsBeside(words).isEmpty() && locations.all { it.line == null && saysWhole(title, it.path) }
+
+/** What the agent wants to do, by the kind it gave the call: "Claude wants to delete a file" (%1$s is its name); "Claude asks" where the kind doesn't say. */
+val ExternalPermission.title: Int
+    @StringRes get() = if (fromLocus) R.string.data_agent_file_title else when (call.kind) {
+        AcpToolKind.EXECUTE -> R.string.data_agent_wants_run
+        AcpToolKind.EDIT -> R.string.data_agent_wants_edit
+        AcpToolKind.DELETE -> R.string.data_agent_wants_delete
+        AcpToolKind.MOVE -> R.string.data_agent_wants_move
+        AcpToolKind.READ -> R.string.data_agent_wants_read
+        AcpToolKind.SEARCH -> R.string.data_agent_wants_search
+        AcpToolKind.FETCH -> R.string.data_agent_wants_fetch
+        AcpToolKind.THINK, AcpToolKind.SWITCH_MODE, AcpToolKind.OTHER -> R.string.data_agent_asks
     }

@@ -21,8 +21,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.text.AnnotatedString
 import dev.locus.core.agent.ApprovalPreview
+import dev.locus.core.agent.CallTexts
 import dev.locus.core.agent.FileDiff
+import dev.locus.core.agent.ShownElsewhere
 import dev.locus.core.agent.argumentsOf
+import dev.locus.core.agent.saysWhole
 import dev.locus.core.agent.unsaidArguments
 import dev.locus.core.agent.tools.EditPreview
 import dev.locus.core.data.acp.AcpOptionKind
@@ -36,6 +39,9 @@ import dev.locus.core.data.acp.command
 import dev.locus.core.data.acp.comment
 import dev.locus.core.data.acp.cut
 import dev.locus.core.data.acp.fields
+import dev.locus.core.data.acp.textsBeside
+import dev.locus.core.data.acp.title
+import dev.locus.core.data.acp.words
 import dev.locus.core.designsystem.Emphasis
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusCard
@@ -80,7 +86,7 @@ internal fun PermissionCard(permission: ExternalPermission, agentName: String, o
         outline = Locus.colors.caution.copy(alpha = Emphasis.toneOutline),
     ) {
         ApprovalHeader(
-            if (permission.fromLocus) stringResource(R.string.external_permission_locus_title, agentName) else stringResource(call.kind.asks(), agentName),
+            stringResource(permission.title, agentName),
             tool = call.kind.toolName(),
             actions = labels.map { (option, label) -> CustomAccessibilityAction(label) { answer(option); true } },
         )
@@ -119,16 +125,17 @@ internal data class PermissionAsks(
     companion object {
         fun of(call: AcpToolCall): PermissionAsks {
             val command = call.command
-            // The agent's title is often the command again, in backticks, or its comment on it.
-            val words = listOfNotNull(call.title, call.comment.takeIf { command != null }).map { it.trim() }.distinct()
-                .filter { it.isNotEmpty() && it.trim('`').trim() != command?.trim() }.joinToString("\n").ifEmpty { null }
+            val words = call.words
             val diffs = call.content.filterIsInstance<AcpToolContent.Diff>().map { EditPreview.of(it.path, it.oldText, it.newText) }
-            val texts = call.content.filterIsInstance<AcpToolContent.Text>().map { it.text.trim() }.filter { it.isNotEmpty() && words?.contains(it) != true && it.trim('`').trim() != command?.trim() }
+            val texts = call.textsBeside(words.orEmpty())
+            // Beside a command the agent's words say nothing of the rest of its input: each value has a row, the folder too.
+            val line = if (command == null) (listOfNotNull(words) + texts).joinToString("\n") else ""
             // Held against what is drawn, line by line: a change's file may be longer than its changed lines.
-            val drawn = listOfNotNull(words) + texts + diffs.flatMap { listOf(it.path) + it.shownTexts() }
-            val rows = unsaidArguments(call.fields, drawn, passedOn = true, elsewhere = if (command == null) emptySet() else setOf("command")).rows
-            val said = drawn + rows.map { it.value }
-            val places = places(call).filter { row -> said.none { row.value in it } }
+            val changes = diffs.flatMap { listOf(it.path) + it.shownTexts() }
+            val shown = listOfNotNull("command", "description".takeIf { !call.comment.isNullOrBlank() }).takeIf { command != null }.orEmpty()
+            val rows = unsaidArguments(call.fields, CallTexts(line, changes, byAgent = true), elsewhere = ShownElsewhere(shown.toSet())).rows
+            val values = rows.map { it.value } + diffs.map { it.path }
+            val places = places(call).filterNot { row -> row.value in values || saysWhole(line, row.value) }
             val unreadable = call.input != null && argumentsOf(call.input.orEmpty()) == null
             return PermissionAsks(words, command, diffs, texts, ApprovalPreview(rows + places), unreadable)
         }
@@ -147,18 +154,6 @@ internal data class PermissionAsks(
 
         private fun fileRow(place: String) = ApprovalLineText(ApprovalPhrase.ROW_FILE).let { ApprovalPreview.Row(it.english, place, labelText = it) }
     }
-}
-
-/** "Claude wants to run a command"; "Claude asks" where the kind says nothing of what it does. */
-private fun AcpToolKind.asks(): Int = when (this) {
-    AcpToolKind.EXECUTE -> R.string.external_permission_run
-    AcpToolKind.EDIT -> R.string.external_permission_edit
-    AcpToolKind.DELETE -> R.string.external_permission_delete
-    AcpToolKind.MOVE -> R.string.external_permission_move
-    AcpToolKind.READ -> R.string.external_permission_read
-    AcpToolKind.SEARCH -> R.string.external_permission_search
-    AcpToolKind.FETCH -> R.string.external_permission_fetch
-    AcpToolKind.THINK, AcpToolKind.SWITCH_MODE, AcpToolKind.OTHER -> R.string.external_permission_title
 }
 
 /** The option in the agent's words, whatever id it gave it; Locus's own two ([ours]) in the app's. */

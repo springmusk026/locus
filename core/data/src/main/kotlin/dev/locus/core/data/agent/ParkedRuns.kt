@@ -6,6 +6,7 @@ import dev.locus.core.agent.ApprovalScope
 import dev.locus.core.agent.ParkedApprovals
 import dev.locus.core.agent.ParkedStep
 import dev.locus.core.agent.RememberOffer
+import dev.locus.core.agent.rowsOfArguments
 import dev.locus.core.model.ApprovalScopeKind
 import dev.locus.core.model.Part
 import dev.locus.core.model.ToolRisk
@@ -71,7 +72,8 @@ internal data class ParkedRecord(
             rememberNote = rememberNote,
             flags = known?.takeIf { it.none { f -> f == null } }?.filterNotNull()?.toSet(),
             siteForTask = siteForTask,
-            preview = Proposal.previewOf(previewJson),
+            // One without rows is from before they were kept, unless its line says it all.
+            preview = Proposal.previewOf(previewJson) ?: if (lineSaysAll) null else rowsOfArguments(summary.lineSequence().first(), argumentsJson),
             why = why,
             lineSaysAll = lineSaysAll,
         )

@@ -280,7 +280,15 @@
     <string name="data_notif_question_title">%1$s pregunta</string>
     <string name="data_notif_question_title_locus">Locus pregunta</string>
     <string name="data_notif_question_choices">Responde con tus opciones.</string>
-    <string name="data_notif_agent_permission_title">%1$s pide permiso</string>
+    <string name="data_agent_asks">%1$s pregunta</string>
+    <string name="data_agent_wants_run">%1$s quiere ejecutar un comando</string>
+    <string name="data_agent_wants_edit">%1$s quiere cambiar un archivo</string>
+    <string name="data_agent_wants_delete">%1$s quiere eliminar un archivo</string>
+    <string name="data_agent_wants_move">%1$s quiere mover un archivo</string>
+    <string name="data_agent_wants_read">%1$s quiere leer un archivo</string>
+    <string name="data_agent_wants_search">%1$s quiere buscar en los archivos</string>
+    <string name="data_agent_wants_fetch">%1$s quiere abrir una página web</string>
+    <string name="data_agent_file_title">¿Dejar que %1$s cambie este archivo?</string>
     <string name="data_notif_agent_plan_title">%1$s tiene un plan listo</string>
     <string name="data_notif_agent_link_title">%1$s te pide que abras un enlace</string>
     <string name="data_notif_agent_link_text">Abre el chat para revisar antes la dirección completa: %1$s</string>

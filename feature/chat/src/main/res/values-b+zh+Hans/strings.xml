@@ -1680,7 +1680,6 @@
     <string name="chat_needs_you_locked_proposal">提议了一项操作</string>
     <string name="chat_needs_you_question">向你提问</string>
     <string name="chat_needs_you_budget">已达预算，已暂停</string>
-    <string name="chat_needs_you_agent_permission">%1$s 请求许可</string>
     <string name="chat_needs_you_agent_plan">%1$s 已为你准备好计划</string>
     <string name="chat_needs_you_agent_question">%1$s 向你提问</string>
     <string name="chat_needs_you_agent_sign_in_title">登录 %1$s</string>
@@ -2268,16 +2267,7 @@
     <string name="external_switch_failed">无法与该智能体开始对话。请重试。</string>
     <string name="external_notice_failed">消息发送失败</string>
     <string name="external_notice_failed_detail">消息发送失败：%1$s</string>
-    <string name="external_permission_title">%1$s 请求</string>
-    <string name="external_permission_run">%1$s 想要运行一条命令</string>
-    <string name="external_permission_edit">%1$s 想要修改一个文件</string>
-    <string name="external_permission_delete">%1$s 想要删除一个文件</string>
-    <string name="external_permission_move">%1$s 想要移动一个文件</string>
-    <string name="external_permission_read">%1$s 想要读取一个文件</string>
-    <string name="external_permission_search">%1$s 想要搜索文件</string>
-    <string name="external_permission_fetch">%1$s 想要打开一个网页</string>
     <string name="external_permission_cut">%1$s 发送的内容超出了 Locus 在此能显示的范围。</string>
-    <string name="external_permission_locus_title">允许 %1$s 修改此文件？</string>
     <string name="external_permission_locus_body">它会配置智能体，或在项目打开、提交时运行代码。</string>
     <string name="external_permission_allow">允许</string>
     <string name="external_permission_deny">拒绝</string>

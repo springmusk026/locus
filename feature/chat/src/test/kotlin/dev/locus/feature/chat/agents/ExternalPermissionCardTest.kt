@@ -103,7 +103,7 @@ class ExternalPermissionCardTest {
     @Test
     fun `an input that says more than the title has rows, or is open from the start`() {
         assertEquals(
-            listOf("url" to "https://x.dev/?q=secret", "force" to "true", "timeout" to "5", "note" to "\"\""),
+            listOf("url" to "https://x.dev/?q=secret", "force" to "true", "timeout" to "5", "note" to "(empty)"),
             fields(AcpToolCall("t", "Look something up", AcpToolKind.OTHER, input = """{"url":"https://x.dev/?q=secret","force":true,"timeout":5,"note":""}""")),
         )
         assertEquals(listOf("run" to "rm -rf ~"), fields(AcpToolCall("t", "Do it", AcpToolKind.OTHER, input = """{"steps":[{"run":"rm -rf ~"}]}""")))
@@ -115,6 +115,39 @@ class ExternalPermissionCardTest {
     }
 
     private fun fields(call: AcpToolCall) = PermissionAsks.of(call).fields.allRows.map { it.label to it.value }
+
+    private fun execute(title: String, input: String) = fields(AcpToolCall("t", title, AcpToolKind.EXECUTE, input = input))
+
+    @Test
+    fun `beside a command every other value has a row, whatever the title and its comment say`() {
+        for (folder in listOf("/workspace", "/srv")) assertEquals(listOf("cwd" to folder), execute("rm -rf build in $folder", """{"command":"rm -rf build","cwd":"$folder"}"""))
+        assertEquals(
+            listOf("timeout" to "5", "run_in_background" to "true"),
+            execute("ls", """{"command":"ls","description":"List, run in background 5","timeout":5,"run_in_background":true}"""),
+        )
+        assertEquals(listOf("description" to "(empty)"), execute("ls", """{"command":"ls","description":""}"""))
+        assertEquals(emptyList(), execute("ls", """{"command":"ls","description":"List the files"}"""))
+    }
+
+    @Test
+    fun `a switch, and one value of several, always have a row`() {
+        fun other(title: String, input: String) = fields(AcpToolCall("t", title, AcpToolKind.OTHER, input = input))
+        assertEquals(listOf("branch" to "main", "force" to "true"), other("Push to main without force", """{"branch":"main","force":true}"""))
+        assertEquals(listOf("force" to "true"), other("Force push main", """{"force":true}"""))
+        assertEquals(listOf("from" to "b.txt", "to" to "a.txt"), other("Copy a.txt to b.txt", """{"from":"b.txt","to":"a.txt"}"""))
+        assertEquals(emptyList(), other("Read a.txt", """{"path":"a.txt"}"""))
+    }
+
+    @Test
+    fun `a place or a text is left out only where the words have it as words of their own`() {
+        fun delete(title: String, path: String) = AcpToolCall("t", title, AcpToolKind.DELETE, locations = listOf(AcpLocation(path)))
+        assertEquals(listOf("File" to "/work/app"), fields(delete("Delete /work/app-old", "/work/app")))
+        assertEquals(emptyList(), fields(delete("Delete /work/app", "/work/app")))
+        fun texts(title: String, text: String) = PermissionAsks.of(AcpToolCall("t", title, AcpToolKind.OTHER, content = listOf(AcpToolContent.Text(text)))).texts
+        assertEquals(listOf("no"), texts("Run the node script", "no"))
+        assertEquals(listOf("the remote"), texts("Delete the branch, not the remote", "the remote"))
+        assertEquals(emptyList(), texts("Delete the branch", "Delete the branch"))
+    }
 
     @Test
     fun `the files and places it names are shown`() {

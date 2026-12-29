@@ -1833,7 +1833,6 @@
     <string name="chat_needs_you_locked_proposal">Proposed an action</string>
     <string name="chat_needs_you_question">Asks you a question</string>
     <string name="chat_needs_you_budget">Paused at its budget</string>
-    <string name="chat_needs_you_agent_permission">%1$s asks for permission</string>
     <string name="chat_needs_you_agent_plan">%1$s has a plan ready for you</string>
     <string name="chat_needs_you_agent_question">%1$s asks you a question</string>
     <string name="chat_needs_you_agent_sign_in_title">Sign in to %1$s</string>
@@ -2452,17 +2451,7 @@
     <string name="external_switch_failed">Couldn\'t start a chat with that agent. Try again.</string>
     <string name="external_notice_failed">The message failed</string>
     <string name="external_notice_failed_detail">The message failed: %1$s</string>
-    <string name="external_permission_title">%1$s asks</string>
-    <!-- The same for a request whose kind is known; %1$s is the agent's name (Claude). -->
-    <string name="external_permission_run">%1$s wants to run a command</string>
-    <string name="external_permission_edit">%1$s wants to change a file</string>
-    <string name="external_permission_delete">%1$s wants to delete a file</string>
-    <string name="external_permission_move">%1$s wants to move a file</string>
-    <string name="external_permission_read">%1$s wants to read a file</string>
-    <string name="external_permission_search">%1$s wants to search files</string>
-    <string name="external_permission_fetch">%1$s wants to open a web page</string>
     <string name="external_permission_cut">%1$s sent more than Locus can show here.</string>
-    <string name="external_permission_locus_title">Let %1$s change this file?</string>
     <string name="external_permission_locus_body">It sets up an agent or runs code when the project is opened or committed.</string>
     <string name="external_permission_allow">Allow</string>
     <string name="external_permission_deny">Deny</string>

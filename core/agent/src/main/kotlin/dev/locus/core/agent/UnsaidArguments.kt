@@ -17,52 +17,68 @@ import kotlinx.serialization.json.booleanOrNull
 class UnsaidArguments(val rows: List<ApprovalPreview.Row>, val withheld: Set<String>)
 
 /**
- * What [texts], the ones shown whole, leave out of [args]. A value counts as said once: a word of a text that says one
- * argument doesn't also say another of the same value, and the longest is looked for first, so a word inside a message
- * says nothing about a second argument. [line] is the text that may show only the start of a value.
+ * What a call is read by, beside its card's rows for the rest: [line], the words that stand for it, and [drawn], the texts
+ * shown each in a place of its own (a message, a change's file and lines).
  *
- * [secrets] are arguments never printed, beside every one whose name is a credential's ([KeyNames.holdsSecret]), at any
- * depth. An empty value has a row where it is passed on (inside an object, or anywhere with [passedOn]), since there it
- * may clear something; at the top of a call of Locus's own it is an argument left out.
- *
- * [elsewhere] are arguments the card shows in another way (a command in its block, a message in the tool's own list): they
- * have no row, and what the texts repeat of them says nothing about another argument.
+ * The line of a call of Locus's own may say what stands right in the arguments: a value as a word of its own, a tool as it is
+ * worded (`create_issue` is "Create issue"), a switch that is on by its name. [parts] are the values the line was made with, said
+ * even where it joins two of them ("a/b#12"). [byAgent]: the words are a coding agent's own, which can be about anything, so they
+ * never say a switch, and no value where the input has more than one.
  */
-fun unsaidArguments(
-    args: JsonObject,
-    texts: List<String>,
-    line: String = "",
-    secrets: Set<String> = emptySet(),
-    passedOn: Boolean = false,
-    elsewhere: Set<String> = emptySet(),
-): UnsaidArguments {
-    val values = ArgumentReader(secrets, passedOn).read(args)
-    val shown = ShownTexts(texts)
-    val said = values.filter { !it.empty && !it.secret }.sortedByDescending { it.text.length }.filter(shown::says).toSet()
-    val left = values.filterNot { it in said || it.path.first() in elsewhere }
-    val (withheld, open) = left.partition { it.secret }
+class CallTexts(val line: String, val drawn: List<String> = emptyList(), val parts: List<String> = emptyList(), val byAgent: Boolean = false)
+
+/**
+ * The arguments [names] that the card shows in another way (a command in its block, a message in the tool's own list): they have
+ * no row, and what the texts repeat of them says nothing about another argument. [empties]: how many with nothing in them that
+ * way shows; any more have a row like the rest.
+ */
+class ShownElsewhere(val names: Set<String> = emptySet(), val empties: Int = 0)
+
+/**
+ * What [texts] leave out of [args]. A value counts as said once: a word of a text that says one argument doesn't also say another
+ * of the same value, and the longest is looked for first, so a word inside a message says nothing about a second argument. A
+ * value with nothing in it ("", null, []) is never said, since it may clear something: it has a row wherever it is given.
+ *
+ * [secrets] are arguments never printed, beside every one whose name is a credential's ([KeyNames.holdsSecret]) or whose text
+ * starts as a credential's header does ([readsAsCredential]), at any depth.
+ */
+fun unsaidArguments(args: JsonObject, texts: CallTexts, secrets: Set<String> = emptySet(), elsewhere: ShownElsewhere = ShownElsewhere()): UnsaidArguments {
+    val reader = ArgumentReader(secrets)
+    val values = reader.read(args)
+    val (there, here) = values.partition { it.path.first() in elsewhere.names }
+    val said = SaidValues(texts, alone = here.size == 1, there.toSet()).among(values)
+    val left = here.filterNot { it in said } + there.filter { it.empty }.drop(elsewhere.empties)
+    val withheld = left.filter { it.secret }
     val twice = left.groupingBy { it.name }.eachCount().filterValues { it > 1 }.keys
     fun label(value: ArgumentValue) = if (value.name in twice) value.path.joinToString(".") else value.name
-    val rows = when {
-        open.size > MOST_ROWS -> listOf(textRow(ArgumentReader(secrets, passedOn).withoutSecrets(JsonObject(args - elsewhere)).toString())) + withheld.map { notShownRow(label(it)) }
-        else -> left.map { value ->
-            when {
-                value.secret -> notShownRow(label(value))
-                cutIn(line, value.text) -> textRow(value.text)
-                else -> ApprovalPreview.Row(label(value), value.text)
-            }
-        }
+    val rows = if (left.size - withheld.size > MOST_ROWS) {
+        listOf(textRow(reader.withoutSecrets(JsonObject(args - elsewhere.names)).toString())) + left.filter { it.secret || it in there }.map { row(it, label(it), texts) }
+    } else {
+        left.map { value -> row(value, label(value), texts) }
     }
     return UnsaidArguments(rows, withheld.map { it.name }.toSet())
 }
 
-/** One value among a call's arguments: a text, a number, a switch, or an object or list with nothing in it. */
-private class ArgumentValue(val path: List<String>, val text: String, val on: Boolean = false, val empty: Boolean = false, val secret: Boolean = false) {
+private fun row(value: ArgumentValue, label: String, texts: CallTexts): ApprovalPreview.Row = when {
+    value.secret -> notShownRow(label)
+    value.empty -> emptyRow(label, value.text)
+    // What follows the start in the line is its text, whatever the argument is called.
+    !texts.byAgent && value.path.size == 1 && cutIn(texts.line, value.text) -> textRow(value.text)
+    else -> ApprovalPreview.Row(label, value.text)
+}
+
+/** One value among a call's arguments: a text, a number, a switch, or one with nothing in it (a blank text, null, an empty object or list). */
+private class ArgumentValue(val path: List<String>, val text: String, val kind: Kind = Kind.PLAIN) {
+    enum class Kind { PLAIN, SWITCH, EMPTY, SECRET }
+
     val name: String get() = path.last()
+    val empty: Boolean get() = kind == Kind.EMPTY
+    val secret: Boolean get() = kind == Kind.SECRET
+    val switch: Boolean get() = kind == Kind.SWITCH
 }
 
 /** Reads a call's arguments value by value, knowing which are secrets. */
-private class ArgumentReader(private val secrets: Set<String>, private val passedOn: Boolean) {
+private class ArgumentReader(private val secrets: Set<String>) {
     fun read(args: JsonObject): List<ArgumentValue> = members(args, emptyList()).toList()
 
     private fun members(o: JsonObject, path: List<String>): Sequence<ArgumentValue> =
@@ -73,14 +89,16 @@ private class ArgumentReader(private val secrets: Set<String>, private val passe
         name == "value" && KeyNames.PAIR_NAMES.any { pair -> (o[pair] as? JsonPrimitive)?.takeIf { it.isString }?.let { KeyNames.holdsSecret(it.content) } == true }
 
     private fun values(e: JsonElement, path: List<String>, secret: Boolean): Sequence<ArgumentValue> = when {
-        nothing(e) -> if (path.size > 1 || passedOn) sequenceOf(ArgumentValue(path, e.toString(), empty = true)) else emptySequence()
+        nothing(e) -> sequenceOf(ArgumentValue(path, e.toString(), ArgumentValue.Kind.EMPTY))
         // A switch holds no secret, whatever it's called.
-        e is JsonPrimitive && !e.isString && e.booleanOrNull != null -> sequenceOf(ArgumentValue(path, e.content, on = e.content == "true"))
-        secret -> sequenceOf(ArgumentValue(path, "", secret = true))
+        e is JsonPrimitive && !e.isString && e.booleanOrNull != null -> sequenceOf(ArgumentValue(path, e.content, ArgumentValue.Kind.SWITCH))
+        secret || credential(e) -> sequenceOf(ArgumentValue(path, "", ArgumentValue.Kind.SECRET))
         e is JsonObject -> members(e, path)
         e is JsonArray -> e.asSequence().flatMap { values(it, path, false) }
         else -> sequenceOf(ArgumentValue(path, (e as JsonPrimitive).content))
     }
+
+    private fun credential(e: JsonElement): Boolean = e is JsonPrimitive && e.isString && readsAsCredential(e.content)
 
     private fun nothing(e: JsonElement): Boolean = when (e) {
         is JsonNull -> true
@@ -90,43 +108,60 @@ private class ArgumentReader(private val secrets: Set<String>, private val passe
     }
 
     fun withoutSecrets(o: JsonObject, top: Boolean = true): JsonObject = JsonObject(
-        o.filterNot { (name, _) -> secret(o, name, top) }.mapValues { (_, value) -> withoutSecrets(value) },
+        o.filterNot { (name, value) -> secret(o, name, top) || credential(value) }.mapValues { (_, value) -> withoutSecrets(value) },
     )
 
     private fun withoutSecrets(e: JsonElement): JsonElement = when (e) {
         is JsonObject -> withoutSecrets(e, top = false)
-        is JsonArray -> JsonArray(e.map(::withoutSecrets))
+        is JsonArray -> JsonArray(e.filterNot(::credential).map(::withoutSecrets))
         else -> e
     }
 }
 
-/** The texts on show, each with what it already said taken out. Line breaks and spaces count as one space. */
-private class ShownTexts(texts: List<String>) {
-    private val left = texts.map { it.oneLine() }.toMutableList()
+/**
+ * Which values [texts] say, each text with what it already said taken out. [alone]: there is one value, beside those shown
+ * [elsewhere].
+ */
+private class SaidValues(private val texts: CallTexts, private val alone: Boolean, private val elsewhere: Set<ArgumentValue>) {
+    private var line = texts.line.oneLine()
+    private val drawn = texts.drawn.toMutableList()
+    private val parts = texts.parts.map { it.oneLine() }.toMutableList()
 
-    fun says(value: ArgumentValue): Boolean {
-        var found = false
-        left.forEachIndexed { i, text ->
-            val at = place(text, value) ?: return@forEachIndexed
-            left[i] = text.replaceRange(at, TAKEN)
-            found = true
-        }
-        return found
+    /** The longest first, and a switch last: only what no value says of the line can name one. */
+    fun among(values: List<ArgumentValue>): Set<ArgumentValue> =
+        values.filterNot { it.empty || it.secret }.sortedWith(compareBy<ArgumentValue> { it.switch }.thenByDescending { it.text.length }).filter(::says).toSet()
+
+    private fun says(value: ArgumentValue): Boolean {
+        val shown = !value.switch && drawn.indices.filter { i -> take(drawn[i], linesIn(drawn[i], value.text)) { drawn[i] = it } }.isNotEmpty()
+        val worded = mayBeWorded(value) && take(line, inLine(value)) { line = it }
+        if (!worded && !value.switch) take(line, startIn(line, value.text.oneLine())) { line = it }
+        return shown || worded
     }
 
-    /** Where [text] says [value]: for a switch that is on, its name. One that is off ("private": false) can't be said by its name alone. */
-    private fun place(text: String, value: ArgumentValue): IntRange? {
+    /** Whether the line can say [value] at all ([CallTexts]). */
+    private fun mayBeWorded(value: ArgumentValue): Boolean = when {
+        value in elsewhere -> true
+        texts.byAgent -> alone && !value.switch
+        else -> value.path.size == 1
+    }
+
+    private fun inLine(value: ArgumentValue): IntRange? {
         val word = value.text.oneLine()
         return when {
-            value.on -> wordIn(worded(text), worded(value.name))
-            else -> wordIn(text, word) ?: if (NAME.matches(word)) wordIn(worded(text), worded(word)) else null
+            // One that is off ("private": false) can't be said by its name alone.
+            value.switch -> if (value.text == "true") wordIn(line, worded(value.name), worded(line)) else null
+            // Each part once, as each word.
+            parts.remove(word) -> wordIn(line, word) ?: line.indexOf(word).takeIf { it >= 0 }?.let { it until it + word.length }
+            else -> wordIn(line, word) ?: if (!texts.byAgent && NAME.matches(word)) wordIn(line, worded(word), worded(line)) else null
         }
+    }
+
+    private inline fun take(text: String, at: IntRange?, left: (String) -> Unit): Boolean {
+        if (at != null) left(text.replaceRange(at, TAKEN))
+        return at != null
     }
 
     private companion object {
-        /** No letter, digit or space, so nothing is found across it. */
-        const val TAKEN = "\u0000"
-
         /** A name as a tool words it: `create_issue` is said as "Create issue". */
         val NAME = Regex("[A-Za-z][A-Za-z0-9_-]{1,63}")
 
@@ -134,26 +169,40 @@ private class ShownTexts(texts: List<String>) {
     }
 }
 
-/** Where [text] has [word] (one or more) on its own: "main" isn't said by "domain", nor 5 by "500". */
-private fun wordIn(text: String, word: String): IntRange? = generateSequence(text.indexOf(word)) { text.indexOf(word, it + 1) }.takeWhile { it >= 0 }.firstOrNull { at ->
-    val end = at + word.length
-    !(at > 0 && text[at - 1].isLetterOrDigit() && word.first().isLetterOrDigit()) &&
-        !(end < text.length && text[end].isLetterOrDigit() && word.last().isLetterOrDigit())
-}?.let { it until it + word.length }
-
 internal fun textRow(text: String): ApprovalPreview.Row = ApprovalLineText(ApprovalPhrase.ROW_TEXT).let { ApprovalPreview.Row(it.english, text, labelText = it) }
 
 private fun notShownRow(name: String): ApprovalPreview.Row = ApprovalLineText(ApprovalPhrase.ROW_VALUE_NOT_SHOWN).let { ApprovalPreview.Row(name, it.english, valueText = it) }
 
-/** Whether [line] shows only the start of [text]: what follows is its text, whatever the argument is called. */
+/** "empty", for a value with nothing in it; spaces stand as they were sent ([json]). */
+private fun emptyRow(name: String, json: String): ApprovalPreview.Row =
+    if (json in NOTHING) ApprovalPreview.Row(name, "").orEmpty() else ApprovalPreview.Row(name, json)
+
+/** This row, saying "empty" where it would show nothing. */
+internal fun ApprovalPreview.Row.orEmpty(): ApprovalPreview.Row =
+    if (value.isEmpty() && valueText == null) ApprovalLineText(ApprovalPhrase.ROW_VALUE_EMPTY).let { copy(value = it.english, valueText = it) } else this
+
+private val NOTHING = setOf("\"\"", "null", "[]", "{}")
+
+/** Whether [line] shows only the start of [text]. */
 private fun cutIn(line: String, text: String): Boolean {
     val start = text.trim().lineSequence().first().oneLine().take(CUT_START)
     return start.length in 2..<text.oneLine().length && start in line
 }
 
-private fun String.oneLine(): String = replace(SPACES, " ").trim()
+/** Where [line] shows the start of [text] and leaves the rest out, as far as it goes: what stands there is that text's, and says nothing else. */
+private fun startIn(line: String, text: String): IntRange? = line.indices
+    .map { at -> at until at + sameFrom(line, at, text) }
+    .filter { it.count() >= CUT_START || it.count() > 1 && (line.getOrNull(it.last + 1) ?: '…') in CUT_ENDS }
+    .maxByOrNull { it.count() }
 
-private val SPACES = Regex("\\s+")
+private fun sameFrom(line: String, at: Int, text: String): Int {
+    var n = 0
+    while (n < text.length && at + n < line.length && line[at + n] == text[n]) n++
+    return n
+}
+
+/** What stands where a text was cut: its mark, or the quote that closes it. */
+private const val CUT_ENDS = "…”\"'\n"
 
 /** How much of a text's start has to stand in the line for the line to be a cut of it. */
 private const val CUT_START = 40

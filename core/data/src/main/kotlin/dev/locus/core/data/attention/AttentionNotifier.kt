@@ -10,6 +10,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.locus.core.data.acp.asked
+import dev.locus.core.data.acp.title
 import dev.locus.core.data.R
 import dev.locus.core.data.acp.AcpElicitation
 import dev.locus.core.data.agent.NotificationPhrases
@@ -240,7 +241,7 @@ class AttentionNotifier @Inject constructor(
             is Attention.Approval -> approvalTitle(a.request) { r -> phrases.toolLabel(context.resources, r.toolName, r.argumentsJson) }
             is Attention.Question -> questionTitle(a.question)
             is Attention.Budget -> EngineText.Res(R.string.data_notif_status_paused)
-            is Attention.AgentPermission -> EngineText.Res(if (a.plan) R.string.data_notif_agent_plan_title else R.string.data_notif_agent_permission_title, a.agent)
+            is Attention.AgentPermission -> EngineText.Res(if (a.plan) R.string.data_notif_agent_plan_title else a.permission.title, a.agent)
             is Attention.AgentQuestion -> EngineText.Res(
                 if (a.question.request.mode == AcpElicitation.Mode.URL) R.string.data_notif_agent_link_title else R.string.data_notif_question_title,
                 a.agent,
