@@ -31,14 +31,12 @@ import kotlinx.coroutines.launch
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun SheetHandle(state: SheetState, closing: SheetClosing, onDismiss: () -> Unit) {
+internal fun SheetHandle(state: SheetState, closing: SheetClosing) {
     val scope = rememberCoroutineScope()
     val label = stringResource(R.string.designsystem_sheet_handle)
     val closeLabel = stringResource(R.string.common_close)
     val close: () -> Unit = {
-        if (closing.mayChangeTo(SheetValue.Hidden)) {
-            scope.launch { state.hide() }.invokeOnCompletion { if (!state.isVisible) onDismiss() }
-        }
+        if (closing.mayChangeTo(SheetValue.Hidden)) scope.launch { state.hide() }
     }
     val handle = if (closing.mayClose) Modifier.clickable(onClickLabel = closeLabel, onClick = close) else null
     Box(
