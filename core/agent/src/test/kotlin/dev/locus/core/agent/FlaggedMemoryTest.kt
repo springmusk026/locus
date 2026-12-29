@@ -225,7 +225,7 @@ class FlaggedMemoryTest {
         val (store, gate) = runReading("coffee")
         val ask = gate.asked.single()
         assertEquals("email_send", ask.toolName)
-        assertTrue("Tainted run: it has read outside content (from a memory note from an imported chat)" in ask.summary, ask.summary)
+        assertTrue("This task has read outside content (from a memory note from an imported chat)" in ask.summary, ask.summary)
         // The next turn starts tainted too: the source is in the history.
         assertEquals(setOf("a memory note from an imported chat"), Taint.sourcesIn(store.messages))
         assertEquals("memory notes from outside content", TaskReceipts.sourceLabel("a memory note from an imported chat"))

@@ -187,7 +187,7 @@ class SkillScopeTest {
         assertEquals(listOf(ApprovalDecision.USER_APPROVED, ApprovalDecision.USER_APPROVED), store.decisions("fetch_url"))
         assertEquals(listOf(ApprovalDecision.USER_APPROVED), store.decisions("run_command"))
         assertEquals(listOf("fetch_url", "run_command", "fetch_url"), gate.asked.map { it.toolName })
-        assertTrue(gate.asked[0].summary.contains("Tainted run"))
+        assertTrue(gate.asked[0].summary.contains("has read outside content"))
         assertTrue(gate.asked[1].summary.contains("Not declared by skill “pdf”"))
         assertTrue(gate.asked[2].summary.contains("the host evil.example"))
     }

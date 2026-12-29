@@ -99,7 +99,7 @@ class NetworkCommandTaintTest {
         val reason = asked.reasonTexts.single()
         assertEquals(ApprovalPhrase.REASON_TAINT_NETWORK_COMMAND, reason.phrase)
         assertEquals(
-            "Tainted run: it has read outside content (from fetch_url), which could be steering it. " +
+            "This task has read outside content (from fetch_url), which could be steering it. " +
                 "This command looks like it reaches the network (curl), which can carry data out.",
             reason.english,
         )

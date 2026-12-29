@@ -145,6 +145,8 @@ class DevPlatformTest {
         assertNull(req.url.parameters["teamId"])
         assertTrue("\"type\":\"sensitive\"" in req.text() && "\"production\"" in req.text())
         assertFalse("s3cr3t" in r.content || "s3cr3t" in tools["vercel_env_set"]!!.describe(a))
+        val card = tools["vercel_env_set"]!!.cardContent(a, null).preview!!.allRows
+        assertTrue(card.any { it.label == "value" } && card.none { "s3cr3t" in it.value }, "$card")
         assertFailsWith<ToolException> { tools["vercel_env_set"]!!.execute(args("project" to "demo", "key" to "BAD-KEY", "value" to "x")) }
     }
 

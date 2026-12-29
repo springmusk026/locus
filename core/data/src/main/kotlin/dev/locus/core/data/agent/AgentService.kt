@@ -18,6 +18,7 @@ import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
+import dev.locus.core.agent.ApprovalRequest
 import dev.locus.core.agent.tools.QuestionAnswer
 import dev.locus.core.data.R
 import dev.locus.core.data.attention.Attention
@@ -249,7 +250,7 @@ class AgentService : LifecycleService() {
         val paused = status.pausedChat
         val covered = when {
             !offers -> null
-            approval != null -> "${approval.conversationId}:approval:${approval.key}".also { attention.actions.approval(approval.key, lock.privacy).forEach { builder.addAction(it) } }
+            approval != null -> "${approval.conversationId}:approval:${approval.key}".also { offerApproval(builder, approval) }
             question != null -> "${question.chatId}:question:${question.key}".also { attention.actions.question(question, lock.privacy).forEach { builder.addAction(it) } }
             paused != null -> "$paused:budget".also { attention.actions.budget(paused, lock.privacy).forEach { builder.addAction(it) } }
             else -> null
@@ -263,6 +264,16 @@ class AgentService : LifecycleService() {
         } else {
             builder.build()
         }
+    }
+
+    /**
+     * Deny and, where the notification shows all of [request] ([dev.locus.core.data.attention.AttentionActions.mayAllow]), Allow. Closed or popped up it
+     * has one line: that is what's asked then, not that something waits. Otherwise it says to open Locus.
+     */
+    private fun offerApproval(builder: NotificationCompat.Builder, request: ApprovalRequest) {
+        val allow = attention.actions.mayAllow(request)
+        if (allow) builder.setContentText(request.summary) else builder.setSubText(getString(R.string.data_notif_open_to_answer))
+        attention.actions.approval(request.key, lock.privacy, allow).forEach { builder.addAction(it) }
     }
 
     /**

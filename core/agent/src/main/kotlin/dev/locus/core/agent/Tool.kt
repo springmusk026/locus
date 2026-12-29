@@ -43,7 +43,8 @@ data class PageAction(val host: String, val carriesText: Boolean)
 /**
  * The fields an approval card lists for a call ([Tool.preview]): [rows] as label and value, in order.
  * [outward] rows are the ones that reach other people (an event's guests) and are drawn in the caution
- * tone. Shown only on the card in Locus; notifications, voice and Telegram keep the one-line summary.
+ * tone. Shown only on the card in Locus; notifications, voice and Telegram keep the one-line summary, and offer
+ * no yes when there is more to the call than that ([answerableOutside]).
  */
 data class ApprovalPreview(
     val rows: List<Row>,
@@ -58,7 +59,18 @@ data class ApprovalPreview(
      * the tool applies it, without writing anything. Null for every other call. See docs/design/change-tracking.md.
      */
     val diff: FileDiff? = null,
+    /**
+     * The arguments [rows], [memory] or [diff] say in their own way (a time in words, a file's new text as its change). The
+     * tool names them, so that every other argument, one added later too, gets a row of its own ([cardContent]).
+     */
+    val says: Set<String> = emptySet(),
+    /** The rows for what the tool's own list and line leave out ([cardContent] fills it in; a tool doesn't). */
+    val rest: List<Row> = emptyList(),
 ) {
+    /** Every row, as a surface without [memory]'s or [diff]'s own view lists them. */
+    val allRows: List<Row> get() = rows + rest
+    val isEmpty: Boolean get() = allRows.isEmpty() && memory == null && diff == null
+
     /**
      * [label] and [value] are the English the audit log and a proposal keep; [labelText] and [valueText], when
      * set, say the same as data, for the card to word in the user's language (a proposal read back from the
@@ -106,20 +118,28 @@ data class FileDiff(
     /** The file as the agent names it. */
     val path: String,
     val state: State,
-    /** The unified diff's lines without its `---`/`+++` header: at most [MAX_LINES], each at most [MAX_LINE_CHARS]. */
+    /** The unified diff's lines without its `---`/`+++` header, all of them; a card draws the first [MAX_LINES] and opens the rest. */
     val lines: List<String> = emptyList(),
     val added: Int = 0,
     val removed: Int = 0,
-    /** Added and removed lines that [lines] leaves out, past [MAX_LINES]. */
-    val moreChanged: Int = 0,
     /** [State.NO_MATCH] in a multi_edit: the edit (1-based) that wouldn't apply, of [edits]. */
     val failedEdit: Int? = null,
     val edits: Int = 1,
     /** An edit matched only after ignoring spaces, quotes or a uniform indentation (edit_file's lenient tiers). */
     val loose: Boolean = false,
-    /** Hidden characters (text a person can't see) in the shown lines, left out of [lines] and counted here. */
+    /** Hidden characters (text a person can't see) in the lines, left out of [lines] and counted here. */
     val hiddenChars: Int = 0,
 ) {
+    /** Added and removed lines past the first [MAX_LINES] of [lines]. */
+    val moreChanged: Int get() = lines.drop(MAX_LINES).count { it.startsWith("+") || it.startsWith("-") }
+
+    /** What [lines] show of the file: each hunk as it was, and as it will be. */
+    fun shownTexts(): List<String> {
+        val hunks = mutableListOf<MutableList<String>>()
+        lines.forEach { if (it.startsWith("@@")) hunks += mutableListOf<String>() else hunks.lastOrNull()?.add(it) }
+        return hunks.flatMap { hunk -> listOf('+', '-').map { other -> hunk.filterNot { it.startsWith(other) }.joinToString("\n") { it.drop(1) } } }
+    }
+
     enum class State {
         /** A file that doesn't exist yet: every line is added. */
         NEW_FILE,
@@ -191,6 +211,18 @@ interface Tool {
      * ask before they act define [describe] from it.
      */
     fun describeText(args: JsonObject): ApprovalLineText? = null
+
+    /**
+     * [describeText] for the approval itself, where naming what the call acts on takes a look at it (the page's name for
+     * the button behind a ref). Called only when the user is asked, after [precheck]; the audit log keeps [describe].
+     */
+    suspend fun approvalText(args: JsonObject): ApprovalLineText? = describeText(args)
+
+    /** Arguments that may be a secret (a variable's value): the card names them and points to Details instead of printing them. */
+    val unprintedArguments: Set<String> get() = emptySet()
+
+    /** Arguments that given as `{}` are the same to this tool as left out, so the card has no "(empty)" for them. */
+    val emptyMeansNone: Set<String> get() = emptySet()
 
     /**
      * A reason this particular call must be confirmed even when the tool is set to Allow (for

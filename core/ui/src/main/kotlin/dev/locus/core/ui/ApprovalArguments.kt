@@ -9,7 +9,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,7 +17,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.LineHeightStyle
 import dev.locus.core.agent.ApprovalRequest
@@ -26,8 +24,9 @@ import dev.locus.core.data.device.PhoneIntents
 import dev.locus.core.designsystem.CodeSurface
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
-import dev.locus.core.designsystem.SheetWhen
+import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.Spacing
+import dev.locus.core.designsystem.directionShown
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.R as DesignR
 import dev.locus.core.designsystem.rememberCopyFeedback
@@ -63,19 +62,20 @@ internal fun ApprovalArguments(request: ApprovalRequest, limit: Int = ARGUMENTS_
     Column {
         SupportingText(request.toolName, style = LocusType.chip)
         CodeSurface(Modifier.fillMaxWidth()) {
-            SelectionContainer { Text(arguments.shown, Modifier.padding(Spacing.sm), style = LocusType.code) }
+            SelectionContainer { Text(directionShown(arguments.shown), Modifier.padding(Spacing.sm), style = LocusType.code) }
         }
-        if (arguments.hidden > 0) {
-            SupportingText(
-                pluralStringResource(R.plurals.ui_approval_arguments_hidden, arguments.hidden, formatCount(arguments.hidden)),
-                Modifier.padding(top = Spacing.xs),
-            )
-            TextButton(onClick = { showAll = true }, contentPadding = PaddingValues(horizontal = Spacing.sm)) {
-                Text(stringResource(R.string.ui_approval_arguments_show_all))
-            }
-        }
-        SheetWhen(showAll) { ApprovalArgumentsSheet(request.toolName, arguments.full, onDismiss = { showAll = false }) }
+        if (arguments.hidden > 0) HiddenCharacters(arguments.hidden) { showAll = true }
+        ShowAllSheet(WholeOf(arguments.full, toolName = request.toolName).takeIf { showAll }) { showAll = false }
     }
+}
+
+/** What a Show all opens: a [text] whole, under the tool's name or a [title] of its own. */
+internal data class WholeOf(val text: String, val toolName: String? = null, val title: String? = null)
+
+/** The sheet for [whole], open while it is set. Its words are its own, so it leaves with them when the card has moved on to the next request. */
+@Composable
+internal fun ShowAllSheet(whole: WholeOf?, onDismiss: () -> Unit) {
+    SheetFor(whole) { ApprovalArgumentsSheet(it.toolName, it.text, onDismiss, title = it.title) }
 }
 
 /** How much of the full arguments one piece of [ApprovalArgumentsSheet]'s lazy list holds. */
@@ -124,16 +124,16 @@ private fun chunkEnd(text: String, start: Int, end: Int, graphemes: BreakIterato
 internal fun chunkLine(chunk: String): String = chunk.removeSuffix("\n")
 
 /**
- * A call's arguments whole, in a sheet. The text is a lazy list of pieces ([argumentChunks]), so only what's on screen
+ * A call's arguments whole, in a sheet ([title]: another text of the call's, by its own name). The text is a lazy list of pieces ([argumentChunks]), so only what's on screen
  * is laid out; each piece is selectable, TalkBack reads them in order, and Copy puts the whole text on the clipboard
  * (marked sensitive, as arguments can hold a secret), since a selection can't run past a piece.
  */
 @Composable
-internal fun ApprovalArgumentsSheet(toolName: String, arguments: String, onDismiss: () -> Unit, chunkChars: Int = ARGUMENTS_CHUNK_CHARS) {
+internal fun ApprovalArgumentsSheet(toolName: String?, arguments: String, onDismiss: () -> Unit, chunkChars: Int = ARGUMENTS_CHUNK_CHARS, title: String? = null) {
     val chunks = remember(arguments, chunkChars) { argumentChunks(arguments, chunkChars) }
     val context = LocalContext.current
     val copied = rememberCopyFeedback()
-    val label = stringResource(R.string.ui_approval_arguments_title)
+    val label = title ?: stringResource(R.string.ui_approval_arguments_title)
     LocusSheet(
         title = label,
         subtitle = toolName,
@@ -151,7 +151,7 @@ internal fun ApprovalArgumentsSheet(toolName: String, arguments: String, onDismi
             LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(Spacing.sm)) {
                 itemsIndexed(chunks, key = { i, _ -> i }) { _, chunk ->
                     // Untrimmed line heights, so the line where two pieces meet is spaced like any other.
-                    SelectionContainer { Text(chunkLine(chunk), Modifier.fillMaxWidth(), style = LocusType.code.copy(lineHeightStyle = UNTRIMMED)) }
+                    SelectionContainer { Text(directionShown(chunkLine(chunk)), Modifier.fillMaxWidth(), style = LocusType.code.copy(lineHeightStyle = UNTRIMMED)) }
                 }
             }
         }
@@ -160,9 +160,9 @@ internal fun ApprovalArgumentsSheet(toolName: String, arguments: String, onDismi
 
 private val UNTRIMMED = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
 
-private fun formatCount(n: Int): String = java.text.NumberFormat.getIntegerInstance().format(n)
+internal fun formatCount(n: Int): String = java.text.NumberFormat.getIntegerInstance().format(n)
 
 private val prettyPrinter = Json { prettyPrint = true }
 
-internal fun prettyJson(json: String): String =
+fun prettyJson(json: String): String =
     runCatching { prettyPrinter.encodeToString(JsonObject.serializer(), Json.parseToJsonElement(json) as JsonObject) }.getOrDefault(json)

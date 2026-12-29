@@ -225,7 +225,7 @@ class ProposalApprovalTest {
     @Test
     fun `stored rows read back with their flags, taint and preview`() {
         val row = ProposalEntity(
-            "p", "c", "t", "Inbox", "k", "email_send", "{}", "Send email", "Tainted run", "MUST_CONFIRM\nTAINTED\nNOT_A_FLAG",
+            "p", "c", "t", "Inbox", "k", "email_send", "{}", "Send email", "This task has read a page", "MUST_CONFIRM\nTAINTED\nNOT_A_FLAG",
             "email_read\nweb_read", """[{"label":"To","value":"a@b.c","outward":true}]""", 1, 2, "PENDING",
         )
         val p = Proposal.of(row)
@@ -234,7 +234,7 @@ class ProposalApprovalTest {
         assertEquals(listOf(dev.locus.core.agent.ApprovalPreview.Row("To", "a@b.c", outward = true)), p.preview?.rows)
         val request = p.request()
         assertEquals("p", request.callId)
-        assertEquals("Send email\nTainted run", request.summary)
+        assertEquals("Send email\nThis task has read a page", request.summary)
         assertEquals(null, request.remember)
         assertEquals(ProposalStatus.STALE, ProposalStatus.parse("SOMETHING_NEW"))
     }

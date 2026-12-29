@@ -184,6 +184,14 @@ We have no accessibility tree and no CDP, only a script in the page. So the help
 - **Popups:** only from a user tap or within 2 s of an agent action (agent clicks are synthetic and never carry a gesture). At most 6 tabs. Each tab's URL is shown in the browser UI.
 - **Permissions:** geolocation, camera and microphone requests from pages are denied (unchanged default, now explicit).
 
+### Naming what is tapped
+
+An approval names the button or field, never the snapshot's `e41`: "Tap “Reserve” on booking.example" (`BrowserTool.approvalText`). The name is the page's own text, so it is untrusted:
+
+- `pageLabel` (`PageLabel.kt`) strips hidden, control and direction characters, puts it on one line, turns every quote mark into `'` so it can't end Locus's quote, and cuts it at 60 characters with "…". The reasons that quote a button or a dialog use the same function. A name or a dialog's question longer than what is quoted stands whole in a row, "The page's words", cleaned the same way; such an approval is answered in Locus.
+- Only a checked label counts (`ElementFacts.verified`). Otherwise the card says "Tap something on booking.example", and that is answered in Locus only.
+- Text to type, a long option and each field of a form stand whole in rows.
+
 ### One browser per chat
 
 `AgentBrowser` is one app-wide singleton, but until now it also had a single set of tabs, one active tab, one ref namespace and one global "downloads allowed" flag. Two tasks running at once (two chats, a chat and a scheduled run, a parent and a background helper) drove the same page: chat B's `browser_open` moved the page chat A had just taken a snapshot of, so A's next `browser_click e12` landed on whatever B's page had at `e12`. The download flag was set from each call's read-only state and reset to "allowed" in `finally`, outside the browser lock, so a read-only run's page could download into the workspace while another chat's call was running, or after its own call ended.
@@ -295,7 +303,7 @@ Watching the agent in the full-screen browser, the user had to leave it to answe
 - **Questions** (`ask_user`) show the question card. There is no composer in the browser, so an open question brings its own answer field and Send; one with choices answers on a tap, with "Other…" where the agent allowed it.
 - **`browser_ask_user` and Hand back** are unchanged: "Your turn" with Done, and the hand-back sheet.
 - **Your browsing** (no chat) shows none of this: it has no run.
-- **TalkBack.** The line above the card is a polite live region, so a new request is read out ("Locus needs your approval. Click e41. The button says “Reserve” on booking.com.") without taking focus from the page; the line, then the card's text, then its buttons follow in reading order. Every button is at least 48 dp.
+- **TalkBack.** The line above the card is a polite live region, so a new request is read out ("Locus needs your approval. Tap “Reserve” on booking.com.") without taking focus from the page; the line, then the card's text, then its buttons follow in reading order. Every button is at least 48 dp.
 
 **The notification.** No change was needed. `AgentService` already posts no approval or question notification, and leaves the Allow/Deny actions off the status notification, while the app is in the foreground (`ProcessLifecycleOwner` started), and the full-screen browser is part of the app. Android describes a notification as "a message that Android displays outside your app's UI", and asks apps to avoid "multiple or redundant notifications" ([notifications overview](https://developer.android.com/develop/ui/compose/notifications)); the approval channel is high importance, so it would also pop up as a heads-up over the very card the user is looking at. When the user leaves the app with a request waiting, the notification is posted as before, with working Allow and Deny (`ApprovalReceiver` calls the same `AgentRunner.answer`).
 

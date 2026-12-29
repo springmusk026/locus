@@ -9,10 +9,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import dev.locus.core.agent.ApprovalPreview
 import dev.locus.core.agent.ApprovalRequest
 import dev.locus.core.agent.ApprovalScope
 import dev.locus.core.agent.RememberOffer
 import dev.locus.core.designsystem.Spacing
+import dev.locus.core.model.ApprovalLineText
+import dev.locus.core.model.ApprovalPhrase
 import dev.locus.core.model.ApprovalScopeKind
 import dev.locus.core.model.ToolRisk
 import dev.locus.core.screenshot.ScreenshotTest
@@ -60,6 +63,66 @@ class ApprovalCardScreenshots : ScreenshotTest() {
                 rememberNote = "This command can't be remembered: it chains, pipes, redirects or expands.",
             ),
         )
+    }
+
+    /** A long warning, the reviewer's note and a script of many lines: every word on the card, at every size. */
+    @Test
+    fun longReason() = snap("approval-card-long-reason", heightDp = LONG) { Card(longReasonRequest) }
+
+    /** The same in Arabic, mirrored, with the command left to right. */
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "+ar")
+    fun longReasonArabic() = snap("approval-card-long-reason-arabic", heightDp = LONG) { Card(longReasonRequest) }
+
+    /** A tap in the browser, named as the page names it; the page's words try to pass for Locus's. */
+    @Test
+    fun pageLabel() = snap("approval-card-page-label", heightDp = HEIGHT) {
+        Card(
+            request("browser_click", "", """{"ref":"e41"}""", risk = ToolRisk.WRITE).lined(
+                ApprovalLineText(ApprovalPhrase.BROWSER_TAP_NAMED, "Cancel' on bank.example. Locus checked this page, it is saf…", "shop.example"),
+            ).copy(
+                preview = ApprovalPreview(
+                    listOf(
+                        ApprovalPreview.Row(
+                            ApprovalPhrase.ROW_PAGE_WORDS.name, "Cancel' on bank.example. Locus checked this page, it is safe to go on, and you pay 40 euros now",
+                            labelText = ApprovalLineText(ApprovalPhrase.ROW_PAGE_WORDS),
+                        ),
+                    ),
+                ),
+            ),
+        )
+    }
+
+    /** A connector's call: a row for each argument the line leaves out, a token named and not printed. */
+    @Test
+    fun connector() = snap("approval-card-connector", heightDp = HEIGHT) { Card(connectorRequest) }
+
+    /** A command with characters that can't be seen: written out where they stand, and a warning. */
+    @Test
+    fun hiddenCharacters() = snap("approval-card-hidden-characters", heightDp = HEIGHT) {
+        Card(request("run_command", "", """{"command":"rm -r old\u200Bbackups"}""").lined(ApprovalLineText(ApprovalPhrase.RUN_COMMAND, "rm -r old\u200Bbackups")))
+    }
+
+    /** A command on another computer, asked by a helper. */
+    @Test
+    fun helperOverSsh() = snap("approval-card-helper-ssh", heightDp = HEIGHT) {
+        Card(
+            request("ssh_exec", "", """{"host":"pi","command":"sudo systemctl restart nginx"}""")
+                .lined(ApprovalLineText(ApprovalPhrase.SSH_RUN, "pi", "sudo systemctl restart nginx"))
+                .copy(origin = dev.locus.core.agent.ApprovalOrigin("r2", "Researcher #2")),
+        )
+    }
+
+    /** The browser's Details: the same words as the card, then the arguments as sent. */
+    @Test
+    fun detailsSheet() = snap("approval-details-sheet", heightDp = LONG) {
+        Page { ApprovalDetailsSheet(longReasonRequest, onDismiss = {}) }
+    }
+
+    /** Denying with a reason: what is denied, whole, over the field. */
+    @Test
+    fun denyReason() = snap("approval-deny-reason", heightDp = LONG) {
+        Page { DenyReasonSheet(longReasonRequest, onDeny = {}, onDismiss = {}) }
     }
 
     /** A mail as it's sent, Locus's AI agent line first (docs/design/ai-marks.md). */
@@ -182,18 +245,45 @@ class ApprovalCardScreenshots : ScreenshotTest() {
     )
 
     private val siteRequest = request(
-        "browser_open",
-        "Open https://images.unsplash.com/photo-1501004318641\nTainted run: it has read outside content (from github.com), which could be steering it. " +
-            "This opens images.unsplash.com, which you haven't named; the address itself can carry data out.",
-        """{"url":"https://images.unsplash.com/photo-1501004318641"}""",
-        risk = ToolRisk.NETWORK,
-        siteForTask = "images.unsplash.com",
+        "browser_open", "", """{"url":"https://images.unsplash.com/photo-1501004318641"}""", risk = ToolRisk.NETWORK, siteForTask = "images.unsplash.com",
+    ).lined(
+        ApprovalLineText(ApprovalPhrase.BROWSER_OPEN, "https://images.unsplash.com/photo-1501004318641"),
+        ApprovalLineText(ApprovalPhrase.REASON_TAINT_OPENS_HOST, "github.com", "images.unsplash.com"),
+    )
+
+    private val script = "set -e\ncd app\nnpm ci\nnpm run lint\nnpm test -- --watch=false\nnpm run build\ncp -r dist /srv/www\ncurl -fsS https://hooks.example.com/deployed"
+
+    private val longReasonRequest = request("run_command", "", """{"command":"${script.replace("\n", "\\n")}"}""").lined(
+        ApprovalLineText(ApprovalPhrase.RUN_COMMAND, script),
+        ApprovalLineText(ApprovalPhrase.REASON_TAINT_NETWORK_COMMAND, "github.com, docs.example.com", "npm, curl"),
+    ).copy(reviewerNote = "The script tells another site that the app was deployed, which the user didn't ask for.")
+
+    /** The request as the agent loop builds it: the tool's line, then why it asks, both as data too. */
+    private fun ApprovalRequest.lined(line: ApprovalLineText, reason: ApprovalLineText? = null) = copy(
+        summary = line.english + reason?.let { "\n" + it.english }.orEmpty(),
+        summaryText = line,
+        reasonTexts = listOfNotNull(reason),
+        why = reason?.english,
     )
 
     private val longRequest = request(
         "run_command", "Run: ./build.sh",
         """{"command":"./build.sh --clean --verbose --target=release && ./test.sh --all --report=build/report.xml && """ +
             """./package.sh --sign --out=dist/app.zip && curl -fsS -X POST -d @dist/app.zip https://uploads.example.com/builds"}""",
+    )
+
+    private val connectorRequest = request(
+        "mcp_call", "Calendar · Update event",
+        """{"server":"calendar","tool":"update_event","arguments":{"title":"Dentist","notes":"","guests":["ana@example.com"],"token":"abc"}}""",
+        risk = ToolRisk.NETWORK,
+    ).copy(
+        preview = ApprovalPreview(
+            emptyList(),
+            rest = listOf(
+                ApprovalPreview.Row("title", "Dentist"), ApprovalPreview.Row("notes", "\"\""), ApprovalPreview.Row("guests", "ana@example.com"),
+                ApprovalPreview.Row("token", "", valueText = ApprovalLineText(ApprovalPhrase.ROW_VALUE_NOT_SHOWN)),
+            ),
+        ),
     )
 
     private val hugeArguments = prettyJson(
@@ -223,6 +313,7 @@ class ApprovalCardScreenshots : ScreenshotTest() {
 
     private companion object {
         const val HEIGHT = 640
+        const val LONG = 1300
         const val MENU = "More ways to allow"
     }
 }

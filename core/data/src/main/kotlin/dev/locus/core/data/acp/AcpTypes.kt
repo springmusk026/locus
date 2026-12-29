@@ -184,8 +184,9 @@ enum class AcpToolKind(val wire: String) {
 /** ToolCallContent: what a tool call shows. Text is capped for storage (a command's output can be huge). */
 @Serializable
 sealed interface AcpToolContent {
+    /** [cut]: the agent sent more than this, or something Locus can't show. */
     @Serializable
-    data class Text(val text: String) : AcpToolContent
+    data class Text(val text: String, val cut: Boolean = false) : AcpToolContent
 
     /** A file change: [oldText] null for a new file. [path] is absolute, as the agent names it. */
     @Serializable
@@ -213,13 +214,13 @@ sealed interface AcpToolContent {
         const val MAX_TEXT = 20_000
         const val MAX_DIFF = 400_000
 
-        fun parseAll(element: JsonElement?): List<AcpToolContent> = element.arr().mapNotNull { parse(it) }
+        fun parseAll(element: JsonElement?): List<AcpToolContent> = element.arr().map { parse(it) ?: Text("", cut = true) }
 
         private fun parse(element: JsonElement): AcpToolContent? {
             val o = element.obj() ?: return null
             return when (o["type"].str()) {
                 "content" -> ExternalFile.of(o["content"])?.let { File(it) }
-                    ?: (ExternalFile.webLink(o["content"]) ?: AcpContentBlock.text(o["content"]))?.let { Text(it.take(MAX_TEXT)) }
+                    ?: (ExternalFile.webLink(o["content"]) ?: AcpContentBlock.text(o["content"]))?.let { Text(it.take(MAX_TEXT), cut = it.length > MAX_TEXT) }
                 "diff" -> diff(o)
                 "terminal" -> o["terminalId"].str()?.let { Terminal(it) }
                 else -> null
@@ -232,7 +233,7 @@ sealed interface AcpToolContent {
             val old = o["oldText"].str()
             return when {
                 path == null || new == null -> null
-                new.length + (old?.length ?: 0) > MAX_DIFF -> Text("$path (too large to show)")
+                new.length + (old?.length ?: 0) > MAX_DIFF -> Text("$path (too large to show)", cut = true)
                 else -> Diff(path, old, new)
             }
         }

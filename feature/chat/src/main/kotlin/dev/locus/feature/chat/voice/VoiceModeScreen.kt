@@ -13,12 +13,12 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -65,12 +65,17 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.style.TextAlign
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.locus.core.ui.AnswersLayout
+import dev.locus.core.ui.ApprovalBody
+import dev.locus.core.ui.ApprovalReasons
+import dev.locus.core.ui.DenyButton
 import dev.locus.core.agent.ApprovalRequest
 import dev.locus.core.designsystem.Emphasis
 import dev.locus.core.designsystem.IconSize
@@ -385,51 +390,91 @@ internal fun VoiceScreen(
     sending: VoiceSending = VoiceSending(),
 ) {
     val card = extras.card
-    // At a large font the screen scrolls, and with an approval waiting the orb shrinks so the card and its
-    // buttons fit; otherwise the orb would be squeezed into a pill and the buttons pushed off.
-    val large = scrolls(extras)
+    // At a large font the screen scrolls, and so it does with an approval waiting, whose card is as long as what it asks.
+    val large = scrolls(extras) || approval != null
+    // What is asked stands first then, so nothing that is heard or said meanwhile moves its buttons.
+    val askedFirst = approval != null || (large && extras.asking)
     LocusScreen(title = stringResource(R.string.chat_voice_title), subtitle = engine.label, onBack = onExit) { bars ->
+        val insets = screenContentPadding(bars).withoutBottomGap()
+        val scroll = rememberScrollState()
+        if (askedFirst) FromItsStart(scroll, approval?.key)
         Column(
-            Modifier.fillMaxSize()
-                .then(if (large) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                .padding(screenContentPadding(bars).withoutBottomGap()),
+            // The scroll starts under the title bar, so a card's start isn't behind it.
+            Modifier.fillMaxSize().padding(top = insets.calculateTopPadding())
+                .then(if (large) Modifier.verticalScroll(scroll) else Modifier)
+                .padding(insets.withoutTop()),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // The microphone indicator: only while Locus is actually listening.
-            val listening = phase is VoicePhase.Listening
-            Box(Modifier.height(VoiceSizes.indicatorRow), contentAlignment = Alignment.Center) {
-                if (listening) LocusChip(stringResource(R.string.chat_voice_mic_on), tone = Tone.Critical, icon = LocusIcons.Mic)
-            }
-            Column(
-                (if (large) Modifier.padding(vertical = Spacing.md) else Modifier.weight(1f)).fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                val compact = extras.asking || (large && (approval != null || card != null))
-                Orb(phase, level, onTap, sending, size = if (compact) VoiceSizes.orbCompact else VoiceSizes.orb)
-                Spacer(Modifier.height(Spacing.xl))
-                Text(
-                    phaseTitle(phase, extras.agentName),
-                    style = LocusType.screenTitle,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                )
-                val detail = phaseDetail(phase, extras.agentName)
-                if (detail.isNotBlank()) {
-                    Detail(detail, listening)
-                }
-                SendNow(phase, sending, onTap)
-                if (phase is VoicePhase.Failed) FailureActions(phase.fix, onTap, onExit, extras.onReconnect)
-                extras.status?.invoke()
-            }
-            if (approval != null) VoiceApprovalCard(approval, phase, onAnswer)
-            if (card != null) {
-                // At a large font the screen itself scrolls, so the card is whole; otherwise it gets up to half the screen.
-                val half = LocalConfiguration.current.screenHeightDp.dp * CARD_MAX_SHARE
-                Column(Modifier.fillMaxWidth().then(if (large) Modifier else Modifier.heightIn(max = half).verticalScroll(rememberScrollState()))) { card() }
-            }
+            MicSign(on = phase is VoicePhase.Listening)
+            AskedFirst(approval, phase, onAnswer, card.takeIf { askedFirst })
+            PhaseShown(
+                phase, level, approval, extras, sending, onTap, onExit,
+                compact = askedFirst || extras.asking || (large && card != null),
+                modifier = when {
+                    askedFirst -> Modifier.padding(vertical = Spacing.md).neverShorter(approval?.key)
+                    large -> Modifier.padding(vertical = Spacing.md)
+                    else -> Modifier.weight(1f)
+                },
+            )
+            if (!askedFirst) card?.let { CardBelow(scrolls = large, it) }
             EndVoice(engine, onExit)
         }
+    }
+}
+
+/** What is asked ([key]) is read from its first line, wherever the one before was left. */
+@Composable
+private fun FromItsStart(scroll: ScrollState, key: String?) = LaunchedEffect(key) { scroll.scrollTo(0) }
+
+/** The microphone indicator: only while Locus is actually listening, in a row that is always as high. */
+@Composable
+private fun MicSign(on: Boolean) = Box(Modifier.height(VoiceSizes.indicatorRow), contentAlignment = Alignment.Center) {
+    if (on) LocusChip(stringResource(R.string.chat_voice_mic_on), tone = Tone.Critical, icon = LocusIcons.Mic)
+}
+
+/** What waits for an answer, over the circle: the chat's approval, or a coding agent's [card]. */
+@Composable
+private fun AskedFirst(approval: ApprovalRequest?, phase: VoicePhase, onAnswer: (String, Boolean) -> Unit, card: (@Composable () -> Unit)?) {
+    if (approval != null) VoiceApprovalCard(approval, phase, onAnswer)
+    if (card != null) Column(Modifier.fillMaxWidth().padding(top = Spacing.lg)) { card() }
+}
+
+/** A coding agent's [card] under the circle: whole where the screen itself [scrolls] (a large font); otherwise it gets up to half the screen. */
+@Composable
+private fun CardBelow(scrolls: Boolean, card: @Composable () -> Unit) {
+    val half = LocalConfiguration.current.screenHeightDp.dp * CARD_MAX_SHARE
+    Column(Modifier.fillMaxWidth().then(if (scrolls) Modifier else Modifier.heightIn(max = half).verticalScroll(rememberScrollState()))) { card() }
+}
+
+/** The circle ([compact]: smaller, for a card's sake), what Locus is doing, the words of it, and what can be done about it. */
+@Composable
+private fun PhaseShown(
+    phase: VoicePhase,
+    level: Float,
+    approval: ApprovalRequest?,
+    extras: VoiceExtras,
+    sending: VoiceSending,
+    onTap: () -> Unit,
+    onExit: () -> Unit,
+    compact: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Orb(phase, level, onTap, sending, size = if (compact) VoiceSizes.orbCompact else VoiceSizes.orb)
+        Spacer(Modifier.height(Spacing.xl))
+        Text(
+            phaseTitle(phase, extras.agentName),
+            style = LocusType.screenTitle,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        // The approval's card says what is asked and why it takes a tap; not a second time here.
+        val onCard = approval != null && (phase is VoicePhase.TapApproval || (phase as? VoicePhase.Speaking)?.kind == SpeechKind.PROMPT)
+        val detail = if (onCard) "" else phaseDetail(phase, extras.agentName)
+        if (detail.isNotBlank()) Detail(detail, listening = phase is VoicePhase.Listening)
+        SendNow(phase, sending, onTap)
+        if (phase is VoicePhase.Failed) FailureActions(phase.fix, onTap, onExit, extras.onReconnect)
+        extras.status?.invoke()
     }
 }
 
@@ -506,6 +551,12 @@ private fun PaddingValues.withoutBottomGap(): PaddingValues {
     )
 }
 
+@Composable
+private fun PaddingValues.withoutTop(): PaddingValues {
+    val direction = LocalLayoutDirection.current
+    return PaddingValues(start = calculateStartPadding(direction), end = calculateEndPadding(direction), bottom = calculateBottomPadding())
+}
+
 /** What to do about a failure: the fix it names first, and trying again. Wraps (centred) when both don't fit, as at 200% font. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -571,43 +622,49 @@ private fun Orb(phase: VoicePhase, level: Float, onTap: () -> Unit, sending: Voi
         icon = when (phase) {
             is VoicePhase.Speaking -> LocusIcons.Speaker
             is VoicePhase.Working -> LocusIcons.Activity
+            is VoicePhase.TapApproval -> LocusIcons.Tap
             else -> LocusIcons.Mic
         },
         contentDescription = tapLabel(phase),
-        onTap = onTap,
+        // Nothing to say: the card's buttons answer it.
+        onTap = onTap.takeIf { phase !is VoicePhase.TapApproval },
         scale = scale,
         size = size,
         hold = OrbHold(stringResource(R.string.chat_voice_hold), sending.onHold, sending.onRelease),
     )
 }
 
-/** The approval waiting: allow or deny by tap always; by voice only when [VoiceApprovals] allows it, and why not otherwise. */
+/**
+ * As tall as this has been for [key]: words that come and go under a card don't change how far the screen scrolls, which
+ * would move the card under a finger.
+ */
+@Composable
+private fun Modifier.neverShorter(key: Any?): Modifier {
+    val tallest = remember(key) { intArrayOf(0) }
+    return layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        tallest[0] = maxOf(tallest[0], placeable.height)
+        layout(placeable.width, tallest[0]) { placeable.place(0, 0) }
+    }
+}
+
+/**
+ * The approval waiting, in the chat card's parts ([ApprovalBody]): allow or deny by tap always; by voice only when
+ * [VoiceApprovals] allows it, and why not otherwise. What voice hears next is under the buttons, which stay where they are.
+ */
 @Composable
 private fun VoiceApprovalCard(request: ApprovalRequest, phase: VoicePhase, onAnswer: (String, Boolean) -> Unit) {
     val reason = VoiceApprovals.tapReason(request, rememberVoiceWords())
-    val caution = Locus.colors.caution
-    LocusCard(Modifier.fillMaxWidth(), outline = caution.copy(alpha = Emphasis.toneOutline)) {
-        Text(request.origin?.let { stringResource(R.string.chat_voice_wants_to, it.label) } ?: stringResource(R.string.chat_voice_allow_this), style = LocusType.cardTitle)
-        SupportingText(dev.locus.core.designsystem.localizedApprovalSummary(request.summary, request.summaryText, request.reasonTexts), style = LocusType.rowSupporting, maxLines = 3)
-        // A memory change is answered by tap only, after a look at what it saves: the whole note, scrolling in place.
-        request.preview?.memory?.let { change ->
-            Column(Modifier.heightIn(max = Sizes.inlineScroll).verticalScroll(rememberScrollState())) { dev.locus.core.ui.MemoryChangeRows(change) }
-        }
-        // A file edit shows the change it would make; the diff scrolls in place.
-        request.preview?.diff?.let { diff -> dev.locus.core.ui.FileDiffRows(diff, highlighter = dev.locus.feature.chat.ChatDiffHighlighter) }
-        Text(
-            when {
-                reason != null -> stringResource(R.string.chat_voice_cannot_answer, reason)
-                (phase as? VoicePhase.TapApproval) != null -> stringResource(R.string.chat_voice_unclear)
-                else -> stringResource(R.string.chat_voice_say)
-            },
-            style = LocusType.supporting,
-            color = if (reason != null) caution else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = Spacing.xs),
+    LocusCard(Modifier.padding(top = Spacing.lg).fillMaxWidth(), outline = Locus.colors.caution.copy(alpha = Emphasis.toneOutline)) {
+        ApprovalBody(request, diffHighlighter = dev.locus.feature.chat.ChatDiffHighlighter)
+        if (reason != null) ApprovalReasons(listOf(stringResource(R.string.chat_voice_cannot_answer, reason)))
+        AnswersLayout(
+            deny = { DenyButton(onDeny = { onAnswer(request.key, false) }, label = stringResource(R.string.chat_voice_deny)) },
+            allow = { Button(onClick = { onAnswer(request.key, true) }) { Text(stringResource(R.string.chat_voice_allow)) } },
+            modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm),
         )
-        Row(Modifier.fillMaxWidth().padding(top = Spacing.sm), horizontalArrangement = Arrangement.End) {
-            OutlinedButton(onClick = { onAnswer(request.key, false) }) { Text(stringResource(R.string.chat_voice_deny)) }
-            Button(onClick = { onAnswer(request.key, true) }, modifier = Modifier.padding(start = Spacing.sm)) { Text(stringResource(R.string.chat_voice_allow)) }
+        if (reason == null) {
+            SupportingText(stringResource(if (phase is VoicePhase.TapApproval) R.string.chat_voice_unclear else R.string.chat_voice_say), Modifier.padding(top = Spacing.sm))
         }
     }
 }

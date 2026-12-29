@@ -107,7 +107,7 @@ internal data class AgentStatus(
         resolve(chipText).takeIf { it.length <= CHIP_MAX } ?: resolve(CHIP_WORKING)
 
     /**
-     * A second line saying what the user is asked: the approval's title ([label] words the call) and summary,
+     * A second line saying what the user is asked: the approval's title ([label] words the call) and all of its summary,
      * the question, or why the task paused ([budget] words it).
      */
     fun detail(label: (ApprovalRequest) -> String, budget: (BudgetReached) -> String): EngineText? = when {
@@ -115,7 +115,7 @@ internal data class AgentStatus(
         approval != null -> {
             val title = approvalTitle(approval, label)
             // The summary is the tool's own description, also the audit log's, so it stays English.
-            val summary = approval.summary.lineSequence().firstOrNull().orEmpty().trim()
+            val summary = listOfNotNull(approval.summary, approval.reviewerNote).joinToString("\n").trim()
             if (summary.isEmpty()) title else EngineText.Res(R.string.data_notif_two_lines, title, summary)
         }
         question != null -> questionBody(question)

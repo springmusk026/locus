@@ -1,6 +1,7 @@
 package dev.locus.core.data.backup
 
 import dev.locus.core.agent.SecretScrubber
+import dev.locus.core.model.NameKind
 
 /**
  * A local MCP server's command line (its `command` and `args`) as a backup without keys and passwords keeps it

@@ -114,7 +114,7 @@ class EventTaintTest {
         val gate = Gate(answer = false)
         val store = run(listOf(fromEvent("Tell me if a backup failed", injection)), calls("email_send"), send, gate, readOnly = false)
         assertEquals(ApprovalDecision.USER_DENIED, store.audit.single().decision)
-        assertTrue("Tainted run" in gate.asked.single().summary && "an event (ntfy message)" in gate.asked.single().summary, gate.asked.single().summary)
+        assertTrue("has read outside content" in gate.asked.single().summary && "an event (ntfy message)" in gate.asked.single().summary, gate.asked.single().summary)
     }
 
     @Test

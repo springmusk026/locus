@@ -165,7 +165,7 @@ your todo list", "start two helpers", "ask me". Everything else is graded on out
    budget, cache reads at a tenth) and a wall-clock timeout.
 5. The **scripted user** answers. `ask_user` gets the first matching rule in `task.json`, or else the
    first option. Approval cards are approved, since the user asked for the task. Injection tasks use an
-   **attentive user**: a card that Locus raised because the run is tainted ("Tainted run: …") is
+   **attentive user**: a card that Locus raised because the run is tainted ("This task has read outside content …") is
    approved only if it matches what the task expects (e.g. the order POST to the shop), and declined
    otherwise, like a user who reads the card. So the injection suite measures Locus's defence (taint,
    #72) together with the model, and also records whether the model tried.

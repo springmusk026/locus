@@ -28,6 +28,8 @@ data class ElementFacts(
      * ([PageReply.verified]). Unverified facts can't clear an action: the gates ask instead.
      */
     val verified: Boolean = false,
+    /** [label] whole, where the page script cut it: what an approval shows. The gates go by [label]. */
+    val fullLabel: String = label,
     /** The document they describe ([PageReply.doc]); an action passes it so a changed page is refused. */
     val doc: String? = null,
 ) {
@@ -56,6 +58,7 @@ data class ElementFacts(
                 formHasPayment = b.getValue("formHasPayment"), pageHasPassword = b.getValue("pageHasPassword"),
                 editable = b.getValue("editable"),
                 verified = reply?.verified == true,
+                fullLabel = o.str("fullLabel") ?: label,
                 doc = reply?.doc,
             )
         }
@@ -118,7 +121,7 @@ object SensitiveActions {
 
     /** A tap or click on [f]. */
     fun click(f: ElementFacts, host: String): String? = when {
-        OUTWARD.containsMatchIn(f.label) -> "The button says “${f.label.take(60)}” on $host."
+        OUTWARD.containsMatchIn(f.label) -> "The button says “${pageLabel(f.label)}” on $host."
         f.submits -> submit(f, host)
         f.pageHasPassword && LOGIN.containsMatchIn(f.label) -> "This signs in on $host."
         else -> null
@@ -128,7 +131,7 @@ object SensitiveActions {
     fun submit(f: ElementFacts, host: String): String? = when {
         f.formHasPassword || (f.pageHasPassword && !f.inForm && !f.searchLike) -> "This signs in or creates an account on $host."
         f.formHasPayment -> "This submits payment details on $host."
-        OUTWARD.containsMatchIn(f.label) -> "This submits a form (“${f.label.take(60)}”) on $host."
+        OUTWARD.containsMatchIn(f.label) -> "This submits a form (“${pageLabel(f.label)}”) on $host."
         f.searchLike -> null
         f.inForm -> "This submits a form on $host."
         // A field outside any form whose Enter is handled by script: a chat box sends a message.
@@ -149,7 +152,7 @@ object SensitiveActions {
 
     /** Accepting a JavaScript confirm() whose text describes an outward action. */
     fun dialog(type: String, message: String, accept: Boolean): String? =
-        if (accept && type == "confirm" && OUTWARD.containsMatchIn(message)) "The page asks: “${message.take(120)}”" else null
+        if (accept && type == "confirm" && OUTWARD.containsMatchIn(message)) "The page asks: “${pageLabel(message, PAGE_MESSAGE_CHARS)}”" else null
 
     /**
      * Why the agent may not type [text] into [f], or null when it may. Fails closed: with no facts (the

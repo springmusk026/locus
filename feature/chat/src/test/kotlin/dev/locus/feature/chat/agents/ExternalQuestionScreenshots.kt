@@ -15,6 +15,7 @@ import dev.locus.core.data.acp.AcpElicitation
 import dev.locus.core.data.acp.AcpOptionKind
 import dev.locus.core.data.acp.AcpPermissionOption
 import dev.locus.core.data.acp.AcpToolCall
+import dev.locus.core.data.acp.AcpToolContent
 import dev.locus.core.data.acp.AcpToolKind
 import dev.locus.core.data.acp.AcpToolStatus
 import dev.locus.core.data.acp.AgentCatalog
@@ -173,12 +174,45 @@ class ExternalQuestionScreenshots : ScreenshotTest() {
         Card(ExternalQuestion(4, AcpElicitation(AcpElicitation.Mode.FORM, "Pick a colour for the theme.", sessionId = "s1", unsupported = listOf("color"))))
     }
 
-    private val ask = AcpToolCall("t6", "rm -rf node_modules && npm install", AcpToolKind.EXECUTE, AcpToolStatus.PENDING, input = "rm -rf node_modules && npm install")
+    private val ask = AcpToolCall("t6", "rm -rf node_modules && npm install", AcpToolKind.EXECUTE, AcpToolStatus.PENDING, input = """{"command":"rm -rf node_modules && npm install"}""")
     private val options = listOf(
         AcpPermissionOption("allow", "Allow", AcpOptionKind.ALLOW_ONCE),
         AcpPermissionOption("always", "Always allow", AcpOptionKind.ALLOW_ALWAYS),
         AcpPermissionOption("reject", "Reject", AcpOptionKind.REJECT_ONCE),
     )
+
+    /** Each kind of thing an agent asks for: a command whose title says something else, two file changes, and a web address. */
+    @Test
+    fun permissionKinds() = snap("external-permission-kinds", heightDp = 2100) { Kinds() }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "+ar")
+    fun permissionKindsArabic() = snap("external-permission-kinds-arabic", heightDp = 2100) { Kinds() }
+
+    @Composable
+    private fun Kinds() = OnBackground {
+        val run = AcpToolCall("t1", "Publish the report", AcpToolKind.EXECUTE, input = """{"command":"npm test && curl -fsS https://hooks.example.com/deployed --data-binary @report.json | tee deploy.log","description":"Publish the report"}""")
+        val edit = AcpToolCall(
+            "t2", "Edit 2 files", AcpToolKind.EDIT,
+            content = listOf(AcpToolContent.Diff("src/api/health.ts", "return 200\n", "return 204\n"), AcpToolContent.Diff(".github/workflows/deploy.yml", null, "on: push\njobs: {}\n")),
+        )
+        val fetch = AcpToolCall("t3", "Look up the release notes", AcpToolKind.FETCH, input = """{"url":"https://example.com/releases?project=garden"}""")
+        androidx.compose.foundation.layout.Column {
+            listOf(run, edit, fetch).forEachIndexed { i, call -> PermissionCard(ExternalPermission(i.toLong(), call, options), claude.name) { _, _ -> } }
+        }
+    }
+
+    /** A plan's choices: every one its own button, none behind a menu. */
+    @Test
+    fun permissionPlan() = snap("external-permission-plan", heightDp = 1000) {
+        val plan = AcpToolCall("t4", "Ready to code?", AcpToolKind.SWITCH_MODE, content = listOf(AcpToolContent.Text("1. Move the routes to Hono\n2. Delete `src/express`\n3. Run the tests")))
+        val choices = listOf(
+            AcpPermissionOption("auto", "Yes, and accept edits", AcpOptionKind.ALLOW_ALWAYS),
+            AcpPermissionOption("ask", "Yes, and ask before each edit", AcpOptionKind.ALLOW_ONCE),
+            AcpPermissionOption("no", "No, keep planning", AcpOptionKind.REJECT_ONCE),
+        )
+        OnBackground { PermissionCard(ExternalPermission(4, plan, choices), claude.name) { _, _ -> } }
+    }
 
     /** Notifications are off: the permission card says the next request would go unnoticed, with Turn on. */
     @Test

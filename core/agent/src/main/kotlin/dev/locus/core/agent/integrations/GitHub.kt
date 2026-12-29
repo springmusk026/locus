@@ -139,7 +139,7 @@ private fun untrustedGitHub(text: String) =
 
 /** The post's text on its card as GitHub gets it, Locus's own first line included (docs/design/ai-marks.md). */
 private suspend fun postPreview(disclosure: AgentDisclosure, args: JsonObject): ApprovalPreview? =
-    disclosure.post(args.str("body").orEmpty()).takeIf { it.isNotEmpty() }?.let { ApprovalPreview(listOf(sentText(it))) }
+    disclosure.post(args.str("body").orEmpty()).takeIf { it.isNotEmpty() }?.let { ApprovalPreview(listOf(sentText(it)), says = setOf("body")) }
 
 private class GitHubRepos(private val api: GitHubApi) : Tool {
     override val risk = ToolRisk.NETWORK
@@ -292,7 +292,7 @@ private class GitHubComment(private val api: GitHubApi, private val disclosure: 
 
     override fun describe(args: JsonObject) = describeText(args).english
     override fun describeText(args: JsonObject) = ApprovalLineText(ApprovalPhrase.GITHUB_COMMENT, "${args.str("repo")}", "${args.int("number")}")
-    override suspend fun preview(args: JsonObject) = ApprovalPreview(listOf(sentText(text(args))))
+    override suspend fun preview(args: JsonObject) = ApprovalPreview(listOf(sentText(text(args))), says = setOf("body"))
 
     /** The comment as GitHub gets it. An empty one stays empty, for GitHub to refuse: the line alone isn't a comment. */
     private suspend fun text(args: JsonObject): String = args.str("body").orEmpty().let { if (it.isBlank()) it else disclosure.post(it) }

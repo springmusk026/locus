@@ -140,7 +140,7 @@ class ApprovalLinesResourcesTest {
         val taint = ApprovalLineText(ApprovalPhrase.REASON_TAINT_OUTWARD, ApprovalLineText(ApprovalPhrase.REASON_SOURCES_MORE, "email_read, fetch_url, web_read", 2))
         // The English AgentLoop wrote before the reason became data, word for word.
         assertEquals(
-            "Tainted run: it has read outside content (from email_read, fetch_url, web_read and 2 more), which could be steering it. " +
+            "This task has read outside content (from email_read, fetch_url, web_read and 2 more), which could be steering it. " +
                 "This sends or changes something outside the phone.",
             taint.english,
         )
@@ -148,7 +148,7 @@ class ApprovalLinesResourcesTest {
         assertEquals(summary, localizedApprovalSummary(english, summary, line, listOf(taint)))
         val spanish = resources(Locale.forLanguageTag("es"))
         assertEquals(
-            "Ejecutar: ls\nEjecución contaminada: ha leído contenido externo (de email_read, fetch_url, web_read y 2 más), que podría estar " +
+            "Ejecutar: ls\nEsta tarea ha leído contenido externo (de email_read, fetch_url, web_read y 2 más), que podría estar " +
                 "dirigiéndola. Esto envía o cambia algo fuera del teléfono.\nA reason Locus has no words for.",
             localizedApprovalSummary(spanish, summary, line, listOf(taint)),
         )
@@ -166,5 +166,19 @@ class ApprovalLinesResourcesTest {
         val value = ApprovalLineText(ApprovalPhrase.ROW_VALUE_EVENT, ApprovalLineText(ApprovalPhrase.ROW_VALUE_NO_TITLE), "Tue 10 Nov 2026, 09:00")
         assertEquals("(no title) · Tue 10 Nov 2026, 09:00", value.asString(english))
         assertEquals("(sin título) · Tue 10 Nov 2026, 09:00", value.asString(spanish))
+    }
+
+    @Test
+    fun theActionAndEachReasonComeApart() {
+        val line = ApprovalLineText(ApprovalPhrase.RUN_COMMAND, "echo a\necho b")
+        val taint = ApprovalLineText(ApprovalPhrase.REASON_TAINT_OUTWARD, "web_read")
+        val spanish = resources(Locale.forLanguageTag("es"))
+        val why = taint.english + "\nAsk twice."
+        val words = approvalWords(spanish, "${line.english}\n$why", line, listOf(taint), why)
+        assertEquals("Ejecutar: echo a\necho b", words.action)
+        assertEquals(listOf(taint.asString(spanish), "Ask twice."), words.reasons)
+        // Without knowing where the reason starts, the tool's line says where it ends itself; without either, nothing passes for a reason.
+        assertEquals(words, approvalWords(spanish, "${line.english}\n$why", line, listOf(taint)))
+        assertEquals(ApprovalWords("a\nb", emptyList()), approvalWords(english, "a\nb", null))
     }
 }

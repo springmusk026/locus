@@ -40,6 +40,9 @@ object HiddenText {
         private var removed = 0
         private var last = -1
 
+        /** Where in [text] each removed character starts. */
+        val gone = mutableListOf<Int>()
+
         fun run(): Cleaned {
             var i = 0
             while (i < text.length) {
@@ -51,7 +54,9 @@ object HiddenText {
                     last = TAG_CANCEL
                     i = flag
                 } else {
+                    val before = removed
                     take(cp, if (end < text.length) text.codePointAt(end) else -1)
+                    if (removed > before) gone += i
                     i = end
                 }
             }
@@ -91,6 +96,9 @@ object HiddenText {
     }
 
     fun strip(text: String): String = clean(text).text
+
+    /** Where in [text] each hidden character starts, in order. */
+    fun places(text: String): List<Int> = if (mayHide(text)) Cleaner(text).also { it.run() }.gone else emptyList()
 
     /** How many hidden characters [text] has. */
     fun count(text: String): Int = clean(text).removed

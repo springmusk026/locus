@@ -95,6 +95,13 @@ object LocusIcons {
         moveTo(6f, 11f); arcTo(6f, 6f, 0f, false, false, 18f, 11f)
         moveTo(12f, 17f); lineTo(12f, 20.5f)
     }
+    /** A hand about to tap: only a tap on the screen answers this. */
+    val Tap = icon("tap") {
+        moveTo(9f, 14f); lineTo(9f, 5f); arcTo(1.5f, 1.5f, 0f, false, true, 12f, 5f); lineTo(12f, 11f)
+        lineTo(16.6f, 12f); arcTo(2.5f, 2.5f, 0f, false, true, 18.5f, 14.7f); lineTo(18f, 17.8f)
+        arcTo(3.2f, 3.2f, 0f, false, true, 14.8f, 20.5f); lineTo(12f, 20.5f); arcTo(3.2f, 3.2f, 0f, false, true, 9.4f, 19.2f)
+        lineTo(5.9f, 14.7f); arcTo(1.5f, 1.5f, 0f, false, true, 8.2f, 12.8f); lineTo(9f, 13.7f)
+    }
     /** A voice: bars of a sound wave. Speech coming in or going out (interrupting by speaking). */
     val Waveform = icon("waveform") {
         moveTo(4f, 10.5f); lineTo(4f, 13.5f)
