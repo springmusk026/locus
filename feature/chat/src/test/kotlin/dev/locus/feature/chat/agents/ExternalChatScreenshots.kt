@@ -90,7 +90,7 @@ class ExternalChatScreenshots : ScreenshotTest() {
 
     @Test
     fun permission() = snap("external-permission", heightDp = 1200, variants = two + Variant.Font200) {
-        val ask = AcpToolCall("t6", "rm -rf node_modules && npm install", AcpToolKind.EXECUTE, AcpToolStatus.PENDING, input = """{"command":"rm -rf node_modules && npm install"}""")
+        val ask = AcpToolCall("t6", "rm -rf node_modules && npm install", AcpToolKind.EXECUTE, AcpToolStatus.PENDING, input = """{"command":"rm -rf node_modules && npm install","description":"Install the packages afresh","cwd":"/workspace/shop","run_in_background":true,"env":{}}""")
         val options = listOf(
             AcpPermissionOption("allow", "Allow", AcpOptionKind.ALLOW_ONCE),
             AcpPermissionOption("always", "Always allow", AcpOptionKind.ALLOW_ALWAYS),
