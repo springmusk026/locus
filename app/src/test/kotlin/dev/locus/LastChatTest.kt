@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
@@ -93,6 +94,20 @@ class LastChatTest {
         assertEquals(homeAnd(id), startsWith())
         graph.conversations.delete(id)
         assertEquals(home, startsWith())
+    }
+
+    @Test
+    fun `with Lock Locus on, the chat is decided at the unlock, so one deleted meanwhile starts on home`() = runBlocking {
+        setting(true)
+        lock.setEnabled(true)
+        val locked = AppLock.forTest(graph.settingsRepository, device = { true }, scope = scope)
+        locked.status.first { it?.appLocked == true }
+        val id = chat().also { lastChat().opened(it) }
+        val vm = main.own(StartChatViewModel(LastChat(context, graph.settingsRepository, graph.conversations, locked, Dispatchers.IO), graph.settingsRepository))
+        assertNull(withTimeoutOrNull(300) { vm.start.filterNotNull().first() }, "decided before the unlock")
+        graph.conversations.delete(id)
+        locked.unlocked()
+        assertEquals(StartChat(null), withTimeout(10_000) { vm.start.filterNotNull().first() })
     }
 
     @Test

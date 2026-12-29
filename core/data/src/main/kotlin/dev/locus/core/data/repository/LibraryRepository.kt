@@ -48,13 +48,28 @@ import dev.locus.core.data.mcp.SavedKeys
 import dev.locus.core.datastore.SecretStore
 import dev.locus.core.linux.LinuxEnvironment
 import dev.locus.core.linux.LinuxStatus
+import dev.locus.core.data.di.ApplicationScope
 import dev.locus.core.data.di.IoDispatcher
+import dev.locus.core.model.runCatchingCancellable
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.retryWhen
+import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -161,52 +176,93 @@ class LibraryRepository @Inject constructor(
     private val projects: dev.locus.core.database.ProjectDao,
     /** Which address each connector key was saved for. */
     private val keyOrigins: ConnectorKeyOrigins,
+    /** Where the one read behind [library] runs. */
+    @param:ApplicationScope private val scope: CoroutineScope,
 ) {
+    /** Counts the changes and the collectors that began: a read is new enough for whoever asked at or before its version. */
     private val version = MutableStateFlow(0)
 
     private data class Inputs(
+        val version: Int,
         val names: Set<String>,
         val health: Map<String, LocalMcpHealth>,
         val status: LinuxStatus,
         val projects: List<dev.locus.core.database.ProjectEntity>,
     )
 
-    val library: Flow<Library> = combine(version, secrets.names, mcp.local.health, linux.status, projects.observeAll()) { _, names, health, status, projects ->
-        Inputs(names, health, status, projects)
+    /** One read of everything: what it found or why it failed, and the [version] it was made for. */
+    private class Read(val version: Int, val library: Result<Library>)
+
+    /**
+     * The library, read again as it changes ([refresh]). Reading it opens the vault and every note, skill, connector and
+     * helper, so all collectors share one read, running only while there is one. Beginning to collect asks for a read, so
+     * the notes, skills, connectors and helpers are never older than that; those who begin together get the same one. Key
+     * names, Linux's and the servers' state and the projects are as last seen, and another read follows when they change.
+     * Every read is emitted, also one that found the same: [LearningRepository.aboutYou] reads its own part again on each.
+     */
+    val library: Flow<Library> = readsFromNow().map { it.library.getOrThrow() }
+
+    private fun readsFromNow(): Flow<Read> = flow {
+        val from = version.updateAndGet { it + 1 }
+        emitAll(reads.filter { it.version >= from })
     }
-        .map { (names, health, status, projectList) ->
-            val drafts = home.skillDrafts()
-            val active = home.skills()
-            val memory = home.memoryTopics()
-            val projectMemory = projectList
-                .mapNotNull { p ->
-                    home.projectMemoryTopics(p.id).takeIf { it.isNotEmpty() }?.let { ProjectMemory(p.id, p.name.ifBlank { "Untitled project" }, it) }
-                }
-                .sortedBy { it.projectName.lowercase() }
-            Library(
-                memory = memory,
-                projectMemory = projectMemory,
-                memoryChats = memoryChats(memory + projectMemory.flatMap { it.topics }),
-                skills = drafts + active,
-                skillUpdates = drafts.mapNotNull { draft ->
-                    val current = active.firstOrNull { it.name == draft.name } ?: return@mapNotNull null
-                    draft.name to SkillManifestDiff.between(
-                        current.manifest, current.source?.contentHash ?: home.skillContentHash(current.name, draft = false), current.source,
-                        draft.manifest, draft.source?.contentHash ?: home.skillContentHash(draft.name, draft = true), draft.source,
-                    )
-                }.toMap(),
-                connectors = home.connectors().let { active ->
-                    // Keys saved before addresses were recorded are tied first, so the cards say where each goes.
-                    runCatching { keyOrigins.migrate() }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
-                    home.connectorDrafts().map { entry(it, true, names, null, active) } + active.map { entry(it, false, names, health, active) }
-                },
-                agents = home.agentDrafts() + home.agents(),
-                linuxInstalled = status == LinuxStatus.Ready,
-                savedIntegrationKeys = dev.locus.core.agent.integrations.Integrations.all
-                    .filter { SecretStore.connectorSecret(it.secret) in names }.map { it.id }.toSet(),
-            )
-        }
-        .flowOn(ioDispatcher)
+
+    @Volatile private var last = Library(memory = emptyList(), skills = emptyList(), connectors = emptyList())
+
+    /**
+     * [library] for a screen that shows only a little of it (Home's counts, a chat's connectors): what was read last at
+     * once (nothing, right after a start), so the screen never waits for the vault (docs/design/app-start.md). A
+     * read that fails is left out, and the next one that works follows; Library itself says so.
+     */
+    val libraryAtOnce: Flow<Library> = readsFromNow().mapNotNull { it.library.getOrNull() }.onStart { emit(last) }.distinctUntilChanged()
+
+    private val reads: SharedFlow<Read> by lazy {
+        combine(version, secrets.names, mcp.local.health, linux.status, projects.observeAll(), ::Inputs)
+            .map { inputs -> Read(inputs.version, runCatchingCancellable { read(inputs) }.onSuccess { last = it }) }
+            // A flow it reads from failed: whoever collects is told, and the next one to ask has it tried again.
+            .retryWhen { e, _ ->
+                val failed = version.value
+                emit(Read(failed, Result.failure(e)))
+                version.first { it > failed }
+                true
+            }
+            .flowOn(ioDispatcher)
+            .shareIn(scope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), replay = 1)
+    }
+
+    private suspend fun read(inputs: Inputs): Library {
+        val names = inputs.names
+        val drafts = home.skillDrafts()
+        val active = home.skills()
+        val memory = home.memoryTopics()
+        val projectMemory = inputs.projects
+            .mapNotNull { p ->
+                home.projectMemoryTopics(p.id).takeIf { it.isNotEmpty() }?.let { ProjectMemory(p.id, p.name.ifBlank { "Untitled project" }, it) }
+            }
+            .sortedBy { it.projectName.lowercase() }
+        return Library(
+            memory = memory,
+            projectMemory = projectMemory,
+            memoryChats = memoryChats(memory + projectMemory.flatMap { it.topics }),
+            skills = drafts + active,
+            skillUpdates = drafts.mapNotNull { draft ->
+                val current = active.firstOrNull { it.name == draft.name } ?: return@mapNotNull null
+                draft.name to SkillManifestDiff.between(
+                    current.manifest, current.source?.contentHash ?: home.skillContentHash(current.name, draft = false), current.source,
+                    draft.manifest, draft.source?.contentHash ?: home.skillContentHash(draft.name, draft = true), draft.source,
+                )
+            }.toMap(),
+            connectors = home.connectors().let { active ->
+                // Keys saved before addresses were recorded are tied first, so the cards say where each goes.
+                runCatching { keyOrigins.migrate() }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                home.connectorDrafts().map { entry(it, true, names, null, active) } + active.map { entry(it, false, names, inputs.health, active) }
+            },
+            agents = home.agentDrafts() + home.agents(),
+            linuxInstalled = inputs.status == LinuxStatus.Ready,
+            savedIntegrationKeys = dev.locus.core.agent.integrations.Integrations.all
+                .filter { SecretStore.connectorSecret(it.secret) in names }.map { it.id }.toSet(),
+        )
+    }
 
     /** Lessons the after-task reflection queued after a run that read outside content (docs/design/learning.md). */
     val lessonProposals: dev.locus.core.agent.home.LessonProposals get() = home.lessonProposals

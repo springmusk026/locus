@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.ui.text.style.TextDirection
 import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.SheetPages
@@ -214,6 +215,8 @@ fun ChatRoute(
     // Each chat has its own browser; the full-screen browser opened from here shows this chat's.
     LaunchedEffect(viewModel) { viewModel.focusBrowser() }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    // As on Home: a start that opens in this chat shows it with its messages.
+    ReportDrawnWhen { !state.loading }
     SaveLoginOffer(viewModel.browser)
     val project by viewModel.projectInfo.collectAsStateWithLifecycle()
     val projectNotice by viewModel.projectNotice.collectAsStateWithLifecycle()

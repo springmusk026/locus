@@ -272,7 +272,7 @@ class LibraryScreenshots : ScreenshotTest() {
 
     private fun library(g: TestGraph, projects: ProjectDao = g.database.projectDao) = LibraryRepository(
         g.home, g.secrets, g.mcp, g.mcpSignIn, g.linux, g.httpClient, g.secretResolver, g.context, g.io,
-        g.database.conversationDao, projects, g.keyOrigins,
+        g.database.conversationDao, projects, g.keyOrigins, g.scope,
     )
 
     private fun prompts(saved: List<SavedPrompt> = emptyList()): LibraryPromptsViewModel {

@@ -12,8 +12,12 @@ import dev.locus.core.testing.ScriptedProvider
 import dev.locus.core.testing.ScriptedProvider.script
 import dev.locus.core.testing.TestGraph
 import io.ktor.http.content.OutgoingContent
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -138,6 +142,34 @@ class LearnedProfilePromptTest {
         learning.forgetAll()
         assertTrue(g.home.profile.lines().isEmpty())
         assertTrue(learning.aboutYou.first { it.lines.isEmpty() }.lines.isEmpty())
+    }
+
+    @Test
+    fun `About you follows every change while it's open`() = runTest {
+        val g = TestGraph(backgroundScope, settings)
+        val learning = g.learning()
+        g.home.lessonProposals.add(
+            dev.locus.core.agent.home.LessonProposal(
+                id = "a", projectId = null, topic = "site-quirks", summary = "s", content = "c", replaces = false,
+                chatId = null, taintedBy = listOf("web_read"), createdAt = 1L,
+            ),
+        )
+        val shown = learning.aboutYou.stateIn(backgroundScope)
+        suspend fun shows(what: String, check: (AboutYou) -> Boolean) =
+            assertNotNull(withContext(Dispatchers.Default) { withTimeoutOrNull(10_000) { shown.first(check) } }, "$what doesn't show: ${shown.value}")
+
+        assertNull(learning.add("Lives in Lisbon"))
+        shows("a new line") { it.lines.map { l -> l.line.text } == listOf("Lives in Lisbon") }
+        assertNull(learning.edit("Lives in Lisbon", "Lives in Porto"))
+        shows("an edit") { it.lines.map { l -> l.line.text } == listOf("Lives in Porto") }
+        assertNull(learning.add("Is vegetarian"))
+        shows("a second line") { it.lines.size == 2 }
+        assertTrue(learning.forget("Lives in Porto"))
+        shows("forgetting a line") { it.lines.map { l -> l.line.text } == listOf("Is vegetarian") }
+        learning.dismissLesson("a")
+        shows("dismissing a lesson") { it.lessons.isEmpty() }
+        learning.forgetAll()
+        shows("forgetting everything") { it.lines.isEmpty() }
     }
 
     @Test

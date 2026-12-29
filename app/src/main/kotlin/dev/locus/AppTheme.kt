@@ -26,23 +26,24 @@ import kotlinx.coroutines.withTimeoutOrNull
  * for the whole process ([dev.locus.core.data.repository.SettingsRepository.appearance]), so an activity recreated by
  * a rotation, a resize or a locale change draws its first frame in the right theme. Only at a cold start, before the
  * store has been read, nothing is drawn for at most [FIRST_READ_WAIT_MS], so a dark Locus on a light phone doesn't open
- * with a light frame; a slower read draws the defaults until the stored appearance arrives.
+ * with a light frame; a slower read draws the defaults until the stored appearance arrives. With a [copy] of the theme
+ * from the last run ([StartTheme]) nothing waits: the copy is drawn until the store has been read.
  *
  * [edgeToEdge]: the activity draws behind the system bars (MainActivity), so their icons and the window's
  * own background follow Locus's theme rather than the phone's. The translucent sheets over other apps
  * leave the bars to their sheet ([dev.locus.core.designsystem.LocusSheet] sets its window's bar icons).
  */
 @Composable
-internal fun ComponentActivity.AppTheme(appearance: StateFlow<AppearanceSettings?>, edgeToEdge: Boolean, content: @Composable () -> Unit) {
+internal fun ComponentActivity.AppTheme(appearance: StateFlow<AppearanceSettings?>, edgeToEdge: Boolean, copy: AppearanceSettings? = null, content: @Composable () -> Unit) {
     val current by appearance.collectAsStateWithLifecycle()
     var waitedLongEnough by remember { mutableStateOf(false) }
-    if (current == null) {
+    if (current == null && copy == null) {
         LaunchedEffect(appearance) {
             withTimeoutOrNull(FIRST_READ_WAIT_MS) { appearance.first { it != null } }
             waitedLongEnough = true
         }
     }
-    val shown = current ?: AppearanceSettings().takeIf { waitedLongEnough } ?: return
+    val shown = current ?: copy ?: AppearanceSettings().takeIf { waitedLongEnough } ?: return
     LocusTheme(shown) {
         if (edgeToEdge) WindowFollowsTheme(this)
         content()

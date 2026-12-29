@@ -179,7 +179,8 @@ class DeleteStoppedAtEveryStepTest {
             if (app.rowsOf(chat).values.any { it > 0 }) {
                 // A message sent since is a new place in the chat: a half-written reply from before it goes.
                 val stays = if (running) besideChat.filterNot { it.endsWith("${HalfReplies.DIR}/$chat.json") }.toSet() else besideChat
-                assertEquals(stays, app.beside(chat), "the chat is still there, and something kept beside it isn't")
+                // The restart notes what it found in a chat left unfinished; gone with the chat, below.
+                assertEquals(stays, app.beside(chat) - "no-backup/${RecoveredChats.FILE}", "the chat is still there, and something kept beside it isn't")
                 app.inApp { app.now.deleter().delete(chat, external = false) }
             }
             app.settle()

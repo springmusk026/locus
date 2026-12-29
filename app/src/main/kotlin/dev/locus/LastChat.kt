@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -50,9 +51,10 @@ class LastChat @Inject constructor(
     /** Forgets the chat: the setting is off. */
     suspend fun forget() = withContext(io) { if (prefs.contains(KEY)) prefs.edit { remove(KEY) } }
 
-    /** The chat to start in, as things stand now; null for home. */
+    /** The chat to start in, as things stand once Locus isn't locked: one deleted before the unlock isn't it. Null for home. */
     suspend fun toStartIn(): String? {
         if (!settings.current().appearance.startInLastChat) return null
+        appLock.status.first { it != null && !it.appLocked }
         return withContext(io) { prefs.getString(KEY, null) }?.takeIf { startable(it) }
     }
 
