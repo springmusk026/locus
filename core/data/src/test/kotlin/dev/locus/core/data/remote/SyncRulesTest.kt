@@ -34,6 +34,14 @@ class SyncRulesTest {
     }
 
     @Test
+    fun `two stars in the ignore file reach folders at any depth, the project folder included`() {
+        val deep = SyncRules("**/tmp/\nassets/**/*.psd\n")
+        listOf("tmp", "a/tmp", "a/b/tmp").forEach { assertEquals(SyncRules.Skip.STAYS, deep.skip(it, true), it) }
+        listOf("assets/a.psd", "assets/x/y/a.psd").forEach { assertEquals(SyncRules.Skip.STAYS, deep.skip(it, false), it) }
+        listOf("tmpfile", "a/assets/a.psd", "assets/a.png").forEach { assertNull(deep.skip(it, false), it) }
+    }
+
+    @Test
     fun `a file holding a vault value is a secret`() {
         val vault = listOf("sk-live-abcdef123456", "short")
         assertTrue(SyncRules.containsSecret("key = \"sk-live-abcdef123456\"".toByteArray(), vault))
