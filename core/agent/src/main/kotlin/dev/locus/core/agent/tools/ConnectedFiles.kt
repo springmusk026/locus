@@ -324,6 +324,14 @@ class ConnectedFiles internal constructor(
         return first.mayHold(second) || second.mayHold(first)
     }
 
+    /** [overlap] for two connected folders by id, whatever its case; asked once for the same two trees. False when one isn't connected any more. */
+    internal fun overlap(id: String, other: String): Boolean {
+        val (a, b) = listOf(id, other).map { one -> all().firstOrNull { it.id.equals(one, ignoreCase = true) } }
+        return a != null && b != null && overlaps.getOrPut(setOf(a.treeUri, b.treeUri)) { runCatching { overlap(a, b) }.getOrDefault(true) }
+    }
+
+    private val overlaps = java.util.concurrent.ConcurrentHashMap<Set<String>, Boolean>()
+
     fun existing(t: Target): DocEntry = stat(t) ?: throw ToolException("'${t.path}' does not exist.")
 
     fun open(t: Target): InputStream = provider(t) { tree(t).open(t.segments) }

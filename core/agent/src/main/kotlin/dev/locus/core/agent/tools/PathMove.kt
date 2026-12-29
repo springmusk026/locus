@@ -128,18 +128,24 @@ internal class PathMove(private val ws: Workspace, private val c: ConnectedFiles
         return null
     }
 
+    /** Where the rename put it: the storage app may pick another name than [to]'s, and then nothing is there. */
+    private fun renamed(m: Move, from: ConnectedFiles.Target, to: ConnectedFiles.Target) =
+        c!!.rename(from, to.name).also { if (it != to) transfers.forget(m.to) }
+
     /** The provider's own rename: nothing is copied. A file keeps an earlier copy for undo. */
     private fun renameConnected(m: Move, changes: MutableList<Touched>): Moved {
         val from = m.from.t!!
         val to = m.to.t!!
+        // Before the rename, which may be made and still reported as failed ([Transfers.attempt] takes it back when it isn't made).
+        transfers.carry(m.from, m.to)
         val kept = if (m.isFile) c!!.backup(from, TrashEntry.Reason.MOVED_AWAY) else null
         return try {
-            Moved(kept, c!!.rename(from, to.name))
+            Moved(kept, renamed(m, from, to))
         } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
             val source = runCatching { c!!.stat(from, fresh = true, all = true) }
             val gone = source.isSuccess && source.getOrNull() == null
             // Some storage apps report an error for a rename they made.
-            if (gone && runCatching { c!!.stat(to, fresh = true) }.getOrNull() != null) return Moved(kept, to)
+            if (gone && runCatching { c!!.stat(to, fresh = true) }.getOrNull() != null) return Moved(kept, to).also { transfers.forget(m.from) }
             if (kept != null && source.getOrNull() != null) ws.purgeTrash(kept.id)
             if (kept == null || source.getOrNull() != null) throw e
             changes += Touched(from.path, existedBefore = true, beforeTrashId = kept.id)

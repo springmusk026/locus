@@ -117,7 +117,7 @@ private abstract class WorkspaceTool(protected val ws: Workspace) : Tool {
 
     override suspend fun execute(args: JsonObject): ToolResult {
         val ctx = currentCoroutineContext()[ToolCallContext]
-        val call = FileCall(ctx?.conversationId, FileOrigin.written(ctx?.taint?.sources.orEmpty()))
+        val call = FileCall(ctx?.conversationId, FileOrigin.written(ctx?.taint?.fromOutside.orEmpty()))
         val result = try {
             withContext(Dispatchers.IO) {
                 val job = currentCoroutineContext()[Job]

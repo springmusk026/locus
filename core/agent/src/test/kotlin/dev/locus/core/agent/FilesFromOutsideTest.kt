@@ -23,7 +23,9 @@ import dev.locus.core.llm.StopReason
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.ApprovalScopeKind
 import dev.locus.core.model.AuditEntry
+import dev.locus.core.model.ChatScopeSpec
 import dev.locus.core.model.Conversation
+import dev.locus.core.model.MemoryScope
 import dev.locus.core.model.Message
 import dev.locus.core.model.Part
 import dev.locus.core.model.RememberedApproval
@@ -68,7 +70,7 @@ class FilesFromOutsideTest {
 
     /** A tool with a fixed answer that runs without a card of its own. */
     private class Fixed(name: String, override val risk: ToolRisk, private val output: String) : Tool {
-        override val spec = ToolSpec(name, name, ObjectSchema().string("command", "c", required = false).string("query", "q", required = false).build())
+        override val spec = ToolSpec(name, name, ObjectSchema().string("command", "c", required = false).string("cwd", "d", required = false).string("query", "q", required = false).build())
         override fun describe(args: JsonObject) = spec.name
         override suspend fun isObservation(args: JsonObject) = risk == ToolRisk.READ
         override suspend fun execute(args: JsonObject) = ToolResult(output)
@@ -102,11 +104,15 @@ class FilesFromOutsideTest {
     private fun fetch() = "fetch_url" to args("url" to "https://page.example/c")
     private fun read(path: String) = "read_file" to args("path" to path)
     private fun write(path: String, content: String) = "write_file" to args("path" to path, "content" to content)
+    private fun run(command: String, cwd: String? = null) = "run_command" to (if (cwd == null) args("command" to command) else args("command" to command, "cwd" to cwd))
     private fun edit(path: String, old: String, new: String) = "edit_file" to args("path" to path, "old_text" to old, "new_text" to new)
     private val save = "memory_save" to args("topic" to "releases", "summary" to "How releases go", "content" to "Tag the build first.")
 
-    /** One chat, where the user allows every card. [rules]: remembered commands. */
-    private suspend fun chat(id: String, vararg calls: Pair<String, JsonObject>, rules: List<String> = emptyList(), spill: OutputSpill? = null, parent: RunScope? = null, history: List<Message> = emptyList()): Chat {
+    /** One chat, where the user allows every card. [rules]: remembered commands; [spill]: long results are saved; [approved]: the calls run from Needs you. */
+    private suspend fun chat(
+        id: String, vararg calls: Pair<String, JsonObject>, rules: List<String> = emptyList(), spill: OutputSpill? = null, parent: RunScope? = null,
+        history: List<Message> = emptyList(), project: ChatScopeSpec? = null, approved: Set<String>? = null,
+    ): Chat {
         val turns = ArrayDeque(
             calls.mapIndexed { i, (n, a) -> AssistantTurn("", listOf(Part.ToolCall("$id$i", n, a.toString())), StopReason.TOOL_USE, ApiFormat.OPENAI_CHAT, null) } +
                 AssistantTurn("done", emptyList(), StopReason.END_TURN, ApiFormat.OPENAI_CHAT, null),
@@ -129,13 +135,17 @@ class FilesFromOutsideTest {
             override suspend fun offers(toolName: String) = true
         }
         var n = 0
-        AgentLoop(model, ToolRegistry(tools), { it.defaultPolicy }, gate, store, config(memory, spill, parent), ids = { "$id-m${n++}" })
-            .run(Conversation(id, "t", "p", "system", 0, 0), history + listOf(Message("$id-u", id, Role.USER, listOf(Part.Text("go")), 0))).toList()
+        val loop = AgentLoop(model, ToolRegistry(tools), { it.defaultPolicy }, gate, store, config(memory, spill, parent, project), ids = { "$id-m${n++}" })
+        if (approved != null) {
+            calls.forEachIndexed { i, (name, a) -> loop.runApproved(id, Part.ToolCall("$id$i", name, a.toString()), history, approved) }
+            return Chat(messages, cards)
+        }
+        loop.run(Conversation(id, "t", "p", "system", 0, 0), history + listOf(Message("$id-u", id, Role.USER, listOf(Part.Text("go")), 0))).toList()
         return Chat(messages, cards)
     }
 
-    private fun config(memory: ApprovalMemory, spill: OutputSpill?, parent: RunScope?) =
-        if (spill == null) AgentConfig(approvals = memory, inherited = parent) else AgentConfig(approvals = memory, inlineResultChars = 20, spill = spill)
+    private fun config(memory: ApprovalMemory, spill: OutputSpill?, parent: RunScope?, project: ChatScopeSpec?) =
+        if (spill == null) AgentConfig(approvals = memory, inherited = parent, scope = project, spill = WorkspaceOutputSpill(ws)) else AgentConfig(approvals = memory, inlineResultChars = 20, spill = spill)
 
     private fun origin(path: String) = ws.origins.of(path)
     private fun fromOutside(path: String, text: String = page, origin: FileOrigin = FileOrigin.of(Kind.CONNECTOR, "docs")) =
@@ -169,6 +179,92 @@ class FilesFromOutsideTest {
         assertEquals("1\tmine\n", b.result("read_file"))
         assertEquals(emptySet(), b.sources)
         assertFalse(MemoryTrust.flagged(home.memoryTopics().single().provenance))
+    }
+
+    // ---- Local work, and commands that name a file from outside
+
+    /** [chat] as its next turn reads it: whole, and summarised. */
+    private fun nextTurns(chat: Chat) = mapOf(
+        "turn" to chat.messages,
+        "summary" to listOf(Message("cp", "c", Role.USER, listOf(Compaction.checkpoint("so far", chat.messages)), 0)),
+    )
+
+    @Test
+    fun `local work leaves the user's files as they are`() = runTest {
+        val a = chat("a", run("npm test"), write("notes.md", "mine\n"))
+        val b = chat("b", read("notes.md"), save)
+        assertEquals(emptySet(), b.sources)
+        assertEquals(emptyList(), b.cards)
+        assertFalse(MemoryTrust.flagged(home.memoryTopics().single().provenance))
+        nextTurns(a).forEach { (how, history) ->
+            chat("later", write("later-$how.md", "mine"), history = history)
+            assertNull(origin("later-$how.md"), how)
+        }
+        // Approved from Needs you: what the run that proposed it had read is named with it.
+        chat("n", write("approved.md", "mine"), history = a.messages, approved = a.sources)
+        assertNull(origin("approved.md"))
+    }
+
+    @Test
+    fun `the saved whole of a local command's output doesn't mark what is written after reading it`() = runTest {
+        fromOutside("log.txt", "All tests passed.", FileOrigin.result("run_command", local = true))
+        chat("a", read("log.txt"), write("a.md", "mine"))
+        assertNull(origin("a.md"))
+    }
+
+    @Test
+    fun `web to file to file still holds, in the same run, later turns and helpers`() = runTest {
+        chat("a", fetch(), write("one.md", page))
+        val b = chat("b", read("one.md"), write("two.md", page))
+        assertEquals("a file written after reading fetch_url", origin("two.md")?.label)
+        nextTurns(b).forEach { (how, history) ->
+            chat("later", write("$how.md", page), history = history)
+            assertEquals("a file written after reading fetch_url", origin("$how.md")?.label, how)
+        }
+        chat("n", write("approved.md", page), history = b.messages, approved = b.sources)
+        assertEquals(Kind.WRITTEN, origin("approved.md")?.kind)
+        chat("h", write("helper.md", page), parent = RunScope(taint = TaintSeed(b.sources, emptySet())))
+        assertEquals(Kind.WRITTEN, origin("helper.md")?.kind)
+    }
+
+    @Test
+    fun `a local command that names a file from outside counts for what is written next`() = runTest {
+        fromOutside("downloads/x.txt")
+        ws.origins.mark("bulk/", FileOrigin.of(Kind.MACHINE, "nas"))
+        val naming = listOf(
+            run("cat downloads/x.txt"), run("cat ./downloads//x.txt"), run("cat /workspace/downloads/x.txt"), run("cd downloads && cat x.txt"), run("cat x.txt", cwd = "downloads"),
+            run("cat x.txt", cwd = "/workspace/downloads"), run("sort < downloads/x.txt"), run("node build.js --in=downloads/x.txt"), run("sh -c 'cat downloads/x.txt'"), run("cat \"downloads/x.txt"),
+            run("true; (cat 'downloads/x.txt' | head)"), run("cat bulk/a.txt"), run("grep -r tag bulk"),
+        )
+        naming.forEachIndexed { i, command ->
+            val c = chat("c", command, write("w$i.md", page))
+            assertEquals(Kind.WRITTEN, origin("w$i.md")?.kind, "$command")
+            // Remembered approvals see the workspace's own output, as before.
+            assertEquals(emptySet(), c.outside, "$command")
+        }
+        assertEquals("a file written after reading a file sent by the connector docs", origin("w0.md")?.label)
+        File(ws.base, "mine.txt").writeText("mine")
+        listOf(run("npm test"), run("cat mine.txt"), run("echo downloads/x.txt"), run("cat x.txt"), run("ls ..", cwd = "downloads")).forEachIndexed { i, command ->
+            chat("d", command, write("d$i.md", "mine"))
+            assertNull(origin("d$i.md"), "$command")
+        }
+    }
+
+    @Test
+    fun `a named file counts in later turns, for helpers, in a project and in a long result`() = runTest {
+        fromOutside("downloads/x.txt")
+        val a = chat("a", run("cat downloads/x.txt"))
+        nextTurns(a).forEach { (how, history) ->
+            chat("later", write("$how.md", page), history = history)
+            assertEquals(Kind.WRITTEN, origin("$how.md")?.kind, how)
+        }
+        fromOutside("app/in/x.txt")
+        chat("p", run("cat in/x.txt"), write("p.md", page), project = ChatScopeSpec("p1", "app", MemoryScope.PROJECT_ONLY))
+        assertEquals(Kind.WRITTEN, origin("app/p.md")?.kind)
+        chat("s", run("cat downloads/x.txt"), spill = WorkspaceOutputSpill(ws))
+        val log = ws.relative(File(ws.base, SavedOutput.DIR).listFiles { f -> f.name.endsWith("run_command.log") }!!.single())
+        chat("t", read(log), write("t.md", page))
+        assertEquals("a file written after reading a file sent by the connector docs", origin("t.md")?.label)
     }
 
     // ---- Every tool that shows a file

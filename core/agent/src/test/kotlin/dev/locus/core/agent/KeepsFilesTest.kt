@@ -517,6 +517,46 @@ class KeepsFilesTest {
     }
 
     @Test
+    fun `a rename the storage app reports as failed after making it takes the mark along`() = runTest {
+        fun mark(path: String) = ws.origins.of(ws.connected!!.target(path)!!.originKey)
+        val docs = FileOrigin.of(FileOrigin.Kind.CONNECTOR, "docs")
+        vault("in").mkdirs()
+        vault("in/a.md").writeText("theirs")
+        ws.origins.mark(ws.connected!!.target("folders/vault/in/a.md")!!.originKey, docs)
+        val works: (File, String) -> String = { f, name -> f.renameTo(File(f.parentFile, name)); throw DocTreeException(Problem.FAILED, "it stopped") }
+        storage.onRename = works
+        assertFalse(run("move_path", "from" to "folders/vault/in/a.md", "to" to "folders/vault/in/b.md").isError)
+        assertFalse(run("move_path", "from" to "folders/vault/in", "to" to "folders/vault/out").isError)
+        assertEquals(listOf(null, null, docs), listOf("folders/vault/in/a.md", "folders/vault/in/b.md", "folders/vault/out/b.md").map(::mark))
+        // One that didn't happen leaves the mark where it was.
+        storage.onRename = { _, _ -> throw DocTreeException(Problem.FAILED, "it stopped") }
+        assertTrue(run("move_path", "from" to "folders/vault/out/b.md", "to" to "folders/vault/out/c.md").isError)
+        assertEquals(listOf(docs, null), listOf("folders/vault/out/b.md", "folders/vault/out/c.md").map(::mark))
+        // A storage app that picks another name: the mark is there, not at the name asked for.
+        storage.onRename = { f, _ -> "c (1).md".also { f.renameTo(File(f.parentFile, it)) } }
+        run("move_path", "from" to "folders/vault/out/b.md", "to" to "folders/vault/out/c.md")
+        assertEquals(listOf(null, docs), listOf("folders/vault/out/c.md", "folders/vault/out/c (1).md").map(::mark))
+    }
+
+    @Test
+    fun `a file is known by its mark through another connection that holds it`() = runTest {
+        fun key(path: String) = ws.connected!!.target(path)!!.originKey
+        val docs = FileOrigin.of(FileOrigin.Kind.CONNECTOR, "docs")
+        // As if "docs" were the folder Vault/notes, or one around it.
+        ws.origins.mark(key("folders/vault/notes/in/a.md"), docs)
+        assertEquals(null, ws.origins.of(key("folders/docs/in/a.md")))
+        storage.overlaps = true
+        val seen = Workspace(File(tmp, "files/workspace"), File(tmp, "other"), connectedFolders = source).also { it.origins.mark(key("folders/vault/notes/in/a.md"), docs) }.origins
+        assertEquals(docs, seen.of(key("folders/docs/in/a.md")))
+        assertEquals(docs, seen.of(key("folders/docs/a.md")))
+        listOf("folders/docs/in/b.md", "folders/docs/b/a.md", "folders/docs/in").forEach { assertEquals(null, seen.of(key(it)), it) }
+        assertEquals(null, seen.of("in/a.md"))
+        // Going the other way, and a folder's record.
+        seen.mark(key("folders/docs/sub") + "/", docs)
+        assertEquals(docs, seen.of(key("folders/vault/notes/sub/c.md")))
+    }
+
+    @Test
     fun `a workspace move that has to copy and fails puts back what it replaced`() = runTest {
         site()
         link("site/0-first.md", "a.md")

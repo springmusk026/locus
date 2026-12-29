@@ -7,7 +7,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.IOException
-import java.util.concurrent.ConcurrentHashMap
+import java.lang.ref.WeakReference
 
 /**
  * Which files hold content from outside, and where it came from ([FileOrigin]; docs/design/taint.md, "Files from
@@ -27,6 +27,10 @@ import java.util.concurrent.ConcurrentHashMap
 class FileOrigins internal constructor(private val file: File, private val base: File, private val max: Int = MAX_RECORDS) {
     private val saved = SavedOrigins(file, base)
 
+    /** Whether two connected folders, by id, are or may be one inside the other, so that one file has a key in each. */
+    @Volatile
+    internal var overlap: (id: String, other: String) -> Boolean = { _, _ -> false }
+
     /** Filled on first use, off the main thread like every file tool. */
     private val records: MutableMap<String, FileOrigin> by lazy(LazyThreadSafetyMode.NONE) { saved.read(max) }
 
@@ -37,31 +41,34 @@ class FileOrigins internal constructor(private val file: File, private val base:
     private var unsaved = false
 
     /** [records] by [folded] key; null after a change. */
-    private var index: Map<String, FileOrigin>? = null
+    private var index: OriginIndex? = null
 
     /** Where the content of the file (or folder) [key] came from, or null when nothing says it came from outside. */
     @Synchronized
     fun of(key: String): FileOrigin? {
-        val known = index ?: indexed().also { index = it }
-        val path = folded(key)
-        val folders = path.indices.filter { path[it] == '/' }.map { path.substring(0, it + 1) }
-        return strongest((folders + path + "").mapNotNull(known::get))
+        val known = index ?: OriginIndex(records).also { index = it }
+        return known.of(key, overlap)
     }
 
     /** Remembers that [key] holds content from [origin] too; what it held before still counts. Throws when that can't be saved. */
+    fun mark(key: String, origin: FileOrigin) = mark(listOf(key), origin)
+
+    /** [mark] for each of [keys], saved once; not at all when equal or stronger records cover them. */
     @Synchronized
-    fun mark(key: String, origin: FileOrigin) {
-        val now = strongest(listOfNotNull(records[key], origin))!!
-        if (unsaved || records[key] != now) {
-            put(key, now)
-            save(required = true)
-        }
+    fun mark(keys: Collection<String>, origin: FileOrigin) {
+        val news = keys.filter { key -> listOfNotNull(records[key], covering(key)).none { it.rank <= origin.rank } }
+        news.forEach { put(it, origin) }
+        if (news.isNotEmpty() || (unsaved && keys.isNotEmpty())) save(required = true)
     }
+
+    /** What the records of the folders above [key], spelled as it is, say. */
+    private fun covering(key: String): FileOrigin? = strongest((foldersOf(key) + "").mapNotNull(records::get))
 
     /** The whole of the file [key] was just written: it holds [origin], or nothing from outside when null, whatever it held before. */
     @Synchronized
     fun replaced(key: String, origin: FileOrigin?) {
-        val changed = if (origin == null) records.remove(key) != null else (of(key) != origin).also { if (it) put(key, origin) }
+        val covered = origin == null || covering(key)?.let { it.rank <= origin.rank } == true
+        val changed = if (covered) records.remove(key) != null else (records[key] != origin).also { if (it) put(key, origin!!) }
         if (changed || (unsaved && origin != null)) save(required = origin != null)
     }
 
@@ -98,9 +105,6 @@ class FileOrigins internal constructor(private val file: File, private val base:
         fresh += key
     }
 
-    private fun indexed(): Map<String, FileOrigin> =
-        records.entries.groupBy({ folded(it.key) }, { it.value }).mapValues { (_, origins) -> strongest(origins)!! }
-
     /** Saves the records. Losing a removal only leaves a file marked; when an addition can't be saved ([required]), this throws. */
     private fun save(required: Boolean) {
         index = null
@@ -127,18 +131,60 @@ class FileOrigins internal constructor(private val file: File, private val base:
         /** The key of the item kept in trash entry [id]. */
         fun kept(id: String) = "$KEPT/$id"
 
-        private val open = ConcurrentHashMap<String, FileOrigins>()
+        private val open = HashMap<String, WeakReference<FileOrigins>>()
 
-        /** The records in [file] for the workspace [base]: one object for each file, however many [Workspace]s there are. */
-        internal fun at(file: File, base: File): FileOrigins = open.getOrPut(file.absolutePath) { FileOrigins(file, base) }
+        /** The records in [file] for the workspace [base]: one object for each file, however many [Workspace]s there are, for as long as one uses it. */
+        internal fun at(file: File, base: File): FileOrigins = synchronized(open) {
+            open[file.absolutePath]?.get() ?: FileOrigins(file, base).also { open[file.absolutePath] = WeakReference(it) }
+        }
 
-        internal fun strongest(origins: Collection<FileOrigin>): FileOrigin? = origins.minByOrNull { it.own }
-
-        private fun folded(key: String): String = java.text.Normalizer.normalize(key, java.text.Normalizer.Form.NFC).lowercase()
+        internal fun strongest(origins: Collection<FileOrigin>): FileOrigin? = origins.minByOrNull { it.rank }
     }
 }
 
 private fun isAt(key: String, at: String) = key == at || key.startsWith("$at/")
+
+/** [key] as lookups compare it: storage that ignores case or Unicode form has one file under several spellings. */
+private fun folded(key: String): String = java.text.Normalizer.normalize(key, java.text.Normalizer.Form.NFC).lowercase()
+
+/** The keys of the folders [key] is in, the top one first. */
+private fun foldersOf(key: String): List<String> = key.indices.filter { key[it] == '/' }.map { key.substring(0, it + 1) }
+
+/** [records] for looking files up. */
+private class OriginIndex(records: Map<String, FileOrigin>) {
+    private val known = records.entries.groupBy({ folded(it.key) }, { it.value }).mapValues { (_, origins) -> FileOrigins.strongest(origins)!! }
+
+    /** Those in connected folders, by name; a folder's under "". */
+    private val connected = known.entries.filter { it.key.startsWith(CONNECTED) }.groupBy { it.key.substringAfterLast('/') }
+
+    fun of(key: String, overlap: (String, String) -> Boolean): FileOrigin? {
+        val path = folded(key)
+        val here = (foldersOf(path) + path + "").mapNotNull(known::get)
+        return FileOrigins.strongest(if (path.startsWith(CONNECTED)) here + elsewhere(path, overlap) else here)
+    }
+
+    /**
+     * The records under other connections that overlap [path]'s, where the same file has another path: those of a file
+     * whose path ends as this one does (one path is the end of the other), and any folder's, since how the two
+     * connections lie isn't known.
+     */
+    private fun elsewhere(path: String, overlap: (String, String) -> Boolean): List<FileOrigin> {
+        val id = idOf(path)
+        val below = path.substringAfter('/' + id)
+        return (connected[path.substringAfterLast('/')].orEmpty() + connected[""].orEmpty()).filter { (key, _) ->
+            val other = key.substringAfter('/' + idOf(key))
+            idOf(key) != id && (key.endsWith("/") || below.endsWith(other) || other.endsWith(below)) && overlap(id.removePrefix(PREFIX), idOf(key).removePrefix(PREFIX))
+        }.map { it.value }
+    }
+
+    /** `connected:<id>`. */
+    private fun idOf(key: String) = key.drop(1).substringBefore('/')
+
+    private companion object {
+        const val PREFIX = "connected:"
+        const val CONNECTED = "/$PREFIX"
+    }
+}
 
 /** The [file] [FileOrigins] keeps its records in, for the workspace [base]. */
 private class SavedOrigins(private val file: File, private val base: File) {
@@ -177,32 +223,38 @@ internal object FewerOrigins {
     private const val FREED = 4
 
     /**
-     * Brings [records] down to three quarters of [max]: those of files that are gone ([exists] says no) go, then the records in one
-     * folder become one for that folder, the deepest folders first and files Locus wrote itself before files from
-     * outside, so that few others are covered with them.
+     * Brings [records] down to three quarters of [max]: those of files that are gone ([exists] says no) go, then the records below
+     * one folder become one for that folder. The deepest folders go first, then those with the most records, and files Locus
+     * wrote itself before files from outside, so that few others are covered with them; the whole workspace last of all.
      */
     fun fit(records: MutableMap<String, FileOrigin>, max: Int, exists: (String) -> Boolean) {
         val target = max - max / FREED
         records.keys.retainAll { exists(it) }
-        for (own in listOf(true, false)) {
-            var folder = fullest(records, own)
-            while (records.size > target && folder != null) {
-                val into = folder
-                val inside = records.filter { (key, origin) -> key.startsWith(into) && (origin.own == own || !own) }
-                val origin = FileOrigins.strongest(inside.values + listOfNotNull(records[into]))!!
-                records.keys.removeAll(inside.keys)
-                records[into] = origin
-                folder = fullest(records, own)
-            }
+        for (top in listOf(1, 0)) {
+            fold(records, target, top) { it.own }
+            fold(records, target, top) { true }
         }
     }
 
-    /** The deepest folder that directly holds two records or more; "" is the whole workspace. */
-    private fun fullest(records: Map<String, FileOrigin>, own: Boolean): String? =
-        records.filterValues { it.own == own }.keys.filter { it.isNotEmpty() }
-            .groupingBy { it.dropLast(1).substringBeforeLast('/', "").let { folder -> if (folder.isEmpty() && !it.startsWith("/")) "" else "$folder/" } }
-            .eachCount().filterValues { it > 1 }.keys
-            .maxByOrNull { folder -> folder.count { it == '/' } }
+    /** Folds the records [which] picks, from the deepest folders up to depth [top], until [target] are left. Each depth reads the records once. */
+    private fun fold(records: MutableMap<String, FileOrigin>, target: Int, top: Int, which: (FileOrigin) -> Boolean) {
+        if (records.size <= target) return
+        for (depth in records.keys.maxOf { key -> key.count { it == '/' } } downTo top) {
+            records.entries.filter { which(it.value) }.mapNotNull { (key, _) -> folderAt(key, depth)?.let { it to key } }
+                .groupBy({ it.first }, { it.second }).filterValues { it.size > 1 }.entries.sortedByDescending { it.value.size }
+                .forEach { (folder, inside) -> if (records.size > target) one(records, folder, inside) }
+        }
+    }
+
+    private fun one(records: MutableMap<String, FileOrigin>, folder: String, inside: List<String>) {
+        val origin = FileOrigins.strongest(inside.mapNotNull(records::get) + listOfNotNull(records[folder]))!!
+        records.keys.removeAll(inside.toSet())
+        records[folder] = origin
+    }
+
+    /** The folder [depth] levels down that [key] is in, "" being the whole workspace; null when it isn't that deep. */
+    private fun folderAt(key: String, depth: Int): String? =
+        if (depth == 0) "" else generateSequence(key.indexOf('/')) { key.indexOf('/', it + 1) }.takeWhile { it >= 0 }.elementAtOrNull(depth - 1)?.let { key.substring(0, it + 1) }
 }
 
 /** The folders of a workspace where Locus saves files from outside, for files it has no record of. */

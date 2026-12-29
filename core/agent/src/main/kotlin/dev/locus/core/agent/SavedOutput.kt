@@ -4,6 +4,7 @@ import dev.locus.core.agent.tools.Workspace
 import dev.locus.core.model.FileTrees
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
 import java.io.File
 
 /**
@@ -86,6 +87,20 @@ fun interface OutputSpill {
 
     /** Remembers that the file a tool saved itself at [path] ([ToolResult.savedTo]) holds [origin]; returns [path], or null when that failed and the file went. */
     suspend fun remember(path: String, origin: FileOrigin): String? = path
+
+    /** The [FileOrigin.label] of the files with a record that [command], run in [cwd], names ([LocalOutput.named]); null for none, or only the workspace's own output. */
+    suspend fun named(command: String, cwd: String?): String? = null
+}
+
+/** The [OutputSpill.named] files of a [toolName] call with [args]; null for anything but a run_command. */
+internal suspend fun OutputSpill.namedBy(toolName: String, args: JsonObject?): String? =
+    (if (toolName == "run_command") args?.str("command") else null)?.let { named(it, args?.str("cwd")) }
+
+/** What the file holds that all of [content], a [toolName] call's result, is saved to; null when that is nothing from outside. */
+suspend fun OutputSpill.originOf(toolName: String, args: JsonObject, content: String): FileOrigin? {
+    val local = Taint.isLocalResult(toolName, args, content)
+    val named = if (local) namedBy(toolName, args) else null
+    return if (!Taint.isSource(toolName, content)) null else named?.let { FileOrigin.written(setOf(it)) } ?: FileOrigin.result(toolName, local)
 }
 
 /**
@@ -115,5 +130,14 @@ class WorkspaceOutputSpill(
     override suspend fun remember(path: String, origin: FileOrigin): String? = withContext(Dispatchers.IO) {
         val file = runCatching { workspace.resolve(path) }.getOrNull()
         runCatching { path.also { workspace.origins.mark(workspace.originKey(file!!), origin) } }.getOrElse { file?.delete(); null }
+    }
+
+    override suspend fun named(command: String, cwd: String?): String? = withContext(Dispatchers.IO) {
+        val origins = LocalOutput.named(command, cwd).flatMap { path ->
+            val key = runCatching { workspace.originKey(workspace.resolve(path.removePrefix(WorkspacePaths.WORKSPACE).ifEmpty { "." })) }.getOrNull()
+            // A folder's own record is under its name with a "/".
+            key?.let { listOfNotNull(workspace.origins.of(it), workspace.origins.of("$it/")) }.orEmpty()
+        }
+        FileOrigin.labelOf(origins.filter { it.kind != FileOrigin.Kind.OWN_OUTPUT })
     }
 }

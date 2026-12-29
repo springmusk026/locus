@@ -2,13 +2,18 @@ package dev.locus.core.data.remote
 
 import dev.locus.core.agent.ChatPolicy
 import dev.locus.core.agent.ChatScope
+import dev.locus.core.agent.FileOrigin
 import dev.locus.core.agent.RunScope
+import dev.locus.core.agent.SavedOutput
 import dev.locus.core.agent.Taint
 import dev.locus.core.agent.Tool
 import dev.locus.core.agent.ToolCallContext
 import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.ToolResult
 import dev.locus.core.agent.tools.ChangeOwner
+import dev.locus.core.agent.tools.FileOrigins
+import dev.locus.core.data.agent.ReviewerBlock
+import dev.locus.core.data.agent.ReviewerOverrides
 import dev.locus.core.data.repository.RewindFile
 import dev.locus.core.datastore.SecretStore
 import dev.locus.core.llm.LlmJson
@@ -218,6 +223,29 @@ class RemoteExecutionTest {
     }
 
     @Test
+    fun `the saved output of a command the user ran anyway is remembered as a run's is`() = runBlocking<Unit> {
+        setUp(server())
+        link()
+        val overrides = ReviewerOverrides(graph.conversations, graph.settingsRepository, graph.tools, graph.projects) { _, _ -> }
+        graph.workspace.origins.mark("projects/app/a.txt", FileOrigin.of(FileOrigin.Kind.CONNECTOR, "docs"))
+        val saved = File(local(), SavedOutput.DIR)
+        /** The origin of the file the whole output of [command] was saved to. */
+        suspend fun origin(command: String, midTask: Boolean): FileOrigin? {
+            val before = saved.list().orEmpty().toSet()
+            val block = ReviewerBlock("b", "run_command", command, JsonObject(mapOf("command" to JsonPrimitive(command))).toString(), "not part of the task")
+            assertNotNull(if (midTask) withContext(ChatScope.element(chatScope) + context()) { overrides.run(chatId, block, true) } else overrides.run(chatId, block, false))
+            val file = saved.listFiles().orEmpty().single { it.name !in before && it.extension == "log" }
+            return graph.workspace.origins.of(graph.workspace.originKey(file))
+        }
+        val lines = "awk 'BEGIN { for (i = 0; i < 30000; i++) print i }'"
+        for (midTask in listOf(false, true)) {
+            assertEquals(FileOrigin.Kind.OWN_OUTPUT, origin(lines, midTask)?.kind, "$midTask")
+            assertEquals("a file written after reading a file sent by the connector docs", origin("cat a.txt; $lines", midTask)?.label, "$midTask")
+            assertEquals(FileOrigin.Kind.RESULT, origin("curl -s -m 1 https://example.invalid/; $lines", midTask)?.kind, "$midTask")
+        }
+    }
+
+    @Test
     fun `services run on the machine and their logs are read there`() = runBlocking<Unit> {
         setUp(server())
         link()
@@ -320,6 +348,19 @@ class RemoteExecutionTest {
         call("sftp_download", "host" to "build", "remote_path" to "${out.path}/big.bin", "workspace_path" to "one.bin")
         kotlin.test.assertContentEquals(big, File(local(), "one.bin").readBytes())
         assertEquals("a file copied from the machine build", graph.workspace.origins.of("projects/app/one.bin")?.label)
+        // Every new file of a folder is known before the first is written, in one save; one it replaces keeps its own version unmarked.
+        val origins = graph.workspace.origins
+        assertEquals("a file copied from the machine build", origins.of("projects/app/back/many/f29.txt")?.label)
+        File(local(), "blocked").mkdirs()
+        File(local(), "blocked/many").writeText("mine")
+        assertTrue(runCatching { call("sftp_download", "host" to "build", "remote_path" to out.path, "workspace_path" to "blocked") }.isFailure)
+        (0..29).forEach { assertNotNull(origins.of("projects/app/blocked/many/f$it.txt"), "$it") }
+        assertNull(origins.of("projects/app/blocked/many"))
+        File(local(), "mine/nested/deep").mkdirs()
+        File(local(), "mine/nested/deep/n.txt").writeText("mine")
+        call("sftp_download", "host" to "build", "remote_path" to out.path, "workspace_path" to "mine")
+        assertNotNull(origins.of("projects/app/mine/nested/deep/n.txt"))
+        assertNull(origins.of(FileOrigins.kept(graph.workspace.trashEntries().single { it.originalPath.endsWith("mine/nested/deep/n.txt") }.id)))
         val missing = assertFailsWith<ToolException> { call("sftp_download", "host" to "build", "remote_path" to "${out.path}/nope", "workspace_path" to "x") }
         assertTrue("doesn't exist" in missing.message.orEmpty(), missing.message)
     }

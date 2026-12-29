@@ -134,6 +134,59 @@ class FileOriginsTest {
         (1..20).forEach { assertEquals(docs, open(max = 4).of("top$it.md")) }
     }
 
+    private fun records() = Regex("\"kind\"").findAll(store.readText()).count()
+
+    @Test
+    fun `the cap holds for one file in each folder too, folding the deepest first`() {
+        val origins = open(max = 40)
+        origins.mark("notes/one.md", docs)
+        (1..100).forEach { origins.mark("posts/2026/$it/index.md", written) }
+        assertTrue(records() <= 40, "${records()}")
+        val after = open(max = 40)
+        (1..100).forEach { assertEquals(written, after.of("posts/2026/$it/index.md"), "$it") }
+        assertEquals(docs, after.of("notes/one.md"))
+        assertNull(after.of("posts/draft.md"))
+        assertNull(after.of("notes/two.md"))
+        // Files Locus wrote are folded up to their top folder before anything else is, and never the whole workspace first.
+        (1..100).forEach { origins.mark("downloads/$it/a.pdf", docs) }
+        assertTrue(records() <= 40, "${records()}")
+        listOf("downloads/7/a.pdf", "notes/one.md").forEach { assertEquals(docs, origins.of(it), it) }
+        assertNull(origins.of("mine.md"))
+    }
+
+    @Test
+    fun `what an equal or stronger record covers isn't saved again`() {
+        val origins = open()
+        origins.mark("downloads/", docs)
+        origins.mark("a.md", docs)
+        store.delete()
+        origins.mark("a.md", docs)
+        origins.mark("a.md", written)
+        origins.mark("downloads/x/b.md", written)
+        origins.mark(listOf("downloads/c.md", "a.md"), FileOrigin.of(Kind.DOWNLOAD, "example.com"))
+        origins.replaced("downloads/d.md", FileOrigin.of(Kind.DOWNLOAD, "example.com"))
+        assertFalse(store.exists())
+        // A weaker one doesn't cover, nor does one spelled another way, which may be another file.
+        origins.mark("w/", written)
+        origins.mark("w/a.md", docs)
+        assertEquals(docs, open().of("w/a.md"))
+        origins.mark("A.md", docs)
+        origins.forget("a.md")
+        assertEquals(docs, open().of("A.md"))
+    }
+
+    @Test
+    fun `many files are one save`() {
+        val origins = open()
+        store.delete()
+        origins.mark((1..50).map { "in/$it.md" }, docs)
+        assertEquals(50, records())
+        assertEquals(docs, open().of("in/7.md"))
+        // Over the cap, all of them are folded at that save; a save for each would fold the first and leave the rest.
+        open(max = 40).mark((1..50).map { "many/$it.md" }, docs)
+        assertEquals(1, records())
+    }
+
     @Test
     fun `an origin that can't be saved stops the change, and forgetting never does`() {
         val origins = open()

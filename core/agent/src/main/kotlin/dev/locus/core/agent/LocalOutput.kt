@@ -29,6 +29,33 @@ internal object LocalOutput {
         return start != null && !outsideOrFails(command, start) && NetworkCommand.isLocal(command)
     }
 
+    /**
+     * The paths [command], run in [cwd], names in the workspace (absolute, below [WorkspacePaths.WORKSPACE]): its words, their
+     * values and its redirects, each read from the folder its command runs in. Only what the text says: not what a
+     * pattern, a variable or a program finds.
+     */
+    fun named(command: String, cwd: String?): Set<String> {
+        val start = WorkspacePaths.resolve(WorkspacePaths.WORKSPACE, cwd.orEmpty())
+        val found = buildSet {
+            walk(command, start, 0) { word, folder -> values(word).mapTo(this) { WorkspacePaths.resolve(folder, WorkspacePaths.expandHome(it)) } }
+        }
+        return found.filterTo(LinkedHashSet()) { WorkspacePaths.under(it, setOf(WorkspacePaths.WORKSPACE)) }
+    }
+
+    /** Hands [see] each word of [command] and the folder it is read from; an unreadable command's, split on spaces and quotes. */
+    private fun walk(command: String, start: String, depth: Int, see: (word: String, folder: String) -> Unit) {
+        val commands = runCatching { ShellLexer(command).commands() }.getOrNull() ?: return command.split(SPLIT).forEach { see(it, start) }
+        var cwd = start
+        commands.forEach { c ->
+            val words = c.words.dropWhile { ASSIGNMENT.matches(it) || it in KEYWORDS }
+            val name = words.firstOrNull()?.substringAfterLast('/')
+            val args = words.drop(1)
+            if (name == "cd" || name == "pushd") cwd = changeDir(cwd, args)
+            ((if (name in PRINTERS) emptyList() else c.words) + c.redirects).forEach { see(it, cwd) }
+            if (depth < MAX_DEPTH) inner(name, args).forEach { walk(it, cwd, depth + 1, see) }
+        }
+    }
+
     /** [readsOutside], where a failure to read counts as reading outside, as [NetworkCommand.reach] counts one as unreadable. */
     @Suppress("TooGenericExceptionCaught")
     private fun outsideOrFails(command: String, start: String): Boolean = try {

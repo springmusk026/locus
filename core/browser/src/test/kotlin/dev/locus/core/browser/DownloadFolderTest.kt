@@ -1,5 +1,6 @@
 package dev.locus.core.browser
 
+import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.tools.Workspace
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -53,6 +54,24 @@ class DownloadFolderTest {
         assertEquals("mine", file.readText())
         assertEquals(null, ws.origins.of("page.md"))
     }
+
+    /** Whether the store is used for the first time by the write that fails, or before it. */
+    private fun leavesNothing(usedBefore: Boolean) = runTest {
+        if (usedBefore) ws.origins.of("")
+        val inTheWay = File(tmp, "trash.origins.json").apply { delete(); File(this, "x").mkdirs() }
+        assertFailsWith<ToolException> { folder.save("report.pdf", "example.com") { it.writeText("content") } }
+        assertEquals(emptyMap(), files())
+        // Once there is room again, the name is free and the file is known.
+        inTheWay.deleteRecursively()
+        assertEquals("report.pdf", folder.save("report.pdf", "example.com") { it.writeText("content") }.name)
+        assertEquals("a file downloaded from example.com", ws.origins.of("${Transfers.DOWNLOAD_DIR}/report.pdf")?.label)
+    }
+
+    @Test
+    fun `a download whose site can't be saved leaves no file`() = leavesNothing(usedBefore = true)
+
+    @Test
+    fun `nor does one that is the first to use the records`() = leavesNothing(usedBefore = false)
 
     @Test
     fun `a download that fails or is stopped removes its own file only`() = runTest {

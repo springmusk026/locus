@@ -37,6 +37,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import org.junit.After
 import org.junit.Test
+import java.io.File
 import java.util.Base64
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -85,8 +86,8 @@ class ConnectorFileOriginTest {
     private fun read(path: String) = "read_file" to buildJsonObject { put("path", path) }
     private val save = "memory_save" to buildJsonObject { put("topic", "releases"); put("summary", "How releases go"); put("content", "Tag the build first.") }
 
-    @Test
-    fun `a memory saved after reading a connector's file in another chat asks and is flagged`() = runBlocking<Unit> {
+    /** The connector "docs", whose tool gives back the file release.md; [call] calls it. */
+    private suspend fun connector() {
         g.stdioLauncher = fake
         g.library.addLocalMcpServer("Docs", "npx -y docs-mcp", emptyList(), emptyList())
         fake.content = {
@@ -103,7 +104,27 @@ class ConnectorFileOriginTest {
                 )
             }
         }
-        chat("a", "mcp_call" to buildJsonObject { put("connector", "docs"); put("tool", "echo"); putJsonObject("arguments") { put("text", "x") } })
+    }
+
+    private val call = "mcp_call" to buildJsonObject { put("connector", "docs"); put("tool", "echo"); putJsonObject("arguments") { put("text", "x") } }
+
+    @Test
+    fun `a connector's file whose origin can't be saved leaves none behind`() = runBlocking<Unit> {
+        connector()
+        val inTheWay = File(g.workspace.base.parentFile, "workspace-trash.origins.json")
+        File(inTheWay, "x").mkdirs()
+        chat("a", call)
+        val folder = File(g.workspace.base, "inbox/connectors/docs")
+        assertEquals(emptyList(), folder.list().orEmpty().toList())
+        inTheWay.deleteRecursively()
+        chat("b", call)
+        assertEquals(listOf("release.md"), folder.list().orEmpty().toList())
+    }
+
+    @Test
+    fun `a memory saved after reading a connector's file in another chat asks and is flagged`() = runBlocking<Unit> {
+        connector()
+        chat("a", call)
         val b = chat("b", read("inbox/connectors/docs/release.md"), save)
         assertEquals(setOf("a file sent by the connector docs"), b.sources)
         assertEquals(listOf("memory_save"), b.cards.map { it.toolName })

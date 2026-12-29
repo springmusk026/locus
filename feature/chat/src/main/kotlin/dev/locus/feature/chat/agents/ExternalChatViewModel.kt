@@ -6,6 +6,7 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.locus.core.data.agent.originOf
 import dev.locus.core.data.acp.AgentInstall
 import dev.locus.core.data.acp.AgentQuotaState
 import dev.locus.core.data.acp.AgentSignIn
@@ -260,7 +261,7 @@ class ExternalChatViewModel @AssistedInject constructor(
     fun discardUnsent(): String? = session.value?.discardUnsent()
 
     /** Writes an export of this chat to the workspace (Share's "Save to workspace"); returns its workspace path. */
-    suspend fun saveExport(name: String, source: java.io.File): String = dev.locus.feature.chat.saveChatExport(exportFiles, name, source)
+    suspend fun saveExport(name: String, source: java.io.File): String = dev.locus.feature.chat.saveChatExport(exportFiles, name, source, conversations.originOf(chatId))
 
     /**
      * Runs [work] in order with [s]'s sends: each one's files go before its prompt, and a second Send never overtakes

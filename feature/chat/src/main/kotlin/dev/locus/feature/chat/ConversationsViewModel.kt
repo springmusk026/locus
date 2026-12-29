@@ -3,6 +3,7 @@ package dev.locus.feature.chat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.locus.core.data.agent.originOf
 import dev.locus.core.data.agent.AgentRunner
 import dev.locus.core.data.agent.RunState
 import dev.locus.core.data.repository.ConversationRepository
@@ -801,9 +802,9 @@ class ConversationsViewModel @Inject constructor(
     /** Whether a selection's export can be saved into the workspace. */
     val canSaveExports: Boolean get() = files != null
 
-    /** Copies an export into the workspace's `exports` folder (never overwriting); returns its workspace path. */
-    suspend fun saveExport(name: String, source: java.io.File): String =
-        saveChatExport(checkNotNull(files) { "no workspace" }, name, source)
+    /** Copies chat [id]'s export into the workspace's `exports` folder (never overwriting); returns its workspace path. */
+    suspend fun saveExport(id: String, name: String, source: java.io.File): String =
+        saveChatExport(checkNotNull(files) { "no workspace" }, name, source, conversations.originOf(id))
 
     /**
      * The chats [ids] as an export takes them (docs/design/chat-selection.md): a Locus chat's shown branch, an agent

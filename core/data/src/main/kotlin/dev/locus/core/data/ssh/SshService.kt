@@ -1,6 +1,7 @@
 package dev.locus.core.data.ssh
 
 import dev.locus.core.agent.FileOrigin
+import dev.locus.core.model.FileTrees
 import java.util.Locale
 import dev.locus.core.agent.ApprovalPreview
 import dev.locus.core.agent.ObjectSchema
@@ -395,8 +396,10 @@ private class SftpDownload(private val ssh: SshService, private val workspace: W
         val base = destination.trim().trimEnd('/')
         val bytes = java.util.concurrent.atomic.AtomicLong()
         val skipped = java.util.Collections.synchronizedList(mutableListOf<String>())
-        SftpTransfer.forEachConcurrent(files, SftpLimits.PARALLEL_FILES) { (rel, _) ->
-            val target = runCatching { workspace.resolve(if (base.isEmpty()) rel else "$base/$rel") }.getOrNull()
+        val targets = files.map { (rel, _) -> rel to runCatching { workspace.resolve(if (base.isEmpty()) rel else "$base/$rel") }.getOrNull() }
+        // The new ones in one save, before any is written; one that replaces a file is marked as it does ([file]).
+        workspace.origins.mark(targets.mapNotNull { it.second }.filterNot(FileTrees::exists).map(workspace::originKey), FileOrigin.of(FileOrigin.Kind.MACHINE, host))
+        SftpTransfer.forEachConcurrent(targets, SftpLimits.PARALLEL_FILES) { (rel, target) ->
             if (target == null || target.isDirectory) {
                 skipped += rel
             } else {

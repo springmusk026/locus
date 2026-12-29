@@ -67,7 +67,9 @@ class Workspace(
      * Locus's own storage. What moves files here ([trash], [restore] and so on) keeps it right; a tool that writes one
      * says so with [write]'s `origin`, or after a whole rewrite with [FileOrigins.replaced].
      */
-    val origins: FileOrigins by lazy { FileOrigins.at(File(trashDir.path + ".origins.json"), canonicalBase) }
+    val origins: FileOrigins by lazy {
+        FileOrigins.at(File(trashDir.path + ".origins.json"), canonicalBase).also { o -> connected?.let { o.overlap = it::overlap } }
+    }
 
     /** What [origins] knows [file] by; a link by its own path. */
     fun originKey(file: File): String = storedEntry(file)
@@ -167,13 +169,22 @@ class Workspace(
         try {
             if (origin != null && !createNew) origins.mark(originKey(file), origin)
             NoFollowFiles.writeStream(base, file, createNew = createNew) { out ->
-                // A new file is only what is written now, whatever was at its path before.
-                if (createNew) origins.replaced(originKey(file), origin)
+                if (createNew) startNew(file, origin)
                 block(out)
             }
         } catch (e: NoFollowFiles.LinkException) {
             throw ToolException("${e.message} A program in Linux may have put it there.")
         }
+
+    /** Remembers [origin] for the empty [file] this call just made: only what is written now, whatever was at its path before. It goes again when that can't be saved. */
+    @PublishedApi
+    internal fun startNew(file: File, origin: FileOrigin?) {
+        val key = originKey(file)
+        runCatching { origins.replaced(key, origin) }.onFailure {
+            FileTrees.delete(file)
+            origins.forget(key)
+        }.getOrThrow()
+    }
 
     fun existing(path: String): File = resolve(path).also { if (!it.exists()) throw ToolException("'$path' does not exist.") }
 
