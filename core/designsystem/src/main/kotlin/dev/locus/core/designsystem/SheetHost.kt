@@ -218,7 +218,8 @@ internal class PagesClosing : SheetClosing {
     }
 
     @OptIn(ExperimentalMaterial3Api::class)
-    override fun mayChangeTo(value: SheetValue): Boolean = if (leaving) value == SheetValue.Hidden else page?.closing?.mayChangeTo(value) ?: true
+    override fun mayChangeTo(value: SheetValue, held: Boolean): Boolean =
+        if (leaving) value == SheetValue.Hidden else page?.closing?.mayChangeTo(value, held) ?: true
 }
 
 /** A page's place in the window of [SheetPages]: taken by the first [LocusSheet] in the page; a second one opens on top. */

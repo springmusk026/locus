@@ -275,6 +275,9 @@ fun TextArea(
  * screen's start. [label], [placeholder] and [supportingText] are Locus's words and follow the screen.
  * [textStyle] sets the size or font ([LocusType.source] for a prompt); its direction is always the text's.
  *
+ * A [placeholder] that comes later (it repeats what was typed in another field) starts as "", not null: Material
+ * decides once, when the field appears, whether it has one.
+ *
  * Not for a key, an address, a path, a command, a model's id or a number, which read left to right: those
  * stay an `OutlinedTextField`, or a [PasswordField] (`DesignGuardTest`, rule `raw-text-field`). A whole
  * card of text is a [TextArea], which reads the same way.

@@ -155,6 +155,17 @@ class OnboardingUiTest {
         labels.forEach { assertFalse(it.textLayout().didOverflowHeight, "Save is clipped") }
     }
 
+    @Test
+    fun `what to call you suggests the first name as soon as a name is typed`() {
+        val identity = vm(Step.Identity)
+        show(identity) { OnboardingRoute(onFinish = {}, onExit = {}, viewModel = identity) }
+        compose.onNodeWithText("Your name").performScrollTo().performTextInput("Mira Example")
+        // A placeholder shows in an empty field once it has the cursor.
+        compose.onNodeWithText("What should it call you?").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Mira", useUnmergedTree = true).assertExists()
+    }
+
     private fun SemanticsNode.textLayout(): TextLayoutResult {
         val layouts = mutableListOf<TextLayoutResult>()
         config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)

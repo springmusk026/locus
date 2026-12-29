@@ -5,6 +5,11 @@ import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -149,5 +154,24 @@ class ScreenFrameTest {
         compose.waitForIdle()
         assertEquals(1, text.count { it == '\t' })
         compose.onNodeWithTag("after").assertIsNotFocused()
+    }
+
+    @Test
+    fun `the line under a title without a back button keeps its room beside three actions`() {
+        var width by mutableStateOf(0)
+        var back by mutableStateOf(false)
+        show {
+            LocusTopBar(
+                "Locus",
+                onBack = if (back) ({}) else null,
+                status = { Box(Modifier.fillMaxWidth().onSizeChanged { width = it.width }) },
+                actions = { repeat(3) { IconButton(onClick = {}) { Icon(LocusIcons.Search, contentDescription = null) } } },
+            )
+        }
+        // 360dp less three buttons of 48dp and the bar's own paddings of 4dp: "1 action needs your approval" fits on one line.
+        assertEquals(200, width)
+        back = true
+        compose.waitForIdle()
+        assertEquals(152, width)
     }
 }

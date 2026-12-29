@@ -6,6 +6,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TimePickerDefaults
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -42,7 +44,12 @@ fun TimeSheet(
         action = stringResource(R.string.common_done),
         onAction = { onPick(state.hour * 60 + state.minute) },
     ) {
-        TimePicker(state, Modifier.align(Alignment.CenterHorizontally))
+        TimePicker(
+            state,
+            Modifier.align(Alignment.CenterHorizontally),
+            // AM or PM, whichever isn't chosen, on the same grey as the hour or minute that isn't: Material's own is hard to see on dark.
+            colors = TimePickerDefaults.colors(periodSelectorContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+        )
         if (clearLabel != null && onClear != null) {
             TextButton(onClick = onClear, modifier = Modifier.fillMaxWidth()) { Text(clearLabel) }
         }
