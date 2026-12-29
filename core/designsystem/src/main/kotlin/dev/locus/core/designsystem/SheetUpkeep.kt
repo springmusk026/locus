@@ -9,69 +9,76 @@ import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
-import kotlinx.coroutines.delay
+import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.dropWhile
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /*
  * What Material's sheet (1.5) leaves to its caller, for every sheet at once: when it has really closed, and that it
  * can be used again after it was pulled about. Tests: SheetDragTest.
  */
 
+/** Where a sheet stands, and with which page in it: when one of these changes it isn't at rest yet. */
+private data class Standing(val offset: Float, val height: Int, val page: Any)
+
 /**
- * Tells the caller that the sheet has closed: once it has come to rest hidden, however it got there. Material's own
- * onDismissRequest isn't used for this. It also fires for a sheet caught under the finger in the lower half, and after
- * a swipe it is the one the sheet opened with.
+ * Looks at where the sheet has come to rest, with no finger on it, and puts right what doesn't fit:
  *
- * A sheet that may not be hidden (work in progress, unsaved text) but was, since its height changed at the wrong
- * moment, comes back: out of sight its window would still take every tap.
+ * - Hidden: tells the caller it has closed, however it got there, also when it never opened all the way. Material's own
+ *   onDismissRequest isn't used for this: it also fires for a sheet caught under the finger in the lower half, and
+ *   after a swipe it is the one the sheet opened with.
+ * - Hidden, but it may not be (work in progress, unsaved text; its height changed at the wrong moment), or closing it
+ *   led to another page ([SheetPages]): it comes back. Out of sight, its window would still take every tap.
+ * - In view, but Material believes it is still moving, after its height changed under a finger: it would take every
+ *   tap in it for a catch, so its buttons do nothing. Showing it where it already is ends that.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ClosesWhenHidden(state: SheetState, closing: SheetClosing, onDismiss: () -> Unit) {
+internal fun SheetUpkeep(state: SheetState, closing: SheetClosing, track: SheetTrack, onDismiss: () -> Unit) {
     val dismiss by rememberUpdatedState(onDismiss)
-    LaunchedEffect(state, closing) {
-        snapshotFlow { state.currentValue }.dropWhile { it == SheetValue.Hidden }.collect { value ->
-            if (value != SheetValue.Hidden) return@collect
-            if (closing.mayChangeTo(SheetValue.Hidden)) closing.request(dismiss) else state.show()
-        }
-    }
-}
-
-/**
- * Ends a movement that Material believes is still going on. When the height changes while a finger holds the sheet
- * (a list loads, a line is added), the sheet stays "moving" after it has settled, and takes every tap in it for a
- * catch: its buttons do nothing. Showing it where it already is ends that.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun EndsStuckMovement(state: SheetState, held: State<Boolean>) {
-    LaunchedEffect(state) {
+    // Its own scope: showing the sheet moves it, which ends the wait it was called from.
+    val showing = rememberCoroutineScope()
+    LaunchedEffect(state, closing, track) {
+        snapshotFlow { state.targetValue }.first { it != SheetValue.Hidden } // before it opens there is nothing to look at
+        var told: Any? = null // the page whose caller knows that it has closed
         snapshotFlow {
-            val moving = state.isAnimationRunning && state.currentValue != SheetValue.Hidden && !held.value
-            if (moving) state.requireOffset() else null
-        }.collectLatest { offset ->
-            if (offset == null) return@collectLatest
-            delay(AT_REST_MS) // a sheet that does move has another offset by then, which starts this again
-            state.show()
+            if (track.held || !state.isAstray()) null else Standing(state.requireOffset(), track.height, closing.page)
+        }.collectLatest { standing ->
+            if (standing == null) told = null
+            while (standing != null) {
+                state.awaitRest()
+                val hidden = state.isHidden()
+                when {
+                    closing.leaving || hidden && told == standing.page -> return@collectLatest
+                    hidden && told == null && closing.mayChangeTo(SheetValue.Hidden) -> {
+                        told = standing.page
+                        closing.request(dismiss)
+                        return@collectLatest
+                    }
+                }
+                told = null
+                showing.launch { state.show() }.join() // a drag may end it: then look again
+            }
         }
     }
 }
 
-/** Keeps [held] true while a finger is on the sheet. In the first pass, so it is over before the release is acted on. */
-internal fun Modifier.notesTouch(held: MutableState<Boolean>): Modifier = pointerInput(held) {
-    awaitPointerEventScope {
-        while (true) held.value = awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed }
-    }
-}
+/** On its way out, moving, or hidden: all of them pass, unless the sheet has come to rest like that. */
+@OptIn(ExperimentalMaterial3Api::class)
+private fun SheetState.isAstray(): Boolean = isAnimationRunning || targetValue == SheetValue.Hidden
+
+/** Hidden, and not about to open: a sheet on its way in hasn't settled in view yet either. */
+@OptIn(ExperimentalMaterial3Api::class)
+private fun SheetState.isHidden(): Boolean = targetValue == SheetValue.Hidden && (currentValue == SheetValue.Hidden || !isVisible)
+
+/** In frames, not time: on a stalled phone a sheet in the middle of a move would look at rest. */
+@OptIn(ExperimentalMaterial3Api::class)
+private suspend fun SheetState.awaitRest() = repeat(if (isAnimationRunning) STUCK_FRAMES else REST_FRAMES) { withFrameNanos {} }
 
 /** Material lets a released sheet slide even with "Remove animations", unless its theme has no motion. */
 @Composable
@@ -88,4 +95,8 @@ private object NoMotion : MotionScheme {
     override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> = snap()
 }
 
-private const val AT_REST_MS = 100L
+/** A sheet let go starts to move within this many frames, so by then it is at rest. */
+private const val REST_FRAMES = 3
+
+/** Longer, since the movement it is said to be in may only just have begun. */
+private const val STUCK_FRAMES = 6

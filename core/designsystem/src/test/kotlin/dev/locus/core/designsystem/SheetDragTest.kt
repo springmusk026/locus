@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.ComponentDialog
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -16,11 +17,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
@@ -34,6 +37,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -95,6 +99,11 @@ class SheetDragTest {
     private fun shown(text: String) = compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
     private fun top(): Float = compose.onNodeWithText(TITLE).getUnclippedBoundsInRoot().top.value
     private fun frames(count: Int) = repeat(count) { compose.mainClock.advanceTimeByFrame() }
+    private fun framesUntil(happens: () -> Boolean) {
+        repeat(SETTLED) { if (happens()) return else frames(1) }
+        assertTrue(happens(), "didn't happen within $SETTLED frames")
+    }
+
     private fun window() = compose.onAllNodes(isDialog()).onFirst()
 
     private fun down(on: String = TITLE) {
@@ -186,7 +195,7 @@ class SheetDragTest {
         move(12, by = 15f)
         up()
         frames(1)
-        while (top() < at + CAUGHT_AT) frames(1)
+        framesUntil { top() >= at + CAUGHT_AT }
         down()
         move(4, by = 6f)
         frames(3)
@@ -247,6 +256,153 @@ class SheetDragTest {
         up()
         frames(3)
         assertEquals(1, tapped)
+    }
+
+    private fun closedWhileItOpens(from: Float = 700f, close: () -> Unit) {
+        open = null
+        show()
+        scenario!!.onActivity { open = TITLE }
+        frames(1)
+        framesUntil { shown(TITLE) && top() <= from }
+        assertTrue(top() > 110f, "still on its way in, at ${top()}")
+        close()
+        frames(SETTLED)
+        assertEquals(listOf(1), closedBy, "a sheet that is gone but not closed leaves its window over the app")
+        assertFalse(shown(TITLE))
+    }
+
+    @Test
+    fun `a tap outside while the sheet opens closes it`() = closedWhileItOpens {
+        window().performTouchInput { click(Offset(180f, 20f)) }
+    }
+
+    @Test
+    fun `Back while the sheet opens closes it`() = closedWhileItOpens(from = 300f) { // Material takes Back from the middle on
+        scenario!!.onActivity { (ShadowDialog.getLatestDialog() as ComponentDialog).onBackPressedDispatcher.onBackPressed() }
+    }
+
+    @Test
+    fun `a flick down while the sheet opens closes it`() = closedWhileItOpens(from = 300f) {
+        down("Row 1")
+        move(6, by = 20f)
+        up()
+    }
+
+    private fun grewWhileItsContentWasDragged(letGoAfter: () -> Unit) {
+        show(rows = 12, dismissible = false)
+        val at = top()
+        down("Row 1")
+        move(36, by = 15f)
+        lines++
+        frames(2)
+        letGoAfter()
+        up()
+        frames(SETTLED)
+        assertEquals(at, top())
+        down("Tap")
+        up()
+        frames(3)
+        assertEquals(1, tapped)
+    }
+
+    @Test
+    fun `a sheet that must stay open comes back after it grew while its content was dragged`() = grewWhileItsContentWasDragged {}
+
+    @Test
+    fun `it comes back too when the finger lets go higher up or later`() = grewWhileItsContentWasDragged {
+        move(10, by = -20f)
+        frames(20)
+        lines++
+        frames(2)
+    }
+
+    @Test
+    fun `a short form waits for the finger too`() {
+        show(rows = 3, unsaved = true)
+        val at = top()
+        down()
+        move(14, by = 12f)
+        frames(2)
+        assertTrue(top() > at + 100f, "past the middle")
+        assertFalse(shown(QUESTION))
+        up()
+        frames(SETTLED)
+        assertTrue(shown(QUESTION))
+    }
+
+    @Test
+    fun `a question closed as it opens can be asked again`() {
+        show(rows = 3, unsaved = true)
+        window().performTouchInput { click(Offset(180f, 20f)) }
+        framesUntil { shown(QUESTION) }
+        frames(3)
+        compose.onAllNodes(isDialog()).onLast().performTouchInput { click(Offset(180f, 20f)) }
+        frames(SETTLED)
+        assertFalse(shown(QUESTION), "the second tap closed it")
+        assertTrue(shown(TITLE), "and the form is still there")
+        window().performTouchInput { click(Offset(180f, 20f)) }
+        framesUntil { shown(QUESTION) }
+    }
+
+    /** What the keyboard does to a sheet: another height with every frame, which restarts the sheet's movement each time. */
+    private fun growWithEveryFrame() = repeat(12) {
+        lines++
+        frames(1)
+    }
+
+    @Test
+    fun `a sheet that opens while the keyboard goes stays open`() {
+        open = null
+        show(rows = 3)
+        scenario!!.onActivity { open = TITLE }
+        framesUntil { shown(TITLE) && top() < 790f }
+        growWithEveryFrame()
+        frames(SETTLED)
+        assertEquals(emptyList(), closedBy)
+        assertTrue(shown(TITLE))
+        down("Tap")
+        up()
+        frames(3)
+        assertEquals(1, tapped)
+    }
+
+    @Test
+    fun `a sheet that closes while the keyboard goes still closes`() {
+        show(rows = 3)
+        window().performTouchInput { click(Offset(180f, 20f)) }
+        frames(2)
+        growWithEveryFrame()
+        frames(SETTLED)
+        assertEquals(listOf(1), closedBy)
+        assertFalse(shown(TITLE))
+    }
+
+    @Test
+    fun `a page that closing leads to is in view, and closes in turn`() {
+        var step by mutableStateOf<String?>("Sign in")
+        scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity {
+            it.setContent {
+                LocusTheme(darkTheme = false) {
+                    SheetPages(step, page = { name -> name }) { name ->
+                        LocusSheet(title = name, onDismiss = { step = if (name == "Sign in") "Review" else null }) { repeat(6) { i -> Text("$name $i") } }
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        fun swipeAway(title: String) {
+            down(title)
+            move(12, by = 15f)
+            up()
+            frames(SETTLED)
+        }
+        swipeAway("Sign in")
+        assertTrue(shown("Review"))
+        assertTrue(compose.onNodeWithText("Review").getUnclippedBoundsInRoot().top.value < 700f, "in view, not under the screen's edge")
+        swipeAway("Review")
+        assertFalse(shown("Review"))
+        assertEquals(null, step)
     }
 
     @Test

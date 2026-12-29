@@ -35,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -118,16 +119,15 @@ fun LocusSheet(
 internal fun SheetWindow(closing: SheetClosing, onDismiss: () -> Unit, modifier: Modifier = Modifier, content: @Composable (SheetState) -> Unit) {
     // The sheet is a window of its own: a secret field in it ([SecretContent]) makes this window secure.
     val secrets = remember { SecureWindow() }
-    val held = remember { mutableStateOf(false) }
-    val mayChangeTo = remember(closing, held) { { value: SheetValue -> closing.mayChangeTo(value, held.value) } }
+    val track = remember { SheetTrack() }
+    val mayChangeTo = remember(closing, track) { { value: SheetValue -> closing.mayChangeTo(value, track.held) } }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = mayChangeTo)
-    ClosesWhenHidden(sheetState, closing, onDismiss)
-    EndsStuckMovement(sheetState, held)
+    SheetUpkeep(sheetState, closing, track, onDismiss)
     val leaving = sheetLeaves(sheetState)
     closing.leaving = leaving
     SheetMotion {
         ModalBottomSheet(
-            // [ClosesWhenHidden] says so instead.
+            // [SheetUpkeep] says so instead.
             onDismissRequest = {},
             sheetState = sheetState,
             containerColor = MaterialTheme.colorScheme.surface,
@@ -137,7 +137,7 @@ internal fun SheetWindow(closing: SheetClosing, onDismiss: () -> Unit, modifier:
             // The sheet stays below the status bar by a fixed inset, not Material's, which pads the content by as
             // much of the status bar as the sheet's top covers: a nearly full-height sheet then changed height as it
             // moved, its open position with it, and bounced in a loop after a fling (#600).
-            modifier = modifier.notesTouch(held).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
+            modifier = modifier.onSizeChanged { track.height = it.height }.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
             contentWindowInsets = { WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom) },
             // The sheet's window has system bar icons of its own: in Locus's theme, not the phone's (Settings → Appearance).
             properties = ModalBottomSheetProperties(
@@ -151,7 +151,8 @@ internal fun SheetWindow(closing: SheetClosing, onDismiss: () -> Unit, modifier:
             LaunchedEffect(secure) { markSensitive(sheetView, secure) }
             if (leaving) LetGoOfWindow(sheetView)
             CompositionLocalProvider(LocalSecureWindow provides secrets) {
-                Column(Modifier.fillMaxWidth().then(if (leaving) Modifier.inert() else Modifier).imePadding()) { content(sheetState) }
+                // The touch is noted here, not on the sheet: Material moves only what's in it, and its touch area stays behind.
+                Column(Modifier.fillMaxWidth().then(track.touches()).then(if (leaving) Modifier.inert() else Modifier).imePadding()) { content(sheetState) }
             }
         }
     }
@@ -214,6 +215,9 @@ internal interface SheetClosing {
 
     fun request(onDismiss: () -> Unit)
 
+    /** What is in the sheet now: in [SheetPages], closing one page can lead to another. */
+    val page: Any get() = this
+
     /** Material's `confirmValueChange`. It asks with every step of a drag past the middle too, while the sheet is still [held]. */
     @OptIn(ExperimentalMaterial3Api::class)
     fun mayChangeTo(value: SheetValue, held: Boolean = false): Boolean
@@ -246,7 +250,10 @@ internal class FormClosing(
         leaving -> value == SheetValue.Hidden
         value != SheetValue.Hidden -> true
         !dismissible.value -> false
-        unsaved.value -> { if (!held) asking.value = true; false }
+        unsaved.value -> {
+            asking.value = asking.value || !held
+            false
+        }
         else -> true
     }
 }

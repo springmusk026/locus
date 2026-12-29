@@ -14,6 +14,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -158,7 +159,7 @@ class ScreenFrameTest {
 
     @Test
     fun `the line under a title without a back button keeps its room beside three actions`() {
-        var width by mutableStateOf(0)
+        var width by mutableIntStateOf(0)
         var back by mutableStateOf(false)
         show {
             LocusTopBar(
