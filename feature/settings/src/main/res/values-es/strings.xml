@@ -29,7 +29,8 @@
     <string name="settings_hub_agent_custom">Tus instrucciones están activas</string>
     <string name="settings_hub_permissions_reviewer_on">revisor de seguridad activado</string>
     <string name="settings_hub_integrations_none">Nada conectado todavía</string>
-    <string name="settings_hub_integrations_names">%1$s conectado</string>
+    <string name="settings_hub_list_join">%1$s, %2$s</string>
+    <string name="settings_hub_integrations_names">Conectado: %1$s</string>
     <plurals name="settings_hub_integrations_count">
         <item quantity="one">%1$d conectado</item>
         <item quantity="many">%1$d conectados</item>

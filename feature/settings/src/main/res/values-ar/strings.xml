@@ -32,6 +32,7 @@
     <string name="settings_hub_agent_custom">تعليماتك مفعّلة</string>
     <string name="settings_hub_permissions_reviewer_on">مراجع الأمان مفعّل</string>
     <string name="settings_hub_integrations_none">لا شيء متصل بعد</string>
+    <string name="settings_hub_list_join">%1$s، %2$s</string>
     <string name="settings_hub_integrations_names">متصل: %1$s</string>
     <plurals name="settings_hub_integrations_count">
         <item quantity="zero">%1$d متصل</item>

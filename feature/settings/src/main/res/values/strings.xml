@@ -28,6 +28,7 @@
     <string name="settings_hub_agent_custom">Your instructions are on</string>
     <string name="settings_hub_permissions_reviewer_on">safety reviewer on</string>
     <string name="settings_hub_integrations_none">Nothing connected yet</string>
+    <string name="settings_hub_list_join">%1$s, %2$s</string>
     <string name="settings_hub_integrations_names">%1$s connected</string>
     <plurals name="settings_hub_integrations_count">
         <item quantity="one">%1$d connected</item>

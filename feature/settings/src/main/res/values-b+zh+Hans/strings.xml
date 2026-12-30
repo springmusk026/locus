@@ -27,6 +27,7 @@
     <string name="settings_hub_agent_custom">你的指令已启用</string>
     <string name="settings_hub_permissions_reviewer_on">安全审查器已开启</string>
     <string name="settings_hub_integrations_none">尚未连接任何服务</string>
+    <string name="settings_hub_list_join">%1$s、%2$s</string>
     <string name="settings_hub_integrations_names">已连接 %1$s</string>
     <plurals name="settings_hub_integrations_count">
         <item quantity="other">已连接 %1$d 个</item>

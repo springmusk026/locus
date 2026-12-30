@@ -72,12 +72,19 @@ internal fun providerProblem(row: ProviderRow): String? {
     return stringResource(text, providerName(provider.name))
 }
 
+/** "homelab, vps-fra": how the hub's rows put things side by side, with the language's own comma. */
+@Composable
+private fun listJoin(vararg parts: String): String = listJoin(parts.asList())
+
+@Composable
+private fun listJoin(parts: List<String>): String = parts.reduce { all, part -> stringResource(R.string.settings_hub_list_join, all, part) }
+
 /** "Asks before risky steps", unless the user let tools that ask by default run without asking: then how many. */
 @Composable
 internal fun permissionsSummary(tools: List<ToolRow>, mode: ReviewerMode): String {
     val loosened = tools.count { it.defaultPolicy == ToolPolicy.ASK && it.policy == ToolPolicy.ALLOW }
     val base = if (loosened == 0) stringResource(R.string.settings_hub_permissions_asks) else pluralStringResource(R.plurals.settings_hub_permissions_loosened, loosened, loosened)
-    return if (mode == ReviewerMode.OFF) base else summaryJoin(base, stringResource(R.string.settings_hub_permissions_reviewer_on))
+    return if (mode == ReviewerMode.OFF) base else listJoin(base, stringResource(R.string.settings_hub_permissions_reviewer_on))
 }
 
 /** What is connected. Telegram's remote mode keeps a connection open (battery), so it's said until it times out. */
@@ -92,7 +99,7 @@ internal fun integrationsSummary(state: SettingsUiState): String {
     val connected = state.integrations.filter { it.second }.map { it.first.name }
     return when {
         connected.isEmpty() -> stringResource(R.string.settings_hub_integrations_none)
-        connected.size <= 2 -> stringResource(R.string.settings_hub_integrations_names, connected.joinToString(", "))
+        connected.size <= 2 -> stringResource(R.string.settings_hub_integrations_names, listJoin(connected))
         else -> pluralStringResource(R.plurals.settings_hub_integrations_count, connected.size, connected.size)
     }
 }
@@ -101,11 +108,11 @@ internal fun integrationsSummary(state: SettingsUiState): String {
 @Composable
 internal fun sshSummary(state: SettingsUiState): String = when (val n = state.sshHosts.size) {
     0 -> stringResource(R.string.settings_hub_ssh_none)
-    1, 2 -> state.sshHosts.joinToString(", ") { it.alias }
+    1, 2 -> listJoin(state.sshHosts.map { it.alias })
     else -> pluralStringResource(R.plurals.settings_hub_ssh_machines, n, n)
 }
 
-/** "System theme · English": the language Locus speaks, chosen for it or the phone's. */
+/** "System theme, English": the language Locus speaks, chosen for it or the phone's. */
 @Composable
 private fun appearanceSummary(theme: ThemeMode?): String {
     // The app's own language where one was chosen, else the phone's; one Locus doesn't have reads "Same as phone".
@@ -115,7 +122,7 @@ private fun appearanceSummary(theme: ThemeMode?): String {
         ThemeMode.DARK -> stringResource(R.string.settings_hub_theme_dark)
         else -> stringResource(R.string.settings_hub_theme_system)
     }
-    return summaryJoin(themeText, languageSummaryText(language))
+    return listJoin(themeText, languageSummaryText(language))
 }
 
 /** Locus's version name, for About. */

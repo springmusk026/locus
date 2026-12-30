@@ -1,11 +1,11 @@
 package dev.locus.feature.settings
 
 import dev.locus.core.designsystem.ChoiceRow
+import dev.locus.core.designsystem.ShapedIcon
 import dev.locus.core.designsystem.disclosureTurn
 import androidx.annotation.StringRes
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.SettingsLinkIn
 import androidx.compose.animation.AnimatedVisibility
@@ -30,7 +30,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import dev.locus.core.designsystem.Accent
-import dev.locus.core.designsystem.AccentTile
 import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.ListRow
@@ -121,12 +120,12 @@ private fun RememberedCard(rules: List<RememberedApproval>, onRevoke: (String) -
         }
         rules.forEach { rule ->
             piece {
-                val (accent, icon) = accentFor(rule.tool)
+                val icon = accentFor(rule.tool).second
                 ListRow(
                     title = rememberedTitle(LocalResources.current, rule),
                     subtitle = rememberedSubtitle(LocalResources.current, rule, System.currentTimeMillis()),
                     titleMaxLines = 2,
-                    leading = { AccentTile(accent, icon, size = IconSize.tile) },
+                    leading = { ShapedIcon(icon) },
                     trailing = {
                         TextButton(onClick = {
                             onRevoke(rule.id)
@@ -294,7 +293,7 @@ private fun PermissionGroup(accent: Accent, tools: List<ToolRow>, onSetPolicy: (
             modifier = Modifier.settingAnchor(Setting.tools(accent)),
             subtitle = policySummary(tools.size, counts),
             onClick = { expanded = !expanded },
-            leading = { AccentTile(accent, accentFor(tools.first().name).second, size = IconSize.tile) },
+            leading = { ShapedIcon(accentFor(tools.first().name).second) },
             trailing = {
                 Icon(
                     LocusIcons.Disclosure,

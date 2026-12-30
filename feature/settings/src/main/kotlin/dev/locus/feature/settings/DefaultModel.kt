@@ -82,7 +82,8 @@ private fun ModelSurface(name: String, provider: ProviderConfig? = null, button:
     Text(name, Modifier.padding(top = Spacing.xs).semantics { heading() }, style = LocusType.bigValue.directedBy(name), color = MaterialTheme.colorScheme.onPrimaryContainer)
     if (provider != null) {
         Row(Modifier.padding(top = Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
-            ProviderBadge(provider.name, provider.baseUrl, provider.format == ApiFormat.ON_DEVICE, size = IconSize.large)
+            // The model's own logo where it has one (Claude's star), as this is about the model.
+            ProviderBadge(provider.name, provider.baseUrl, provider.format == ApiFormat.ON_DEVICE, size = IconSize.large, model = provider.model)
             Text(providerName(provider.name), Modifier.padding(start = Spacing.sm), style = LocusType.rowTitle, color = MaterialTheme.colorScheme.onPrimaryContainer)
         }
     }
