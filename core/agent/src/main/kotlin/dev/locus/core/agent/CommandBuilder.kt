@@ -12,8 +12,16 @@ internal class SimpleCommand(
     val writes: Boolean = false,
     /** One of the words has braces that the shell turns into more words ([BraceReader]). */
     val braces: Boolean = false,
+    /** The innermost `( … )` it is in; null outside one. */
+    val group: ShellGroup? = null,
 ) {
     private val bodies = mutableListOf<String?>()
+
+    /** The `$(…)` and the like in its words and redirections: the group each one's commands are in. */
+    var substitutions: List<ShellGroup> = emptyList()
+        private set
+
+    fun holding(groups: List<ShellGroup>) = apply { substitutions = groups }
 
     /** Adds the body of one of its here-documents ([HereBody.program]: null when the shell expands it). */
     fun hereDoc(body: String?) {
@@ -31,7 +39,7 @@ internal class SimpleCommand(
  * Collects [ShellLexer]'s words into simple commands: the current word, the redirection or here-document
  * delimiter it is, and the patterns of a `case` (`a|b)`, `*)`), which are matched, not run.
  */
-internal class CommandBuilder {
+internal class CommandBuilder(var group: ShellGroup? = null) {
     val commands = mutableListOf<SimpleCommand>()
     val word = StringBuilder()
     var inWord = false
@@ -52,6 +60,9 @@ internal class CommandBuilder {
 
     private var words = mutableListOf<String>()
     private var redirects = mutableListOf<String>()
+
+    /** The groups of the substitutions read into the current command. */
+    val substitutions = mutableListOf<ShellGroup>()
 
     /** After `<<`: the next word is a here-document's delimiter. */
     fun expectsDelimiter(c: Char): Boolean = hereTabs != null && !inWord && ShellWords.delimiterChar(c)
@@ -135,7 +146,8 @@ internal class CommandBuilder {
     private fun finish() {
         redirectNext = false
         hereTabs = null
-        if (words.isNotEmpty() || redirects.isNotEmpty() || inputs > 0) commands += SimpleCommand(words, redirects, inputs, writes, braces.expands)
+        if (words.isNotEmpty() || redirects.isNotEmpty() || inputs > 0) commands += SimpleCommand(words, redirects, inputs, writes, braces.expands, group).holding(substitutions.toList())
+        substitutions.clear()
         words = mutableListOf()
         redirects = mutableListOf()
         inputs = 0

@@ -94,6 +94,8 @@ class WorkspaceRepository @Inject constructor(
         // Never through a link a Linux program left at the name or on the way (Workspace.write).
         context.contentResolver.openInputStream(uri)?.use { input -> workspace.write(target) { input.copyTo(it) } }
             ?: throw EngineStateException(EngineText.Res(R.string.data_workspace_read_failed), "Could not read the selected file.")
+        // The user's own file, whatever was at this path before.
+        workspace.origins.replaced(workspace.originKey(target), origin = null)
         workspace.relative(target)
     }
 

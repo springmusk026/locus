@@ -366,8 +366,8 @@ internal class HomeActions(
     val onPinChats: (Collection<String>, Boolean) -> Unit = { _, _ -> },
     /** The chats to export, as files are made from them; locked ones this session hasn't unlocked never come back. */
     val exportChats: suspend (List<String>) -> List<ChatToExport> = { emptyList() },
-    /** Saves an export into the workspace and returns its path; null where saving isn't offered. */
-    val onSaveExport: (suspend (name: String, file: java.io.File) -> String)? = null,
+    /** Saves a chat's export into the workspace and returns its path; null where saving isn't offered. */
+    val onSaveExport: (suspend (id: String, name: String, file: java.io.File) -> String)? = null,
     /** Of these chats, those an export may still hand on now (a lock may have come on while the files were made). */
     val exportable: (Collection<String>) -> Set<String> = { it.toSet() },
     /** A chat's "Add to home screen" (docs/design/android-bridge.md); null where it isn't offered. */

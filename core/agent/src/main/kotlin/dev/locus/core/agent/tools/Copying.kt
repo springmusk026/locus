@@ -146,18 +146,20 @@ internal class Copying(private val ws: Workspace, private val c: ConnectedFiles?
             return
         }
         makeFolder(TransferEnd(null, to.file!!.parentFile))
-        open().use { input -> writeNew(to) { input.copyTo(it) } }
+        // Again for each file: one can be marked after the folder's records were copied ([Transfers.carry]).
+        val origin = if (from.file == null || ws.contains(from.file)) ws.origins.of(ws.originKey(from)) else null
+        open().use { input -> writeNew(to, origin) { input.copyTo(it) } }
         if (from.file != null) copyMode(from.file, to.file)
     }
 
-    private fun writeNew(to: TransferEnd, write: (java.io.OutputStream) -> Unit) {
+    private fun writeNew(to: TransferEnd, origin: dev.locus.core.agent.FileOrigin?, write: (java.io.OutputStream) -> Unit) {
         val file = to.file!!
         if (!ws.contains(file)) {
             file.outputStream().use(write)
             return
         }
         try {
-            ws.write(file, createNew = true) { out ->
+            ws.write(file, createNew = true, origin = origin) { out ->
                 made += to
                 write(out)
             }

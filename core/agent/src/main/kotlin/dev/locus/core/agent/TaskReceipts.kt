@@ -316,6 +316,9 @@ object TaskReceipts {
 
         /** The user's own chats read back, ones that had read outside content ([EarlierChats.SOURCE]). */
         EARLIER_CHATS("earlier chats"),
+
+        /** Workspace files that came from outside ([FileOrigin]). */
+        FILES("files from outside"),
         ;
 
         companion object {
@@ -327,12 +330,13 @@ object TaskReceipts {
                 source.startsWith("mcp_") || source.startsWith("connector_") -> CONNECTORS
                 source.startsWith("email_") -> EMAIL
                 source.startsWith("github_") -> GITHUB
-                source == "run_command" || source.startsWith("linux_") -> COMMAND_OUTPUT
+                source == "run_command" || source.startsWith("linux_") || FileOrigin.isOwnOutput(source) -> COMMAND_OUTPUT
                 source.startsWith("ssh_") -> REMOTE_MACHINES
                 SubagentTools.isAgentTool(source) || source == "a helper's report" -> HELPER_REPORTS
                 source.startsWith(dev.locus.core.agent.home.MemoryTrust.SOURCE_PREFIX) -> MEMORY_NOTES
                 source == QuotedReplies.SOURCE -> QUOTED_REPLIES
                 source == EarlierChats.SOURCE -> EARLIER_CHATS
+                source.startsWith(FileOrigin.SOURCE_PREFIX) -> FILES
                 else -> null
             }
 

@@ -118,7 +118,7 @@ Status: unreleased (#840), *not yet tried on a phone*. Tests: `ClockToolsTest` (
 
 The user's own Ask or Deny for the tool applies everywhere. Locus can't check that a call in a plain chat is what the user meant; it is what the model made of their words, with nothing else read. A proposed timer runs from the approval, and a proposed alarm is for the next time the clock shows that hour.
 
-What counts as outside content is taint's list, unchanged. A file read with `read_file`, one in a connected folder included, isn't on it.
+What counts as outside content is taint's list, unchanged. A file read with `read_file`, one in a connected folder included, is on it only when Locus knows the file came from outside ([taint](taint.md#files-from-outside)).
 
 **What Locus says.** "Asked Clock for a timer of 10 minutes.", never that it is set or will ring, and the result tells the model the same. The step in the chat shows the length or time, that Android doesn't tell Locus whether Clock set it, and **Open Clock** (`ACTION_SHOW_TIMERS`, `ACTION_SHOW_ALARMS`).
 

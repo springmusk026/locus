@@ -599,6 +599,64 @@ class ConnectedFoldersTest {
         assertEquals("No matches.", search("path" to "folders/vault", "glob" to "*.none"))
     }
 
+    // ---- Files from outside (docs/design/taint.md)
+
+    private val docs = FileOrigin.of(FileOrigin.Kind.CONNECTOR, "docs")
+    private fun origin(path: String) = ws.origins.of(ws.connected!!.target(path)?.originKey ?: path)
+
+    private suspend fun tainted(name: String, vararg args: Pair<String, String>): ToolResult =
+        withContext(ToolCallContext("chat", "call", 0, null, run = RunScope(taint = TaintSeed(setOf("web_read"), emptySet())))) {
+            tools[name]!!.execute(JsonObject(args.associate { (k, v) -> k to JsonPrimitive(v) }))
+        }
+
+    @Test
+    fun `a file from outside keeps its mark in, within and out of a connected folder`() = runTest {
+        ws.write(File(ws.base, "in/a.md"), createNew = true, origin = docs) { it.write("one\n".toByteArray()) }
+        run("copy_path", "from" to "in", "to" to "folders/vault/in")
+        assertEquals(docs, origin("folders/vault/in/a.md"))
+        val read = run("read_file", "path" to "folders/vault/in/a.md").content
+        assertEquals("a file sent by the connector docs", Taint.sourceName("read_file", read))
+        assertTrue(UntrustedContent.isMarked(run("search_files", "pattern" to "one", "path" to "folders/vault").content))
+
+        run("move_path", "from" to "folders/vault/in/a.md", "to" to "folders/vault/in/b.md")
+        assertEquals(listOf(null, docs), listOf("folders/vault/in/a.md", "folders/vault/in/b.md").map(::origin))
+        run("move_path", "from" to "folders/vault/in/b.md", "to" to "folders/vault/c.md")
+        assertEquals(listOf(null, docs), listOf("folders/vault/in/b.md", "folders/vault/c.md").map(::origin))
+        // The whole connected folder, by its top.
+        run("copy_path", "from" to "folders/vault", "to" to "all")
+        assertEquals(docs, ws.origins.of("all/c.md"))
+        run("move_path", "from" to "folders/vault/c.md", "to" to "back.md")
+        assertEquals(listOf(null, docs), listOf(origin("folders/vault/c.md"), ws.origins.of("back.md")))
+    }
+
+    @Test
+    fun `a delete in a connected folder and its restore take the mark along`() = runTest {
+        ws.origins.mark(ws.connected!!.target("folders/vault/a.md")!!.originKey, docs)
+        vault("a.md").writeText("theirs")
+        run("delete_path", "path" to "folders/vault/a.md")
+        assertNull(origin("folders/vault/a.md"))
+        run("write_file", "path" to "folders/vault/a.md", "content" to "mine")
+        assertNull(origin("folders/vault/a.md"))
+        ws.restore(ws.trashEntries().single().id)
+        assertEquals("theirs", vault("a.md").readText())
+        assertEquals(docs, origin("folders/vault/a.md"))
+        ws.restore(ws.trashEntries().single().id)
+        assertEquals("mine", vault("a.md").readText())
+        assertNull(origin("folders/vault/a.md"))
+    }
+
+    @Test
+    fun `writes in a connected folder follow the run that makes them`() = runTest {
+        tainted("write_file", "path" to "folders/vault/a.md", "content" to "one")
+        assertEquals("a file written after reading web_read", origin("folders/vault/a.md")?.label)
+        run("edit_file", "path" to "folders/vault/a.md", "old_text" to "one", "new_text" to "two")
+        assertEquals(FileOrigin.Kind.WRITTEN, origin("folders/vault/a.md")?.kind)
+        run("write_file", "path" to "folders/vault/a.md", "content" to "three")
+        assertNull(origin("folders/vault/a.md"))
+        tainted("edit_file", "path" to "folders/vault/a.md", "old_text" to "three", "new_text" to "four")
+        assertEquals(FileOrigin.Kind.WRITTEN, origin("folders/vault/a.md")?.kind)
+    }
+
     @Test
     fun `names follow the rules`() {
         assertNull(ConnectedFolders.nameProblem("vault", emptyList()))

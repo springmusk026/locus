@@ -670,10 +670,7 @@ private class Save(browser: AgentBrowser, private val workspace: Workspace) : Br
             ?: SavePaths.default(url, format, java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.ROOT).format(java.util.Date()))
         val file = workspace.resolve(path)
         if (file.isDirectory) throw ToolException("'$path' is a folder; give a file path.")
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            // Reversible by default: an overwritten file's old contents go to the trash.
-            if (file.exists()) workspace.backup(file, dev.locus.core.agent.tools.TrashEntry.Reason.OVERWRITTEN)
-        }
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { SavePaths.prepare(workspace, file, url) }
         val what = when (format) {
             "markdown" -> {
                 // The file is the workspace's, which the model can read: no saved login's secret goes into it.

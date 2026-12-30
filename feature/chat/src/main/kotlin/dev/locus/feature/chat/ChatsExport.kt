@@ -48,7 +48,7 @@ internal fun ExportChatsSheet(
     /** Of these chats, those that may still be handed on: asked again once the files are made. */
     allowed: (Collection<String>) -> Set<String>,
     /** Copies a file into the workspace and returns its path; null where saving isn't offered. */
-    onSave: (suspend (name: String, file: File) -> String)?,
+    onSave: (suspend (id: String, name: String, file: File) -> String)?,
     onDone: () -> Unit,
     onDismiss: () -> Unit,
     /** Asks for the device unlock so the locked chats can be included; null where that isn't possible. */
@@ -142,16 +142,17 @@ private suspend fun handOn(
     chats: List<ChatToExport>,
     allowed: (Collection<String>) -> Set<String>,
     export: Export,
-    save: (suspend (name: String, file: File) -> String)?,
+    save: (suspend (id: String, name: String, file: File) -> String)?,
 ): Boolean {
     val resources = context.resources
     val made = runCatching { exportAll(context, chats, export) }.getOrNull().orEmpty()
     val ok = allowed(made.map { it.first })
-    val files = made.filter { it.first in ok }.map { it.second }
+    val kept = made.filter { it.first in ok }
+    val files = kept.map { it.second }
     when {
         files.isEmpty() -> feedback.show(resources.getString(R.string.chat_select_export_failed), Tone.Critical)
         save == null -> shareAll(context, files, export.format, feedback)
-        else -> runCatching { files.forEach { save(it.name, it) } }
+        else -> runCatching { kept.forEach { (id, file) -> save(id, file.name, file) } }
             .onSuccess { feedback.show(resources.getQuantityString(R.plurals.chat_select_saved, files.size, files.size), Tone.Live) }
             .onFailure { feedback.show(resources.getString(R.string.chat_share_save_failed), Tone.Critical) }
     }

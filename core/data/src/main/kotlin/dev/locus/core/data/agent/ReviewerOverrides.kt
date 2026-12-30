@@ -2,25 +2,28 @@ package dev.locus.core.data.agent
 
 import dev.locus.core.agent.ChatPolicy
 import dev.locus.core.agent.ChatScope
+import dev.locus.core.agent.RunScope
 import dev.locus.core.agent.Tool
 import dev.locus.core.agent.ToolCallContext
 import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.ToolResult
 import dev.locus.core.agent.Taint
 import dev.locus.core.agent.UntrustedContent
-import dev.locus.core.agent.integrations.OutboundGuard
+import dev.locus.core.agent.originOf
 import dev.locus.core.data.repository.ConversationRepository
 import dev.locus.core.data.repository.ProjectRepository
 import dev.locus.core.data.repository.SettingsRepository
 import dev.locus.core.data.repository.ToolCatalog
 import dev.locus.core.model.ApprovalDecision
 import dev.locus.core.model.AuditEntry
+import dev.locus.core.model.ChatMode
 import dev.locus.core.model.Conversation
 import dev.locus.core.model.Message
 import dev.locus.core.model.ModeNote
 import dev.locus.core.model.Part
 import dev.locus.core.model.ReviewAudit
 import dev.locus.core.model.Role
+import dev.locus.core.model.SubagentTools
 import dev.locus.core.model.ToolPolicy
 import dev.locus.core.model.runCatchingCancellable
 import kotlinx.coroutines.CancellationException
@@ -167,17 +170,18 @@ internal class ReviewerOverrides(
     private suspend fun execute(conversationId: String, block: ReviewerBlock, call: Prepared, midTask: Boolean, began: () -> Unit): ToolResult {
         update(conversationId) { it.copy(activeTool = call.tool.spec.name) }
         // At a step boundary it runs as one of the step's calls: the run's context under its own call id
-        // (its workspace changes go to this turn), with the project scope the loop set. Idle, as before,
-        // in the chat's project; in a chat that read outside content or private data, what it sends to the
-        // user's channels goes link-safe, as that run's would ([OutboundGuard.forCall]).
+        // (its workspace changes go to this turn), with the project scope the loop set. Idle, in the chat's
+        // project and with what the chat has read ([idle]), as a run of its own would start.
         val callContext = if (midTask) coroutineContext[ToolCallContext]?.forCall(block.callId) else null
         return try {
             runCatchingCancellable {
                 // Read inside, so a failed or cancelled history read still offers the card again ([run]) and clears the tool.
-                val context = callContext ?: (ChatScope.element(projects.scopeOf(call.conversation)) + idleGuard(conversationId))
+                val context = callContext ?: idle(conversationId, block, call)
                 withContext(context) {
                     began()
-                    call.tool.execute(call.args)
+                    val result = call.tool.execute(call.args)
+                    result.savedTo?.let { path -> tools.outputSpill.originOf(call.tool.spec.name, call.args, result.content)?.let { tools.outputSpill.remember(path, it) } }
+                    result
                 }
             }.getOrElse(::failedResult)
         } finally {
@@ -186,12 +190,17 @@ internal class ReviewerOverrides(
     }
 
     /**
-     * The link-safe guard for a call run on an idle chat, from the chat's history as [AgentRunner.forChannels] reads
-     * it: one trusting the hosts the user named or set up, when the chat read outside content or private data.
+     * The context for a call run on an idle chat, from the chat's history as [AgentRunner.forChannels] reads it: what
+     * the chat has read counts for the files it writes, the notes it saves and what it sends to the user's channels
+     * ([dev.locus.core.agent.integrations.OutboundGuard.forCall]), as in a run of that chat. Its changes belong to no turn. A call that starts or waits for helpers
+     * gets only the project: those work during a turn, with that turn's limits.
      */
-    private suspend fun idleGuard(conversationId: String): CoroutineContext {
+    private suspend fun idle(conversationId: String, block: ReviewerBlock, call: Prepared): CoroutineContext {
         val reads = ChatReads.of(conversationId, conversations, settings, tools)
-        return if (reads.tainted) OutboundGuard.ForChat(OutboundGuard(reads.trusted)) else EmptyCoroutineContext
+        val scope = projects.scopeOf(call.conversation)
+        val run = RunScope(readOnly = ChatMode.of(call.conversation?.disabledTools.orEmpty()) == ChatMode.READ_ONLY, taint = reads.seed(), project = scope)
+        val context = ToolCallContext(conversationId, block.callId, depth = 0, reviewer = null, run = run)
+        return ChatScope.element(scope) + if (call.tool.spec.name in DURING_A_TURN) EmptyCoroutineContext else context
     }
 
     /** The audit log's row for the override: the user's approval over the reviewer's deny. */
@@ -215,6 +224,9 @@ internal class ReviewerOverrides(
     private companion object {
         /** How much of the result the audit log keeps. */
         const val AUDIT_PREVIEW_CHARS = 500
+
+        /** The helper tools that work only during a chat turn, whose limits the helpers get. */
+        val DURING_A_TURN = setOf(SubagentTools.SPAWN, SubagentTools.SEND, SubagentTools.WAIT)
     }
 }
 

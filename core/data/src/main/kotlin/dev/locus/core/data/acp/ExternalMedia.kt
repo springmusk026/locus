@@ -1,5 +1,6 @@
 package dev.locus.core.data.acp
 
+import dev.locus.core.agent.FileOrigin
 import dev.locus.core.agent.tools.Workspace
 import dev.locus.core.data.acp.AcpConnection.Companion.long
 import dev.locus.core.data.acp.AcpConnection.Companion.obj
@@ -145,6 +146,9 @@ internal fun AcpUpdate.savedBy(media: ExternalMediaSink?, chatId: String): AcpUp
 
 private val AcpToolContent.inline get() = this is AcpToolContent.File && file.inline
 
+/** What Locus remembers of a file in `inbox/agents/` (docs/design/taint.md, "Files from outside"). */
+private val FROM_AGENT = FileOrigin.of(FileOrigin.Kind.AGENT)
+
 /**
  * Saves what agents send into the workspace's `inbox/agents/<chat>/`, where Locus's viewer opens it and
  * other apps get it through the workspace's DocumentsProvider, as with the files Locus's own agent sends.
@@ -159,7 +163,7 @@ class WorkspaceMediaSink(private val workspace: Workspace, private val maxBytes:
         return runCatching {
             val dir = workspace.resolveStored(chatFolder(chatId))
             val target = unique(dir, safeName(file.name))
-            workspace.write(target) { it.write(bytes) }
+            workspace.write(target, origin = FROM_AGENT) { it.write(bytes) }
             file.copy(path = workspace.stored(target), stored = true, size = bytes.size.toLong(), data = null, text = null)
         }.getOrElse { file.copy(data = null, text = null) }
     }
@@ -341,7 +345,7 @@ class AgentFileResolver(private val workspace: Workspace, private val paths: Lin
                 // Read without following a link swapped in since [paths] checked it (#542), and capped as it's read.
                 val root = paths.rootOf(real) ?: throw IOException("$path isn't in Linux")
                 runCatching {
-                    workspace.write(copy) { out ->
+                    workspace.write(copy, origin = FROM_AGENT) { out ->
                         NoFollowFiles.readStream(root, real) { input -> if (!BoundedRead.copyAtMost(input, out, maxBytes)) throw IOException("$path grew too large") }
                     }
                 }.onFailure { copy.delete() }.getOrThrow()

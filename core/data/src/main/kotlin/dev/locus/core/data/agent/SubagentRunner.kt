@@ -363,6 +363,7 @@ class SubagentRunner @Inject constructor(
             state,
             write = {
                 // Never through a link a Linux program left at the name or on the way (Workspace.writeText).
+                workspace.origins.mark(workspace.originKey(file), dev.locus.core.agent.FileOrigin.result("helper", local = false))
                 workspace.writeText(file, "# ${state.label} report\n\n$report\n")
                 path
             },

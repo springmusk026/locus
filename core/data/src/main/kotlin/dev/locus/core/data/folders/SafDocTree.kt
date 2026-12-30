@@ -91,17 +91,28 @@ class SafDocTree(
 
     /** Document ids are only comparable within one provider; it answers for a document only when that is in the granted tree. */
     override fun mayHold(other: DocTree): Boolean {
-        if (other !is SafDocTree || other.treeUri.authority != treeUri.authority) return false
         return try {
-            other.rootId == rootId || resolver.query(docUri(other.rootId), PROJECTION, null, null, null)?.use { it.moveToFirst() } == true
-        } catch (_: SecurityException) {
-            false
+            holdsTop(other) == true
         } catch (_: DocTreeException) {
             // No such folder any more: the move or copy itself says so.
             false
         } catch (@Suppress("TooGenericExceptionCaught", "SwallowedException") e: RuntimeException) {
             // It didn't answer the question: treated as if one were in the other.
             true
+        }
+    }
+
+    override fun holds(other: DocTree): Boolean? = runCatching { holdsTop(other) }.getOrNull()
+
+    /** Whether [other]'s top is in this tree; null when the storage app gives no answer. Failures other than its refusal are thrown. */
+    private fun holdsTop(other: DocTree): Boolean? {
+        if (other !is SafDocTree || other.treeUri.authority != treeUri.authority) return false
+        return try {
+            val found = other.rootId == rootId || resolver.query(docUri(other.rootId), PROJECTION, null, null, null)?.use { it.moveToFirst() } == true
+            // It refuses a document outside the tree; nothing, or an empty listing, says neither.
+            if (found) true else null
+        } catch (_: SecurityException) {
+            false
         }
     }
 

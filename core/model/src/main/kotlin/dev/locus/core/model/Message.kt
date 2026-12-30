@@ -76,6 +76,11 @@ sealed interface Part {
         /** What the summarised part had read from outside (core/agent `Taint`): a run that starts here is tainted by it. */
         val untrustedSources: List<String> = emptyList(),
         /**
+         * Those of [untrustedSources] that count for files written after it (core/agent `Taint.outsideFor`): the workspace's
+         * own output doesn't. Null on checkpoints written before it was kept, where all of them do.
+         */
+        val outsideSources: List<String>? = null,
+        /**
          * Summarise from here (docs/design/rewind.md): the id of the first message of the model's context this
          * summary stands in for. The messages before it stay in the model's context word for word; null when the
          * summary stands in for everything before it, as every checkpoint did before.

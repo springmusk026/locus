@@ -275,13 +275,14 @@ internal fun sharePng(context: Context, file: File, feedback: LocusFeedback) {
 /**
  * Copies an export into the workspace's exports folder (Share's "Save to workspace"), under a name not yet taken,
  * never through a link a Linux program left at the name or on the way; returns its workspace path. Every chat's.
+ * [origin]: what the chat had read, which the workspace remembers with the file ([dev.locus.core.data.agent.originOf]).
  */
-internal suspend fun saveChatExport(files: dev.locus.core.agent.tools.Workspace, name: String, source: File): String = withContext(Dispatchers.IO) {
+internal suspend fun saveChatExport(files: dev.locus.core.agent.tools.Workspace, name: String, source: File, origin: dev.locus.core.agent.FileOrigin?): String = withContext(Dispatchers.IO) {
     val stem = name.substringBeforeLast('.')
     val extension = name.substringAfterLast('.', "")
     var target = files.resolve("exports/$name")
     var n = 2
     while (dev.locus.core.model.FileTrees.exists(target)) target = files.resolve("exports/$stem (${n++}).$extension")
-    files.write(target) { out -> source.inputStream().use { it.copyTo(out) } }
+    files.write(target, createNew = true, origin = origin) { out -> source.inputStream().use { it.copyTo(out) } }
     files.relative(target)
 }
