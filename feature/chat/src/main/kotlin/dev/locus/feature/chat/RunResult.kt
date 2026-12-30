@@ -60,7 +60,7 @@ internal fun runResult(resources: Resources, item: ChatItem.Receipt): RunResult 
         files = filesChanged(resources, r.files),
         rest = listOfNotNull(
             // Only where Locus saw everything that ran.
-            resources.getString(R.string.chat_result_no_tests).takeIf { untested && !r.checksUnknown && r.outcome == TaskOutcome.DONE },
+            resources.getString(R.string.chat_result_no_tests).takeIf { untested && !r.checksUnknown && !item.testedBefore && r.outcome == TaskOutcome.DONE },
             r.workflow?.takeIf { it.checks.isNotEmpty() }?.let { w -> resources.getQuantityString(R.plurals.chat_receipt_summary_workflow_checks, w.checks.size, w.passed, w.checks.size) },
             receiptCost(resources, r).takeIf { r.cost != null },
         ),

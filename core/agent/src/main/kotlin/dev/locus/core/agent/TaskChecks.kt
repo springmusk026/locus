@@ -1,6 +1,7 @@
 package dev.locus.core.agent
 
 import dev.locus.core.model.AuditEntry
+import dev.locus.core.model.CheckFolder
 import dev.locus.core.model.CommandCalls
 import dev.locus.core.model.DiscoveryTools
 import dev.locus.core.model.Message
@@ -83,7 +84,7 @@ internal object TaskChecks {
                 uncertain = o.verdict == Verification.Verdict.UNCERTAIN,
                 tests = o.tests.takeUnless { r.cut },
                 scope = r.command?.let(Verification::scope),
-                place = "${o.host.orEmpty()}:${CommandCalls.argument(r.args, "cwd") ?: WORKSPACE}",
+                place = "${o.host.orEmpty()}:${CheckFolder.of(r.command.orEmpty(), CommandCalls.argument(r.args, "cwd"))}",
                 inChat = r.inChat,
             )
         }
@@ -105,7 +106,6 @@ internal object TaskChecks {
 
     /** A rule's command runs as run_command does. */
     private const val RULE = "run_command"
-    private const val WORKSPACE = "/workspace"
 
     /** The audit log keeps this much of a result (`AgentLoop`). */
     private const val KEPT = 500

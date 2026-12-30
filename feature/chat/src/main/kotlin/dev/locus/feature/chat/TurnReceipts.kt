@@ -27,9 +27,9 @@ internal fun turnReceipts(ended: List<TaskReceipt>, hasReply: Boolean, hasFiles:
     val last = ended.lastOrNull()
     val onReply = ended.lastOrNull { it.outcome == TaskOutcome.DONE }?.takeIf { hasReply }
     val result = last != null && (hasFiles || last.didWork || files(last).isNotEmpty())
-    val items = ended.map { r ->
+    val items = ended.mapIndexed { i, r ->
         val elsewhere = if (r === last && result) hasFiles else r === onReply
-        ChatItem.Receipt("receipt:${r.taskId}", r, attached = elsewhere, files = files(r), asResult = r === last && result)
+        ChatItem.Receipt("receipt:${r.taskId}", r, attached = elsewhere, files = files(r), asResult = r === last && result, testedBefore = ended.take(i).any { it.checks.isNotEmpty() || it.checksUnknown })
     }
     return TurnReceipts(
         onCard = items.lastOrNull()?.takeIf { hasFiles },

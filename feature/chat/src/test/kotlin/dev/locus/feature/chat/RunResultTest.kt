@@ -49,6 +49,8 @@ class RunResultTest {
     private fun result(r: TaskReceipt, changed: List<TrackedChange> = files, resources: Resources = testResources) =
         runResult(resources, ChatItem.Receipt("receipt:t", r, files = changed))
 
+    private fun result(item: ChatItem.Receipt) = runResult(testResources, item)
+
     private fun assertReads(title: String, detail: String, tone: Tone, result: RunResult) = assertEquals(Triple(title, detail, tone), Triple(result.title, result.detail, result.tone))
 
     @Test
@@ -141,6 +143,12 @@ class RunResultTest {
         assertEquals(listOf(false), shown.earlier.map { it.asResult || it.attached })
         assertTrue(shown.resultBelow)
         assertTrue(shown.last.single().attached)
+        // The run before it tested these files: the last one doesn't say that nobody did, nor that all is well.
+        val untested = receipt.copy(checks = emptyList())
+        fun reads(vararg before: TaskReceipt) = result(turnReceipts(before.toList() + untested, hasReply = true, hasFiles = true) { files }.onCard!!)
+        assertReads("3 files changed", "Done in 5m 12s", Tone.Neutral, reads(parked))
+        assertReads("3 files changed", "Done in 5m 12s", Tone.Neutral, reads(untested.copy(taskId = "p", checksUnknown = true)))
+        assertReads("3 files changed", "Done in 5m 12s · no tests run", Tone.Neutral, reads(untested.copy(taskId = "p")))
         // A plain answer: no result, one quiet fact beside the reply.
         val answer = turnReceipts(listOf(receipt.copy(files = 0, checks = emptyList())), hasReply = true, hasFiles = false) { emptyList() }
         assertFalse(answer.resultBelow || answer.last.single().asResult)

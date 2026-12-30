@@ -53,6 +53,14 @@ class TaskChecksTest {
     }
 
     @Test
+    fun `a pass in one folder doesn't clear a failure in another`() {
+        fun state(first: String, then: String) = receipt(Step("run_command", first, bad, error = true), Step("run_command", then, ok)).checkEnds.single().state
+        assertEquals(CheckState.UNCLEAR, state("cd web && pytest", "cd api && pytest"))
+        assertEquals(CheckState.UNCLEAR, state("cd web && pytest", "pytest"))
+        assertEquals(CheckState.PASSED, state("cd web && pytest", "cd /workspace/web/ && pytest"))
+    }
+
+    @Test
     fun `a helper's and a rule's checks count, in the order they ran`() {
         val failed = receipt(spawn, audit = listOf(entry("h1", "pytest", ok, 20), entry("h2", "pytest", bad, 30)))
         assertEquals(listOf(CheckState.FAILED), failed.checkEnds.map { it.state })

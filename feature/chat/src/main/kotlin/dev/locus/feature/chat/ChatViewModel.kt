@@ -235,7 +235,8 @@ sealed interface ChatItem {
      * the top of the turn's changed files ([Changes.result]), or for a plain answer beside the reply
      * ([Assistant.receipt]). Otherwise it's a row of its own: a result when it ran checks, else a quiet line.
      * [files]: all the run changed, undone ones too, in whichever part of the chat they stand. [asResult]: the run did work and is its turn's last, so it's a result. [current]: the chat's latest run, whose result may be filled
-     * with its state's colour; an earlier one's stays quiet.
+     * with its state's colour; an earlier one's stays quiet. [testedBefore]: an earlier run of the turn, whose files stand here
+     * too, ran checks or may have, so this one can't say that nothing was tested.
      */
     data class Receipt(
         override val key: String,
@@ -244,6 +245,7 @@ sealed interface ChatItem {
         val files: List<dev.locus.core.data.repository.TrackedChange> = emptyList(),
         val asResult: Boolean = receipt.didWork,
         val current: Boolean = true,
+        val testedBefore: Boolean = false,
     ) : ChatItem {
         /** The changes card it links to (the first turn that changed files). */
         val changesKey: String? get() = receipt.changeTurns.firstOrNull()?.let { "$it:changes" }
