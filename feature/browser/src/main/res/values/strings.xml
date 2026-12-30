@@ -44,6 +44,8 @@
     <string name="browser_control_agent_title">Locus is browsing</string>
     <string name="browser_control_agent_message">Take over to scroll, type or sign in yourself. Locus waits until you hand back.</string>
     <string name="browser_control_agent_take_over">Take over</string>
+    <string name="browser_security_secure">Secure connection</string>
+    <string name="browser_security_not_secure">Not secure: others on the network can read what you send here.</string>
 
     <!-- Hand back sheet -->
     <string name="browser_handback_title">Hand back to Locus?</string>

@@ -14,6 +14,7 @@ import dev.locus.core.browser.LoginOffer
 import dev.locus.core.browser.PendingDialog
 import dev.locus.core.browser.TabInfo
 import dev.locus.core.screenshot.ScreenshotTest
+import dev.locus.core.screenshot.Variant
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -28,6 +29,7 @@ import androidx.compose.ui.Modifier
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
 import org.junit.Test
+import org.robolectric.annotation.Config
 
 /**
  * The full-screen browser's chrome and states. The page itself is a WebView, which can't be created
@@ -52,7 +54,9 @@ class BrowserScreenshots : ScreenshotTest() {
         startHandBack: String? = null,
         startDetails: String? = null,
         startClear: Boolean = false,
-    ) = snap(name) {
+        heightDp: Int = 780,
+        variants: List<Variant> = Variant.look,
+    ) = snap(name, heightDp, variants) {
         BrowserScreen(ui, BrowserActions(onBack = {}), startEditing = startEditing, startHandBack = startHandBack, startDetails = startDetails, startClear = startClear)
     }
 
@@ -61,7 +65,7 @@ class BrowserScreenshots : ScreenshotTest() {
      * on a menu-like surface rather than in its popup, which Robolectric doesn't finish drawing.
      */
     @Test
-    fun menu() = snap("browser-menu", heightDp = 480) {
+    fun menu() = snap("browser-menu", heightDp = 540, variants = Variant.look) {
         Box(Modifier.fillMaxSize().padding(Spacing.lg), contentAlignment = Alignment.TopEnd) {
             Surface(shape = MaterialTheme.shapes.extraSmall, color = MaterialTheme.colorScheme.surfaceContainer, shadowElevation = Spacing.xs) {
                 Column(Modifier.widthIn(max = Sizes.readable).width(IntrinsicSize.Max).padding(vertical = Spacing.sm)) {
@@ -133,6 +137,16 @@ class BrowserScreenshots : ScreenshotTest() {
 
     /** Locus is acting on the page: watch-only, with Take over. */
     @Test fun agentBrowsing() = shot("browser-agent-browsing", BrowserUi(page, agentRunning = true))
+
+    @Test
+    @Config(qualifiers = "+ar")
+    fun arabic() = shot("browser-ar", BrowserUi(page.copy(userControl = true, agentWaiting = true), agentRunning = true), variants = listOf(Variant.Light360, Variant.Font200))
+
+    @Test
+    fun landscape() = shot("browser-landscape", BrowserUi(page, agentRunning = true), heightDp = 360, variants = listOf(Variant.Light700))
+
+    @Test
+    fun wide() = shot("browser-wide", BrowserUi(page.copy(handoffReason = "Sign in to Booking.com, then tap Done."), agentRunning = true), variants = Variant.wide)
 
     @Test fun userInControl() = shot("browser-takeover", BrowserUi(page.copy(userControl = true), agentRunning = true))
 

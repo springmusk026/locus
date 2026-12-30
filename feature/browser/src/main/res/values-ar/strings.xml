@@ -42,6 +42,8 @@
     <string name="browser_control_agent_title">يتصفح Locus الآن</string>
     <string name="browser_control_agent_message">تولَّ التحكم للتمرير أو الكتابة أو تسجيل الدخول بنفسك. ينتظر Locus إلى أن تعيد التحكم إليه.</string>
     <string name="browser_control_agent_take_over">تولّي التحكم</string>
+    <string name="browser_security_secure">اتصال آمن</string>
+    <string name="browser_security_not_secure">غير آمن: يمكن للآخرين على الشبكة قراءة ما ترسله هنا.</string>
 
     <string name="browser_handback_title">هل تريد إعادة التحكم إلى Locus؟</string>
     <string name="browser_handback_message">يتابع Locus من هذه الصفحة. ما كتبتَه في الصفحة يبقى مخفيًا عنه.</string>

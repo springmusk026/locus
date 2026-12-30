@@ -35,6 +35,8 @@
     <string name="browser_control_agent_title">Locus está navegando</string>
     <string name="browser_control_agent_message">Toma el control para desplazarte, escribir o iniciar sesión tú mismo. Locus espera hasta que se lo devuelvas.</string>
     <string name="browser_control_agent_take_over">Tomar control</string>
+    <string name="browser_security_secure">Conexión segura</string>
+    <string name="browser_security_not_secure">No es seguro: otros en la red pueden leer lo que envíes aquí.</string>
     <string name="browser_handback_title">¿Devolver el control a Locus?</string>
     <string name="browser_handback_message">Locus continúa desde esta página. Lo que escribiste en la página se mantiene oculto para él.</string>
     <string name="browser_handback_confirm">Devolver</string>
