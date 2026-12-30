@@ -407,7 +407,17 @@ A field that shows a secret (an API key, a password, a token) makes its window s
 
 ### Approval cards
 
-Whoever is asked for a yes sees what will happen, every reason and every warning first. One set of parts (core/ui `ApprovalParts.kt`) draws every approval, a coding agent's included: `ApprovalHeader` (the tool's tile and the action as title), `ApprovalBody`, `ApprovalCommand`, `ApprovalReasons` (one caution line per reason), `DenyButton` and `AnswersLayout`. Don't build a second card.
+Whoever is asked for a yes sees what will happen, every reason and every warning first. One set of parts (core/ui `ApprovalFrame.kt`, `ApprovalParts.kt`) draws every approval, a coding agent's and voice mode's included. Don't build a second card. From the top (look C, chosen by the owner from pictures, 2026-12-30):
+
+| Part | What it holds |
+|---|---|
+| `ApprovalFrame` | The amber `StateSurface`, and what scrolls in a place of limited height (`pinned`): what is asked and Details do, the answers don't |
+| `ApprovalHeader` | The tool's icon in its shape, who asks, and the action as title |
+| `ApprovalBody`, `ApprovalCommand`, `ApprovalReasons` | The rest of the action, the command, and a caution line for each reason |
+| `AllowFor` | How long to allow it, as a `ChoiceRow`, with a line that says what the chosen one allows |
+| `ApprovalButtons` | Deny and Allow as `JoinedButtons`, side by side at every size. Until all of what is asked has been in view (`AskedInView`), Allow is **Show the rest** |
+
+The rules behind it are in [what the card says](approvals-waiting.md#what-the-card-says).
 
 - No `maxLines`, no ellipsis, no reasons joined into one line. The container scrolls.
 - The title names the action, not "Allow this?"; that is only for a line too long to be a title.
