@@ -98,6 +98,26 @@ class HomePagesTest {
     }
 
     @Test
+    fun `Home at its top stays there when a chat starts and ends working, and otherwise keeps its place`() {
+        fun working(on: Boolean) {
+            state = state.copy(rows = rows.mapIndexed { i, row -> if (i == 0) row.copy(running = on) else row })
+            compose.waitForIdle()
+        }
+        fun projects() = compose.onNodeWithText("Projects").getUnclippedBoundsInRoot().top
+        val atTheTop = projects()
+        working(true)
+        assertTrue(projects() > atTheTop, "the working chat's card shows on top")
+        working(false)
+        assertEquals(atTheTop, projects())
+
+        compose.onNode(hasScrollToIndexAction()).performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        val left = allChatsRow()
+        working(true)
+        assertEquals(left, allChatsRow(), "nothing moves under someone reading further down")
+    }
+
+    @Test
     fun `the back gesture peeks at Home, without a search's results, and cancelling stays in All chats`() {
         compose.onNodeWithContentDescription("Search chats").performClick()
         compose.waitForIdle()
