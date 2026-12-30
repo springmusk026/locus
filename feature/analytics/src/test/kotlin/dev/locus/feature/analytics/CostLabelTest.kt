@@ -3,8 +3,12 @@ package dev.locus.feature.analytics
 import android.content.Context
 import android.content.res.Resources
 import androidx.test.core.app.ApplicationProvider
+import dev.locus.core.data.repository.AnalyticsPeriod
+import dev.locus.core.data.repository.AnalyticsReport
 import dev.locus.core.data.repository.CostEstimate
 import dev.locus.core.data.repository.CostReport
+import dev.locus.core.data.repository.TokenTotals
+import dev.locus.core.data.repository.ToolStats
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -53,6 +57,22 @@ class CostLabelTest {
         assertEquals(CostAction.TurnOn, costAction(older, catalogLoaded = false, PricesSetup.Idle))
         assertTrue(costNote(res, older) != costNote(res, charged))
         assertTrue(costNote(res, charged.copy(pricesOn = true), setup = PricesSetup.Failed)!!.startsWith("Couldn't download"))
+    }
+
+    @Test
+    fun `the smaller spends leave out the period the big number is about`() {
+        fun labels(period: AnalyticsPeriod, cost: CostReport) = otherSpends(
+            AnalyticsReport(
+                period = period, from = 0, to = 1, bucketDays = 1, buckets = emptyList(), tokens = TokenTotals(), requests = 3,
+                replyMedianMs = null, replyP95Ms = null, models = emptyList(), tools = ToolStats(), chats = emptyList(), tasks = emptyList(), taskRuns = 0, cost = cost,
+            ),
+        ).map { res.getString(it.first) }
+        val spent = CostEstimate(usd = 1.0, priced = 3)
+        val cost = CostReport(pricesOn = true, today = spent, week = spent, month = spent, period = spent)
+        assertEquals(listOf("Today", "30 days"), labels(AnalyticsPeriod.Week, cost))
+        assertEquals(listOf("Today", "7 days"), labels(AnalyticsPeriod.Month, cost))
+        // Without a priced request in the period the big number is tokens, so its spend isn't said twice.
+        assertEquals(listOf("Today", "7 days", "30 days"), labels(AnalyticsPeriod.Week, cost.copy(period = CostEstimate())))
     }
 
     @Test

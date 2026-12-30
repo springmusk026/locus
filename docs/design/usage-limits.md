@@ -11,10 +11,10 @@ The most repeated request in the December research (openai/codex#58530, Happy #2
 **Providers**, each one that needs a key or a sign-in, and a server on the user's network once it answered in the last 30 days (a model on the phone isn't listed: nothing to limit). Most spent first. For each:
 
 - **Spend in Locus**: Insights' 30-day estimate from models.dev prices, with tokens and requests; "Cost unknown" without prices.
-- **Balance**, for providers that document a balance endpoint an ordinary key may call (below). Otherwise "has no balance API for a regular key". A server on the user's network says nothing.
+- **Balance**, for providers that document a balance endpoint an ordinary key may call (below). For any other nothing is said: nobody can act on a missing balance (2026-12-30).
 - **Rate limits** the provider's last response stated, with their time ("Rate limits · As of 9:38").
 - **Limit reached**: the last time the provider refused a request for a usage or spending limit (`LlmFailure.QUOTA`), with the reset it gave. The next successful answer clears it.
-- **The ChatGPT plan** says that OpenAI doesn't share plan usage with other apps, and links to ChatGPT → Settings → Usage, as OpenAI's [errors and recovery](https://developers.openai.com/siwc/token-sharing-open-source/errors-and-recovery) page recommends for `subscription_sharing_usage_limit_exceeded`. Its `resets_at`, when a limit error carries one, is shown as "Reached at 9:10 · resets 14:00".
+- **The ChatGPT plan** says that OpenAI doesn't share plan usage with other apps, and links to ChatGPT → Settings → Usage, as OpenAI's [errors and recovery](https://developers.openai.com/siwc/token-sharing-open-source/errors-and-recovery) page recommends for `subscription_sharing_usage_limit_exceeded`. Its `resets_at`, when a limit error carries one, is shown as "Reached at 9:10" with "Resets 14:00" under it.
 
 **Coding agents** with a plan reading or a reported cost: the plan's windows with meters and resets, as [external agents](external-agents.md#plan-quota) reads them (nothing new is asked here), the reading's time, why a check failed, and what the agent said its turns cost in the last 30 days (#508). Antigravity says its plan is in its terminal; OpenCode that it uses its provider's; an agent Locus knows no way to read (a custom one) that it doesn't share its plan.
 
@@ -37,7 +37,7 @@ Added 2026-12-23 (#842): the page was built, but only Insights and the widget le
 | A coding agent's usage sheet, at the end, under its plan | That agent first |
 | A coding agent's error about a limit, between Retry and Open link | That agent first |
 
-The tightest limit is the page's one filled surface, in its state's colour; each provider and agent is a joined list under it, with what couldn't be read said in amber. The look: joined, chosen by the owner from pictures, 2026-12-30 ([design system](design-system.md#look-c-parts)).
+The tightest limit is the page's one filled surface, in its state's colour; with "Limit reached" (or "Out of balance") and when it works again, or "Closest to a limit" from 80%. A reached one ends in what to do: ChatGPT's usage page, or Settings → Models. Each provider and agent is a joined list under it; a limit has its amount beside its name, a meter, and its reset under that. What couldn't be read is said in amber, and one note at the end says where the figures come from. The look: joined, chosen by the owner from pictures, 2026-12-30 ([design system](design-system.md#look-c-parts)).
 
 Opened for a chat, the page has a **This chat** section under the headline with that provider's card (`UsageLimitsRoute.providerId`) or that coding agent's (`agentId`); the others follow as usual. When the page has nothing for the provider (a model on the phone), the section isn't shown. A coding agent is always there (`UsageLimitsInputs.chatAgent`), and with nothing read its card says why. None of the links reads anything new: they use readings Locus already has, and balances are still read only when the page opens or on Refresh.
 

@@ -150,7 +150,6 @@
     <string name="analytics_picks_row_description">%1$s elegida %2$d, %3$s elegida %4$d</string>
     <string name="analytics_updating">Actualizando…</string>
     <string name="limits_title">Uso y límites</string>
-    <string name="limits_subtitle">Gasto, saldos y límites del plan</string>
     <string name="limits_refresh">Actualizar</string>
     <string name="limits_refreshing">Actualizando</string>
     <string name="limits_open_row">Uso y límites</string>
@@ -158,12 +157,11 @@
     <string name="limits_headline_label">Más cerca de un límite</string>
     <string name="limits_section_chat">Este chat</string>
     <string name="limits_section_providers">Proveedores</string>
-    <string name="limits_providers_note">El gasto es la estimación de Locus de los últimos 30 días. Los saldos y los límites de frecuencia vienen de cada proveedor.</string>
     <string name="limits_section_agents">Agentes de código</string>
-    <string name="limits_agents_note">El plan de cada agente según la última lectura de Locus, y lo que el agente dijo que costaron sus turnos en los últimos 30 días, en su propio plan.</string>
     <string name="limits_empty_title">Aún no hay nada que mostrar</string>
     <string name="limits_empty_body">Añade un proveedor o configura un agente de código y aquí verás su gasto y sus límites.</string>
     <string name="limits_open_insights">Abrir Estadísticas</string>
+    <string name="limits_note">El gasto y los costes de los agentes son de los últimos 30 días. El gasto es la estimación de Locus; los saldos, los límites y los costes de los agentes son los que informó por última vez cada proveedor o agente.</string>
     <string name="limits_spend_unknown">Coste desconocido</string>
     <string name="limits_no_use">Sin uso en los últimos 30 días</string>
     <string name="limits_usage_line">30 días · %1$s tokens · %2$s</string>
@@ -182,7 +180,6 @@
     <string name="limits_exhausted_short">Sin saldo</string>
     <string name="limits_balance_checking">Comprobando el saldo…</string>
     <string name="limits_balance_not_checked">Saldo aún sin comprobar. Toca Actualizar para leerlo.</string>
-    <string name="limits_balance_unsupported">%1$s no tiene una API de saldo para una clave normal</string>
     <string name="limits_problem_offline">No se pudo contactar con %1$s</string>
     <string name="limits_problem_key">%1$s rechazó la clave</string>
     <string name="limits_problem_unreadable">%1$s respondió en un formato que Locus no conoce</string>
@@ -191,6 +188,8 @@
     <string name="limits_problem_failed">No se pudo leer el saldo de %1$s</string>
     <string name="limits_as_of">A las %1$s</string>
     <string name="limits_resets">se restablece %1$s</string>
+    <string name="limits_works_again_at">Vuelve a funcionar a las %1$s</string>
+    <string name="limits_works_again_on">Vuelve a funcionar el %1$s</string>
     <string name="limits_has_reset">Ya se restableció</string>
     <string name="limits_rate_title">Límites de frecuencia · %1$s</string>
     <string name="limits_rate_requests">Solicitudes</string>
@@ -202,7 +201,6 @@
     <string name="limits_rate_limit">Límite %1$s</string>
     <string name="limits_plan_note">OpenAI no comparte el uso del plan de ChatGPT con otras apps. ChatGPT lo muestra en Ajustes → Uso.</string>
     <string name="limits_plan_open">Abrir el uso de ChatGPT</string>
-    <string name="limits_limit_label">Límite</string>
     <string name="limits_reached_at">Alcanzado a las %1$s</string>
     <string name="limits_refused_at">Rechazado por un límite de uso o gasto a las %1$s</string>
     <string name="limits_reached_short">Límite alcanzado</string>

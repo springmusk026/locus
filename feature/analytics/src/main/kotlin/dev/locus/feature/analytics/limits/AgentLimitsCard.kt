@@ -15,11 +15,8 @@ import dev.locus.core.data.acp.QuotaSupport
 import dev.locus.core.data.acp.QuotaWindow
 import dev.locus.core.data.usage.AgentLimitsRow
 import dev.locus.core.designsystem.JoinedList
-import dev.locus.core.designsystem.KeyValueRow
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusType
-import dev.locus.core.designsystem.Meter
-import dev.locus.core.designsystem.MeterSize
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
 import dev.locus.feature.analytics.R
@@ -97,18 +94,14 @@ private fun noPlan(row: AgentLimitsRow): Int = when (row.support) {
 @Composable
 private fun Window(w: QuotaWindow, now: Long) {
     val context = LocalContext.current
-    val tone = LimitWords.tone(w)
     val expired = w.expired(now)
-    val value = listOfNotNull(
+    LimitLine(
+        LimitWords.windowLabel(context, w),
         LimitWords.windowAmount(context, w, now),
-        w.resetsAt?.takeIf { !expired }?.let { stringResource(R.string.limits_resets, LimitWords.resetTime(context, it, now)) },
-    ).joinToString(" · ")
-    val label = LimitWords.windowLabel(context, w)
-    KeyValueRow(label, value, tone = tone.takeIf { it != Tone.Neutral && !expired }, dense = true)
-    val used = w.usedShare
-    if (used != null && !expired) {
-        Meter(used.toFloat(), tone = if (tone == Tone.Neutral) Tone.Brand else tone, size = MeterSize.Small, contentDescription = stringResource(R.string.limits_meter_description, label))
-    }
+        used = w.usedShare?.toFloat()?.takeIf { !expired },
+        tone = if (expired) Tone.Neutral else LimitWords.tone(w),
+        resets = resetLine(context, w.resetsAt?.takeIf { !expired }, now),
+    )
 }
 
 @Composable

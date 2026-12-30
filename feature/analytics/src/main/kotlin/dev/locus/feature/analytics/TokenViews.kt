@@ -19,7 +19,9 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import dev.locus.core.data.repository.AnalyticsPeriod
 import dev.locus.core.data.repository.AnalyticsReport
+import dev.locus.core.data.repository.CostEstimate
 import dev.locus.core.data.repository.TokenTotals
 import dev.locus.core.designsystem.ChartLegend
 import dev.locus.core.designsystem.Emphasis
@@ -126,12 +128,7 @@ internal fun FiguresList(report: AnalyticsReport, modifier: Modifier = Modifier)
     JoinedList(modifier) {
         // Only with something to say: no row of dashes while prices are off or nothing has one.
         if (cost.month.priced > 0 && (cost.pricesOn || cost.month.charged > 0)) piece {
-            FigureRow(
-                Figure(stringResource(R.string.analytics_cost_today), costLabel(resources, cost.today)),
-                Figure(stringResource(R.string.analytics_cost_week), costLabel(resources, cost.week)),
-                Figure(stringResource(R.string.analytics_cost_month), costLabel(resources, cost.month)),
-                modifier = Modifier.padding(Spacing.lg),
-            )
+            FigureRow(*otherSpends(report).map { (label, spend) -> Figure(stringResource(label), costLabel(resources, spend)) }.toTypedArray(), modifier = Modifier.padding(Spacing.lg))
         }
         piece {
             Column(Modifier.padding(Spacing.lg)) {
@@ -151,4 +148,15 @@ internal fun FiguresList(report: AnalyticsReport, modifier: Modifier = Modifier)
             }
         }
     }
+}
+
+/** The spend today, in 7 and in 30 days, without the period the big number above is already about. */
+internal fun otherSpends(report: AnalyticsReport): List<Pair<Int, CostEstimate>> {
+    val cost = report.cost
+    val shown = report.period.takeIf { report.hasSpend() }
+    return listOfNotNull(
+        R.string.analytics_cost_today to cost.today,
+        (R.string.analytics_cost_week to cost.week).takeIf { shown != AnalyticsPeriod.Week },
+        (R.string.analytics_cost_month to cost.month).takeIf { shown != AnalyticsPeriod.Month },
+    )
 }

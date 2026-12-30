@@ -172,6 +172,16 @@ class AnalyticsScreenshots : ScreenshotTest() {
         content = screen(AnalyticsUiState(report = report.copy(cost = CostReport(period = CostEstimate(unpriced = 148), week = CostEstimate(unpriced = 148)), models = report.models.take(1)))),
     )
 
+    /** Spanish words are longer: the figures beside a model stay whole. */
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "+es")
+    fun pricesOffSpanish() = snap(
+        "analytics-prices-off-es",
+        heightDp = 1400,
+        variants = listOf(Variant.Light360),
+        content = screen(AnalyticsUiState(report = report.copy(cost = CostReport(period = CostEstimate(unpriced = 148), week = CostEstimate(unpriced = 148))))),
+    )
+
     @Test
     fun pricesFetching() = snap(
         "analytics-prices-fetching",

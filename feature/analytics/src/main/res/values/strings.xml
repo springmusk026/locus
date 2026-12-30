@@ -163,7 +163,6 @@
     <string name="analytics_updating">Updating…</string>
     <!-- Usage &amp; limits (docs/design/usage-limits.md) -->
     <string name="limits_title">Usage &amp; limits</string>
-    <string name="limits_subtitle">Spend, balances and plan limits</string>
     <string name="limits_refresh">Refresh</string>
     <string name="limits_refreshing">Refreshing</string>
     <string name="limits_open_row">Usage &amp; limits</string>
@@ -171,12 +170,11 @@
     <string name="limits_headline_label">Closest to a limit</string>
     <string name="limits_section_chat">This chat</string>
     <string name="limits_section_providers">Providers</string>
-    <string name="limits_providers_note">Spend is Locus\'s estimate for the last 30 days. Balances and rate limits come from each provider.</string>
     <string name="limits_section_agents">Coding agents</string>
-    <string name="limits_agents_note">Each agent\'s plan as Locus last read it, and what the agent said its turns cost in the last 30 days, on its own plan.</string>
     <string name="limits_empty_title">Nothing to show yet</string>
     <string name="limits_empty_body">Add a provider or set up a coding agent, and its spend and limits show here.</string>
     <string name="limits_open_insights">Open Insights</string>
+    <string name="limits_note">Spend and agents\' costs cover the last 30 days. Spend is Locus\'s estimate; balances, limits and agents\' costs are as each provider or agent last reported them.</string>
     <string name="limits_spend_unknown">Cost unknown</string>
     <string name="limits_no_use">No use in the last 30 days</string>
     <string name="limits_usage_line">30 days · %1$s tokens · %2$s</string>
@@ -195,7 +193,6 @@
     <string name="limits_exhausted_short">Out of balance</string>
     <string name="limits_balance_checking">Checking balance…</string>
     <string name="limits_balance_not_checked">Balance not checked yet. Tap Refresh to read it.</string>
-    <string name="limits_balance_unsupported">%1$s has no balance API for a regular key</string>
     <string name="limits_problem_offline">Couldn\'t reach %1$s</string>
     <string name="limits_problem_key">%1$s refused the key</string>
     <string name="limits_problem_unreadable">%1$s answered in a form Locus doesn\'t know</string>
@@ -204,6 +201,8 @@
     <string name="limits_problem_failed">Couldn\'t read %1$s\'s balance</string>
     <string name="limits_as_of">As of %1$s</string>
     <string name="limits_resets">resets %1$s</string>
+    <string name="limits_works_again_at">Works again at %1$s</string>
+    <string name="limits_works_again_on">Works again on %1$s</string>
     <string name="limits_has_reset">Has reset</string>
     <string name="limits_rate_title">Rate limits · %1$s</string>
     <string name="limits_rate_requests">Requests</string>
@@ -215,7 +214,6 @@
     <string name="limits_rate_limit">Limit %1$s</string>
     <string name="limits_plan_note">OpenAI doesn\'t share ChatGPT plan usage with other apps. ChatGPT shows it under Settings → Usage.</string>
     <string name="limits_plan_open">Open ChatGPT usage</string>
-    <string name="limits_limit_label">Limit</string>
     <string name="limits_reached_at">Reached at %1$s</string>
     <string name="limits_refused_at">Refused for a usage or spending limit at %1$s</string>
     <string name="limits_reached_short">Limit reached</string>

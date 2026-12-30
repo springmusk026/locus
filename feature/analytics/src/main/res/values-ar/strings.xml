@@ -190,7 +190,6 @@
     <string name="analytics_picks_row_description">مرات الاحتفاظ بالإجابة: %1$s (%2$d)، %3$s (%4$d)</string>
     <string name="analytics_updating">جارٍ التحديث…</string>
     <string name="limits_title">الاستخدام والحدود</string>
-    <string name="limits_subtitle">الإنفاق والأرصدة وحدود الاشتراكات</string>
     <string name="limits_refresh">تحديث</string>
     <string name="limits_refreshing">جارٍ التحديث</string>
     <string name="limits_open_row">الاستخدام والحدود</string>
@@ -198,12 +197,11 @@
     <string name="limits_headline_label">الأقرب إلى الحد</string>
     <string name="limits_section_chat">هذه المحادثة</string>
     <string name="limits_section_providers">المزوّدون</string>
-    <string name="limits_providers_note">الإنفاق هو تقدير Locus لآخر 30 يومًا. أما الأرصدة وحدود المعدّل فتأتي من كل مزوّد.</string>
     <string name="limits_section_agents">وكلاء البرمجة</string>
-    <string name="limits_agents_note">اشتراك كل وكيل كما قرأه Locus آخر مرة، وما ذكره الوكيل عن تكلفة جولاته خلال آخر 30 يومًا، ضمن اشتراكه الخاص.</string>
     <string name="limits_empty_title">لا شيء لعرضه بعد</string>
     <string name="limits_empty_body">أضف مزوّدًا أو أعدّ وكيل برمجة، وسيظهر إنفاقه وحدوده هنا.</string>
     <string name="limits_open_insights">فتح الإحصاءات</string>
+    <string name="limits_note">يشمل الإنفاق وتكاليف الوكلاء آخر 30 يومًا. الإنفاق هو تقدير Locus، أما الأرصدة والحدود وتكاليف الوكلاء فهي كما أبلغ عنها كل مزوّد أو وكيل آخر مرة.</string>
     <string name="limits_spend_unknown">التكلفة غير معروفة</string>
     <string name="limits_no_use">لا استخدام خلال آخر 30 يومًا</string>
     <string name="limits_usage_line">30 يومًا · الرموز %1$s · %2$s</string>
@@ -222,7 +220,6 @@
     <string name="limits_exhausted_short">نفد الرصيد</string>
     <string name="limits_balance_checking">جارٍ التحقق من الرصيد…</string>
     <string name="limits_balance_not_checked">لم يتم التحقق من الرصيد بعد. انقر على «تحديث» لقراءته.</string>
-    <string name="limits_balance_unsupported">لا يوفّر %1$s واجهة API للرصيد مع المفتاح العادي</string>
     <string name="limits_problem_offline">تعذّر الوصول إلى %1$s</string>
     <string name="limits_problem_key">رفض %1$s المفتاح</string>
     <string name="limits_problem_unreadable">استجاب %1$s بصيغة لا يعرفها Locus</string>
@@ -231,6 +228,8 @@
     <string name="limits_problem_failed">تعذّرت قراءة رصيد %1$s</string>
     <string name="limits_as_of">آخر تحديث: %1$s</string>
     <string name="limits_resets">تتم إعادة الضبط في %1$s</string>
+    <string name="limits_works_again_at">يعمل مجددًا في %1$s</string>
+    <string name="limits_works_again_on">يعمل مجددًا يوم %1$s</string>
     <string name="limits_has_reset">تمت إعادة ضبطه</string>
     <string name="limits_rate_title">حدود المعدّل · %1$s</string>
     <string name="limits_rate_requests">الطلبات</string>
@@ -242,7 +241,6 @@
     <string name="limits_rate_limit">الحد %1$s</string>
     <string name="limits_plan_note">لا تشارك OpenAI استخدام اشتراك ChatGPT مع التطبيقات الأخرى. يعرضه ChatGPT ضمن Settings → Usage.</string>
     <string name="limits_plan_open">فتح استخدام ChatGPT</string>
-    <string name="limits_limit_label">الحد</string>
     <string name="limits_reached_at">تم بلوغه في %1$s</string>
     <string name="limits_refused_at">رُفض الطلب بسبب حد استخدام أو إنفاق في %1$s</string>
     <string name="limits_reached_short">تم بلوغ الحد</string>

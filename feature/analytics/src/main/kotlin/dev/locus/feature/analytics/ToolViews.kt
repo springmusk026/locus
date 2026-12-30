@@ -16,7 +16,6 @@ import androidx.compose.ui.res.stringResource
 import dev.locus.core.data.repository.AnalyticsReport
 import dev.locus.core.data.repository.ToolStats
 import dev.locus.core.data.repository.ToolTiming
-import dev.locus.core.designsystem.AccentTile
 import dev.locus.core.designsystem.ChartLegend
 import dev.locus.core.designsystem.Emphasis
 import dev.locus.core.designsystem.IconSize
@@ -24,6 +23,7 @@ import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.ShapedIcon
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SplitBar
 import dev.locus.core.designsystem.SupportingText
@@ -91,14 +91,13 @@ internal fun SlowestTools(slowest: List<ToolTiming>) {
     JoinedList {
         slowest.forEachIndexed { i, t ->
             piece {
-                val (accent, icon) = accentFor(t.name)
                 val calls = callsText(t.calls, t.failures)
                 ListRow(
                     title = titles[i],
                     titleMaxLines = 2,
                     subtitle = if (titles.count { it == titles[i] } > 1) "${t.name} · $calls" else calls,
                     subtitleMaxLines = 2,
-                    leading = { AccentTile(accent, icon, size = IconSize.tile) },
+                    leading = { ShapedIcon(accentFor(t.name).second, size = IconSize.tile) },
                     trailing = {
                         Column(horizontalAlignment = Alignment.End) {
                             Text(durationLabel(t.p95Ms), style = RowFigure)

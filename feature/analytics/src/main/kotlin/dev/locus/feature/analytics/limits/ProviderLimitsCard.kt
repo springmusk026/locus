@@ -16,12 +16,10 @@ import dev.locus.core.data.usage.BalanceView
 import dev.locus.core.data.usage.LimitHit
 import dev.locus.core.data.usage.ProviderLimitsRow
 import dev.locus.core.designsystem.JoinedList
-import dev.locus.core.designsystem.KeyValueRow
 import dev.locus.core.designsystem.ListRow
+import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
-import dev.locus.core.designsystem.Meter
-import dev.locus.core.designsystem.MeterSize
 import dev.locus.core.designsystem.ProviderBadge
 import dev.locus.core.designsystem.SettingsLink
 import dev.locus.core.designsystem.Spacing
@@ -37,13 +35,12 @@ import dev.locus.feature.analytics.largeFont
 
 /**
  * One provider on Usage & limits: Locus's spend on it in the last 30 days, then its own balance, the rate limits its
- * last response stated, and the last limit it hit. The ChatGPT plan says where its usage is shown instead.
+ * last response stated, and the last limit it hit. The ChatGPT plan says where its usage is shown instead, with the link
+ * unless the page's top card has it ([linked]).
  */
 @Composable
-internal fun ProviderLimitsCard(row: ProviderLimitsRow, pricesOn: Boolean, now: Long, name: String, modifier: Modifier = Modifier) {
-    // What there is to say under the name; a server on the user's own network has no balance to speak of.
+internal fun ProviderLimitsCard(row: ProviderLimitsRow, pricesOn: Boolean, now: Long, name: String, modifier: Modifier = Modifier, linked: Boolean = false) {
     val balance = row.balance as? BalanceView.Known
-    val noBalance = balance == null && !row.baseUrl.trim().startsWith("http://", ignoreCase = true)
     JoinedList(modifier) {
         piece {
             // At large font sizes the amount joins the line under the name instead of squeezing it.
@@ -59,14 +56,12 @@ internal fun ProviderLimitsCard(row: ProviderLimitsRow, pricesOn: Boolean, now: 
                 strong = true,
             )
         }
-        val plan = row.hit != null || row.plan
-        if (plan || balance != null || noBalance) piece {
+        if (row.hit != null || row.plan || balance != null) piece {
             Facts {
                 row.hit?.let { HitLine(it, row.plan, now) }
                 when {
-                    row.plan -> PlanNote()
+                    row.plan -> PlanNote(linked)
                     balance != null -> BalanceBlock(balance, name, now)
-                    noBalance -> SupportingText(stringResource(R.string.limits_balance_unsupported, name))
                 }
             }
         }
@@ -92,24 +87,21 @@ private fun spendText(spend: CostEstimate, pricesOn: Boolean): String {
     }
 }
 
-/** "Limit reached at 9:10 · resets 14:00", in the critical tone. */
+/** "Reached at 9:10", in the critical tone, and when it resets. */
 @Composable
 private fun HitLine(hit: LimitHit, plan: Boolean, now: Long) {
     val context = LocalContext.current
     val at = dev.locus.core.designsystem.formatDateTime(hit.at, dev.locus.core.designsystem.DateSkeleton.TIME)
-    val text = listOfNotNull(
-        stringResource(if (plan) R.string.limits_reached_at else R.string.limits_refused_at, at),
-        hit.resetsAt?.takeIf { it > now }?.let { stringResource(R.string.limits_resets, LimitWords.resetTime(context, it, now)) },
-    ).joinToString(" · ")
-    KeyValueRow(stringResource(R.string.limits_limit_label), text, tone = Tone.Critical, dense = true)
+    Text(stringResource(if (plan) R.string.limits_reached_at else R.string.limits_refused_at, at), style = LocusType.rowSupporting, color = Locus.colors.critical)
+    resetLine(context, hit.resetsAt, now)?.let { SupportingText(it) }
 }
 
 /** The ChatGPT plan: OpenAI shares no usage figures with other apps; its own page has them. */
 @Composable
-private fun PlanNote() {
+private fun PlanNote(linked: Boolean) {
     val uri = LocalUriHandler.current
     SupportingText(stringResource(R.string.limits_plan_note))
-    TextButton(onClick = { uri.openUri(ChatGptErrors.USAGE_URL) }) {
+    if (!linked) TextButton(onClick = { uri.openUri(ChatGptErrors.USAGE_URL) }) {
         Icon(LocusIcons.OpenExternal, contentDescription = null, Modifier.padding(end = Spacing.sm))
         Text(stringResource(R.string.limits_plan_open))
     }
@@ -143,15 +135,13 @@ private fun RateBlock(reading: dev.locus.core.llm.RateLimitReading, now: Long) {
 
 @Composable
 private fun Line(line: BalanceLine) {
-    KeyValueRow(line.label, line.value, tone = Tone.Critical.takeIf { line.critical }, dense = true)
-    line.fraction?.let { used ->
-        val tone = when {
-            used >= 1f || line.critical -> Tone.Critical
-            used >= CAUTION_FROM -> Tone.Caution
-            else -> Tone.Brand
-        }
-        Meter(used, tone = tone, size = MeterSize.Small, contentDescription = stringResource(R.string.limits_meter_description, line.label))
+    val used = line.fraction ?: 0f
+    val tone = when {
+        used >= 1f || line.critical -> Tone.Critical
+        used >= CAUTION_FROM -> Tone.Caution
+        else -> Tone.Neutral
     }
+    LimitLine(line.label, line.value, line.fraction, tone, line.resets)
 }
 
 private const val CAUTION_FROM = 0.8f

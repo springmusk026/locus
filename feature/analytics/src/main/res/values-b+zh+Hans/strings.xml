@@ -130,7 +130,6 @@
     <string name="analytics_picks_row_description">%1$s 保留 %2$d 次，%3$s 保留 %4$d 次</string>
     <string name="analytics_updating">正在更新…</string>
     <string name="limits_title">用量与限额</string>
-    <string name="limits_subtitle">花费、余额和套餐限额</string>
     <string name="limits_refresh">刷新</string>
     <string name="limits_refreshing">正在刷新</string>
     <string name="limits_open_row">用量与限额</string>
@@ -138,12 +137,11 @@
     <string name="limits_headline_label">最接近限额</string>
     <string name="limits_section_chat">此对话</string>
     <string name="limits_section_providers">提供商</string>
-    <string name="limits_providers_note">花费是 Locus 对最近 30 天的估算。余额和速率限制来自各提供商。</string>
     <string name="limits_section_agents">编程智能体</string>
-    <string name="limits_agents_note">Locus 最近一次读取到的各智能体套餐，以及智能体报告的最近 30 天回合费用（按其自己的套餐计）。</string>
     <string name="limits_empty_title">暂无内容</string>
     <string name="limits_empty_body">添加提供商或设置编程智能体后，其花费和限额会显示在这里。</string>
     <string name="limits_open_insights">打开统计</string>
+    <string name="limits_note">花费和智能体费用涵盖最近 30 天。花费是 Locus 的估算；余额、限额和智能体费用以各提供商或智能体最近一次报告的为准。</string>
     <string name="limits_spend_unknown">费用未知</string>
     <string name="limits_no_use">最近 30 天未使用</string>
     <string name="limits_usage_line">30 天 · %1$s 词元 · %2$s</string>
@@ -162,7 +160,6 @@
     <string name="limits_exhausted_short">余额不足</string>
     <string name="limits_balance_checking">正在查询余额…</string>
     <string name="limits_balance_not_checked">尚未查询余额。点按“刷新”读取。</string>
-    <string name="limits_balance_unsupported">%1$s 没有供普通密钥使用的余额 API</string>
     <string name="limits_problem_offline">无法连接 %1$s</string>
     <string name="limits_problem_key">%1$s 拒绝了该密钥</string>
     <string name="limits_problem_unreadable">%1$s 的回复格式 Locus 无法识别</string>
@@ -171,6 +168,8 @@
     <string name="limits_problem_failed">无法读取 %1$s 的余额</string>
     <string name="limits_as_of">截至 %1$s</string>
     <string name="limits_resets">%1$s 重置</string>
+    <string name="limits_works_again_at">%1$s 恢复可用</string>
+    <string name="limits_works_again_on">%1$s 恢复可用</string>
     <string name="limits_has_reset">已重置</string>
     <string name="limits_rate_title">速率限制 · %1$s</string>
     <string name="limits_rate_requests">请求</string>
@@ -182,7 +181,6 @@
     <string name="limits_rate_limit">限额 %1$s</string>
     <string name="limits_plan_note">OpenAI 不向其他应用提供 ChatGPT 套餐用量。可在 ChatGPT 的“设置 → 用量”中查看。</string>
     <string name="limits_plan_open">打开 ChatGPT 用量</string>
-    <string name="limits_limit_label">限额</string>
     <string name="limits_reached_at">于 %1$s 达到</string>
     <string name="limits_refused_at">%1$s 因用量或花费限额被拒绝</string>
     <string name="limits_reached_short">已达限额</string>

@@ -53,7 +53,8 @@ class FigureRowTest {
             val view = ComposeView(it)
             view.setContent {
                 LocusTheme(darkTheme = false) {
-                    Box(Modifier.width(widthDp.dp)) { FigureRow(Figure("Today", "≈$0.84"), Figure("7 days", "≈$106.12+"), Figure("30 days", "≈$1,219.40+")) }
+                    // The outer box takes the window's width, so the inner one can be narrower.
+                    Box { Box(Modifier.width(widthDp.dp)) { FigureRow(Figure("Today", "≈$0.84"), Figure("7 days", "≈$106.12+"), Figure("30 days", "≈$1,219.40+")) } }
                 }
             }
             it.setContentView(view)

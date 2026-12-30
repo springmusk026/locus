@@ -27,7 +27,6 @@ import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.SectionNote
-import dev.locus.core.designsystem.SettingsLink
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.StateHeader
 import dev.locus.core.designsystem.StateSurface
@@ -35,7 +34,6 @@ import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.usdEstimate
 import dev.locus.core.designsystem.usdText
-import dev.locus.core.model.SettingsDestination
 
 /** Whether the period's spend can be said at all: some of it has a price or was charged. */
 internal fun AnalyticsReport.hasSpend(): Boolean = (cost.pricesOn || cost.period.charged > 0) && cost.period.priced > 0
@@ -93,7 +91,6 @@ internal fun PricesOffer(cost: CostReport, catalogLoaded: Boolean, prices: Price
                 SupportingText(note, spoken.padding(top = Spacing.xxs), style = LocusType.rowSupporting)
                 val label = if (action == CostAction.TurnOn) R.string.analytics_cost_turn_on else R.string.analytics_cost_try_again
                 MainButton(stringResource(label), onTurnOnPrices, Modifier.fillMaxWidth().padding(top = Spacing.lg))
-                if (action == CostAction.TurnOn) SettingsLink(SettingsDestination.Models, Modifier.align(Alignment.CenterHorizontally))
             }
         }
         // The hero says it when there's a spend to say it about.
