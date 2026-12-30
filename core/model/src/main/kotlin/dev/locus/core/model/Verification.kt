@@ -1,7 +1,7 @@
 package dev.locus.core.model
 
 /**
- * Build and test runs in `run_command`, recognised so the chat can show a verification card (pass or
+ * Build and test runs in a command (`run_command`, `ssh_exec`), recognised so the chat can show a verification card (pass or
  * fail, duration, failing tests or the first errors) instead of only the raw output. Pure text work:
  * the command the agent ran and the output it got back. See docs/design/change-tracking.md.
  */
@@ -24,7 +24,7 @@ object Verification {
         val passed: Boolean?,
         val exitCode: Int?,
         val durationMs: Long?,
-        /** The runner's own tally, e.g. "12 passed, 1 failed", when it printed one. */
+        /** The runner's own tally, e.g. "12 passed, 1 failed", when it printed one; the sum of several. */
         val summary: String?,
         /** Names of failing tests, in order, at most [MAX_ITEMS]. */
         val failures: List<String>,
@@ -40,21 +40,34 @@ object Verification {
          * can hide a failure with `||`. See [exitTrusted].
          */
         val exitTrusted: Boolean = true,
+        /** What the runner counted, over all its tallies. */
+        val tally: TestTally? = null,
     ) {
+        /** How many tests passed, or failed when some did; null when that can't be said. */
+        val tests: Int?
+            get() = when {
+                command.kind != Kind.TEST -> null
+                verdict == Verdict.FAILED -> if (tally == null) failureCount else tally.failed
+                verdict == Verdict.PASSED -> tally?.passed
+                else -> null
+            }?.takeIf { it > 0 }
+
         /** What the card may say: never "passed" when the exit status can't be trusted or the output lists failures. */
         val verdict: Verdict
             get() = when (passed) {
                 null -> Verdict.TIMED_OUT
                 false -> Verdict.FAILED
-                true -> if (!exitTrusted || failureCount > 0) Verdict.UNCERTAIN else Verdict.PASSED
+                true -> if (!exitTrusted || failureCount > 0 || tally?.anyFailed == true) Verdict.UNCERTAIN else Verdict.PASSED
             }
     }
 
     const val MAX_ITEMS = 8
 
     /** The command [line] runs, when it's a build, test or check; null otherwise. Looks at each `&&`/`;`/`||` step and takes the last match. */
-    fun detect(line: String): Command? =
-        line.split("&&", "||", ";", "\n").map { normalize(it) }.mapNotNull(Steps::classify).lastOrNull()
+    fun detect(line: String): Command? = Steps.commands(line).lastOrNull()
+
+    /** How many of [line]'s steps run tests. */
+    fun testSteps(line: String): Int = Steps.commands(line).count { it.kind == Kind.TEST }
 
     /**
      * A recognised command with what it runs on: its words after the program that aren't flags (subcommands,
@@ -150,6 +163,9 @@ object Verification {
      * per program the card knows, given the step's words; any other program is none.
      */
     private object Steps {
+        /** The builds, tests and checks among [line]'s steps, in order. */
+        fun commands(line: String): List<Command> = line.split("&&", "||", ";", "\n").map { normalize(it) }.mapNotNull(::classify)
+
         /**
          * A step's words: [program] without its path (`/` or `\`) or Windows extension (`gradlew.bat`), and the
          * [args] after it that aren't flags or a known flag's value. For `python -m x`, [module] is x and the
@@ -332,18 +348,19 @@ object Verification {
     }
 
     /**
-     * Reads `run_command`'s [result] for [command]: its status line ("Exit code 1 (12.3 s)." or "Stopped
-     * after …"), then the output. [isError] is the tool result's flag.
+     * Reads a command's [result] for [command]: its status line ("Exit code 1 (12.3 s)." or "Stopped
+     * after …"), then the output. [isError] is the tool result's flag, [testSteps] how many test commands it ran, and [cut] that
+     * some of the output is missing.
      */
-    fun parse(command: Command, result: String, isError: Boolean): Outcome {
+    fun parse(command: Command, result: String, isError: Boolean, testSteps: Int = 1, cut: Boolean = false): Outcome {
         val status = result.lineSequence().firstOrNull().orEmpty()
-        val timedOut = status.startsWith("Stopped after")
+        val timedOut = TIMED_OUT.any(status::startsWith)
         val exit = EXIT.find(status)?.groupValues?.get(1)?.toIntOrNull()
         val duration = DURATION.find(status)?.groupValues?.get(1)?.toDoubleOrNull()?.let { (it * 1000).toLong() }
         val rest = result.lines().drop(1)
         val host = rest.firstOrNull { it.startsWith(REMOTE_NOTE) }?.removePrefix(REMOTE_NOTE)?.substringBefore(" in ")?.trim()?.ifEmpty { null }
         // The safety envelope run_command puts around output is for the model; it isn't output.
-        val output = Envelopes.stripLines(rest).filterNot { it.startsWith(SAVED_NOTE) || it.startsWith(REMOTE_NOTE) }
+        val output = Envelopes.stripLines(rest).filterNot { CUT_NOTE.matches(it) || it.startsWith(REMOTE_NOTE) }
         val passed = when {
             timedOut -> null
             exit != null -> exit == 0
@@ -352,22 +369,20 @@ object Verification {
         val failures = failingTests(output).distinct()
         // A zero exit can hide a failure (a pipe, `;`): look for errors then too, so the card can show them.
         val errors = if (failures.isEmpty()) errorLines(output, lastLines = passed != true) else emptyList()
-        return Outcome(command, passed, exit, duration, summary(output), failures.take(MAX_ITEMS), failures.size, errors, host)
+        val partial = cut || rest.any(CUT_NOTE::matches) || result.length >= SSH_OUTPUT
+        val tally = TestTallies.read(output.map { ANSI.replace(it, "") }, command.tool, testSteps, partial)
+        return Outcome(command, passed, exit, duration, tally?.text, failures.take(MAX_ITEMS), failures.size, errors, host, tally = tally)
     }
 
     /**
-     * The verification a finished `run_command` call was, from its [argumentsJson] and result: null for
-     * other commands and for calls that didn't run (refused, invalid, still running).
+     * The verification a finished command was ([CommandCalls.TOOLS], or a project rule's), from its call's [argumentsJson] and
+     * result: null for other commands and for calls that didn't run (refused, invalid, still running).
      */
     fun ofRunCommand(argumentsJson: String, result: String, isError: Boolean): Outcome? {
-        // Only a command that ran has a status line; a refused or invalid call doesn't.
-        if (!result.startsWith("Exit code") && !result.startsWith("Stopped after")) return null
-        val command = runCatching {
-            (kotlinx.serialization.json.Json.parseToJsonElement(argumentsJson) as kotlinx.serialization.json.JsonObject)["command"]
-                ?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
-        }.getOrNull() ?: return null
+        val command = CommandCalls.command(argumentsJson)?.takeIf { CommandCalls.ran(result) } ?: return null
         val kind = detect(command) ?: return null
-        return parse(kind, result, isError).copy(exitTrusted = exitTrusted(command))
+        val outcome = parse(kind, result, isError, testSteps = testSteps(command))
+        return outcome.copy(exitTrusted = exitTrusted(command), host = outcome.host ?: CommandCalls.argument(argumentsJson, "host"))
     }
 
     /** "Tests passed", "Build failed", "Check timed out". */
@@ -407,19 +422,13 @@ object Verification {
         return (errors.ifEmpty { if (lastLines) clean.takeLast(MAX_ITEMS) else emptyList() }).take(MAX_ITEMS).map { it.trim().take(MAX_LINE) }
     }
 
-    /** The runner's last tally line, cleaned up. */
-    private fun summary(lines: List<String>): String? = lines.map { ANSI.replace(it, "").trim() }.asReversed().firstNotNullOfOrNull { line ->
-        PYTEST_SUMMARY.matchEntire(line)?.groupValues?.get(1)
-            ?: JEST_SUMMARY.matchEntire(line)?.groupValues?.get(1)?.trim()
-            ?: CARGO_SUMMARY.matchEntire(line)?.groupValues?.get(1)
-            ?: GRADLE_SUMMARY.matchEntire(line)?.groupValues?.get(1)
-            ?: MAVEN_SUMMARY.matchEntire(line)?.groupValues?.get(1)
-            ?: DOTNET_SUMMARY.matchEntire(line)?.groupValues?.get(1)
-            ?: UNITTEST_SUMMARY.matchEntire(line)?.value
-    }
-
     private const val MAX_LINE = 300
-    private const val SAVED_NOTE = "[The output was too long to show in full"
+
+    /** The lines that say a part of the output is missing (core/linux `savedOutputNote`, core/agent `LongOutput.note`). */
+    private val CUT_NOTE = Regex("^\\[(?:Long output \\(|… [\\d,]+ characters cut|This output was shortened).*")
+
+    /** ssh_exec keeps this much of the output, from its start (core/data `SshService.exec`). */
+    private const val SSH_OUTPUT = 30_000
 
     /** The line run_command adds when a project's commands run on an SSH machine: "[Ran on build-server in /home/me/locus/app. …]". */
     const val REMOTE_NOTE = "[Ran on "
@@ -432,6 +441,9 @@ object Verification {
     private val LEADING_ENV = Regex("^([A-Za-z_][A-Za-z0-9_]*=\\S*\\s+)+")
     private val LEADING_WRAPPER = Regex("^(timeout\\s+\\S+|uv\\s+run|poetry\\s+run|pipenv\\s+run|npx|pnpm\\s+exec|bundle\\s+exec|exec|time|env)\\s+")
     private val GRADLE_TEST = Regex("test\\w*|\\w*Test|connected\\w*Test")
+
+    /** How a command that ran out of time starts: run_command's and ssh_exec's, and a project rule's. */
+    private val TIMED_OUT = listOf("Stopped after", "Timed out")
     private val EXIT = Regex("^Exit code (-?\\d+)")
     private val DURATION = Regex("\\(([\\d.]+) s\\)")
     private val ANSI = Regex("\u001B\\[[0-9;]*[A-Za-z]")
@@ -448,12 +460,5 @@ object Verification {
     private val BUNDLER_FAILED = Regex("^Build failed\\b.*", RegexOption.IGNORE_CASE)
     private val UNITTEST_FAILED = Regex("^(?:FAIL|ERROR): (\\w+) \\(([\\w.]+)\\)$")
 
-    private val PYTEST_SUMMARY = Regex("^=+ (.*\\b(?:passed|failed|error|errors|skipped)\\b.*?)(?: in [\\d.]+s.*)? =+$")
-    private val JEST_SUMMARY = Regex("^Tests:?\\s+(.*\\b(?:passed|failed)\\b.*)$")
-    private val CARGO_SUMMARY = Regex("^test result: \\w+\\. (.*?)(?:; finished in .*)?$")
-    private val GRADLE_SUMMARY = Regex("^(\\d+ tests? completed, \\d+ failed.*)$")
-    private val MAVEN_SUMMARY = Regex("^(?:\\[\\w+\\] )?(Tests run: \\d+, Failures: \\d+, Errors: \\d+, Skipped: \\d+)$")
-    private val DOTNET_SUMMARY = Regex("^(?:Passed|Failed)!\\s+-\\s+(.*)$")
-    private val UNITTEST_SUMMARY = Regex("^Ran \\d+ tests? in [\\d.]+s$")
     private val ERROR_LINE = Regex("(^e: )|(\\berror\\b[\\w\\[\\] ]{0,20}:)|(^Error:)|(^ERROR\\b)|(^\\S+\\.\\w+:\\d+(:\\d+)?: )|(\\bFAILED\\b)|(^FAIL\\b)|(\\bBuild failed\\b)", RegexOption.IGNORE_CASE)
 }
