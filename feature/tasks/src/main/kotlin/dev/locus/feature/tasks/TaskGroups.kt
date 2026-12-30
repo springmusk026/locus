@@ -88,11 +88,13 @@ internal fun failureReason(task: ScheduledTask): String? {
  * request the provider refused (a 4xx other than "timed out", "conflict" and "too many"). Anything else may be over by now.
  */
 internal fun newTryCanHelp(task: ScheduledTask): Boolean {
-    if (task.lastOutcome != TaskRunOutcome.FAILED) return true
     val reason = task.lastSummary.orEmpty()
-    // Locus's own messages say it as a sentence of its own when a new try is worth it ("Try again, or pick another model.").
-    if ("Try again" in reason && "Settings →" !in reason) return true
-    return CHANGE_FIRST.none { reason.contains(it, ignoreCase = true) } && HTTP_STATUS.findAll(reason).none { it.groupValues[1].toInt() in REFUSALS }
+    return when {
+        task.lastOutcome != TaskRunOutcome.FAILED -> true
+        // Locus's own messages say it as a sentence of its own when a new try is worth it ("Try again, or pick another model.").
+        "Try again" in reason && "Settings →" !in reason -> true
+        else -> CHANGE_FIRST.none { reason.contains(it, ignoreCase = true) } && HTTP_STATUS.findAll(reason).none { it.groupValues[1].toInt() in REFUSALS }
+    }
 }
 
 /** Parts of the messages (core/llm `LlmErrorText`) that name something to change before a new try. */

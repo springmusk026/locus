@@ -33,7 +33,7 @@ private fun dayText(res: Resources, at: Long, clock: RunClock): String {
     return when (ChronoUnit.DAYS.between(day(clock.now), day(at))) {
         0L -> res.getString(R.string.tasks_next_today, time)
         1L -> res.getString(R.string.tasks_next_tomorrow, time)
-        in 2..6 -> res.getString(R.string.tasks_next_day, formatDateTime(at, WEEKDAY, locale, clock.zone), time)
+        in 2 until DAYS_PER_WEEK -> res.getString(R.string.tasks_next_day, formatDateTime(at, WEEKDAY, locale, clock.zone), time)
         else -> res.getString(R.string.tasks_next_day, formatDateTime(at, DateSkeleton.DAY_MONTH, locale, clock.zone), time)
     }
 }
@@ -54,3 +54,4 @@ private const val WEEKDAY = "EEEE"
 private const val MINUTE_MS = 60_000L
 private const val MINUTES_PER_HOUR = 60L
 private const val MINUTES_PER_DAY = 1_440L
+private const val DAYS_PER_WEEK = 7L

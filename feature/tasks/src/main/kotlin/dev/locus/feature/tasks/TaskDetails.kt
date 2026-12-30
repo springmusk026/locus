@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,9 +35,6 @@ import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.asString
 import dev.locus.core.designsystem.onContainer
 import dev.locus.core.model.ScheduledTask
-
-/** A button an opened task has that the surface it's on may show already. */
-internal enum class TaskButton { OPEN_RUN, HISTORY, RUN }
 
 /**
  * An opened task: its prompt, schedule, conditions, last result and every action. With [saysProblem] false it's under a
@@ -123,9 +121,9 @@ internal fun RowAction(
     color: Color = MaterialTheme.colorScheme.primary,
     onClick: () -> Unit,
 ) {
-    TextButton(onClick = onClick, enabled = enabled, modifier = Modifier.heightIn(min = Sizes.touchTarget)) {
-        val tint = if (enabled) color else color.copy(alpha = Emphasis.disabled)
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.padding(end = Spacing.xs).size(IconSize.small))
-        Text(label, style = LocusType.label, color = tint)
+    val colors = ButtonDefaults.textButtonColors(contentColor = color, disabledContentColor = color.copy(alpha = Emphasis.disabled))
+    TextButton(onClick = onClick, enabled = enabled, modifier = Modifier.heightIn(min = Sizes.touchTarget), colors = colors) {
+        Icon(icon, contentDescription = null, modifier = Modifier.padding(end = Spacing.xs).size(IconSize.small))
+        Text(label, style = LocusType.label)
     }
 }

@@ -355,7 +355,8 @@ were rows of one card in the order they were made, with New task and the two dig
 2. **Failed**, red, the latest first: on, and its last run failed or stopped, or its source check failed. It says when,
    why, and the schedule with the next run. **Open the run** and **Run again** are both there; Run again is the main one only
    when a new try can help (`newTryCanHelp`: not for a missing key, billing, a model that is gone or a request the
-   provider refused). A failed check offers History and Check again. Several are one surface. A run the user ended (took over,
+   provider refused). A failed check offers History and Check again. Several are one surface: the latest with all of this, the others
+   with when and why until they're opened. An opened one doesn't repeat the buttons it shows. A run the user ended (took over,
    or turned the task off) isn't a failure, and a paused task never is.
 3. **Running now** (Waiting to run while all are queued): Run now, an event's run, or the schedule's own run.
 4. **Reminders** ([phone integrations](phone-integrations.md)).

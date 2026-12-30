@@ -125,10 +125,6 @@ internal fun triggerStatusLine(task: ScheduledTask, now: (Long) -> String): UiTe
     }
 }
 
-/** Whether the row's status line is a problem (shown in red). */
-internal fun triggerHasProblem(task: ScheduledTask): Boolean = task.enabled && task.trigger != null &&
-    (task.triggerHealth in setOf(TriggerHealth.NO_PERMISSION, TriggerHealth.NOT_SET_UP, TriggerHealth.OFFLINE, TriggerHealth.ERROR) || lastRunProblem(task) != null)
-
 /** The tone of a source problem's banner. */
 internal fun TriggerHealth.tone(): Tone = when (this) {
     TriggerHealth.OFFLINE -> Tone.Caution

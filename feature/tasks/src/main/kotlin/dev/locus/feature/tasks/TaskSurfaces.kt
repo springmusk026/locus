@@ -42,7 +42,7 @@ import dev.locus.core.model.TriggerHealth
 internal fun FailedTask(row: TaskRowState, index: Int, count: Int, modifier: Modifier = Modifier) {
     val whole = index == 0 || row.open
     TaskSurface(
-        row, Tone.Critical, failedLabel(row.task), LocusIcons.Alert.takeIf { index == 0 }, index, count, modifier, offered = offeredFor(row.task),
+        row, Tone.Critical, failedLabel(row.task), LocusIcons.Alert.takeIf { index == 0 }, index, count, modifier = modifier, offered = offeredFor(row.task),
         about = {
             failureReason(row.task)?.let { Reason(it, whole = row.open) }
             if (whole) {
@@ -66,7 +66,7 @@ private fun offeredFor(task: ScheduledTask): Set<TaskButton> = if (checkFailed(t
 /** A task that can't notice its events until the user allows or sets up its source, on amber, with the button that does. */
 @Composable
 internal fun NeedsYouTask(row: TaskRowState, index: Int, count: Int, modifier: Modifier = Modifier) = TaskSurface(
-    row, Tone.Caution, row.item.statusLine(), row.task.trigger?.source?.icon().takeIf { index == 0 }, index, count, modifier, offered = emptySet(),
+    row, Tone.Caution, row.item.statusLine(), row.task.trigger?.source?.icon().takeIf { index == 0 }, index, count, modifier = modifier,
     about = {
         val message = row.task.triggerMessage
         if (message != null) Reason(if (asksInSettings(row)) stringResource(R.string.tasks_trigger_calendar_denied, message) else message, whole = true)
@@ -92,9 +92,9 @@ private fun TaskSurface(
     icon: ImageVector?,
     index: Int,
     count: Int,
-    modifier: Modifier,
-    offered: Set<TaskButton>,
     about: @Composable ColumnScope.() -> Unit,
+    modifier: Modifier = Modifier,
+    offered: Set<TaskButton> = emptySet(),
     todo: @Composable ColumnScope.() -> Unit,
 ) = StateSurface(tone, modifier, index, count) {
     Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).taskSemantics(row).clickable(onClick = row.onToggle)) {
@@ -125,7 +125,7 @@ private fun failedLabel(task: ScheduledTask): String {
 
 /** "Open the run" and "Run again", the main one being what can help ([newTryCanHelp]). A failed check offers its history and another check. */
 @Composable
-private fun FailedButtons(row: TaskRowState, modifier: Modifier) {
+private fun FailedButtons(row: TaskRowState, modifier: Modifier = Modifier) {
     val task = row.task
     val look = when {
         checkFailed(task) -> ButtonSpec(stringResource(R.string.tasks_row_action_history), row.actions.onHistory)

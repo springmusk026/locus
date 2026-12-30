@@ -61,7 +61,7 @@ internal fun runNowStatus(state: WorkInfo.State?, result: String?): RunNowStatus
  * built on it) run in JVM tests without WorkManager. What keeps the work in step with each task's slot
  * when a run ends and at start-up is [ScheduleUpkeep].
  */
-interface TaskWork : ScheduleUpkeep {
+interface TaskWork : ScheduleUpkeep, ScheduleWatch {
     /**
      * Schedules [taskId] every [intervalMinutes] under [conditions], replacing its current schedule. The
      * first run waits [initialDelayMillis] (a template's "every morning at 7").
@@ -98,9 +98,6 @@ interface TaskWork : ScheduleUpkeep {
 
     /** [taskId]'s latest run-now work as it changes, with its report once it ended; null when there is none. */
     fun runNowState(taskId: String): Flow<RunNowState?>
-
-    /** Where [taskId]'s schedule stands as it changes: a run going, or when the next is due; null when nothing is scheduled. */
-    fun scheduleState(taskId: String): Flow<ScheduleState?>
 
     /**
      * Checks [taskId]'s trigger source every 15 minutes (WorkManager's shortest period), replacing any

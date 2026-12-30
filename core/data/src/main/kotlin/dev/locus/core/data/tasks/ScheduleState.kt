@@ -1,6 +1,7 @@
 package dev.locus.core.data.tasks
 
 import androidx.work.WorkInfo
+import kotlinx.coroutines.flow.Flow
 
 /**
  * Where a task's own schedule stands, apart from its Run now and its events' runs: [running] while a scheduled run goes,
@@ -15,4 +16,10 @@ internal fun scheduleState(infos: List<WorkInfo>): ScheduleState? = when {
     // WorkInfo has Long.MAX_VALUE for one that isn't waiting.
     else -> infos.filter { it.state == WorkInfo.State.ENQUEUED && it.nextScheduleTimeMillis != Long.MAX_VALUE }
         .minOfOrNull { it.nextScheduleTimeMillis }?.let { ScheduleState(nextAt = it) }
+}
+
+/** The schedules as WorkManager has them, for the task list. A part of [TaskWork]. */
+interface ScheduleWatch {
+    /** Where [taskId]'s schedule stands as it changes: a run going, or when the next is due; null when nothing is scheduled. */
+    fun scheduleState(taskId: String): Flow<ScheduleState?>
 }

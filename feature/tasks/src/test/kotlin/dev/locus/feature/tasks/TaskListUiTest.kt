@@ -97,6 +97,28 @@ class TaskListUiTest {
     }
 
     @Test
+    fun `of several failed tasks only the latest shows its buttons, the others when opened, and none twice`() {
+        val (g, _) = failed("Failed: The disk is full.")
+        val older = runBlocking {
+            g.tasks.create("Issue triage", "Sort the issues.", 360).also {
+                g.tasks.recordRun(it, "run-0", "Failed: The page didn't load.", TaskRunOutcome.FAILED)
+                g.database.scheduledTaskDao.upsert(g.database.scheduledTaskDao.get(it)!!.copy(lastRunAt = 1))
+            }
+        }
+        show(g)
+        compose.onAllNodesWithText("Run again").assertCountEquals(1)
+        compose.onNodeWithText("The page didn't load.", useUnmergedTree = true).assertExists()
+        compose.onNode(hasText("Issue triage") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Run again").assertCountEquals(2)
+        listOf("Open last run", "Run now").forEach { compose.onAllNodesWithText(it).assertCountEquals(0) }
+        listOf("Edit", "Duplicate", "Delete").forEach { compose.onAllNodesWithText(it).assertCountEquals(1) }
+        compose.onAllNodesWithText("Run again")[1].performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(older), g.taskWork.runNowCalls.toList())
+    }
+
+    @Test
     fun `a row says when it runs next and what it last found, and opens to the rest`() {
         val g = TestGraph(scope)
         runBlocking {

@@ -187,6 +187,9 @@ internal fun TaskItem.scheduleLine(): String {
     return scheduleWords(task, timeOfDay?.let { clockText(context, it) }).asString()
 }
 
+/** A button an opened task has that the surface it's on may show already. */
+internal enum class TaskButton { OPEN_RUN, HISTORY, RUN }
+
 /** Whether its row says when it runs next, not what it waits for or how the last run went. */
 internal val TaskItem.saysNextRun: Boolean get() = task.enabled && task.trigger == null && nextAt != null
 
