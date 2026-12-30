@@ -4,12 +4,30 @@ A task is one message from you and everything it sets off: the agent's steps, it
 
 ## What it shows
 
-There's no receipt card. A card after every message read as clutter, especially under a one-line reply, so the receipt shows in two quieter ways:
+**A run that changed files or ran checks has a result** (chosen by the owner from pictures, 2026-12-30; it replaces the "Changed 3 files" header, the status line and the coding agents' own line). It's one part, `RunResult`, in Locus's chats and the coding agents': a title with the state, one line with the rest, then the files and **Undo all** and **Review changes** ([change tracking](change-tracking.md#the-changes-card)).
 
-- **A task that finished with a reply** puts one fact under the reply, beside its actions: the task's cost when its price is known ("≈$0.04"), otherwise how long it took ("4m 12s"). "Cost unknown" is never that fact; the details say it. Tap the fact, or Run details in the reply's ⋯ menu, for the details, which hold the time, tokens and cost (and an on-device reply's speed). A reply that finished no task shows what its turn used ("8.7k tokens", or an on-device reply's speed), and the tap opens that reply's own figures: tokens in with the share from cache, tokens out, speed (`replyFact`, `replyDetails` in feature/chat). The line used to be "5m 12s · cost unknown · 52.3k in · 640 out · 84% cached", three mono lines on a phone.
-- **Anything else** (failed, stopped, paused at the budget, cut short, or no reply) keeps a one-line status under the task's last turn, without a card, and a tap opens the details:
+| How it ended | Title | Line under it | Colour |
+|---|---|---|---|
+| Tests passed | 44 tests passed (or "Tests passed" when the runner gave no count) | Done in 5m 12s · 3 files changed | green |
+| A check failed, timed out, is unclear, or files changed after it | 2 tests failed · Tests timed out · Tests finished · Tests passed, then files changed | the same | amber, never green |
+| Changed code, nothing tested | 3 files changed | Done in 5m 12s · no tests run | green |
+| Only checks | Tests passed | Done in 5m 12s | as above, with no files under it |
+| Stopped, paused, interrupted | Stopped by you | 5m 12s · 3 files changed · tests passed | none |
+| Failed | Failed | 5m 12s · 3 files changed | red |
+| Undone, all or some | Undid the changes to 3 files · 1 of 3 files undone | Done in 5m 12s · tests passed before the undo | none |
 
-> Failed · 12s · 1 file · tests failed · ≈$0.03
+- **Each kind of check counts by its last run** (`checkEnds`): a failure fixed and run again is a pass, but only if the later run checks at least the same (`Verification.covers`); after a narrower one it is "finished", in amber. The worst kind is the title, the others are in the line. It says "passed", never "verified". The details, the export and notifications keep every run, as below.
+- **Colour is for now.** Only the chat's latest result is filled, and only while nothing runs, failed above the composer or asks for the user. An earlier one is a plain card with its icon in the state's colour.
+- **Nothing jumps when a run ends.** While it runs the same part stands there as "Changed 3 files" with their line counts; the end changes its words and its colour comes in.
+- A run that paused and went on has a quiet line for each pause, above the result.
+- A tap opens the details. The reply's own fact (below) isn't said again. A coding agent doesn't say what it tested, so nothing is claimed about tests, and it has no details to open.
+
+A card after every message would be clutter, so any other run is quieter:
+
+- **A task that finished with a plain reply** puts one fact under the reply, beside its actions: the task's cost when its price is known ("≈$0.04"), otherwise how long it took ("4m 12s"). "Cost unknown" is never that fact; the details say it. Tap the fact, or Run details in the reply's ⋯ menu, for the details, which hold the time, tokens and cost (and an on-device reply's speed). A reply that finished no task shows what its turn used ("8.7k tokens", or an on-device reply's speed), and the tap opens that reply's own figures: tokens in with the share from cache, tokens out, speed (`replyFact`, `replyDetails` in feature/chat). The line used to be "5m 12s · cost unknown · 52.3k in · 640 out · 84% cached", three mono lines on a phone.
+- **Anything else that changed and checked nothing** (failed, stopped, paused at the budget, cut short, or no reply) keeps a one-line status under the task's last turn, without a card, and a tap opens the details:
+
+> Failed · 12s · ≈$0.03
 
 The details sheet:
 
@@ -67,7 +85,7 @@ Folder names are read inside the project's (or the run's) folder, so a project a
 **What it says.** `ReceiptCheck.outdatedBy` holds the first five paths (as the chat names them) and `outdatedCount` all of them; such a run isn't `confirmed`.
 
 - The line: "tests passed, then files changed" (the build's and checks' alike). Failed wins over timed out, over unclear, over out of date, over passed.
-- The Checks field: "1 passed · 1 out of date", then "Changed after the tests: src/a.kt, src/b.kt, src/c.kt and 2 more", in caution, and it opens the first run that isn't a clean pass. The export and TalkBack read the same lines. A finished task with an out-of-date run gets the caution mark on its one-line status, as for a failed check.
+- The Checks field: "1 passed · 1 out of date", then "Changed after the tests: src/a.kt, src/b.kt, src/c.kt and 2 more", in caution, and it opens the first run that isn't a clean pass. The export and TalkBack read the same lines. A finished task with an out-of-date run gets the caution tone on its result, as for a failed check.
 - A workflow's `tests_pass` (and `build_pass`, `check_pass`) is "not checked": "The last test run passed, but files changed after it: src/a.kt". With only the quiet line it stays passed, and its note says the same. A drafted workflow doesn't take an out-of-date pass as a success criterion.
 - A scheduled run's notification line is the summary, so it says the same.
 - Not changed: the build and test row in the turn's work section (`CheckGroupRow`) still shows each run's own result. It gets the turn's steps only, not the task's tracked changes or whether the task has finished, so it can't apply the rule without new inputs.
