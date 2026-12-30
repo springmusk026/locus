@@ -98,6 +98,7 @@ val LocusDarkColors: ColorScheme get() = Dark
 
 private val LocusTypography = Typography().let { base ->
     base.copy(
+        displaySmall = base.displaySmall.copy(fontWeight = FontWeight.Bold),
         titleLarge = base.titleLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp),
         titleMedium = base.titleMedium.copy(fontWeight = FontWeight.SemiBold),
         titleSmall = base.titleSmall.copy(fontWeight = FontWeight.SemiBold),
@@ -184,6 +185,15 @@ object Radius {
     val control = 12.dp
     val card = 16.dp
     val sheet = 28.dp
+
+    /** A piece of a [JoinedList] or [JoinedBar] where it ends the group. */
+    val joined = 20.dp
+
+    /** The same piece where it meets the next one. */
+    val seam = 4.dp
+
+    /** A [StateSurface]. */
+    val state = 32.dp
     val pill: Shape = RoundedCornerShape(percent = 50)
 }
 
@@ -208,6 +218,10 @@ data class StatusColors(
     val track: Color,
     /** A control raised above its track, like a segmented control's selection. */
     val raised: Color,
+    /** The state as a whole surface ([Tone.fill], which fits it to the scheme's text): done or going well, needs the user, failed. */
+    val liveFill: Color,
+    val cautionFill: Color,
+    val criticalFill: Color,
     val info: Color = live,
     val onLiveContainer: Color = live,
     val onCautionContainer: Color = caution,
@@ -229,6 +243,9 @@ internal val LightStatus = StatusColors(
     onCautionContainer = Color(0xFF8A5000),
     onCriticalContainer = Color(0xFFA8281F),
     onInfoContainer = Color(0xFF2C5BBF),
+    liveFill = Color(0xFFCDE9D2),
+    cautionFill = Color(0xFFFBE1B6),
+    criticalFill = Color(0xFFFBDAD6),
 )
 
 internal val DarkStatus = StatusColors(
@@ -244,6 +261,9 @@ internal val DarkStatus = StatusColors(
     onCautionContainer = Color(0xFFF5B653),
     onCriticalContainer = Color(0xFFFF8A80),
     onInfoContainer = Color(0xFF8FB4FF),
+    liveFill = Color(0xFF1E4229),
+    cautionFill = Color(0xFF4A3412),
+    criticalFill = Color(0xFF5B2420),
 )
 
 val LocalStatusColors = staticCompositionLocalOf { LightStatus }

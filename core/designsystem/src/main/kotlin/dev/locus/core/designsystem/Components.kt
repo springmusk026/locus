@@ -245,6 +245,9 @@ fun GroupDivider(inset: Dp = Spacing.lg) {
  *
  * With [selected] the row's item is the one open beside the list ([ListDetailPanes]): the row sits on the
  * scheme's secondary container, clipped by the card it's in, and TalkBack says it's selected.
+ *
+ * [strong] is for a row of a [JoinedList] that names a thing of the user's (a task, a project, a file): its title is a
+ * step heavier. A row that names a place or an offer stays regular.
  */
 @Composable
 fun ListRow(
@@ -259,7 +262,8 @@ fun ListRow(
     titleMaxLines: Int = 1,
     enabled: Boolean = true,
     selected: Boolean = false,
-) = ListRow(AnnotatedString(title), modifier, subtitle, onClick, leading, trailing, subtitleMaxLines, meta, titleMaxLines, enabled, selected)
+    strong: Boolean = false,
+) = ListRow(AnnotatedString(title), modifier, subtitle, onClick, leading, trailing, subtitleMaxLines, meta, titleMaxLines, enabled, selected, strong)
 
 /** [ListRow] with a styled title: a command in [InlineCode] ([codeSpans]). */
 @Composable
@@ -275,6 +279,7 @@ fun ListRow(
     titleMaxLines: Int = 1,
     enabled: Boolean = true,
     selected: Boolean = false,
+    strong: Boolean = false,
 ) {
     Row(
         modifier
@@ -298,7 +303,8 @@ fun ListRow(
             Box(Modifier.width(Spacing.md))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
-            Text(title, Modifier.rowTitle(), style = MaterialTheme.typography.bodyLarge.directedBy(title), maxLines = rowTitleLines(titleMaxLines), overflow = TextOverflow.Ellipsis)
+            val style = if (strong) LocusType.rowTitleStrong else LocusType.rowTitle
+            Text(title, Modifier.rowTitle(), style = style.directedBy(title), maxLines = rowTitleLines(titleMaxLines), overflow = TextOverflow.Ellipsis)
             if (subtitle != null) {
                 Text(
                     subtitle,
@@ -348,23 +354,31 @@ val LocalSectionInset = staticCompositionLocalOf { Spacing.lg }
 /**
  * Section title above a card: sentence case, quiet, with an optional action on the right. Its text
  * starts [LocalSectionInset] in, so label and rows line up on a screen and label and title in a sheet.
+ *
+ * [large] is the heading of a [JoinedList]: bigger, in the page's own colour, half a step in from the list's edge. Screens
+ * take it as they move to the joined look; the small one goes with the last of them.
  */
 @Composable
-fun SectionLabel(text: String, modifier: Modifier = Modifier, action: String? = null, onAction: (() -> Unit)? = null) {
+fun SectionLabel(text: String, modifier: Modifier = Modifier, action: String? = null, large: Boolean = false, onAction: (() -> Unit)? = null) {
     val hasAction = action != null && onAction != null
     // The action is a full touch target (48dp tall); the row's own top and bottom gaps shrink to
     // make room, so the label lands within a couple of dp of where it sits without one.
     Row(
         modifier.fillMaxWidth().padding(
-            start = LocalSectionInset.current,
+            start = if (large) Spacing.sm else LocalSectionInset.current,
             end = Spacing.sm,
             top = if (hasAction) Spacing.md else Spacing.xl,
-            bottom = if (hasAction) Spacing.xxs else Spacing.sm,
+            bottom = if (hasAction) Spacing.xxs else if (large) Spacing.md else Spacing.sm,
         ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // A heading, so TalkBack can jump between a long page's sections.
-        Text(text, style = MaterialTheme.typography.titleSmall.directedBy(text), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).semantics { heading() })
+        Text(
+            text,
+            style = (if (large) LocusType.screenTitle else LocusType.cardTitle).directedBy(text),
+            color = if (large) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f).semantics { heading() },
+        )
         if (action != null && onAction != null) {
             Box(
                 Modifier.clip(RoundedCornerShape(Radius.chip)).clickable(onClick = onAction)

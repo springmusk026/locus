@@ -52,7 +52,10 @@ object IconSize {
     /** A list row's leading tile ([IconTile], [ListRow]). */
     val tile = 36.dp
 
-    /** The big tile above an empty or error state. */
+    /** A [ShapedIcon] in a row of a [JoinedList]. */
+    val shaped = 44.dp
+
+    /** The big tile above an empty or error state, and a [ShapedIcon] on a [StateSurface]. */
     val hero = 56.dp
 
     /** A state dot ([StatusDot]) or a chart legend's dot ([ChartLegend]). */
@@ -148,7 +151,13 @@ object Motion {
  * is separate: [SupportingText] pairs the supporting roles with the muted colour.
  */
 object LocusType {
-    /** A screen's or sheet's title. */
+    /** A page's own title, large, until it folds into the bar as [screenTitle] ([LocusScreen]'s `largeTitle`). */
+    val pageTitle: TextStyle @Composable @ReadOnlyComposable get() = MaterialTheme.typography.displaySmall
+
+    /** The one thing a neutral surface is about: the model in Settings. */
+    val bigValue: TextStyle @Composable @ReadOnlyComposable get() = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold, lineHeight = BigValueLine)
+
+    /** A screen's or sheet's title, a [StateHeader]'s and a large [SectionLabel]'s. */
     val screenTitle: TextStyle @Composable @ReadOnlyComposable get() = MaterialTheme.typography.titleLarge
 
     /** An empty or error state's title. */
@@ -159,6 +168,12 @@ object LocusType {
 
     /** A list row's title. */
     val rowTitle: TextStyle @Composable @ReadOnlyComposable get() = MaterialTheme.typography.bodyLarge
+
+    /** The title of a row in a [JoinedList] that names a thing of the user's (a task, a file, a project). */
+    val rowTitleStrong: TextStyle @Composable @ReadOnlyComposable get() = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium)
+
+    /** A [MainButton]'s label. */
+    val mainLabel: TextStyle @Composable @ReadOnlyComposable get() = MaterialTheme.typography.titleMedium
 
     /** Prose: the paragraphs of a message or a rendered document. Each reads in the direction of its own first letter. */
     val body: TextStyle @Composable @ReadOnlyComposable get() = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content)
@@ -184,6 +199,9 @@ object LocusType {
     /** Code and command output. */
     val code: TextStyle get() = CodeTextStyle
 
+    /** The command a [StateSurface] asks about: [code], larger. */
+    val command: TextStyle get() = CommandText
+
     /** Prompts, templates and Markdown shown or typed as source: [code] whose paragraphs read by their own first letter. */
     val source: TextStyle get() = SourceText
 
@@ -195,6 +213,11 @@ object LocusType {
 }
 
 private val SourceText = CodeTextStyle.copy(textDirection = TextDirection.ContentOrLtr)
+
+private val CommandText = CodeTextStyle.copy(fontSize = 15.sp, lineHeight = 22.sp)
+
+/** [LocusType.bigValue]'s line height: tighter than the slot's, since it is one short line. */
+private val BigValueLine = 34.sp
 
 private val PathCaption = MonoCaption.copy(textDirection = TextDirection.Ltr)
 
@@ -315,6 +338,12 @@ fun codeSpans(text: String): AnnotatedString = buildAnnotatedString {
 object Sizes {
     /** Material's minimum touch target. Small visuals (a chip, a link) keep it with padding. */
     val touchTarget = 48.dp
+
+    /** A [MainButton]: the one main action of a screen or a [StateSurface] (Material's medium button). */
+    val mainButton = 56.dp
+
+    /** A door of a [JoinedBar]: an icon over its name. */
+    val door = 72.dp
 
     /** A [ListRow]'s minimum height, so every list has the same rhythm. */
     val row = 56.dp

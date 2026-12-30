@@ -21,6 +21,7 @@ import androidx.compose.ui.text.withStyle
 import dev.locus.core.model.SettingsDestination
 import dev.locus.core.model.TaskBudget
 import dev.locus.core.screenshot.ScreenshotTest
+import dev.locus.core.screenshot.Variant
 import org.junit.Test
 
 /**
@@ -73,6 +74,24 @@ class ComponentScreenshots : ScreenshotTest() {
     @Test fun voiceOrb() = snap("voice-orb", heightDp = 260) { VoiceOrbPreview() }
     @Test fun codeSurface() = snap("code-surface", heightDp = 200) { CodeSurfacePreview() }
     @Test fun setupCard() = snap("setup-card", heightDp = 420) { Page { SetupCardPreview() } }
+
+    // The joined look's parts (docs/design/design-system.md, "Look C parts"), in blue on pure black too.
+    @Test fun stateSurface() = snap("state-surface", heightDp = 1700, variants = Variant.look) { StateSurfacePreview() }
+    @Test fun joinedParts() = snap("joined-parts", heightDp = 2300, variants = Variant.look) { JoinedPartsPreview() }
+
+    @Test fun joinedPartsRightToLeft() = snap("joined-parts-rtl", heightDp = 1500, variants = listOf(Variant.Light360)) { InLayout(LayoutDirection.Rtl) { JoinedPartsPreview() } }
+
+    @Composable
+    private fun LargeTitlePage() = LocusListScreen("Scheduled tasks", onBack = {}, largeTitle = true, actions = { CompactIconButton(LocusIcons.Settings, "Settings", onClick = {}) }) {
+        joinedItems((1..20).toList(), key = { it }) { ListRow("Task $it", subtitle = "Tomorrow at about 7:00", strong = true) }
+    }
+
+    @Test fun largeTitle() = snap("large-title", heightDp = 600, variants = Variant.look) { LargeTitlePage() }
+
+    /** Home's, which stands in the bar beside its actions. */
+    @Test fun largeTitleHome() = snap("large-title-home", heightDp = 600, variants = Variant.look) {
+        LocusScreen("Locus", largeTitle = true, actions = { repeat(3) { CompactIconButton(LocusIcons.Search, "Search", onClick = {}) } }) {}
+    }
 
     // The rest, a page per family.
 

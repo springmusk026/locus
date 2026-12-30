@@ -63,6 +63,13 @@ class DesignGuardTest {
         assertTrue(DesignGuard.sources(root).any { file -> TERMINAL.containsMatchIn(file.readText()) }, "found no TerminalView")
     }
 
+    /** Material's shapes are still experimental: when they change, one file changes (docs/design/design-system.md, "Look C parts"). */
+    @Test
+    fun experimentalShapesStayInOneFile() {
+        val main = listOf("app", "core", "feature").flatMap { dir -> File(root, dir).walkTopDown().filter { it.extension == "kt" && "/src/main/" in it.invariantSeparatorsPath && "/build/" !in it.invariantSeparatorsPath }.toList() }
+        assertEquals(listOf("ShapedIcon.kt"), main.filter { "ExperimentalMaterial3ExpressiveApi" in it.readText() }.map { it.name }, "use ShapedIcon and IconShape")
+    }
+
     private companion object {
         val TERMINAL = Regex("""(?<![\w.])TerminalView\(""")
     }
