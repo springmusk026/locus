@@ -4,6 +4,8 @@ import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.core.net.toUri
@@ -31,11 +33,9 @@ import dev.locus.core.data.device.TextSelectionMenu
 import dev.locus.core.data.device.WritableCalendar
 import dev.locus.core.data.device.pickedFrom
 import dev.locus.core.data.repository.SettingsRepository
-import dev.locus.core.designsystem.CardGroup
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.ConfirmSheet
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconTile
-import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.SectionLabel
@@ -80,7 +80,7 @@ data class PhoneUiState(
     val selectedId: Long? get() = chosenId ?: (probe.calendars.firstOrNull { it.primary } ?: probe.calendars.firstOrNull())?.id
 }
 
-/** Settings → Phone: which calendar Locus may change, and how reminders arrive (docs/design/phone-integrations.md). */
+/** Settings → Phone and automation: which calendar Locus may change, and how reminders arrive (docs/design/phone-integrations.md). */
 @HiltViewModel
 class PhoneViewModel @Inject constructor(
     private val settings: SettingsRepository,
@@ -166,6 +166,7 @@ internal fun PhoneRoute(onBack: () -> Unit, viewModel: PhoneViewModel = hiltView
             TextSelectionMenu.set(context, on)
             textMenu = TextSelectionMenu.isOn(context)
         },
+        automation = rememberAutomationSections(),
     )
 }
 
@@ -239,53 +240,62 @@ internal fun PhoneSettings(
     onNotifications: () -> Unit,
     textMenu: Boolean = true,
     onTextMenu: (Boolean) -> Unit = {},
+    /** Other apps starting tasks, and Locus as the assistant ([automationSections]). */
+    automation: LazyListScope.() -> Unit = {},
 ) {
     val probe = state.probe
     SettingsPageScaffold(stringResource(R.string.settings_phone_title), onBack) {
-        item { SectionLabel(stringResource(R.string.settings_phone_calendar_section), SectionPadding) }
+        item { SectionLabel(stringResource(R.string.settings_phone_calendar_section), Modifier.setting(Setting.Calendar), large = true) }
         item {
-            CardGroup {
+            JoinedList {
                 when {
-                    !probe.loaded -> ListRow(stringResource(R.string.settings_phone_checking), leading = { IconTile(LocusIcons.Calendar) })
+                    !probe.loaded -> piece { ListRow(stringResource(R.string.settings_phone_checking), leading = { IconTile(LocusIcons.Calendar) }) }
                     // Whole rows are the buttons (with a chevron): a text button beside the words squeezes them at a large font.
-                    probe.access == CalendarAccess.NOT_ASKED -> ListRow(
-                        title = stringResource(R.string.settings_phone_allow_title),
-                        subtitle = stringResource(R.string.settings_phone_allow_subtitle),
-                        titleMaxLines = 2,
-                        subtitleMaxLines = Int.MAX_VALUE,
-                        onClick = onAllowCalendar,
-                        leading = { IconTile(LocusIcons.Calendar) },
-                        trailing = { RowChevron() },
-                    )
-                    probe.access == CalendarAccess.BLOCKED -> ListRow(
-                        title = stringResource(R.string.settings_phone_off_title),
-                        subtitle = stringResource(R.string.settings_phone_off_subtitle),
-                        titleMaxLines = 2,
-                        subtitleMaxLines = Int.MAX_VALUE,
-                        onClick = onAppInfo,
-                        leading = { IconTile(LocusIcons.Calendar, tint = Tone.Caution.color()) },
-                        trailing = { RowChevron() },
-                    )
-                    probe.calendars.isEmpty() -> ListRow(
-                        title = stringResource(R.string.settings_phone_none_title),
-                        subtitle = stringResource(R.string.settings_phone_none_subtitle),
-                        subtitleMaxLines = Int.MAX_VALUE,
-                        leading = { IconTile(LocusIcons.Calendar) },
-                    )
-                    else -> probe.calendars.forEachIndexed { i, c ->
-                        if (i > 0) GroupDivider(inset = Insets.iconRow)
-                        val selected = c.id == state.selectedId
-                        RadioRow(
-                            title = c.name,
-                            selected = selected,
-                            onSelect = { onPick(c) },
-                            subtitle = listOfNotNull(
-                                c.account.takeIf { it.isNotBlank() && it != c.name },
-                                stringResource(R.string.settings_phone_calendar_default).takeIf { c.primary && state.chosenId == null },
-                            ).takeIf { it.isNotEmpty() }?.let { summaryJoin(it) },
+                    probe.access == CalendarAccess.NOT_ASKED -> piece {
+                        ListRow(
+                            title = stringResource(R.string.settings_phone_allow_title),
+                            subtitle = stringResource(R.string.settings_phone_allow_subtitle),
                             titleMaxLines = 2,
+                            subtitleMaxLines = Int.MAX_VALUE,
+                            onClick = onAllowCalendar,
+                            leading = { IconTile(LocusIcons.Calendar) },
+                            trailing = { RowChevron() },
+                        )
+                    }
+                    probe.access == CalendarAccess.BLOCKED -> piece {
+                        ListRow(
+                            title = stringResource(R.string.settings_phone_off_title),
+                            subtitle = stringResource(R.string.settings_phone_off_subtitle),
+                            titleMaxLines = 2,
+                            subtitleMaxLines = Int.MAX_VALUE,
+                            onClick = onAppInfo,
+                            leading = { IconTile(LocusIcons.Calendar, tint = Tone.Caution.color()) },
+                            trailing = { RowChevron() },
+                        )
+                    }
+                    probe.calendars.isEmpty() -> piece {
+                        ListRow(
+                            title = stringResource(R.string.settings_phone_none_title),
+                            subtitle = stringResource(R.string.settings_phone_none_subtitle),
+                            subtitleMaxLines = Int.MAX_VALUE,
                             leading = { IconTile(LocusIcons.Calendar) },
                         )
+                    }
+                    else -> probe.calendars.forEach { c ->
+                        piece {
+                            val selected = c.id == state.selectedId
+                            RadioRow(
+                                title = c.name,
+                                selected = selected,
+                                onSelect = { onPick(c) },
+                                subtitle = listOfNotNull(
+                                    c.account.takeIf { it.isNotBlank() && it != c.name },
+                                    stringResource(R.string.settings_phone_calendar_default).takeIf { c.primary && state.chosenId == null },
+                                ).takeIf { it.isNotEmpty() }?.let { summaryJoin(it) },
+                                titleMaxLines = 2,
+                                leading = { IconTile(LocusIcons.Calendar) },
+                            )
+                        }
                     }
                 }
             }
@@ -302,28 +312,33 @@ internal fun PhoneSettings(
                 NotePadding,
             )
         }
-        item { SectionLabel(stringResource(R.string.settings_phone_reminders_section), SectionPadding) }
+        item { SectionLabel(stringResource(R.string.settings_phone_reminders_section), large = true) }
         item {
-            CardGroup {
+            JoinedList {
                 // Below Android 12 exact alarms need no grant, so there's nothing to open.
-                val canChangeExact = Build.VERSION.SDK_INT >= 31
-                ListRow(
-                    title = stringResource(R.string.settings_phone_exact_title),
-                    subtitle = stringResource(if (probe.exactAlarms) R.string.settings_phone_exact_on else R.string.settings_phone_exact_off),
-                    subtitleMaxLines = Int.MAX_VALUE,
-                    onClick = onExactAlarms.takeIf { canChangeExact },
-                    leading = { IconTile(LocusIcons.Clock) },
-                    trailing = { if (canChangeExact) RowChevron() },
-                )
-                GroupDivider(inset = Insets.iconRow)
-                ListRow(
-                    title = stringResource(R.string.settings_phone_notifications_title),
-                    subtitle = stringResource(if (probe.notifications) R.string.settings_phone_notifications_on else R.string.settings_phone_notifications_off),
-                    subtitleMaxLines = Int.MAX_VALUE,
-                    onClick = onNotifications,
-                    leading = { if (probe.notifications) IconTile(LocusIcons.Check) else IconTile(LocusIcons.Alert, tint = Tone.Critical.color()) },
-                    trailing = { RowChevron() },
-                )
+                piece {
+                    val canChangeExact = Build.VERSION.SDK_INT >= 31
+                    ListRow(
+                        title = stringResource(R.string.settings_phone_exact_title),
+                        modifier = Modifier.setting(Setting.ReminderTiming),
+                        subtitle = stringResource(if (probe.exactAlarms) R.string.settings_phone_exact_on else R.string.settings_phone_exact_off),
+                        subtitleMaxLines = Int.MAX_VALUE,
+                        onClick = onExactAlarms.takeIf { canChangeExact },
+                        leading = { IconTile(LocusIcons.Clock) },
+                        trailing = { if (canChangeExact) RowChevron() },
+                    )
+                }
+                piece {
+                    ListRow(
+                        title = stringResource(R.string.settings_phone_notifications_title),
+                        modifier = Modifier.setting(Setting.Notifications),
+                        subtitle = stringResource(if (probe.notifications) R.string.settings_phone_notifications_on else R.string.settings_phone_notifications_off),
+                        subtitleMaxLines = Int.MAX_VALUE,
+                        onClick = onNotifications,
+                        leading = { if (probe.notifications) IconTile(LocusIcons.Check) else IconTile(LocusIcons.Alert, tint = Tone.Critical.color()) },
+                        trailing = { RowChevron() },
+                    )
+                }
             }
         }
         item {
@@ -337,18 +352,22 @@ internal fun PhoneSettings(
             )
         }
         // "Locus" in other apps' text-selection menu (docs/design/everyday-tools.md).
-        item { SectionLabel(stringResource(R.string.settings_phone_text_section), SectionPadding) }
+        item { SectionLabel(stringResource(R.string.settings_phone_text_section), large = true) }
         item {
-            CardGroup {
-                SwitchRow(
-                    title = stringResource(R.string.settings_phone_text_title),
-                    subtitle = stringResource(R.string.settings_phone_text_subtitle),
-                    checked = textMenu,
-                    onCheckedChange = onTextMenu,
-                    icon = LocusIcons.Edit,
-                )
+            JoinedList {
+                piece {
+                    SwitchRow(
+                        title = stringResource(R.string.settings_phone_text_title),
+                        modifier = Modifier.setting(Setting.TextSelection),
+                        subtitle = stringResource(R.string.settings_phone_text_subtitle),
+                        checked = textMenu,
+                        onCheckedChange = onTextMenu,
+                        icon = LocusIcons.Edit,
+                    )
+                }
             }
         }
         item { SectionNote(stringResource(R.string.settings_phone_text_note), NotePadding) }
+        automation()
     }
 }

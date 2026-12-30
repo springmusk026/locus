@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -13,7 +14,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.ui.text.style.TextOverflow
@@ -25,10 +28,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.locus.core.data.automation.AutomationContract
 import dev.locus.core.data.repository.SettingsRepository
-import dev.locus.core.designsystem.CardGroup
-import dev.locus.core.designsystem.GroupDivider
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.IconTile
-import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.KeyValueRow
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.Locus
@@ -50,7 +51,7 @@ data class AutomationApp(val packageName: String, val label: String, val allowed
 
 data class AutomationUiState(val enabled: Boolean = false, val apps: List<AutomationApp> = emptyList(), val permission: String = AutomationContract.PERMISSION)
 
-/** Settings → Automation: whether other apps may start Locus tasks, and the apps the user answered for (docs/design/android-bridge.md). */
+/** Settings → Phone and automation: whether other apps may start Locus tasks, and the apps the user answered for (docs/design/android-bridge.md). */
 @HiltViewModel
 class AutomationViewModel @Inject constructor(
     private val settings: SettingsRepository,
@@ -77,8 +78,9 @@ class AutomationViewModel @Inject constructor(
     fun restore(app: AutomationApp) = viewModelScope.launch { settings.setAutomationCaller(app.packageName, app.allowed, app.signer) }
 }
 
+/** The automation part of Settings → Phone and automation, with its state. */
 @Composable
-internal fun AutomationRoute(onBack: () -> Unit, viewModel: AutomationViewModel = hiltViewModel()) {
+internal fun rememberAutomationSections(viewModel: AutomationViewModel = hiltViewModel()): LazyListScope.() -> Unit {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     // Re-read on resume: the user picks the assistant in Android's settings and comes back.
@@ -87,7 +89,18 @@ internal fun AutomationRoute(onBack: () -> Unit, viewModel: AutomationViewModel 
         assistant = DefaultAssistant.isLocus(context)
         onPauseOrDispose { }
     }
-    AutomationSettings(state, onBack, viewModel::setEnabled, viewModel::forget, assistant, onRestore = viewModel::restore) { DefaultAssistant.openSettings(context) }
+    val feedback = Locus.feedback
+    val res = LocalResources.current
+    return {
+        automationSections(
+            state, viewModel::setEnabled, assistant,
+            onForget = { app ->
+                viewModel.forget(app.packageName)
+                // Forgetting only means the app is asked again; Undo puts the answer back.
+                feedback.show(res.getString(R.string.settings_automation_forgotten, app.label), action = res.getString(dev.locus.core.designsystem.R.string.common_undo), onAction = { viewModel.restore(app) })
+            },
+        ) { DefaultAssistant.openSettings(context) }
+    }
 }
 
 /**
@@ -118,24 +131,20 @@ internal object DefaultAssistant {
     }
 }
 
-@Composable
-internal fun AutomationSettings(
+internal fun LazyListScope.automationSections(
     state: AutomationUiState,
-    onBack: () -> Unit,
     onSetEnabled: (Boolean) -> Unit,
-    onForget: (String) -> Unit,
     assistant: Boolean? = null,
-    /** Undo for Forget: the app's answer comes back. */
-    onRestore: (AutomationApp) -> Unit = {},
+    onForget: (AutomationApp) -> Unit = {},
     onOpenAssistant: () -> Unit = {},
 ) {
-    val feedback = Locus.feedback
-    val undo = stringResource(dev.locus.core.designsystem.R.string.common_undo)
-    SettingsPageScaffold(stringResource(R.string.settings_automation_title), onBack) {
-        item {
-            CardGroup {
+    item { SectionLabel(stringResource(R.string.settings_automation_title), large = true) }
+    item {
+        JoinedList {
+            piece {
                 SwitchRow(
                     title = stringResource(R.string.settings_automation_enable_title),
+                    modifier = Modifier.setting(Setting.Automation),
                     checked = state.enabled,
                     onCheckedChange = { onSetEnabled(it) },
                     subtitle = stringResource(R.string.settings_automation_enable_subtitle),
@@ -143,17 +152,20 @@ internal fun AutomationSettings(
                 )
             }
         }
-        item {
-            SectionNote(
-                stringResource(R.string.settings_automation_enable_note),
-                NotePadding,
-            )
-        }
-        item { SectionLabel(stringResource(R.string.settings_automation_assistant_section), SectionPadding) }
-        item {
-            CardGroup {
+    }
+    item {
+        SectionNote(
+            stringResource(R.string.settings_automation_enable_note),
+            NotePadding,
+        )
+    }
+    item { SectionLabel(stringResource(R.string.settings_automation_assistant_section), large = true) }
+    item {
+        JoinedList {
+            piece {
                 ListRow(
                     title = stringResource(R.string.settings_automation_assistant_title),
+                    modifier = Modifier.setting(Setting.Assistant),
                     titleMaxLines = 2,
                     subtitle = stringResource(
                         when (assistant) {
@@ -170,43 +182,38 @@ internal fun AutomationSettings(
                 )
             }
         }
+    }
+    item {
+        SectionNote(
+            stringResource(R.string.settings_automation_assistant_note),
+            NotePadding,
+        )
+    }
+    if (state.apps.isNotEmpty()) {
+        item { SectionLabel(stringResource(R.string.settings_automation_apps_section), large = true) }
         item {
-            SectionNote(
-                stringResource(R.string.settings_automation_assistant_note),
-                NotePadding,
-            )
-        }
-        if (state.apps.isNotEmpty()) {
-            item { SectionLabel(stringResource(R.string.settings_automation_apps_section), SectionPadding) }
-            item {
-                CardGroup {
-                    state.apps.forEachIndexed { i, app ->
-                        val forgotten = stringResource(R.string.settings_automation_forgotten, app.label)
-                        if (i > 0) GroupDivider(inset = Insets.iconRow)
+            JoinedList {
+                state.apps.forEach { app ->
+                    piece {
                         ListRow(
                             title = app.label,
                             subtitle = stringResource(if (app.allowed) R.string.settings_automation_app_allowed else R.string.settings_automation_app_denied),
                             leading = { IconTile(if (app.allowed) LocusIcons.Check else LocusIcons.Close) },
                             trailing = {
-                                TextButton(onClick = {
-                                    onForget(app.packageName)
-                                    // Forgetting only means the app is asked again; Undo puts the answer back.
-                                    feedback.show(forgotten, action = undo, onAction = { onRestore(app) })
-                                }) { Text(stringResource(R.string.settings_automation_forget), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                TextButton(onClick = { onForget(app) }) { Text(stringResource(R.string.settings_automation_forget), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                             },
                         )
                     }
                 }
             }
         }
-        // For whoever sets up the other app: the names it needs, labelled, in mono.
-        item { SectionLabel(stringResource(R.string.settings_automation_developers_section), SectionPadding) }
-        item {
-            CardGroup {
-                KeyValueRow(stringResource(R.string.settings_automation_developers_permission), state.permission, mono = true)
-                GroupDivider()
-                KeyValueRow(stringResource(R.string.settings_automation_developers_intents), "docs/design/android-bridge.md", mono = true)
-            }
+    }
+    // For whoever sets up the other app: the names it needs, labelled, in mono.
+    item { SectionLabel(stringResource(R.string.settings_automation_developers_section), Modifier.setting(Setting.Developers), large = true) }
+    item {
+        JoinedList {
+            piece { KeyValueRow(stringResource(R.string.settings_automation_developers_permission), state.permission, mono = true) }
+            piece { KeyValueRow(stringResource(R.string.settings_automation_developers_intents), "docs/design/android-bridge.md", mono = true) }
         }
     }
 }

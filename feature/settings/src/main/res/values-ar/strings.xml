@@ -4,42 +4,17 @@
     <!-- Settings hub -->
     <string name="settings_hub_title">الإعدادات</string>
     <string name="settings_hub_loading">جارٍ التحميل…</string>
-    <string name="settings_hub_section_providers">المزوّدون</string>
-    <string name="settings_hub_models_title">النماذج</string>
-    <string name="settings_hub_pill_needs_review">بحاجة إلى مراجعة</string>
-    <string name="settings_hub_pill_set_up">إعداد</string>
-    <string name="settings_hub_pill_signed_out">تم تسجيل الخروج</string>
-    <string name="settings_hub_pill_no_key">لا يوجد مفتاح</string>
-    <string name="settings_hub_extras_title">النموذج المساعد والإضافات</string>
-    <string name="settings_hub_network_title">الشبكة</string>
     <string name="settings_hub_section_how_it_works">كيف يعمل Locus</string>
-    <string name="settings_hub_agent_title">الوكيل</string>
-    <string name="settings_hub_permissions_title">الأذونات</string>
-    <string name="settings_hub_battery_title">البطارية والحرارة</string>
     <string name="settings_hub_battery_summary">ما ينتظر عندما يكون الهاتف ساخنًا أو بطاريته منخفضة</string>
-    <string name="settings_hub_voice_title">الصوت</string>
-    <string name="settings_hub_voice_summary">سرعة القراءة بصوت عالٍ والوضع الصوتي</string>
-    <string name="settings_hub_automation_title">الأتمتة</string>
-    <string name="settings_hub_automation_summary">التطبيقات الأخرى، واستخدام Locus كمساعدك</string>
-    <string name="settings_hub_phone_title">الهاتف</string>
-    <string name="settings_hub_phone_summary">تعديلات التقويم والتذكيرات</string>
+    <string name="settings_hub_voice_summary">القراءة بصوت عالٍ، الوضع الصوتي</string>
+    <string name="settings_hub_phone_summary">التقويم، التذكيرات، التطبيقات الأخرى</string>
     <string name="settings_hub_section_connections">الخدمات المتصلة</string>
-    <string name="settings_hub_integrations_title">عمليات التكامل والموصلات</string>
-    <string name="settings_hub_remote_on">التحكم عن بُعد مفعّل</string>
     <string name="settings_hub_remote_on_description">وضع التحكم عن بُعد عبر Telegram مفعّل</string>
-    <string name="settings_hub_ssh_title">حواسيب SSH</string>
-    <string name="settings_hub_logins_title">بيانات الدخول المحفوظة</string>
-    <string name="settings_hub_logins_summary">المواقع التي يمكن لتطبيق Locus تسجيل الدخول إليها نيابةً عنك</string>
-    <string name="settings_hub_section_data">البيانات</string>
-    <string name="settings_hub_backup_title">النسخ الاحتياطي والاستعادة</string>
-    <string name="settings_hub_backup_summary">نسخ احتياطية مشفّرة؛ والاستيراد من ChatGPT وClaude</string>
-    <string name="settings_hub_language_title">اللغة</string>
-    <string name="settings_hub_about_title">حول التطبيق والخصوصية</string>
-    <string name="settings_hub_about_summary">ما يغادر هذا الهاتف، والإعداد الأولي</string>
+    <string name="settings_hub_logins_summary">مواقع يمكن لتطبيق Locus تسجيل الدخول إليها</string>
+    <string name="settings_hub_backup_summary">نسخ احتياطية مشفّرة، استيراد</string>
+    <string name="settings_hub_about_summary">ما يغادر هذا الهاتف</string>
     <string name="settings_hub_models_draft_named">%1$s بانتظار المراجعة</string>
-    <string name="settings_hub_models_default">%1$s · افتراضي</string>
     <string name="settings_hub_models_none">لا يوجد مزوّد بعد</string>
-    <string name="settings_hub_models_no_default">لا يوجد مزوّد افتراضي</string>
     <string name="settings_hub_models_signed_out">تم تسجيل الخروج من %1$s</string>
     <string name="settings_hub_models_no_key">لا يوجد مفتاح لدى %1$s</string>
     <string name="settings_hub_extras_helper_named">النموذج المساعد: %1$s</string>
@@ -54,9 +29,8 @@
         <item quantity="other">%1$d من %2$d إضافة</item>
     </plurals>
     <string name="settings_hub_agent_summary">الهوية والتعليمات وميزانية المهام</string>
-    <string name="settings_hub_agent_custom">توجد تعليمات مخصّصة</string>
-    <string name="settings_hub_permissions_summary">الإجراءات التي تُنفَّذ بدون سؤال</string>
-    <string name="settings_hub_permissions_reviewer_on">المراجع مفعّل</string>
+    <string name="settings_hub_agent_custom">تعليماتك مفعّلة</string>
+    <string name="settings_hub_permissions_reviewer_on">مراجع الأمان مفعّل</string>
     <string name="settings_hub_integrations_none">لا شيء متصل بعد</string>
     <string name="settings_hub_integrations_names">متصل: %1$s</string>
     <plurals name="settings_hub_integrations_count">
@@ -92,6 +66,137 @@
         <item quantity="many">%1$d حاسوبًا</item>
         <item quantity="other">%1$d حاسوب</item>
     </plurals>
+    <!-- Search in Settings, and what its hub says. settings_find_…: everyday words a setting is found by, never shown. -->
+    <string name="settings_hub_section_this_app">هذا التطبيق</string>
+    <string name="settings_hub_new_chats_use">المحادثات الجديدة تستخدم</string>
+    <string name="settings_hub_change_model">تغيير النموذج</string>
+    <string name="settings_hub_change_model_note">للمحادثات الجديدة والمهام المجدولة. يمكن لأي محادثة استخدام نموذج آخر من قائمة النماذج فيها.</string>
+    <string name="settings_hub_use_model">استخدام هذا النموذج</string>
+    <string name="settings_hub_no_model">لا يوجد نموذج بعد</string>
+    <string name="settings_hub_add_key">إضافة مفتاحه</string>
+    <string name="settings_hub_sign_in">تسجيل الدخول</string>
+    <string name="settings_hub_models_check_address">يجب التحقق من عنوان %1$s</string>
+    <string name="settings_hub_permissions_asks">يسأل قبل الخطوات التي فيها مخاطرة</string>
+    <string name="settings_hub_theme_system">سمة النظام</string>
+    <string name="settings_hub_theme_light">سمة فاتحة</string>
+    <string name="settings_hub_theme_dark">سمة داكنة</string>
+    <string name="settings_search_hint">البحث في الإعدادات</string>
+    <string name="settings_search_none_title">لم يُعثر على أي إعداد</string>
+    <string name="settings_search_none_body">جرّب كلمة أخرى، مثل «بطارية» أو «كلمة مرور».</string>
+    <plurals name="settings_search_found">
+        <item quantity="zero">لا توجد إعدادات (%1$d)</item>
+        <item quantity="one">إعداد واحد</item>
+        <item quantity="two">إعدادان (%1$d)</item>
+        <item quantity="few">%1$d إعدادات</item>
+        <item quantity="many">%1$d إعدادًا</item>
+        <item quantity="other">%1$d إعداد</item>
+    </plurals>
+    <plurals name="settings_hub_permissions_loosened">
+        <item quantity="zero">لا توجد أدوات توقّفت عن السؤال (%1$d)</item>
+        <item quantity="one">أداة واحدة لم تعد تسأل</item>
+        <item quantity="two">أداتان لم تعودا تسألان (%1$d)</item>
+        <item quantity="few">%1$d أدوات لم تعد تسأل</item>
+        <item quantity="many">%1$d أداةً لم تعد تسأل</item>
+        <item quantity="other">%1$d أداة لم تعد تسأل</item>
+    </plurals>
+    <string name="settings_find_theme">الوضع الداكن، الوضع الفاتح، ليلي، نهاري، المظهر</string>
+    <string name="settings_find_pure_black">داكن، OLED، AMOLED، أسود كامل</string>
+    <string name="settings_find_wallpaper">Material You، ألوان ديناميكية، لون، خلفية الشاشة</string>
+    <string name="settings_find_text_size">حجم الخط، تكبير الخط، تصغير الخط، خط كبير</string>
+    <string name="settings_find_start">فتح، بدء، الشاشة الرئيسية، متابعة</string>
+    <string name="settings_find_language">ترجمة، الإنجليزية، الإسبانية، البرتغالية، الصينية، العربية</string>
+    <string name="settings_find_providers">شركة ذكاء اصطناعي، خدمة، حساب، نموذج، OpenAI، Anthropic، Gemini، النموذج الافتراضي</string>
+    <string name="settings_find_add_provider">جديد، ربط، تسجيل الدخول، ChatGPT، Claude، OpenRouter</string>
+    <string name="settings_find_api_key">رمز، سر، كلمة مرور، بيانات اعتماد، لا يوجد مفتاح</string>
+    <string name="settings_find_backup_keys">مفتاح ثانٍ، مفتاح بديل، تبديل، حد الاستخدام</string>
+    <string name="settings_find_base_url">خادم، عنوان، مخصّص، استضافة ذاتية، Ollama، LM Studio</string>
+    <string name="settings_find_effort">تفكير، استدلال، أذكى، أسرع، تكلفة</string>
+    <string name="settings_find_context">الذاكرة، حد الرموز، محادثات طويلة</string>
+    <string name="settings_find_longest_reply">حد المخرجات، أقصى عدد من الرموز، طول الرد، مقطوع</string>
+    <string name="settings_find_picker">إخفاء النماذج، قائمة النماذج، المفضلة، اختيار النموذج</string>
+    <string name="settings_find_test">فحص، تجربة، لا يعمل، خطأ</string>
+    <string name="settings_find_headers">ترويسة HTTP، تفويض، بوابة</string>
+    <string name="settings_find_fields">JSON، معلمات، درجة الحرارة، top_p</string>
+    <string name="settings_find_http1">HTTP/2، مشاكل الوكيل الشبكي، مشاكل الاتصال</string>
+    <string name="settings_find_usage">الرصيد، الحصة، الإنفاق، المال، الخطة</string>
+    <string name="settings_find_coding_agents">Claude Code، Codex، Gemini CLI، Kiro، برمجة</string>
+    <string name="settings_find_backup_models">بديل، نموذج ثانٍ، عند الفشل، انقطاع</string>
+    <string name="settings_find_model_details">السعر، الفهرس، models.dev، الرؤية</string>
+    <string name="settings_find_on_device">بدون إنترنت، محلي، تنزيل، GGUF، Gemma، llama، خاص</string>
+    <string name="settings_find_helper_model">نموذج صغير، نموذج رخيص، في الخلفية، ملخّصات، توفير</string>
+    <string name="settings_find_chat_names">عنوان، إعادة تسمية، اسم تلقائي</string>
+    <string name="settings_find_follow_ups">اقتراحات، السؤال التالي، أفكار</string>
+    <string name="settings_find_learn">مهارات، الذاكرة، تحسين، تذكّر</string>
+    <string name="settings_find_prompts">قالب، نص، تعديل، عنوان، ملخّص</string>
+    <string name="settings_find_proxy">بروكسي، VPN، SOCKS، Tor، شبكة الشركة، محظور</string>
+    <string name="settings_find_certificates">CA، SSL، TLS، HTTPS، موقّعة ذاتيًا، أمان</string>
+    <string name="settings_find_import_certificate">CA، PEM، CRT، إضافة شهادة</string>
+    <string name="settings_find_identity">الاسم، الشخصية، من هو، الطابع</string>
+    <string name="settings_find_instructions">تعليمات النظام، قواعد، تفضيلات، طريقة الرد، الأسلوب</string>
+    <string name="settings_find_budget">حد، مال، تكلفة، إنفاق، إيقاف، رموز، وقت</string>
+    <string name="settings_find_memory">تذكّر، نسيان، الذاكرة، حفظ، عني</string>
+    <string name="settings_find_disclosure">توقيع، تذييل البريد، كتبه الذكاء الاصطناعي</string>
+    <string name="settings_find_clearing">ذاكرة مؤقتة، تكلفة، محادثات طويلة، توفير الرموز</string>
+    <string name="settings_find_helper_reports">وكيل فرعي، في الخلفية، متابعة</string>
+    <string name="settings_find_helper_time">وكيل فرعي، مهلة، دقائق، وقت طويل</string>
+    <string name="settings_find_task_steps">جدولة، روتين، الحد الأقصى، أتمتة</string>
+    <string name="settings_find_reviewer">أمان، رأي ثانٍ، موافقة تلقائية</string>
+    <string name="settings_find_reviewer_outward">إرسال، نشر، موافقة تلقائية</string>
+    <string name="settings_find_tools">سماح، سؤال، حظر، السؤال دائمًا، التوقف عن السؤال، أمان</string>
+    <string name="settings_find_remembered">السماح دائمًا، إلغاء، سحب الإذن، الموافقات</string>
+    <string name="settings_find_battery_optimisation">يتوقف في الخلفية، بلا قيود، الشاشة مطفأة، توفير الطاقة</string>
+    <string name="settings_find_pause">ساخن، سخونة زائدة، توفير البطارية</string>
+    <string name="settings_find_ask_on_device">نموذج محلي، ساخن، حرارة، تنبيه</string>
+    <string name="settings_find_tasks_battery">بطارية منخفضة، مجدولة، جدول</string>
+    <string name="settings_find_tasks_charging">شاحن، موصول بالكهرباء، مجدولة، ليلًا</string>
+    <string name="settings_find_tasks_wifi">بيانات الهاتف، واي فاي، wifi، WLAN، مجدولة</string>
+    <string name="settings_find_downloads">بيانات الهاتف، واي فاي، wifi، WLAN، نماذج محلية</string>
+    <string name="settings_find_speech_speed">القراءة بصوت عالٍ، أسرع، أبطأ، TTS، السرعة</string>
+    <string name="settings_find_speech_engine">TTS، محرك النطق، تنزيل صوت، لهجة</string>
+    <string name="settings_find_own_voice">ElevenLabs، صوت OpenAI، صوت مستنسخ، صوت طبيعي</string>
+    <string name="settings_find_listen">بدون استخدام اليدين، محادثة، ميكروفون</string>
+    <string name="settings_find_say_status">التقدّم، إعلان، نطق</string>
+    <string name="settings_find_interrupt">مقاطعة، إيقاف الكلام، ميكروفون</string>
+    <string name="settings_find_listen_language">التعرّف على الكلام، إملاء، لهجة، تفريغ</string>
+    <string name="settings_find_when_to_send">توقّف، صمت، يقاطعني، وقت للتفكير</string>
+    <string name="settings_find_calendar">أحداث، مواعيد، اجتماعات، تقويم Google</string>
+    <string name="settings_find_reminder_timing">منبّه، دقيق، متأخر، تذكيرات</string>
+    <string name="settings_find_notifications">تنبيهات، صوت، صامت، إشعار</string>
+    <string name="settings_find_text_selection">نسخ، تحديد، مشاركة، تطبيقات أخرى، قائمة</string>
+    <string name="settings_find_automation">Tasker، MacroDroid، intent، اختصار</string>
+    <string name="settings_find_answered_apps">تطبيقات مسموح بها، تطبيقات محظورة، Tasker، نسيان</string>
+    <string name="settings_find_assistant">مساعد Google، Gemini، زر الصفحة الرئيسية، ضغط مطوّل</string>
+    <string name="settings_find_developers">intent، اسم الإذن، API، تكامل</string>
+    <string name="settings_find_integrations">مفاتيح API، خدمات، بحث الويب، تطبيقات، ربط</string>
+    <string name="settings_find_connectors">MCP، إضافات، ملحقات، خوادم</string>
+    <string name="settings_find_home">Home Assistant، منزل ذكي، NAS، إضاءة</string>
+    <string name="settings_find_machines">حاسوب، خادم، VPS، حاسوب محمول، Raspberry Pi، طرفية</string>
+    <string name="settings_find_add_machine">ربط حاسوب، خادم، VPS، مفتاح خاص</string>
+    <string name="settings_find_connection_drops">انقطاع، قطع الاتصال، وكيل البرمجة، متابعة العمل، ساعات</string>
+    <string name="settings_find_add_login">كلمة مرور، اسم المستخدم، موقع، التحقق بخطوتين، 2FA، TOTP</string>
+    <string name="settings_find_back_up_now">تصدير، حفظ، نسخة، هاتف جديد، نقل</string>
+    <string name="settings_find_backup_workspace">ملفات، مجلد، مشاريع، حجم</string>
+    <string name="settings_find_backup_vault">مفاتيح API، كلمات المرور، أسرار، بيانات الدخول</string>
+    <string name="settings_find_auto_backup">يوميًا، أسبوعيًا، جدولة، تلقائي، تصدير</string>
+    <string name="settings_find_auto_backup_often">يوميًا، أسبوعيًا، نسخ احتياطي تلقائي</string>
+    <string name="settings_find_auto_backup_folder">الموقع، أين، Drive، بطاقة SD، التنزيلات</string>
+    <string name="settings_find_auto_backup_keep">نسخ قديمة، حذف، عدد، مساحة</string>
+    <string name="settings_find_auto_backup_password">تشفير، نسيت كلمة المرور، نسخ احتياطي تلقائي</string>
+    <string name="settings_find_restore">استيراد، استرداد، هاتف جديد، فتح نسخة</string>
+    <string name="settings_find_import_chats">السجل، نقل، تصدير، zip، محادثات قديمة</string>
+    <string name="settings_find_updates">إصدار جديد، ترقية، تحديث، الأحدث</string>
+    <string name="settings_find_beta">معاينة، تجريبي، إصدار مبكر</string>
+    <string name="settings_find_privacy_map">الخصوصية، ما يُرسَل، خوادم، تتبّع، بيانات</string>
+    <string name="settings_find_privacy_policy">قانوني، حماية البيانات، شروط</string>
+    <string name="settings_find_lock">بصمة، وجه، PIN، قياسات حيوية، كلمة مرور، إخفاء المحادثات</string>
+    <string name="settings_find_lock_after">مهلة، دقائق، فورًا، بصمة</string>
+    <string name="settings_find_setup">الترحيب، الإعداد الأولي، البدء من جديد، Linux</string>
+    <string name="settings_find_version">رقم الإصدار، أي إصدار، معلومات التطبيق</string>
+    <string name="settings_find_wake_time">استهلاك البطارية، وقت الخلفية</string>
+    <string name="settings_find_phone_memory">RAM، إغلاق التطبيق، تعطّل</string>
+    <string name="settings_find_problems">أخطاء، سجلات، تعطّل، تقرير</string>
+    <string name="settings_find_storage">مساحة، ممتلئ، ذاكرة مؤقتة، سلة المهملات، حذف، تنظيف، لقطات</string>
+    <string name="settings_find_check_providers">اختبار، مفاتيح، اتصال، الحالة</string>
 
     <!-- Shared by Settings pages -->
     <string name="settings_summary_join">%1$s · %2$s</string>
@@ -302,7 +407,6 @@
     <string name="settings_privacy_backup_title">النسخ الاحتياطية</string>
     <string name="settings_privacy_backup_body">النسخ الاحتياطي السحابي في Android متوقف لتطبيق Locus. لا تذهب النسخة الاحتياطية إلا إلى الملف الذي تختاره.</string>
     <string name="settings_about_reliability_section">الموثوقية</string>
-    <string name="settings_about_diagnostics_title">التشخيص</string>
     <string name="settings_about_diagnostics_subtitle">الاختبار الذاتي والتخزين وآخر الأعطال وحالات الإغلاق</string>
     <string name="settings_about_setup_section">الإعداد الأولي</string>
     <string name="settings_about_setup_title">تشغيل الإعداد الأولي مجددًا</string>
@@ -437,7 +541,7 @@
     <string name="settings_phone_not_now">ليس الآن</string>
     <string name="settings_phone_blocked_title">متوقف في Android</string>
     <string name="settings_phone_blocked_open">فتح معلومات التطبيق</string>
-    <string name="settings_phone_title">الهاتف</string>
+    <string name="settings_phone_title">الهاتف والأتمتة</string>
     <string name="settings_phone_calendar_section">التقويم الذي يمكن لتطبيق Locus تغييره</string>
     <string name="settings_phone_checking">جارٍ التحقق من إذن التقويم…</string>
     <string name="settings_phone_allow_title">السماح بالوصول إلى التقويم</string>
@@ -541,9 +645,7 @@
     <string name="settings_diagnostics_share_title">مشاركة التشخيص</string>
     <string name="settings_diagnostics_title">التشخيص</string>
     <string name="settings_diagnostics_tools_section">الأدوات</string>
-    <string name="settings_diagnostics_self_test_title">الاختبار الذاتي</string>
     <string name="settings_diagnostics_self_test_subtitle">التحقق من المفاتيح وقاعدة البيانات والتخزين والإشعارات وLinux</string>
-    <string name="settings_diagnostics_storage_title">التخزين</string>
     <string name="settings_diagnostics_storage_subtitle">ما يستخدمه كل جزء من Locus، والتنظيف</string>
     <string name="settings_diagnostics_battery_section">البطارية</string>
     <string name="settings_diagnostics_wake_title">وقت العمل والشاشة مطفأة، آخر 24 ساعة</string>
@@ -641,7 +743,7 @@
     </plurals>
 
     <!-- Settings → Integrations & connectors -->
-    <string name="settings_integrations_title">عمليات التكامل والموصلات</string>
+    <string name="settings_integrations_title">عمليات التكامل</string>
     <string name="settings_integrations_section">عمليات التكامل</string>
     <string name="settings_integrations_mcp_using">يستخدم خادم MCP الخاص به</string>
     <string name="settings_integrations_mcp_available">يتوفر خادم MCP</string>
@@ -1140,7 +1242,7 @@
     </plurals>
 
     <!-- Settings → Models -->
-    <string name="settings_models_title">النماذج</string>
+    <string name="settings_models_title">النماذج والشبكة</string>
     <string name="settings_models_providers_section">المزوّدون</string>
     <string name="settings_models_not_set">النموذج غير محدد</string>
     <string name="settings_models_pill_check_address">تحقق من العنوان</string>
@@ -2106,11 +2208,9 @@
     </plurals>
 
     <!-- Settings → Appearance -->
-    <string name="settings_hub_appearance_title">المظهر</string>
-    <string name="settings_hub_appearance_summary">السمة والألوان وحجم نص المحادثة</string>
-    <string name="settings_appearance_title">المظهر</string>
+    <string name="settings_appearance_title">المظهر واللغة</string>
     <string name="settings_appearance_theme_section">السمة</string>
-    <string name="settings_appearance_theme_system">الإعداد التلقائي للنظام</string>
+    <string name="settings_appearance_theme_system">النظام</string>
     <string name="settings_appearance_theme_system_subtitle">فاتح أو داكن، بحسب ضبط هاتفك</string>
     <string name="settings_appearance_theme_light">فاتح</string>
     <string name="settings_appearance_theme_dark">داكن</string>

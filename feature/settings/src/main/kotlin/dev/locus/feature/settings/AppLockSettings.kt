@@ -19,8 +19,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.locus.core.data.lock.AppLock
 import dev.locus.core.designsystem.Banner
-import dev.locus.core.designsystem.CardGroup
-import dev.locus.core.designsystem.GroupDivider
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
@@ -127,30 +126,34 @@ internal fun rememberAppLockSection(viewModel: AppLockSettingsViewModel): Pair<A
 
 /** The Lock section of About & privacy: the switch, Lock after, and why it can't be used. */
 internal fun LazyListScope.appLockSection(state: AppLockSectionState, actions: AppLockSectionActions) {
-    item { SectionLabel(stringResource(R.string.settings_lock_section), SectionPadding) }
+    item { SectionLabel(stringResource(R.string.settings_lock_section), large = true) }
     item {
-        CardGroup {
-            SwitchRow(
-                title = stringResource(R.string.settings_lock_title),
-                checked = state.enabled,
-                onCheckedChange = actions.onToggle,
-                subtitle = stringResource(if (state.available) R.string.settings_lock_subtitle else R.string.settings_lock_subtitle_no_screen_lock),
-                icon = LocusIcons.Lock,
-                enabled = state.switchEnabled,
-                busy = state.busy,
-                error = lockMessage(state.outcome)?.let { stringResource(it) },
-            )
+        JoinedList {
+            piece {
+                SwitchRow(
+                    title = stringResource(R.string.settings_lock_title),
+                    modifier = Modifier.setting(Setting.Lock),
+                    checked = state.enabled,
+                    onCheckedChange = actions.onToggle,
+                    subtitle = stringResource(if (state.available) R.string.settings_lock_subtitle else R.string.settings_lock_subtitle_no_screen_lock),
+                    icon = LocusIcons.Lock,
+                    enabled = state.switchEnabled,
+                    busy = state.busy,
+                    error = lockMessage(state.outcome)?.let { stringResource(it) },
+                )
+            }
             if (state.enabled && state.available) {
-                GroupDivider()
-                Column(Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md)) {
-                    Text(stringResource(R.string.settings_lock_after_title), style = LocusType.rowTitle)
-                    SupportingText(stringResource(R.string.settings_lock_after_subtitle), Modifier.padding(top = Spacing.xxs, bottom = Spacing.sm), style = LocusType.rowSupporting)
-                    Segmented(
-                        options = LockAfter.CHOICES.map { lockAfterLabel(it) },
-                        selected = LockAfter.CHOICES.indexOf(state.lockAfterMinutes).coerceAtLeast(0),
-                        onSelect = { actions.onLockAfter(LockAfter.CHOICES[it]) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                piece {
+                    Column(Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md)) {
+                        Text(stringResource(R.string.settings_lock_after_title), style = LocusType.rowTitle)
+                        SupportingText(stringResource(R.string.settings_lock_after_subtitle), Modifier.padding(top = Spacing.xxs, bottom = Spacing.sm), style = LocusType.rowSupporting)
+                        Segmented(
+                            options = LockAfter.CHOICES.map { lockAfterLabel(it) },
+                            selected = LockAfter.CHOICES.indexOf(state.lockAfterMinutes).coerceAtLeast(0),
+                            onSelect = { actions.onLockAfter(LockAfter.CHOICES[it]) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
             }
         }

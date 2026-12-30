@@ -36,8 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import dev.locus.core.agent.integrations.Integration
 import dev.locus.core.agent.integrations.Integrations
-import dev.locus.core.designsystem.CardGroup
-import dev.locus.core.designsystem.GroupDivider
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.IntegrationIcon
 import dev.locus.core.designsystem.ListRow
@@ -57,7 +56,6 @@ import dev.locus.core.ui.EmailSheet
 import dev.locus.core.ui.ReachMeActions
 import dev.locus.core.ui.ReachMeSheet
 import dev.locus.core.data.integrations.ReachMeChannel
-import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.RowChevron
 import dev.locus.core.ui.authSummaryText
 import dev.locus.core.ui.descriptionText
@@ -93,65 +91,72 @@ internal fun IntegrationsSettings(
     LaunchedEffect(Unit) { onCheckMcp() }
 
     SettingsPageScaffold(stringResource(R.string.settings_integrations_title), onBack) {
-        item { SectionLabel(stringResource(R.string.settings_integrations_section), SectionPadding) }
+        item { SectionLabel(stringResource(R.string.settings_integrations_section), Modifier.setting(Setting.IntegrationKeys), large = true) }
         item {
-            CardGroup {
-                state.integrations.forEachIndexed { i, (integration, hasKey) ->
-                    if (i > 0) GroupDivider(inset = Insets.iconRow)
-                    val mcpHint: (@Composable () -> Unit)? = when {
-                        state.mcpFirst[integration.id]?.usingMcp == true -> ({ McpHint(stringResource(R.string.settings_integrations_mcp_using), Tone.Brand) })
-                        officialMcp(integration.id) != null -> ({ McpHint(stringResource(R.string.settings_integrations_mcp_available), Tone.Neutral) })
-                        else -> null
+            JoinedList {
+                state.integrations.forEach { (integration, hasKey) ->
+                    piece {
+                        val mcpHint: (@Composable () -> Unit)? = when {
+                            state.mcpFirst[integration.id]?.usingMcp == true -> ({ McpHint(stringResource(R.string.settings_integrations_mcp_using), Tone.Brand) })
+                            officialMcp(integration.id) != null -> ({ McpHint(stringResource(R.string.settings_integrations_mcp_available), Tone.Neutral) })
+                            else -> null
+                        }
+                        val status = @Composable {
+                            if (hasKey) StatusPill(stringResource(R.string.settings_integrations_connected), Tone.Live, dot = true)
+                            else StatusPill(stringResource(if (integration.id in SET_UP) R.string.settings_integrations_set_up else R.string.settings_integrations_add_key), Tone.Neutral)
+                        }
+                        // At a large font the status joins the chips under the text, so the name keeps the row's width.
+                            val large = LocalDensity.current.fontScale > LARGE_FONT
+                            val res = LocalResources.current
+                            ListRow(
+                                title = integration.displayName(res),
+                            modifier = Modifier.settingAnchor(Setting.integration(integration.id)),
+                                subtitle = integration.summaryText(res),
+                                titleMaxLines = 2,
+                                subtitleMaxLines = if (large) Int.MAX_VALUE else 2,
+                                onClick = { keyForId = integration.id },
+                                leading = { IntegrationIcon(integration.id) },
+                                // A fact about the row, not a link: a quiet chip (the sheet has the way to it).
+                                meta = when {
+                                    large -> ({
+                                        FlowRow(Modifier.padding(top = Spacing.xxs), horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                                            status()
+                                            mcpHint?.invoke()
+                                        }
+                                    })
+                                    else -> mcpHint
+                                },
+                                trailing = if (large) null else ({ status() }),
+                            )
                     }
-                    val status = @Composable {
-                        if (hasKey) StatusPill(stringResource(R.string.settings_integrations_connected), Tone.Live, dot = true)
-                        else StatusPill(stringResource(if (integration.id in SET_UP) R.string.settings_integrations_set_up else R.string.settings_integrations_add_key), Tone.Neutral)
-                    }
-                    // At a large font the status joins the chips under the text, so the name keeps the row's width.
-                    val large = LocalDensity.current.fontScale > LARGE_FONT
-                    val res = LocalResources.current
-                    ListRow(
-                        title = integration.displayName(res),
-                        subtitle = integration.summaryText(res),
-                        titleMaxLines = 2,
-                        subtitleMaxLines = if (large) Int.MAX_VALUE else 2,
-                        onClick = { keyForId = integration.id },
-                        leading = { IntegrationIcon(integration.id) },
-                        // A fact about the row, not a link: a quiet chip (the sheet has the way to it).
-                        meta = when {
-                            large -> ({
-                                FlowRow(Modifier.padding(top = Spacing.xxs), horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                                    status()
-                                    mcpHint?.invoke()
-                                }
-                            })
-                            else -> mcpHint
-                        },
-                        trailing = if (large) null else ({ status() }),
-                    )
                 }
             }
         }
         item { SectionNote(searchOrderNote(), NotePadding) }
-        item { SectionLabel(stringResource(R.string.settings_integrations_connectors_section), SectionPadding) }
+        item { SectionLabel(stringResource(R.string.settings_integrations_connectors_section), large = true) }
         item {
-            CardGroup {
-                ListRow(
-                    title = stringResource(R.string.settings_integrations_connectors_title),
-                    subtitle = stringResource(R.string.settings_integrations_connectors_subtitle),
-                    onClick = onOpenConnectors,
-                    leading = { IconTile(LocusIcons.Plug) },
-                    trailing = { RowChevron() },
-                )
-                GroupDivider(inset = Insets.iconRow)
-                ListRow(
-                    title = stringResource(R.string.settings_integrations_home_title),
-                    subtitle = stringResource(R.string.settings_integrations_home_subtitle),
-                    subtitleMaxLines = 2,
-                    onClick = { onUseMcpTemplate(dev.locus.core.data.connectors.ConnectorTemplates.PICKER) },
-                    leading = { IconTile(LocusIcons.Server) },
-                    trailing = { RowChevron() },
-                )
+            JoinedList {
+                piece {
+                    ListRow(
+                        title = stringResource(R.string.settings_integrations_connectors_title),
+                        modifier = Modifier.setting(Setting.Connectors),
+                        subtitle = stringResource(R.string.settings_integrations_connectors_subtitle),
+                        onClick = onOpenConnectors,
+                        leading = { IconTile(LocusIcons.Plug) },
+                        trailing = { RowChevron() },
+                    )
+                }
+                piece {
+                    ListRow(
+                        title = stringResource(R.string.settings_integrations_home_title),
+                        modifier = Modifier.setting(Setting.HomeServices),
+                        subtitle = stringResource(R.string.settings_integrations_home_subtitle),
+                        subtitleMaxLines = 2,
+                        onClick = { onUseMcpTemplate(dev.locus.core.data.connectors.ConnectorTemplates.PICKER) },
+                        leading = { IconTile(LocusIcons.Server) },
+                        trailing = { RowChevron() },
+                    )
+                }
             }
         }
     }

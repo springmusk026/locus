@@ -22,7 +22,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import dev.locus.core.designsystem.ActionRow
 import dev.locus.core.designsystem.Banner
-import dev.locus.core.designsystem.CardGroup
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.ChipFlow
 import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.IconTile
@@ -50,7 +50,7 @@ import dev.locus.core.designsystem.asString
 
 /*
  * The on-device screens' shared pieces, all built from core/designsystem: an engine's icon tile,
- * the chips under a model's name, a download's rows inside a CardGroup, and the sheets.
+ * the chips under a model's name, a download's rows inside a JoinedList, and the sheets.
  */
 
 /** One icon per engine, the same everywhere: a chip for LiteRT, stacked layers (a weights file) for llama.cpp. */
@@ -95,7 +95,7 @@ internal fun FitChip(fit: Fit) = LocusChip(
 )
 
 /**
- * A download inside a CardGroup: a ListRow naming it, then its progress and actions
+ * A download inside a JoinedList: a ListRow naming it, then its progress and actions
  * ([TransferProgress]), a spinner while it's checked, or why it failed with Retry and Remove.
  * Progress is announced every 10 % ([announceStep]).
  */
@@ -226,15 +226,17 @@ internal fun OfferSheet(check: OfferCheck, onDownload: () -> Unit, onDismiss: ()
                     // The fit is the banner's when it's a warning; the chips don't repeat it.
                     ModelChips(Engine.LlamaCpp, if (check.warning != null) null else check.fit, o.callsTools)
                     // The facts in a card, so they share the banners' and chips' left edge.
-                    CardGroup {
-                        Column(Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm)) {
-                            KeyValueRow(stringResource(R.string.settings_ondevice_offer_download), o.sizeBytes?.let { gb(it) } ?: stringResource(R.string.settings_ondevice_offer_size_unknown), dense = true)
-                            o.ramBytes?.let { KeyValueRow(stringResource(R.string.settings_ondevice_offer_memory), stringResource(R.string.settings_ondevice_offer_memory_value, MemoryGate.gb(it / MemoryGate.GIB)), dense = true) }
-                            o.sizeLabel?.let { KeyValueRow(stringResource(R.string.settings_ondevice_offer_parameters), it, dense = true) }
-                            o.quant?.let { KeyValueRow(stringResource(R.string.settings_ondevice_offer_quantisation), it, mono = true, dense = true) }
-                            KeyValueRow(stringResource(R.string.settings_ondevice_offer_licence), dev.locus.core.ondevice.gguf.Licences.name(o.license) ?: stringResource(R.string.settings_ondevice_offer_licence_unknown), dense = true)
-                            KeyValueRow(stringResource(R.string.settings_ondevice_offer_file), o.fileName, mono = true, dense = true)
-                            o.sha256?.let { KeyValueRow(stringResource(R.string.settings_ondevice_offer_sha256), it, mono = true, dense = true) }
+                    JoinedList {
+                        piece {
+                            Column(Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm)) {
+                                KeyValueRow(stringResource(R.string.settings_ondevice_offer_download), o.sizeBytes?.let { gb(it) } ?: stringResource(R.string.settings_ondevice_offer_size_unknown), dense = true)
+                                o.ramBytes?.let { KeyValueRow(stringResource(R.string.settings_ondevice_offer_memory), stringResource(R.string.settings_ondevice_offer_memory_value, MemoryGate.gb(it / MemoryGate.GIB)), dense = true) }
+                                o.sizeLabel?.let { KeyValueRow(stringResource(R.string.settings_ondevice_offer_parameters), it, dense = true) }
+                                o.quant?.let { KeyValueRow(stringResource(R.string.settings_ondevice_offer_quantisation), it, mono = true, dense = true) }
+                                KeyValueRow(stringResource(R.string.settings_ondevice_offer_licence), dev.locus.core.ondevice.gguf.Licences.name(o.license) ?: stringResource(R.string.settings_ondevice_offer_licence_unknown), dense = true)
+                                KeyValueRow(stringResource(R.string.settings_ondevice_offer_file), o.fileName, mono = true, dense = true)
+                                o.sha256?.let { KeyValueRow(stringResource(R.string.settings_ondevice_offer_sha256), it, mono = true, dense = true) }
+                            }
                         }
                     }
                 }
@@ -247,10 +249,10 @@ internal fun OfferSheet(check: OfferCheck, onDownload: () -> Unit, onDismiss: ()
 @Composable
 internal fun AddSheet(onUrl: () -> Unit, onFile: () -> Unit, onSearch: () -> Unit, onDismiss: () -> Unit) {
     LocusSheet(title = stringResource(R.string.settings_ondevice_add_title), onDismiss = onDismiss) {
-        CardGroup {
-            ListRow(title = stringResource(R.string.settings_ondevice_add_search), subtitle = stringResource(R.string.settings_ondevice_add_search_subtitle), subtitleMaxLines = 2, onClick = onSearch, leading = { IconTile(LocusIcons.Search) })
-            ListRow(title = stringResource(R.string.settings_ondevice_add_url), subtitle = stringResource(R.string.settings_ondevice_add_url_subtitle), subtitleMaxLines = 2, onClick = onUrl, leading = { IconTile(LocusIcons.Globe) })
-            ListRow(title = stringResource(R.string.settings_ondevice_add_file), subtitle = stringResource(R.string.settings_ondevice_add_file_subtitle), subtitleMaxLines = 2, onClick = onFile, leading = { IconTile(LocusIcons.Import) })
+        JoinedList {
+            piece { ListRow(title = stringResource(R.string.settings_ondevice_add_search), subtitle = stringResource(R.string.settings_ondevice_add_search_subtitle), subtitleMaxLines = 2, onClick = onSearch, leading = { IconTile(LocusIcons.Search) }) }
+            piece { ListRow(title = stringResource(R.string.settings_ondevice_add_url), subtitle = stringResource(R.string.settings_ondevice_add_url_subtitle), subtitleMaxLines = 2, onClick = onUrl, leading = { IconTile(LocusIcons.Globe) }) }
+            piece { ListRow(title = stringResource(R.string.settings_ondevice_add_file), subtitle = stringResource(R.string.settings_ondevice_add_file_subtitle), subtitleMaxLines = 2, onClick = onFile, leading = { IconTile(LocusIcons.Import) }) }
         }
     }
 }
@@ -303,10 +305,10 @@ internal fun LearnMoreSheet(onDismiss: () -> Unit) {
 @Composable
 private fun DownloadRowsPreview() {
     LocusTheme {
-        CardGroup {
-            DownloadRows(ActiveDownload(null, "a", "SmolLM3 3B", Engine.LlamaCpp, DownloadUi.Running(800_000_000, 1_915_305_312, 5_000_000, 223)), {}, {}, {}, {}, null)
-            DownloadRows(ActiveDownload(null, "b", "Gemma 4 E2B", Engine.LiteRt, DownloadUi.Waiting(0, 2_588_147_712, wifiOnly = true)), {}, {}, {}, {}, null)
-            DownloadRows(ActiveDownload(null, "c", "Qwen3.5 2B", Engine.LlamaCpp, DownloadUi.Failed(0, 1_280_835_840, "No connection to huggingface.co.", retryable = true)), {}, {}, {}, {}, null)
+        JoinedList {
+            piece { Column { DownloadRows(ActiveDownload(null, "a", "SmolLM3 3B", Engine.LlamaCpp, DownloadUi.Running(800_000_000, 1_915_305_312, 5_000_000, 223)), {}, {}, {}, {}, null) } }
+            piece { Column { DownloadRows(ActiveDownload(null, "b", "Gemma 4 E2B", Engine.LiteRt, DownloadUi.Waiting(0, 2_588_147_712, wifiOnly = true)), {}, {}, {}, {}, null) } }
+            piece { Column { DownloadRows(ActiveDownload(null, "c", "Qwen3.5 2B", Engine.LlamaCpp, DownloadUi.Failed(0, 1_280_835_840, "No connection to huggingface.co.", retryable = true)), {}, {}, {}, {}, null) } }
         }
     }
 }

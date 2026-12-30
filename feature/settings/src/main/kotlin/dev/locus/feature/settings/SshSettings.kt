@@ -1,5 +1,6 @@
 package dev.locus.feature.settings
 
+import androidx.compose.foundation.layout.Box
 import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.rememberTypedSecret
@@ -17,7 +18,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import dev.locus.core.designsystem.CardGroup
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.CriticalOutlinedButton
 import dev.locus.core.designsystem.KeyValueRow
 import dev.locus.core.designsystem.SettingsLink
@@ -32,7 +33,6 @@ import dev.locus.core.designsystem.LocalNetworkNote
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.rememberLocalNetworkGate
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.Locus
@@ -54,7 +54,6 @@ import dev.locus.core.ui.sshHostSubtitle
 import dev.locus.core.ui.sshNeedsSecret
 import dev.locus.core.ui.sshSecretReady
 import java.util.UUID
-import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.AddRow
 import dev.locus.core.designsystem.RowChevron
 
@@ -74,25 +73,26 @@ internal fun SshSettings(
     var editingSsh by rememberSaveable(stateSaver = SshHostSaver) { mutableStateOf<SshHost?>(null) }
 
     SettingsPageScaffold(stringResource(R.string.settings_ssh_title), onBack) {
-        item { SectionLabel(stringResource(R.string.settings_ssh_section), SectionPadding) }
+        item { SectionLabel(stringResource(R.string.settings_ssh_section), Modifier.setting(Setting.Machines), large = true) }
         item {
-            CardGroup {
-                state.sshHosts.forEachIndexed { i, host ->
-                    if (i > 0) GroupDivider(inset = Insets.iconRow)
-                    ListRow(
-                        title = host.alias,
-                        subtitle = sshHostSubtitle(host),
-                        onClick = { editingSsh = host },
-                        leading = { IconTile(LocusIcons.Server) },
-                        trailing = { RowChevron() },
-                    )
+            JoinedList {
+                state.sshHosts.forEach { host ->
+                    piece {
+                        ListRow(
+                            title = host.alias,
+                            modifier = Modifier.settingAnchor(Setting.machine(host.id)),
+                            subtitle = sshHostSubtitle(host),
+                            onClick = { editingSsh = host },
+                            leading = { IconTile(LocusIcons.Server) },
+                            trailing = { RowChevron() },
+                        )
+                    }
                 }
-                if (state.sshHosts.isNotEmpty()) GroupDivider(inset = Insets.iconRow)
-                AddRow(stringResource(R.string.settings_ssh_add)) { editingSsh = SshHost(UUID.randomUUID().toString(), "", "", 22, "") }
+                piece { Box(Modifier.setting(Setting.AddMachine)) { AddRow(stringResource(R.string.settings_ssh_add)) { editingSsh = SshHost(UUID.randomUUID().toString(), "", "", 22, "") } } }
             }
         }
         item { SectionNote(stringResource(R.string.settings_ssh_note), NotePadding) }
-        item { SectionLabel(stringResource(R.string.settings_ssh_drop_section), SectionPadding) }
+        item { SectionLabel(stringResource(R.string.settings_ssh_drop_section), Modifier.setting(Setting.ConnectionDrops), large = true) }
         item {
             val choices = AgentAwayLimit.CHOICES
             LocusCard {
@@ -192,7 +192,8 @@ private fun SshHostEditor(
         )
         // The key that Trust and save would trust, always shown; editing the address clears it.
         if (fingerprint.isNotBlank()) {
-            CardGroup { KeyValueRow(stringResource(R.string.settings_ssh_host_key), fingerprint, mono = true) }
+            JoinedList { piece { KeyValueRow(stringResource(R.string.settings_ssh_host_key), fingerprint, mono = true)  }
+            }
             SupportingText(stringResource(R.string.settings_ssh_host_key_hint))
         } else {
             TextButton(enabled = host.isNotBlank() && !checking, onClick = {

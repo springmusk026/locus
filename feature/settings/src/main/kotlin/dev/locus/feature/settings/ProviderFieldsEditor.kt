@@ -18,8 +18,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import dev.locus.core.data.network.SavedNetworkSecrets
 import dev.locus.core.designsystem.AddRow
-import dev.locus.core.designsystem.CardGroup
-import dev.locus.core.designsystem.GroupDivider
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusIcons
@@ -65,15 +64,17 @@ private fun ownerText(owner: FieldOwner): Int = when (owner) {
 /** The provider editor's "Extra request fields" row, under Network; opens [ProviderFieldsSheet]. */
 @Composable
 internal fun ProviderFieldsRow(draft: NetworkDraft, onOpen: () -> Unit) {
-    CardGroup {
-        ListRow(
-            title = stringResource(R.string.settings_fields_title),
-            subtitle = if (draft.fields.isEmpty()) stringResource(R.string.settings_fields_none) else draft.fields.joinToString(", ") { it.name },
-            subtitleMaxLines = 2,
-            onClick = onOpen,
-            leading = { IconTile(LocusIcons.Code) },
-            trailing = { RowChevron() },
-        )
+    JoinedList {
+        piece {
+            ListRow(
+                title = stringResource(R.string.settings_fields_title),
+                subtitle = if (draft.fields.isEmpty()) stringResource(R.string.settings_fields_none) else draft.fields.joinToString(", ") { it.name },
+                subtitleMaxLines = 2,
+                onClick = onOpen,
+                leading = { IconTile(LocusIcons.Code) },
+                trailing = { RowChevron() },
+            )
+        }
     }
 }
 
@@ -95,33 +96,33 @@ internal fun ProviderFieldsSheet(
         action = stringResource(R.string.settings_pnet_done),
         onAction = onDismiss,
     ) {
-        CardGroup {
+        JoinedList {
             draft.fields.forEachIndexed { i, field ->
-                if (i > 0) GroupDivider()
-                val saved = savedSecrets.hasField(providerId, field.name)
-                val owner = RequestFieldRules.owner(format, field.name)
-                ListRow(
-                    title = field.name,
-                    titleMaxLines = 2,
-                    subtitle = when {
-                        // Locus started sending it itself since it was added.
-                        owner != null -> fieldProblemInWords(LocalResources.current, FieldProblem.Owned(field.name, owner))
-                        field.newValue != null -> stringResource(R.string.settings_pnet_header_new_value)
-                        saved -> stringResource(R.string.settings_pnet_header_saved)
-                        else -> null
-                    },
-                    subtitleMaxLines = Int.MAX_VALUE,
-                    // Under the name: beside the button it pushed the button out of the row at a large font.
-                    meta = if (owner == null && field.newValue == null && !saved) ({ StatusPill(stringResource(R.string.settings_pnet_header_no_value), Tone.Caution) }) else null,
-                    trailing = {
-                        IconButton(onClick = { draft.fields.removeAt(i) }) {
-                            Icon(LocusIcons.Trash, contentDescription = stringResource(R.string.settings_pnet_header_remove, field.name))
-                        }
-                    },
-                )
+                piece {
+                    val saved = savedSecrets.hasField(providerId, field.name)
+                    val owner = RequestFieldRules.owner(format, field.name)
+                    ListRow(
+                        title = field.name,
+                        titleMaxLines = 2,
+                        subtitle = when {
+                            // Locus started sending it itself since it was added.
+                            owner != null -> fieldProblemInWords(LocalResources.current, FieldProblem.Owned(field.name, owner))
+                            field.newValue != null -> stringResource(R.string.settings_pnet_header_new_value)
+                            saved -> stringResource(R.string.settings_pnet_header_saved)
+                            else -> null
+                        },
+                        subtitleMaxLines = Int.MAX_VALUE,
+                        // Under the name: beside the button it pushed the button out of the row at a large font.
+                        meta = if (owner == null && field.newValue == null && !saved) ({ StatusPill(stringResource(R.string.settings_pnet_header_no_value), Tone.Caution) }) else null,
+                        trailing = {
+                            IconButton(onClick = { draft.fields.removeAt(i) }) {
+                                Icon(LocusIcons.Trash, contentDescription = stringResource(R.string.settings_pnet_header_remove, field.name))
+                            }
+                        },
+                    )
+                }
             }
-            if (draft.fields.isNotEmpty()) GroupDivider()
-            AddRow(stringResource(R.string.settings_fields_add)) { adding = true }
+            piece { AddRow(stringResource(R.string.settings_fields_add)) { adding = true } }
         }
         SupportingText(stringResource(R.string.settings_fields_note))
         SupportingText(stringResource(R.string.settings_fields_cost_note))
@@ -173,16 +174,17 @@ private fun AddFieldsSheet(format: ApiFormat, existing: List<String>, onAdd: (Ma
         )
         if (problem == null && fields.isNotEmpty()) {
             SectionLabel(stringResource(R.string.settings_fields_preview))
-            CardGroup {
-                fields.entries.forEachIndexed { i, (name, value) ->
-                    if (i > 0) GroupDivider()
-                    ListRow(
-                        title = name,
-                        titleMaxLines = 2,
-                        subtitle = value.toString(),
-                        subtitleMaxLines = 4,
-                        meta = if (replaces(name)) ({ SupportingText(stringResource(R.string.settings_fields_replaces)) }) else null,
-                    )
+            JoinedList {
+                fields.entries.forEach { (name, value) ->
+                    piece {
+                        ListRow(
+                            title = name,
+                            titleMaxLines = 2,
+                            subtitle = value.toString(),
+                            subtitleMaxLines = 4,
+                            meta = if (replaces(name)) ({ SupportingText(stringResource(R.string.settings_fields_replaces)) }) else null,
+                        )
+                    }
                 }
             }
         }

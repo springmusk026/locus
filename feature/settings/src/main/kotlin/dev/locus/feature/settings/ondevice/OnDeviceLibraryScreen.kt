@@ -1,5 +1,6 @@
 package dev.locus.feature.settings.ondevice
 
+import androidx.compose.foundation.layout.Column
 import dev.locus.core.designsystem.LocusScreen
 import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.SheetPages
@@ -30,14 +31,12 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.locus.core.designsystem.Banner
-import dev.locus.core.designsystem.CardGroup
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.ChipRow
 import dev.locus.core.designsystem.ChipVariant
 import dev.locus.core.designsystem.ConfirmSheet
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.InlineSpinner
-import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LoadingState
 import dev.locus.core.designsystem.Locus
@@ -150,14 +149,17 @@ internal fun OnDeviceLibrary(state: LibraryUiState, nav: OnDeviceNavigation, act
             if (state.downloads.isNotEmpty()) {
                 item { SectionLabel(stringResource(R.string.settings_ondevice_library_downloads)) }
                 item {
-                    CardGroup {
-                        state.downloads.forEachIndexed { i, d ->
-                            if (i > 0) GroupDivider(inset = Insets.iconRow)
-                            DownloadRows(
-                                d,
-                                onPause = { actions.pause(d) }, onResume = { actions.resume(d) }, onCancel = { actions.cancel(d) },
-                                onUseMobileData = { actions.useMobileData(d) }, onOpen = d.key?.let { k -> { nav.model(k) } },
-                            )
+                    JoinedList {
+                        state.downloads.forEach { d ->
+                            piece {
+                                Column {
+                                    DownloadRows(
+                                        d,
+                                        onPause = { actions.pause(d) }, onResume = { actions.resume(d) }, onCancel = { actions.cancel(d) },
+                                        onUseMobileData = { actions.useMobileData(d) }, onOpen = d.key?.let { k -> { nav.model(k) } },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -169,10 +171,9 @@ internal fun OnDeviceLibrary(state: LibraryUiState, nav: OnDeviceNavigation, act
             } else {
                 item { SectionLabel(stringResource(R.string.settings_ondevice_library_installed), action = stringResource(R.string.settings_ondevice_library_learn_more), onAction = { sheet = LibrarySheet.LearnMore }) }
                 item {
-                    CardGroup {
-                        state.installed.forEachIndexed { i, m ->
-                            if (i > 0) GroupDivider(inset = Insets.iconRow)
-                            InstalledRow(m) { nav.model(m.key) }
+                    JoinedList {
+                        state.installed.forEach { m ->
+                            piece { InstalledRow(m) { nav.model(m.key) } }
                         }
                     }
                 }
@@ -184,17 +185,19 @@ internal fun OnDeviceLibrary(state: LibraryUiState, nav: OnDeviceNavigation, act
             val discover = if (state.empty) state.discover - state.picks.toSet() else state.discover
             item {
                 if (state.discover.isEmpty()) {
-                    CardGroup {
-                        if (state.discoverAll.isEmpty()) {
-                            ListRow(title = stringResource(R.string.settings_ondevice_library_all_title), subtitle = stringResource(R.string.settings_ondevice_library_all_subtitle), onClick = nav.search, leading = { IconTile(LocusIcons.Search) })
-                        } else {
-                            ListRow(
-                                title = stringResource(R.string.settings_ondevice_library_none_title),
-                                subtitle = stringResource(R.string.settings_ondevice_library_none_subtitle, state.discoverAll.size),
-                                subtitleMaxLines = 2,
-                                onClick = { actions.setFilters(DiscoverFilters(fitsOnly = false)) },
-                                leading = { IconTile(LocusIcons.Search) },
-                            )
+                    JoinedList {
+                        piece {
+                            if (state.discoverAll.isEmpty()) {
+                                ListRow(title = stringResource(R.string.settings_ondevice_library_all_title), subtitle = stringResource(R.string.settings_ondevice_library_all_subtitle), onClick = nav.search, leading = { IconTile(LocusIcons.Search) })
+                            } else {
+                                ListRow(
+                                    title = stringResource(R.string.settings_ondevice_library_none_title),
+                                    subtitle = stringResource(R.string.settings_ondevice_library_none_subtitle, state.discoverAll.size),
+                                    subtitleMaxLines = 2,
+                                    onClick = { actions.setFilters(DiscoverFilters(fitsOnly = false)) },
+                                    leading = { IconTile(LocusIcons.Search) },
+                                )
+                            }
                         }
                     }
                 } else if (discover.isNotEmpty()) {
@@ -243,10 +246,9 @@ internal fun memoryNote(memory: DeviceMemory): String =
 
 @Composable
 private fun DiscoverCard(items: List<DiscoverItem>, nav: OnDeviceNavigation, get: (DiscoverItem) -> Unit) {
-    CardGroup {
-        items.forEachIndexed { i, item ->
-            if (i > 0) GroupDivider(inset = Insets.iconRow)
-            DiscoverRow(item, onOpen = { nav.model(item.key) }, onGet = { get(item) })
+    JoinedList {
+        items.forEach { item ->
+            piece { DiscoverRow(item, onOpen = { nav.model(item.key) }, onGet = { get(item) }) }
         }
     }
 }
@@ -306,24 +308,30 @@ private fun Filters(filters: DiscoverFilters, onChange: (DiscoverFilters) -> Uni
 private fun ImportProgress(import: GgufImport, actions: LibraryActions) {
     when (import) {
         GgufImport.Idle -> Unit
-        is GgufImport.Reading -> CardGroup {
-            ListRow(
-                title = stringResource(R.string.settings_ondevice_library_reading, import.fileName),
-                subtitle = stringResource(R.string.settings_ondevice_library_reading_subtitle),
-                leading = { IconTile(LocusIcons.Import) },
-                trailing = { InlineSpinner(contentDescription = stringResource(R.string.settings_ondevice_library_reading_description)) },
-            )
+        is GgufImport.Reading -> JoinedList {
+            piece {
+                ListRow(
+                    title = stringResource(R.string.settings_ondevice_library_reading, import.fileName),
+                    subtitle = stringResource(R.string.settings_ondevice_library_reading_subtitle),
+                    leading = { IconTile(LocusIcons.Import) },
+                    trailing = { InlineSpinner(contentDescription = stringResource(R.string.settings_ondevice_library_reading_description)) },
+                )
+            }
         }
-        is GgufImport.Copying -> CardGroup {
-            ListRow(title = stringResource(R.string.settings_ondevice_library_copying, import.fileName), titleMaxLines = 2, leading = { IconTile(LocusIcons.Import) })
-            TransferProgress(
-                fraction = import.total?.let { meterFraction(import.bytes, it) },
-                status = dev.locus.core.ondevice.gguf.GgufDownloadText.amount(LocalResources.current, import.bytes, import.total),
-                announcement = announceStep(import.total?.let { meterFraction(import.bytes, it) })
-                    ?.let { stringResource(R.string.settings_ondevice_library_copying_at, import.fileName, it) }
-                    ?: stringResource(R.string.settings_ondevice_library_copying, import.fileName),
-            ) {
-                TextButton(onClick = actions.cancelImport) { Text(stringResource(R.string.settings_ondevice_cancel)) }
+        is GgufImport.Copying -> JoinedList {
+            piece {
+                Column {
+                    ListRow(title = stringResource(R.string.settings_ondevice_library_copying, import.fileName), titleMaxLines = 2, leading = { IconTile(LocusIcons.Import) })
+                    TransferProgress(
+                        fraction = import.total?.let { meterFraction(import.bytes, it) },
+                        status = dev.locus.core.ondevice.gguf.GgufDownloadText.amount(LocalResources.current, import.bytes, import.total),
+                        announcement = announceStep(import.total?.let { meterFraction(import.bytes, it) })
+                            ?.let { stringResource(R.string.settings_ondevice_library_copying_at, import.fileName, it) }
+                            ?: stringResource(R.string.settings_ondevice_library_copying, import.fileName),
+                    ) {
+                        TextButton(onClick = actions.cancelImport) { Text(stringResource(R.string.settings_ondevice_cancel)) }
+                    }
+                }
             }
         }
         is GgufImport.Failed -> Banner(text = import.message, tone = Tone.Critical, title = stringResource(R.string.settings_ondevice_library_import_failed, import.fileName), actionsBelow = true) {

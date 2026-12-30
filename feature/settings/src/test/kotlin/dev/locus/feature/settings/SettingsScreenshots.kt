@@ -165,13 +165,13 @@ class SettingsScreenshots : ScreenshotTest() {
 
     // ---- The hub and the pages that read SettingsUiState
 
-    @Test fun hub() = snap("settings-hub", heightDp = 1400) { SettingsScreenHost(populated, null) }
+    @Test fun hub() = snap("settings-hub", heightDp = 1500, variants = Variant.look) { SettingsScreenHost(populated, null) }
     @Test fun hubFresh() = snap("settings-hub-fresh", heightDp = 1400) { SettingsScreenHost(fresh, null) }
     @Test fun hubLoading() = snap("settings-hub-loading") { SettingsScreenHost(SettingsUiState(), null) }
     @Test fun languageSheet() = snap("settings-language-sheet", heightDp = 600) { LanguageSheet(current = "", onPick = {}, onDismiss = {}) }
     @Test fun languageSheetChosen() = snap("settings-language-sheet-chosen", heightDp = 600) { LanguageSheet(current = "pt", onPick = {}, onDismiss = {}) }
 
-    @Test fun models() = snap("settings-models", heightDp = 1200) { SettingsScreenHost(populated, SettingsDestination.Models) }
+    @Test fun models() = snap("settings-models", heightDp = 1600, variants = Variant.look) { SettingsScreenHost(populated, SettingsDestination.Models) }
     /** Usage & limits under the providers, with its headline (docs/design/usage-limits.md, "Ways in"). */
     @Test fun modelsUsage() = snap("settings-models-usage", heightDp = 1500) {
         val limit = kotlinx.coroutines.flow.MutableStateFlow(dev.locus.core.data.usage.LimitHeadline.Reached("OpenRouter", null))
@@ -231,7 +231,7 @@ class SettingsScreenshots : ScreenshotTest() {
 
     @Test fun permissions() = snap("settings-permissions", heightDp = 2400) { SettingsScreenHost(populated, SettingsDestination.Permissions) }
 
-    @Test fun integrations() = snap("settings-integrations", heightDp = 1400) { SettingsScreenHost(populated, SettingsDestination.Integrations) }
+    @Test fun integrations() = snap("settings-integrations", heightDp = 1500, variants = Variant.look) { SettingsScreenHost(populated, SettingsDestination.Integrations) }
     @Test fun integrationsNone() = snap("settings-integrations-none", heightDp = 1400) { SettingsScreenHost(fresh, SettingsDestination.Integrations) }
 
     @Test fun ssh() = snap("settings-ssh") { SettingsScreenHost(populated, SettingsDestination.Ssh) }
@@ -516,9 +516,10 @@ class SettingsScreenshots : ScreenshotTest() {
         snap("settings-voice") { VoiceSettingsPage(VoiceSettings(speechRate = 1.25f), onBack = {}, onChange = {}) }
     }
 
+    /** Phone and automation, as one page: calendars, reminders, other apps' menu, then what other apps may start. */
     @Test
-    fun automation() = snap("settings-automation") {
-        AutomationSettings(
+    fun automation() = snap("settings-phone-automation", heightDp = 2600, variants = Variant.look) {
+        PhoneAndAutomation(
             AutomationUiState(
                 enabled = true,
                 apps = listOf(
@@ -528,9 +529,16 @@ class SettingsScreenshots : ScreenshotTest() {
                 ),
                 permission = "dev.locus.permission.RUN_TASK",
             ),
-            onBack = {}, onSetEnabled = {}, onForget = {}, assistant = false,
+            assistant = false,
         )
     }
+
+    @androidx.compose.runtime.Composable
+    private fun PhoneAndAutomation(automation: AutomationUiState, assistant: Boolean) = PhoneSettings(
+        PhoneUiState(PhoneProbe(CalendarAccess.ALLOWED, calendars, exactAlarms = true, notifications = true, loaded = true), chosenId = 3, chosenName = "Work (Exchange)", upcoming = 2),
+        onBack = {}, onAllowCalendar = {}, onPick = {}, onAppInfo = {}, onExactAlarms = {}, onNotifications = {},
+        automation = { automationSections(automation, onSetEnabled = {}, assistant = assistant) },
+    )
 
     private val calendars = listOf(
         dev.locus.core.data.device.WritableCalendar(1, "Personal", "ana@example.com", primary = true),
@@ -578,8 +586,8 @@ class SettingsScreenshots : ScreenshotTest() {
     }
 
     @Test
-    fun automationOff() = snap("settings-automation-off") {
-        AutomationSettings(AutomationUiState(enabled = false, permission = "dev.locus.permission.RUN_TASK"), onBack = {}, onSetEnabled = {}, onForget = {}, assistant = true)
+    fun automationOff() = snap("settings-phone-automation-off", heightDp = 2400) {
+        PhoneAndAutomation(AutomationUiState(enabled = false, permission = "dev.locus.permission.RUN_TASK"), assistant = true)
     }
 
     private fun backup(state: BackupUiState) = @androidx.compose.runtime.Composable {

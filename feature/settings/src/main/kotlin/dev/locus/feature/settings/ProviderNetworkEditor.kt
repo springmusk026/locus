@@ -31,8 +31,7 @@ import dev.locus.core.designsystem.UiText
 import dev.locus.core.designsystem.asString
 import dev.locus.core.model.SettingsDestination
 import dev.locus.core.designsystem.SettingsLink
-import dev.locus.core.designsystem.CardGroup
-import dev.locus.core.designsystem.GroupDivider
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.Locus
@@ -162,18 +161,20 @@ internal fun networkSummary(res: Resources, network: ProviderNetwork, defaults: 
 /** The provider editor's "Network" row; opens [ProviderNetworkSheet]. */
 @Composable
 internal fun ProviderNetworkRow(draft: NetworkDraft, defaults: NetworkDefaults, onOpen: () -> Unit) {
-    CardGroup {
-        ListRow(
-            title = stringResource(R.string.settings_pnet_title),
-            subtitle = networkSummary(LocalResources.current, draft.network(), defaults),
-            subtitleMaxLines = 2,
-            onClick = onOpen,
-            leading = { IconTile(LocusIcons.Globe) },
-            trailing = {
-                if (draft.problem != null) StatusPill(stringResource(R.string.settings_pnet_check), Tone.Caution)
-                RowChevron()
-            },
-        )
+    JoinedList {
+        piece {
+            ListRow(
+                title = stringResource(R.string.settings_pnet_title),
+                subtitle = networkSummary(LocalResources.current, draft.network(), defaults),
+                subtitleMaxLines = 2,
+                onClick = onOpen,
+                leading = { IconTile(LocusIcons.Globe) },
+                trailing = {
+                    if (draft.problem != null) StatusPill(stringResource(R.string.settings_pnet_check), Tone.Caution)
+                    RowChevron()
+                },
+            )
+        }
     }
 }
 
@@ -200,30 +201,30 @@ internal fun ProviderNetworkSheet(
 
         // ---- Extra headers
         SectionLabel(stringResource(R.string.settings_pnet_headers_section))
-        CardGroup {
+        JoinedList {
             draft.headers.forEachIndexed { i, header ->
-                if (i > 0) GroupDivider()
-                val saved = savedSecrets.hasHeader(providerId, header.name)
-                ListRow(
-                    title = header.name,
-                    titleMaxLines = 2,
-                    // With no value yet the chip says so; a subtitle would repeat it.
-                    subtitle = when {
-                        header.newValue != null -> stringResource(R.string.settings_pnet_header_new_value)
-                        saved -> stringResource(R.string.settings_pnet_header_saved)
-                        else -> null
-                    },
-                    // Under the name: beside the button it pushed the button out of the row at a large font.
-                    meta = if (header.newValue == null && !saved) ({ StatusPill(stringResource(R.string.settings_pnet_header_no_value), Tone.Caution) }) else null,
-                    trailing = {
-                        IconButton(onClick = { draft.headers.removeAt(i) }) {
-                            Icon(LocusIcons.Trash, contentDescription = stringResource(R.string.settings_pnet_header_remove, header.name))
-                        }
-                    },
-                )
+                piece {
+                    val saved = savedSecrets.hasHeader(providerId, header.name)
+                    ListRow(
+                        title = header.name,
+                        titleMaxLines = 2,
+                        // With no value yet the chip says so; a subtitle would repeat it.
+                        subtitle = when {
+                            header.newValue != null -> stringResource(R.string.settings_pnet_header_new_value)
+                            saved -> stringResource(R.string.settings_pnet_header_saved)
+                            else -> null
+                        },
+                        // Under the name: beside the button it pushed the button out of the row at a large font.
+                        meta = if (header.newValue == null && !saved) ({ StatusPill(stringResource(R.string.settings_pnet_header_no_value), Tone.Caution) }) else null,
+                        trailing = {
+                            IconButton(onClick = { draft.headers.removeAt(i) }) {
+                                Icon(LocusIcons.Trash, contentDescription = stringResource(R.string.settings_pnet_header_remove, header.name))
+                            }
+                        },
+                    )
+                }
             }
-            if (draft.headers.isNotEmpty()) GroupDivider()
-            if (draft.headers.size < HeaderRules.MAX_HEADERS) AddRow(stringResource(R.string.settings_pnet_header_add)) { addingHeader = true }
+            if (draft.headers.size < HeaderRules.MAX_HEADERS) piece { AddRow(stringResource(R.string.settings_pnet_header_add)) { addingHeader = true } }
         }
         SupportingText(
             stringResource(R.string.settings_pnet_headers_note),
@@ -234,12 +235,14 @@ internal fun ProviderNetworkSheet(
                 text = stringResource(R.string.settings_pnet_override_text),
                 tone = Tone.Caution,
             )
-            CardGroup {
-                SwitchRow(
-                    title = stringResource(R.string.settings_pnet_override_switch),
-                    checked = draft.allowAuthOverride,
-                    onCheckedChange = { draft.allowAuthOverride = it },
-                )
+            JoinedList {
+                piece {
+                    SwitchRow(
+                        title = stringResource(R.string.settings_pnet_override_switch),
+                        checked = draft.allowAuthOverride,
+                        onCheckedChange = { draft.allowAuthOverride = it },
+                    )
+                }
             }
         }
 
@@ -286,20 +289,21 @@ internal fun ProviderNetworkSheet(
         if (defaults.certificates.isEmpty()) {
             SettingsLink(SettingsDestination.Network, hint = stringResource(R.string.settings_pnet_certs_import_hint))
         } else {
-            CardGroup {
-                defaults.certificates.forEachIndexed { i, cert ->
-                    if (i > 0) GroupDivider()
-                    val checked = cert.allProviders || cert.id in draft.certificateIds
-                    ListRow(
-                        title = cert.subject,
-                        // The row is the checkbox; one trusted by every provider stays ticked and can't be changed here.
-                        modifier = Modifier.checkChoice(checked, enabled = !cert.allProviders) { on ->
-                            if (on) draft.certificateIds.add(cert.id) else draft.certificateIds.remove(cert.id)
-                        },
-                        // Who trusts it, or when it runs out; the fingerprint is in the certificate's own sheet.
-                        subtitle = if (cert.allProviders) stringResource(R.string.settings_pnet_certs_all) else certificateExpiry(cert.notAfter, System.currentTimeMillis()),
-                        trailing = { RowCheckbox(checked, enabled = !cert.allProviders) },
-                    )
+            JoinedList {
+                defaults.certificates.forEach { cert ->
+                    piece {
+                        val checked = cert.allProviders || cert.id in draft.certificateIds
+                        ListRow(
+                            title = cert.subject,
+                            // The row is the checkbox; one trusted by every provider stays ticked and can't be changed here.
+                            modifier = Modifier.checkChoice(checked, enabled = !cert.allProviders) { on ->
+                                if (on) draft.certificateIds.add(cert.id) else draft.certificateIds.remove(cert.id)
+                            },
+                            // Who trusts it, or when it runs out; the fingerprint is in the certificate's own sheet.
+                            subtitle = if (cert.allProviders) stringResource(R.string.settings_pnet_certs_all) else certificateExpiry(cert.notAfter, System.currentTimeMillis()),
+                            trailing = { RowCheckbox(checked, enabled = !cert.allProviders) },
+                        )
+                    }
                 }
             }
             SupportingText(
@@ -309,13 +313,15 @@ internal fun ProviderNetworkSheet(
 
         // ---- Connection (docs/design/network.md, "HTTP/1.1 only")
         SectionLabel(stringResource(R.string.settings_pnet_connection_section))
-        CardGroup {
-            SwitchRow(
-                title = stringResource(R.string.settings_pnet_http1_title),
-                checked = draft.http1Only,
-                onCheckedChange = { draft.http1Only = it },
-                subtitle = stringResource(R.string.settings_pnet_http1_subtitle),
-            )
+        JoinedList {
+            piece {
+                SwitchRow(
+                    title = stringResource(R.string.settings_pnet_http1_title),
+                    checked = draft.http1Only,
+                    onCheckedChange = { draft.http1Only = it },
+                    subtitle = stringResource(R.string.settings_pnet_http1_subtitle),
+                )
+            }
         }
     }
 
@@ -462,7 +468,8 @@ internal fun certificateExpiry(notAfter: Long, now: Long): String =
 
 @Composable
 private fun SwitchLine(text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    CardGroup { SwitchRow(title = text, checked = checked, onCheckedChange = onChange) }
+    JoinedList { piece { SwitchRow(title = text, checked = checked, onCheckedChange = onChange)  }
+    }
 }
 
 internal fun ProxyType.label() = when (this) {

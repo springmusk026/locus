@@ -4,43 +4,17 @@
     <!-- Settings hub -->
     <string name="settings_hub_title">Settings</string>
     <string name="settings_hub_loading">Loading…</string>
-    <string name="settings_hub_section_providers">Providers</string>
-    <string name="settings_hub_models_title">Models</string>
-    <string name="settings_hub_pill_needs_review">Needs review</string>
-    <string name="settings_hub_pill_set_up">Set up</string>
-    <string name="settings_hub_pill_signed_out">Signed out</string>
-    <string name="settings_hub_pill_no_key">No key</string>
-    <string name="settings_hub_extras_title">Helper model &amp; extras</string>
-    <string name="settings_hub_network_title">Network</string>
     <string name="settings_hub_section_how_it_works">How Locus works</string>
-    <string name="settings_hub_agent_title">Agent</string>
-    <string name="settings_hub_permissions_title">Permissions</string>
-    <string name="settings_hub_battery_title">Battery &amp; heat</string>
     <string name="settings_hub_battery_summary">What waits when the phone is hot or low</string>
-    <string name="settings_hub_voice_title">Voice</string>
-    <string name="settings_hub_voice_summary">Read-aloud speed and voice mode</string>
-    <string name="settings_hub_automation_title">Automation</string>
-    <string name="settings_hub_automation_summary">Other apps, and Locus as your assistant</string>
-    <string name="settings_hub_phone_title">Phone</string>
-    <string name="settings_hub_phone_summary">Calendar edits and reminders</string>
+    <string name="settings_hub_voice_summary">Reading aloud, voice mode</string>
+    <string name="settings_hub_phone_summary">Calendar, reminders, other apps</string>
     <string name="settings_hub_section_connections">Connections</string>
-    <string name="settings_hub_integrations_title">Integrations &amp; connectors</string>
-    <string name="settings_hub_remote_on">Remote on</string>
     <string name="settings_hub_remote_on_description">Telegram remote mode is on</string>
-    <string name="settings_hub_ssh_title">SSH machines</string>
-    <string name="settings_hub_logins_title">Saved logins</string>
-    <string name="settings_hub_logins_summary">Sites Locus can sign in to for you</string>
-    <string name="settings_hub_section_data">Data</string>
-    <string name="settings_hub_backup_title">Backup &amp; restore</string>
-    <string name="settings_hub_backup_summary">Encrypted backups; ChatGPT and Claude imports</string>
-    <string name="settings_hub_language_title">Language</string>
-    <string name="settings_hub_about_title">About &amp; privacy</string>
-    <string name="settings_hub_about_summary">What leaves this phone, and setup</string>
-    <string name="settings_hub_version" translatable="false">v%1$s</string>
+    <string name="settings_hub_logins_summary">Sites Locus can sign in to</string>
+    <string name="settings_hub_backup_summary">Encrypted backups, imports</string>
+    <string name="settings_hub_about_summary">What leaves this phone</string>
     <string name="settings_hub_models_draft_named">%1$s to review</string>
-    <string name="settings_hub_models_default">%1$s · default</string>
     <string name="settings_hub_models_none">No provider yet</string>
-    <string name="settings_hub_models_no_default">No default</string>
     <string name="settings_hub_models_signed_out">%1$s is signed out</string>
     <string name="settings_hub_models_no_key">%1$s has no key</string>
     <string name="settings_hub_extras_helper_named">Helper: %1$s</string>
@@ -51,9 +25,8 @@
         <item quantity="other">%1$d of %2$d extras</item>
     </plurals>
     <string name="settings_hub_agent_summary">Identity, instructions and task budget</string>
-    <string name="settings_hub_agent_custom">Custom instructions set</string>
-    <string name="settings_hub_permissions_summary">Which actions run without asking</string>
-    <string name="settings_hub_permissions_reviewer_on">Reviewer on</string>
+    <string name="settings_hub_agent_custom">Your instructions are on</string>
+    <string name="settings_hub_permissions_reviewer_on">safety reviewer on</string>
     <string name="settings_hub_integrations_none">Nothing connected yet</string>
     <string name="settings_hub_integrations_names">%1$s connected</string>
     <plurals name="settings_hub_integrations_count">
@@ -73,6 +46,129 @@
         <item quantity="one">%1$d machine</item>
         <item quantity="other">%1$d machines</item>
     </plurals>
+    <!-- Search in Settings, and what its hub says. settings_find_…: everyday words a setting is found by, never shown. -->
+    <string name="settings_hub_section_this_app">This app</string>
+    <string name="settings_hub_new_chats_use">New chats use</string>
+    <string name="settings_hub_change_model">Change model</string>
+    <string name="settings_hub_change_model_note">For new chats and scheduled tasks. A chat can use another one from its model menu.</string>
+    <string name="settings_hub_use_model">Use this model</string>
+    <string name="settings_hub_no_model">No model yet</string>
+    <string name="settings_hub_add_key">Add its key</string>
+    <string name="settings_hub_sign_in">Sign in</string>
+    <string name="settings_hub_models_check_address">Check the address of %1$s</string>
+    <string name="settings_hub_permissions_asks">Asks before risky steps</string>
+    <string name="settings_hub_theme_system">System theme</string>
+    <string name="settings_hub_theme_light">Light theme</string>
+    <string name="settings_hub_theme_dark">Dark theme</string>
+    <string name="settings_search_hint">Search settings</string>
+    <string name="settings_search_none_title">No setting found</string>
+    <string name="settings_search_none_body">Try another word for it, such as battery or password.</string>
+    <plurals name="settings_search_found">
+        <item quantity="one">%1$d setting</item>
+        <item quantity="other">%1$d settings</item>
+    </plurals>
+    <plurals name="settings_hub_permissions_loosened">
+        <item quantity="one">%1$d tool no longer asks</item>
+        <item quantity="other">%1$d tools no longer ask</item>
+    </plurals>
+    <string name="settings_find_theme">dark mode, light mode, night, day, appearance, look</string>
+    <string name="settings_find_pure_black">dark, OLED, AMOLED, true black</string>
+    <string name="settings_find_wallpaper">Material You, dynamic colour, color, accent, tint</string>
+    <string name="settings_find_text_size">font size, bigger text, small text, zoom, readability</string>
+    <string name="settings_find_start">open, launch, home, resume, continue</string>
+    <string name="settings_find_language">translation, English, Spanish, Portuguese, Chinese, Arabic, locale</string>
+    <string name="settings_find_providers">AI company, service, account, model, OpenAI, Anthropic, Gemini, default model</string>
+    <string name="settings_find_add_provider">new, connect, sign in, ChatGPT, Claude, OpenRouter</string>
+    <string name="settings_find_api_key">token, secret, password, credentials, no key</string>
+    <string name="settings_find_backup_keys">second key, spare key, rotate, rate limit</string>
+    <string name="settings_find_base_url">endpoint, server, address, custom, self-hosted, Ollama, LM Studio</string>
+    <string name="settings_find_effort">thinking, reasoning, smarter, faster, cost</string>
+    <string name="settings_find_context">memory, token limit, long chats, window size</string>
+    <string name="settings_find_longest_reply">output limit, max tokens, answer length, cut off</string>
+    <string name="settings_find_picker">hide models, model list, favourites, choose model</string>
+    <string name="settings_find_test">check, ping, not working, error</string>
+    <string name="settings_find_headers">HTTP header, custom header, authorization, gateway</string>
+    <string name="settings_find_fields">JSON, parameters, temperature, top_p, body</string>
+    <string name="settings_find_http1">HTTP/2, proxy trouble, connection problems</string>
+    <string name="settings_find_usage">balance, credit, quota, spending, money, plan</string>
+    <string name="settings_find_coding_agents">Claude Code, Codex, Gemini CLI, Kiro, programming</string>
+    <string name="settings_find_backup_models">fallback, second model, when one fails, outage</string>
+    <string name="settings_find_model_details">price, catalogue, models.dev, vision</string>
+    <string name="settings_find_on_device">offline, local, download, GGUF, Gemma, llama, private</string>
+    <string name="settings_find_helper_model">small model, cheap model, background, summaries, save money</string>
+    <string name="settings_find_chat_names">title, rename, automatic names</string>
+    <string name="settings_find_follow_ups">suggestions, next question, ideas, chips</string>
+    <string name="settings_find_learn">skills, memory, improve, remember</string>
+    <string name="settings_find_prompts">template, wording, edit prompt, title, summary</string>
+    <string name="settings_find_proxy">VPN, SOCKS, HTTP proxy, Tor, company network, blocked</string>
+    <string name="settings_find_certificates">CA, SSL, TLS, HTTPS, self-signed, security</string>
+    <string name="settings_find_import_certificate">CA, PEM, CRT, add certificate</string>
+    <string name="settings_find_identity">name, personality, who, persona, setup</string>
+    <string name="settings_find_instructions">system prompt, rules, preferences, how to answer, tone</string>
+    <string name="settings_find_budget">limit, money, cost, spending, stop, tokens, time</string>
+    <string name="settings_find_memory">remember, forget, save facts, about me</string>
+    <string name="settings_find_disclosure">signature, email footer, written by AI, honest</string>
+    <string name="settings_find_clearing">cache, cost, long chats, forget, save tokens</string>
+    <string name="settings_find_helper_reports">subagent, background, wake up</string>
+    <string name="settings_find_helper_time">subagent, timeout, minutes, too long</string>
+    <string name="settings_find_task_steps">schedule, routine, maximum, automation</string>
+    <string name="settings_find_reviewer">safety, second opinion, guard, approve automatically</string>
+    <string name="settings_find_reviewer_outward">send, post, publish, approve automatically</string>
+    <string name="settings_find_tools">allow, ask, block, always ask, stop asking, safety</string>
+    <string name="settings_find_remembered">always allow, revoke, undo permission, approvals</string>
+    <string name="settings_find_battery_optimisation">doze, killed, stops in the background, unrestricted, screen off, optimization</string>
+    <string name="settings_find_pause">hot, overheating, battery saver, slow down</string>
+    <string name="settings_find_ask_on_device">local model, hot, heat, warn</string>
+    <string name="settings_find_tasks_battery">low battery, scheduled, schedule</string>
+    <string name="settings_find_tasks_charging">charger, plugged in, scheduled, night</string>
+    <string name="settings_find_tasks_wifi">mobile data, metered, wifi, WLAN, scheduled</string>
+    <string name="settings_find_downloads">mobile data, metered, wifi, WLAN, on-device models</string>
+    <string name="settings_find_speech_speed">read aloud, faster, slower, talk, TTS, speed</string>
+    <string name="settings_find_speech_engine">TTS, Google speech, download voice, accent</string>
+    <string name="settings_find_own_voice">ElevenLabs, OpenAI speech, cloned voice, natural voice</string>
+    <string name="settings_find_listen">hands-free, conversation, microphone, keep talking</string>
+    <string name="settings_find_say_status">progress, announce, speak</string>
+    <string name="settings_find_interrupt">barge in, stop talking, cut off, microphone</string>
+    <string name="settings_find_listen_language">speech recognition, dictation, accent, transcription</string>
+    <string name="settings_find_when_to_send">pause, silence, cuts me off, thinking time</string>
+    <string name="settings_find_calendar">events, appointments, meetings, Google Calendar</string>
+    <string name="settings_find_reminder_timing">alarm, exact, late, reminders</string>
+    <string name="settings_find_notifications">alerts, sound, silent, notify</string>
+    <string name="settings_find_text_selection">copy, highlight, share, other apps, context menu</string>
+    <string name="settings_find_automation">Tasker, MacroDroid, intent, shortcut, bridge</string>
+    <string name="settings_find_answered_apps">allowed apps, blocked apps, Tasker, forget</string>
+    <string name="settings_find_assistant">Google Assistant, Gemini, home button, long press, corner swipe</string>
+    <string name="settings_find_developers">intent, permission name, API, integration</string>
+    <string name="settings_find_integrations">API keys, services, web search, apps, connect</string>
+    <string name="settings_find_connectors">MCP, plugins, extensions, servers</string>
+    <string name="settings_find_home">Home Assistant, smart home, NAS, lights</string>
+    <string name="settings_find_machines">computer, server, VPS, laptop, Raspberry Pi, terminal</string>
+    <string name="settings_find_add_machine">connect computer, server, VPS, private key</string>
+    <string name="settings_find_connection_drops">offline, disconnect, coding agent, keep working, hours</string>
+    <string name="settings_find_add_login">password, username, website, two-factor, 2FA, TOTP, authenticator</string>
+    <string name="settings_find_back_up_now">export, save, copy, new phone, move</string>
+    <string name="settings_find_backup_workspace">files, folder, projects, size</string>
+    <string name="settings_find_backup_vault">API keys, passwords, secrets, logins, vault</string>
+    <string name="settings_find_auto_backup">daily, weekly, schedule, export</string>
+    <string name="settings_find_auto_backup_often">daily, weekly, automatic backup</string>
+    <string name="settings_find_auto_backup_folder">location, where, Drive, SD card, Downloads</string>
+    <string name="settings_find_auto_backup_keep">old backups, delete, number, space</string>
+    <string name="settings_find_auto_backup_password">encryption, forgot password, automatic backup</string>
+    <string name="settings_find_restore">import, recover, new phone, open backup</string>
+    <string name="settings_find_import_chats">history, move, export, zip, old chats</string>
+    <string name="settings_find_updates">new version, upgrade, release, latest</string>
+    <string name="settings_find_beta">preview, early, test version, prerelease</string>
+    <string name="settings_find_privacy_map">privacy, what is sent, servers, tracking, data</string>
+    <string name="settings_find_privacy_policy">legal, GDPR, data protection</string>
+    <string name="settings_find_lock">fingerprint, face, PIN, biometric, password, hide chats</string>
+    <string name="settings_find_lock_after">timeout, minutes, at once, fingerprint</string>
+    <string name="settings_find_setup">onboarding, welcome, start over, Linux</string>
+    <string name="settings_find_version">version number, build, which version, app info</string>
+    <string name="settings_find_wake_time">battery use, drain, background time</string>
+    <string name="settings_find_phone_memory">RAM, app closed, crash</string>
+    <string name="settings_find_problems">errors, logs, crash, report, bug</string>
+    <string name="settings_find_storage">space, full, cache, trash, delete, clean up, snapshots</string>
+    <string name="settings_find_check_providers">test, keys, connection, health</string>
 
     <!-- Shared by Settings pages -->
     <string name="settings_summary_join">%1$s · %2$s</string>
@@ -176,7 +272,7 @@
     <string name="settings_agent_instructions_save">Save</string>
 
     <!-- Settings → About & privacy -->
-    <string name="settings_about_title">About &amp; privacy</string>
+    <string name="settings_about_title">About and privacy</string>
     <string name="settings_about_leaves_section">What leaves this phone</string>
     <string name="settings_about_privacy_keys_title">Keys and passwords</string>
     <string name="settings_about_privacy_keys_body">Encrypted with a key held in Android\'s secure hardware. The AI never sees them.</string>
@@ -262,7 +358,6 @@
     <string name="settings_privacy_backup_title">Backups</string>
     <string name="settings_privacy_backup_body">Android\'s cloud backup is off for Locus. A backup goes only to the file you pick.</string>
     <string name="settings_about_reliability_section">Reliability</string>
-    <string name="settings_about_diagnostics_title">Diagnostics</string>
     <string name="settings_about_diagnostics_subtitle">Self-test, storage, and recent crashes and exits</string>
     <string name="settings_about_setup_section">Setup</string>
     <string name="settings_about_setup_title">Run setup again</string>
@@ -285,7 +380,7 @@
     <string name="settings_helper_prompt_reset_note">Reset puts the built-in prompt back in the editor; Save to apply it.</string>
 
     <!-- Settings → Helper model & extras -->
-    <string name="settings_extras_title">Helper model &amp; extras</string>
+    <string name="settings_extras_title">Helper model and extras</string>
     <string name="settings_extras_helper_title">Helper model</string>
     <string name="settings_extras_helper_automatic_row">Automatic · a cheaper model from each chat\'s provider</string>
     <string name="settings_extras_helper_same">Same as each chat</string>
@@ -317,7 +412,7 @@
     <string name="settings_battery_network_offline">Offline</string>
     <string name="settings_battery_network_metered">Metered network</string>
     <string name="settings_battery_network_wifi">Wi-Fi</string>
-    <string name="settings_battery_title">Battery &amp; heat</string>
+    <string name="settings_battery_title">Battery and heat</string>
     <string name="settings_battery_now_title">Right now</string>
     <string name="settings_battery_hot_section">When the phone is hot or in battery saver</string>
     <string name="settings_battery_pause_title">Pause extras</string>
@@ -398,7 +493,7 @@
     <string name="settings_phone_not_now">Not now</string>
     <string name="settings_phone_blocked_title">Turned off in Android</string>
     <string name="settings_phone_blocked_open">Open App info</string>
-    <string name="settings_phone_title">Phone</string>
+    <string name="settings_phone_title">Phone and automation</string>
     <string name="settings_phone_calendar_section">Calendar Locus may change</string>
     <string name="settings_phone_checking">Checking calendar access…</string>
     <string name="settings_phone_allow_title">Allow calendar access</string>
@@ -499,9 +594,7 @@
     <string name="settings_diagnostics_share_title">Share diagnostics</string>
     <string name="settings_diagnostics_title">Diagnostics</string>
     <string name="settings_diagnostics_tools_section">Tools</string>
-    <string name="settings_diagnostics_self_test_title">Self-test</string>
     <string name="settings_diagnostics_self_test_subtitle">Check keys, database, storage, notifications and Linux</string>
-    <string name="settings_diagnostics_storage_title">Storage</string>
     <string name="settings_diagnostics_storage_subtitle">What each part of Locus uses, and clean-up</string>
     <string name="settings_diagnostics_battery_section">Battery</string>
     <string name="settings_diagnostics_wake_title">Screen-off time, last 24 hours</string>
@@ -579,7 +672,7 @@
     </plurals>
 
     <!-- Settings → Integrations & connectors -->
-    <string name="settings_integrations_title">Integrations &amp; connectors</string>
+    <string name="settings_integrations_title">Integrations</string>
     <string name="settings_integrations_section">Integrations</string>
     <string name="settings_integrations_mcp_using">Using its MCP server</string>
     <string name="settings_integrations_mcp_available">MCP server available</string>
@@ -814,7 +907,7 @@
     <string name="settings_updates_google_guide">Google\'s guide</string>
 
     <!-- Settings → Backup & restore -->
-    <string name="settings_backup_title">Backup &amp; restore</string>
+    <string name="settings_backup_title">Backup and restore</string>
     <string name="settings_backup_section">Back up</string>
     <string name="settings_backup_workspace_title">Include workspace files</string>
     <string name="settings_backup_workspace_size">%1$s · the agent\'s files and chat attachments</string>
@@ -1011,7 +1104,7 @@
     </plurals>
 
     <!-- Settings → Models -->
-    <string name="settings_models_title">Models</string>
+    <string name="settings_models_title">Models and network</string>
     <string name="settings_models_providers_section">Providers</string>
     <string name="settings_models_not_set">Model not set</string>
     <string name="settings_models_pill_check_address">Check address</string>
@@ -1856,11 +1949,9 @@
     </plurals>
 
     <!-- Settings → Appearance -->
-    <string name="settings_hub_appearance_title">Appearance</string>
-    <string name="settings_hub_appearance_summary">Theme, colours and chat text size</string>
-    <string name="settings_appearance_title">Appearance</string>
+    <string name="settings_appearance_title">Appearance and language</string>
     <string name="settings_appearance_theme_section">Theme</string>
-    <string name="settings_appearance_theme_system">System default</string>
+    <string name="settings_appearance_theme_system">System</string>
     <string name="settings_appearance_theme_system_subtitle">Light or dark, as your phone is set</string>
     <string name="settings_appearance_theme_light">Light</string>
     <string name="settings_appearance_theme_dark">Dark</string>

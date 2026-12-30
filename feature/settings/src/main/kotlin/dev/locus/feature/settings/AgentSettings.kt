@@ -19,7 +19,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import dev.locus.core.designsystem.CardGroup
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusCard
@@ -60,23 +60,26 @@ internal fun AgentSettings(
     var instructions by rememberSaveable(state.customInstructions) { mutableStateOf(state.customInstructions) }
     val back = dev.locus.core.designsystem.rememberUnsavedChangesGuard(instructions != state.customInstructions, onBack)
     SettingsPageScaffold(stringResource(R.string.settings_agent_title), back) {
-        item { SectionLabel(stringResource(R.string.settings_agent_identity_section), SectionPadding) }
+        item { SectionLabel(stringResource(R.string.settings_agent_identity_section), large = true) }
         item {
-            CardGroup {
-                ListRow(
-                    title = stringResource(R.string.settings_agent_identity_title),
-                    subtitle = stringResource(R.string.settings_agent_identity_subtitle),
-                    subtitleMaxLines = 2,
-                    onClick = onOpenAgentSetup,
-                    leading = { IconTile(LocusIcons.Edit) },
-                    trailing = { RowChevron() },
-                )
+            JoinedList {
+                piece {
+                    ListRow(
+                        title = stringResource(R.string.settings_agent_identity_title),
+                        modifier = Modifier.setting(Setting.Identity),
+                        subtitle = stringResource(R.string.settings_agent_identity_subtitle),
+                        subtitleMaxLines = 2,
+                        onClick = onOpenAgentSetup,
+                        leading = { IconTile(LocusIcons.Edit) },
+                        trailing = { RowChevron() },
+                    )
+                }
             }
         }
-        item { SectionLabel(stringResource(R.string.settings_agent_instructions_section), SectionPadding) }
+        item { SectionLabel(stringResource(R.string.settings_agent_instructions_section), Modifier.setting(Setting.Instructions), large = true) }
         item { InstructionsEditor(state.customInstructions, instructions, { instructions = it }, onSaveInstructions) }
         item { SectionNote(stringResource(R.string.settings_agent_instructions_note), NotePadding) }
-        item { SectionLabel(stringResource(R.string.settings_agent_budget_section), SectionPadding) }
+        item { SectionLabel(stringResource(R.string.settings_agent_budget_section), Modifier.setting(Setting.TaskBudget), large = true) }
         item {
             LocusCard {
                 dev.locus.core.designsystem.TaskBudgetEditor(
@@ -94,7 +97,7 @@ internal fun AgentSettings(
             )
         }
         // docs/design/memory-approval.md: only when a memory write asks; the chat's tools and prompt stay the same.
-        item { SectionLabel(stringResource(R.string.settings_agent_memory_section), SectionPadding) }
+        item { SectionLabel(stringResource(R.string.settings_agent_memory_section), Modifier.setting(Setting.MemoryApproval), large = true) }
         item {
             val choices = MemoryApproval.entries
             LocusCard {
@@ -114,35 +117,41 @@ internal fun AgentSettings(
             )
         }
         // docs/design/ai-marks.md: the line on email and GitHub posts; the approval card shows it too.
-        item { SectionLabel(stringResource(R.string.settings_agent_disclosure_section), SectionPadding) }
+        item { SectionLabel(stringResource(R.string.settings_agent_disclosure_section), large = true) }
         item { DisclosureEditor(state.aiDisclosure, state.loading, onSetAiDisclosure) }
         item { SectionNote(disclosureNote(state.aiDisclosure), NotePadding) }
-        item { SectionLabel(stringResource(R.string.settings_agent_long_chats_section), SectionPadding) }
+        item { SectionLabel(stringResource(R.string.settings_agent_long_chats_section), large = true) }
         item {
-            CardGroup {
-                SwitchRow(
-                    title = stringResource(R.string.settings_agent_cold_clearing_title),
-                    checked = state.clearColdToolResults,
-                    onCheckedChange = onSetColdClearing,
-                    subtitle = stringResource(R.string.settings_agent_cold_clearing_subtitle),
-                    icon = LocusIcons.Clock,
-                )
+            JoinedList {
+                piece {
+                    SwitchRow(
+                        title = stringResource(R.string.settings_agent_cold_clearing_title),
+                        modifier = Modifier.setting(Setting.ClearOldResults),
+                        checked = state.clearColdToolResults,
+                        onCheckedChange = onSetColdClearing,
+                        subtitle = stringResource(R.string.settings_agent_cold_clearing_subtitle),
+                        icon = LocusIcons.Clock,
+                    )
+                }
             }
         }
         item { SectionNote(stringResource(R.string.settings_agent_cold_clearing_note), NotePadding) }
-        item { SectionLabel(stringResource(R.string.settings_agent_helpers_section), SectionPadding) }
+        item { SectionLabel(stringResource(R.string.settings_agent_helpers_section), large = true) }
         item {
-            CardGroup {
-                SwitchRow(
-                    title = stringResource(R.string.settings_agent_helper_reports_title),
-                    checked = state.subagentReportsContinue,
-                    onCheckedChange = onSetHelperReports,
-                    subtitle = stringResource(R.string.settings_agent_helper_reports_subtitle),
-                    icon = LocusIcons.Branch,
-                )
+            JoinedList {
+                piece {
+                    SwitchRow(
+                        title = stringResource(R.string.settings_agent_helper_reports_title),
+                        modifier = Modifier.setting(Setting.HelperReports),
+                        checked = state.subagentReportsContinue,
+                        onCheckedChange = onSetHelperReports,
+                        subtitle = stringResource(R.string.settings_agent_helper_reports_subtitle),
+                        icon = LocusIcons.Branch,
+                    )
+                }
             }
         }
-        item { SectionLabel(stringResource(R.string.settings_agent_time_limit_section), SectionPadding) }
+        item { SectionLabel(stringResource(R.string.settings_agent_time_limit_section), Modifier.setting(Setting.HelperTimeLimit), large = true) }
         item {
             val choices = HelperTimeLimit.CHOICES
             LocusCard {
@@ -161,7 +170,7 @@ internal fun AgentSettings(
             )
         }
         // docs/design/scheduled-runs.md, "Step limit": beside the 8 minutes, which stay fixed.
-        item { SectionLabel(stringResource(R.string.settings_agent_task_steps_section), SectionPadding) }
+        item { SectionLabel(stringResource(R.string.settings_agent_task_steps_section), Modifier.setting(Setting.TaskSteps), large = true) }
         item {
             val choices = ScheduledStepLimit.CHOICES
             val locale = LocalConfiguration.current.locales[0]
@@ -186,28 +195,33 @@ internal fun AgentSettings(
 private fun DisclosureEditor(disclosure: AiDisclosure, loading: Boolean, onChange: (AiDisclosure) -> Unit) {
     // Taken once the settings are read; until then the switch waits, or it would save an empty name.
     var name by rememberSaveable(loading) { mutableStateOf(disclosure.name) }
-    CardGroup {
-        SwitchRow(
-            title = stringResource(R.string.settings_agent_disclosure_title),
-            checked = disclosure.enabled,
-            onCheckedChange = { onChange(AiDisclosure(it, name)) },
-            subtitle = stringResource(R.string.settings_agent_disclosure_subtitle),
-            icon = LocusIcons.Mail,
-            enabled = !loading,
-        )
-        if (disclosure.enabled) {
-            ProseField(
-                name,
-                { v ->
-                    name = v.replace('\n', ' ').take(AiDisclosure.MAX_NAME)
-                    onChange(AiDisclosure(true, name))
-                },
-                label = stringResource(R.string.settings_agent_disclosure_name),
-                singleLine = true,
-                supportingText = stringResource(R.string.settings_agent_disclosure_name_hint),
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
-                modifier = Modifier.padding(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.md),
+    JoinedList {
+        piece {
+            SwitchRow(
+                title = stringResource(R.string.settings_agent_disclosure_title),
+                modifier = Modifier.setting(Setting.AiDisclosure),
+                checked = disclosure.enabled,
+                onCheckedChange = { onChange(AiDisclosure(it, name)) },
+                subtitle = stringResource(R.string.settings_agent_disclosure_subtitle),
+                icon = LocusIcons.Mail,
+                enabled = !loading,
             )
+        }
+        if (disclosure.enabled) {
+            piece {
+                ProseField(
+                    name,
+                    { v ->
+                        name = v.replace('\n', ' ').take(AiDisclosure.MAX_NAME)
+                        onChange(AiDisclosure(true, name))
+                    },
+                    label = stringResource(R.string.settings_agent_disclosure_name),
+                    singleLine = true,
+                    supportingText = stringResource(R.string.settings_agent_disclosure_name_hint),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
+                    modifier = Modifier.padding(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.md),
+                )
+            }
         }
     }
 }

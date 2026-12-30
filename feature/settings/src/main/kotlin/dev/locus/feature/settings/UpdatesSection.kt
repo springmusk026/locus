@@ -40,12 +40,10 @@ import dev.locus.core.data.updates.UpdateState
 import dev.locus.core.designsystem.Banner
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import dev.locus.core.designsystem.CardGroup
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.ExpandableRow
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.InlineSpinner
-import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusIcons
@@ -72,46 +70,50 @@ import androidx.compose.ui.platform.LocalResources
  */
 internal fun LazyListScope.updatesSection(ui: UpdatesUiState, actions: UpdateActions) {
     val info = ui.info ?: return
-    item { SectionLabel(stringResource(R.string.settings_updates_section), SectionPadding) }
+    item { SectionLabel(stringResource(R.string.settings_updates_section), Modifier.setting(Setting.Updates), large = true) }
     item {
-        CardGroup {
-            val note = availabilityNote(LocalResources.current, info.availability)
+        val note = availabilityNote(LocalResources.current, info.availability)
+        JoinedList {
             if (note != null) {
-                ListRow(availabilityTitle(info.availability), subtitle = note, titleMaxLines = 2, subtitleMaxLines = Int.MAX_VALUE, leading = { IconTile(LocusIcons.Info) })
+                piece { ListRow(availabilityTitle(info.availability), subtitle = note, titleMaxLines = 2, subtitleMaxLines = Int.MAX_VALUE, leading = { IconTile(LocusIcons.Info) }) }
             }
             if (info.availability == UpdateAvailability.Available) {
-                SwitchRow(
-                    title = stringResource(R.string.settings_updates_check_title),
-                    subtitle = stringResource(R.string.settings_updates_check_subtitle),
-                    checked = info.enabled,
-                    onCheckedChange = actions.setEnabled,
-                    icon = LocusIcons.Globe,
-                )
+                piece {
+                    SwitchRow(
+                        title = stringResource(R.string.settings_updates_check_title),
+                        subtitle = stringResource(R.string.settings_updates_check_subtitle),
+                        checked = info.enabled,
+                        onCheckedChange = actions.setEnabled,
+                        icon = LocusIcons.Globe,
+                    )
+                }
             }
             if (info.availability.canCheck) {
-                if (note != null || info.availability == UpdateAvailability.Available) GroupDivider(Insets.iconRow)
-                SwitchRow(
-                    title = stringResource(R.string.settings_updates_beta_title),
-                    subtitle = stringResource(R.string.settings_updates_beta_subtitle),
-                    checked = info.beta,
-                    onCheckedChange = actions.setBeta,
-                    icon = LocusIcons.Sparkle,
-                )
+                piece {
+                    SwitchRow(
+                        title = stringResource(R.string.settings_updates_beta_title),
+                        subtitle = stringResource(R.string.settings_updates_beta_subtitle),
+                        checked = info.beta,
+                        onCheckedChange = actions.setBeta,
+                        icon = LocusIcons.Sparkle,
+                    )
+                }
             }
             if (info.availability.canCheck) {
-                GroupDivider(Insets.iconRow)
-                val checking = ui.state == UpdateState.Checking
-                val busy = ui.state is UpdateState.Downloading || ui.state is UpdateState.Verifying || ui.state is UpdateState.Installing
-                val resources = LocalResources.current
-                ListRow(
-                    title = stringResource(R.string.settings_updates_check_now),
-                    subtitle = updateStatusLine(resources, info, ui.state, System.currentTimeMillis()) { t, n -> relativeTimeInSentence(resources, t, n) },
-                    subtitleMaxLines = 2,
-                    onClick = actions.checkNow,
-                    enabled = !checking && !busy,
-                    leading = { IconTile(LocusIcons.Regenerate) },
-                    trailing = if (checking) ({ InlineSpinner(contentDescription = stringResource(R.string.settings_updates_checking_description)) }) else null,
-                )
+                piece {
+                    val checking = ui.state == UpdateState.Checking
+                    val busy = ui.state is UpdateState.Downloading || ui.state is UpdateState.Verifying || ui.state is UpdateState.Installing
+                    val resources = LocalResources.current
+                    ListRow(
+                        title = stringResource(R.string.settings_updates_check_now),
+                        subtitle = updateStatusLine(resources, info, ui.state, System.currentTimeMillis()) { t, n -> relativeTimeInSentence(resources, t, n) },
+                        subtitleMaxLines = 2,
+                        onClick = actions.checkNow,
+                        enabled = !checking && !busy,
+                        leading = { IconTile(LocusIcons.Regenerate) },
+                        trailing = if (checking) ({ InlineSpinner(contentDescription = stringResource(R.string.settings_updates_checking_description)) }) else null,
+                    )
+                }
             }
         }
     }
@@ -232,16 +234,18 @@ private fun ReleaseCard(release: Release, availability: UpdateAvailability, stat
     }
     val notes = withoutLeadingHeading(release.body?.trim().orEmpty())
     if (notes.isNotEmpty()) {
-        CardGroup(Modifier.padding(top = Spacing.sm)) {
-            ExpandableRow(
-                title = stringResource(R.string.settings_updates_whats_new, release.version),
-                subtitle = stringResource(R.string.settings_updates_notes_subtitle),
-                icon = LocusIcons.Note,
-                startExpanded = true,
-                expandKey = release.version,
-                iconDescription = stringResource(R.string.settings_updates_notes_description),
-            ) {
-                ReleaseNotes(notes)
+        JoinedList(Modifier.padding(top = Spacing.sm)) {
+            piece {
+                ExpandableRow(
+                    title = stringResource(R.string.settings_updates_whats_new, release.version),
+                    subtitle = stringResource(R.string.settings_updates_notes_subtitle),
+                    icon = LocusIcons.Note,
+                    startExpanded = true,
+                    expandKey = release.version,
+                    iconDescription = stringResource(R.string.settings_updates_notes_description),
+                ) {
+                    ReleaseNotes(notes)
+                }
             }
         }
     }

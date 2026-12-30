@@ -41,5 +41,4 @@ internal fun summaryJoin(parts: List<String>): String = parts.reduce { acc, part
 /** [summaryJoin] outside a composable. */
 internal fun summaryJoin(res: Resources, parts: List<String>): String = parts.reduce { acc, part -> res.getString(R.string.settings_summary_join, acc, part) }
 
-internal val SectionPadding = Modifier.padding(start = 0.dp)
 internal val NotePadding = Modifier.padding(top = Spacing.sm, start = 0.dp)

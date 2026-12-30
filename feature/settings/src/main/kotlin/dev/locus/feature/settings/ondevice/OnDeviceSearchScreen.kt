@@ -16,14 +16,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.locus.core.designsystem.CardGroup
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.ChipFlow
 import dev.locus.core.designsystem.LocusScreen
 import dev.locus.core.designsystem.Segmented
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.InlineSpinner
-import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusIcons
@@ -80,28 +78,31 @@ internal fun OnDeviceSearch(
                         text =
                         stringResource(R.string.settings_ondevice_search_note),
                     )
-                    is SearchResults.Loading -> CardGroup(Modifier.padding(top = Spacing.md)) {
-                        ListRow(
-                            title = stringResource(R.string.settings_ondevice_search_searching, r.query),
-                            leading = { IconTile(LocusIcons.Search) },
-                            trailing = { InlineSpinner(contentDescription = stringResource(R.string.settings_ondevice_search_spinner)) },
-                        )
+                    is SearchResults.Loading -> JoinedList(Modifier.padding(top = Spacing.md)) {
+                        piece {
+                            ListRow(
+                                title = stringResource(R.string.settings_ondevice_search_searching, r.query),
+                                leading = { IconTile(LocusIcons.Search) },
+                                trailing = { InlineSpinner(contentDescription = stringResource(R.string.settings_ondevice_search_spinner)) },
+                            )
+                        }
                     }
                     is SearchResults.Failed -> ProblemBanner(r.problem, title = r.problem.titleRes?.let { stringResource(it) } ?: stringResource(R.string.settings_ondevice_search_failed), onRetry = onSearch, modifier = Modifier.padding(top = Spacing.md))
                     is SearchResults.Results -> if (r.repos.isEmpty()) {
-                        CardGroup(Modifier.padding(top = Spacing.md)) {
-                            ListRow(
-                                title = stringResource(R.string.settings_ondevice_search_empty_title, r.query),
-                                subtitle = stringResource(R.string.settings_ondevice_search_empty_subtitle),
-                                subtitleMaxLines = 3,
-                                leading = { IconTile(LocusIcons.Search) },
-                            )
+                        JoinedList(Modifier.padding(top = Spacing.md)) {
+                            piece {
+                                ListRow(
+                                    title = stringResource(R.string.settings_ondevice_search_empty_title, r.query),
+                                    subtitle = stringResource(R.string.settings_ondevice_search_empty_subtitle),
+                                    subtitleMaxLines = 3,
+                                    leading = { IconTile(LocusIcons.Search) },
+                                )
+                            }
                         }
                     } else {
-                        CardGroup(Modifier.padding(top = Spacing.md)) {
-                            r.repos.forEachIndexed { i, repo ->
-                                if (i > 0) GroupDivider(inset = Insets.iconRow)
-                                RepoRow(repo) { onOpen(ModelKey.Repo(repo.id)) }
+                        JoinedList(Modifier.padding(top = Spacing.md)) {
+                            r.repos.forEach { repo ->
+                                piece { RepoRow(repo) { onOpen(ModelKey.Repo(repo.id)) } }
                             }
                         }
                     }

@@ -25,11 +25,9 @@ import androidx.compose.ui.semantics.semantics
 import dev.locus.core.data.updates.StoreRestart
 import dev.locus.core.data.updates.StoreUpdateState
 import dev.locus.core.designsystem.Banner
-import dev.locus.core.designsystem.CardGroup
-import dev.locus.core.designsystem.GroupDivider
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.InlineSpinner
-import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusIcons
@@ -51,27 +49,30 @@ internal const val PLAY_LISTING = "https://play.google.com/store/apps/details?id
  * when the user says so, never in the middle of an agent task.
  */
 internal fun LazyListScope.storeUpdatesSection(ui: StoreUpdatesUi, actions: StoreUpdateActions) {
-    item { SectionLabel(stringResource(R.string.settings_updates_section), SectionPadding) }
+    item { SectionLabel(stringResource(R.string.settings_updates_section), Modifier.setting(Setting.Updates), large = true) }
     item {
-        CardGroup {
-            ListRow(
-                stringResource(R.string.settings_updates_by_store, STORE_NAME),
-                subtitle = stringResource(R.string.settings_updates_store_note),
-                titleMaxLines = 2,
-                subtitleMaxLines = Int.MAX_VALUE,
-                leading = { IconTile(LocusIcons.Info) },
-            )
-            GroupDivider(Insets.iconRow)
-            val checking = ui.state == StoreUpdateState.Checking
-            ListRow(
-                title = stringResource(R.string.settings_updates_store_check),
-                subtitle = storeStatusLine(LocalResources.current, ui),
-                subtitleMaxLines = 2,
-                onClick = actions.check,
-                enabled = !checking,
-                leading = { IconTile(LocusIcons.Regenerate) },
-                trailing = if (checking) ({ InlineSpinner(contentDescription = stringResource(R.string.settings_updates_checking_description)) }) else null,
-            )
+        JoinedList {
+            piece {
+                ListRow(
+                    stringResource(R.string.settings_updates_by_store, STORE_NAME),
+                    subtitle = stringResource(R.string.settings_updates_store_note),
+                    titleMaxLines = 2,
+                    subtitleMaxLines = Int.MAX_VALUE,
+                    leading = { IconTile(LocusIcons.Info) },
+                )
+            }
+            piece {
+                val checking = ui.state == StoreUpdateState.Checking
+                ListRow(
+                    title = stringResource(R.string.settings_updates_store_check),
+                    subtitle = storeStatusLine(LocalResources.current, ui),
+                    subtitleMaxLines = 2,
+                    onClick = actions.check,
+                    enabled = !checking,
+                    leading = { IconTile(LocusIcons.Regenerate) },
+                    trailing = if (checking) ({ InlineSpinner(contentDescription = stringResource(R.string.settings_updates_checking_description)) }) else null,
+                )
+            }
         }
     }
     when (val s = ui.state) {

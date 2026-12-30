@@ -42,10 +42,9 @@ import dev.locus.core.data.diagnostics.SelfTestCheck
 import dev.locus.core.data.diagnostics.SelfTestFix
 import dev.locus.core.data.diagnostics.SelfTestLevel
 import dev.locus.core.data.diagnostics.SelfTestResult
-import dev.locus.core.designsystem.CardGroup
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.ErrorState
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.InlineSpinner
 import dev.locus.core.designsystem.ListRow
@@ -246,33 +245,35 @@ internal fun SelfTestSettings(
     }
     SettingsPageScaffold(stringResource(R.string.settings_selftest_title), onBack) {
         item { Verdict(state, onRun) }
-        item { SectionLabel(stringResource(R.string.settings_selftest_checks_section), SectionPadding) }
+        item { SectionLabel(stringResource(R.string.settings_selftest_checks_section), large = true) }
         item {
-            CardGroup {
+            JoinedList {
                 if (state.rows.isEmpty()) {
-                    ListRow(title = stringResource(R.string.settings_selftest_getting_ready), leading = { InlineSpinner(contentDescription = null) })
+                    piece { ListRow(title = stringResource(R.string.settings_selftest_getting_ready), leading = { InlineSpinner(contentDescription = null) }) }
                 }
-                state.rows.forEachIndexed { i, row ->
-                    if (i > 0) GroupDivider()
-                    CheckRow(row, checking = state.checking == row.id, busy = state.running || state.resetting, onFix = { onFix(row, it) })
+                state.rows.forEach { row ->
+                    piece { CheckRow(row, checking = state.checking == row.id, busy = state.running || state.resetting, onFix = { onFix(row, it) }) }
                 }
             }
         }
-        item { SectionLabel(stringResource(R.string.settings_selftest_providers_section), SectionPadding) }
+        item { SectionLabel(stringResource(R.string.settings_selftest_providers_section), large = true) }
         item {
-            CardGroup {
-                SwitchRow(
-                    title = stringResource(R.string.settings_selftest_providers_title),
-                    checked = state.includeProviders,
-                    onCheckedChange = onIncludeProviders,
-                    enabled = !state.running && state.providerCount != 0,
-                    subtitle = when (val count = state.providerCount) {
-                        0 -> stringResource(R.string.settings_selftest_providers_none)
-                        null -> stringResource(R.string.settings_selftest_providers_network)
-                        else -> pluralStringResource(R.plurals.settings_selftest_providers_requests, count, count)
-                    },
-                    icon = LocusIcons.Globe,
-                )
+            JoinedList {
+                piece {
+                    SwitchRow(
+                        title = stringResource(R.string.settings_selftest_providers_title),
+                        modifier = Modifier.setting(Setting.CheckProviders),
+                        checked = state.includeProviders,
+                        onCheckedChange = onIncludeProviders,
+                        enabled = !state.running && state.providerCount != 0,
+                        subtitle = when (val count = state.providerCount) {
+                            0 -> stringResource(R.string.settings_selftest_providers_none)
+                            null -> stringResource(R.string.settings_selftest_providers_network)
+                            else -> pluralStringResource(R.plurals.settings_selftest_providers_requests, count, count)
+                        },
+                        icon = LocusIcons.Globe,
+                    )
+                }
             }
         }
         item {

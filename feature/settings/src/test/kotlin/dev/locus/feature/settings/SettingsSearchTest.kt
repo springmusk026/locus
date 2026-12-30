@@ -1,8 +1,8 @@
 package dev.locus.feature.settings
 
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import org.junit.Test
 
 /** What Settings' search finds for what was typed (docs/design/settings-search.md). */
 class SettingsSearchTest {

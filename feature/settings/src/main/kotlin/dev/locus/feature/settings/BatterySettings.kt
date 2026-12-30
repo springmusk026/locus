@@ -14,10 +14,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.locus.core.data.repository.SettingsRepository
-import dev.locus.core.designsystem.CardGroup
-import dev.locus.core.designsystem.GroupDivider
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.IconTile
-import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusIcons
@@ -108,44 +106,51 @@ internal fun BatterySettings(state: BatteryUiState, onBack: () -> Unit, onChange
 
     SettingsPageScaffold(stringResource(R.string.settings_battery_title), onBack) {
         item {
-            CardGroup {
-                val alerts = conditionAlerts(state.now)
-                ListRow(
-                    title = stringResource(R.string.settings_battery_now_title),
-                    subtitle = calmConditions(state.now),
-                    subtitleMaxLines = Int.MAX_VALUE,
-                    leading = { IconTile(LocusIcons.Gauge) },
-                    // What's holding work back gets a toned chip, so heat and low memory aren't one more word in a list.
-                    meta = if (alerts.isEmpty()) null else ({
-                        FlowRow(Modifier.padding(top = Spacing.xs), horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                            alerts.forEach { (text, tone) -> LocusChip(text, tone = tone) }
-                        }
-                    }),
-                )
+            JoinedList {
+                piece {
+                    val alerts = conditionAlerts(state.now)
+                    ListRow(
+                        title = stringResource(R.string.settings_battery_now_title),
+                        subtitle = calmConditions(state.now),
+                        subtitleMaxLines = Int.MAX_VALUE,
+                        leading = { IconTile(LocusIcons.Gauge) },
+                        // What's holding work back gets a toned chip, so heat and low memory aren't one more word in a list.
+                        meta = if (alerts.isEmpty()) null else ({
+                            FlowRow(Modifier.padding(top = Spacing.xs), horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                                alerts.forEach { (text, tone) -> LocusChip(text, tone = tone) }
+                            }
+                        }),
+                    )
+                }
             }
         }
         // Right under "now": the one setting outside Locus that decides whether long runs survive the screen going off.
-        item { SectionLabel(stringResource(R.string.settings_battery_background_section), SectionPadding) }
+        item { SectionLabel(stringResource(R.string.settings_battery_background_section), large = true) }
         item { BatteryOptimisationRow(state.unrestricted) }
         item { SectionNote(stringResource(R.string.settings_battery_optimisation_note), NotePadding) }
-        item { SectionLabel(stringResource(R.string.settings_battery_hot_section), SectionPadding) }
+        item { SectionLabel(stringResource(R.string.settings_battery_hot_section), large = true) }
         item {
-            CardGroup {
-                SwitchRow(
-                    title = stringResource(R.string.settings_battery_pause_title),
-                    checked = power.deferWhenHot,
-                    onCheckedChange = { on -> onChange { it.copy(deferWhenHot = on) } },
-                    subtitle = stringResource(R.string.settings_battery_pause_subtitle),
-                    icon = LocusIcons.Clock,
-                )
-                GroupDivider(inset = Insets.iconRow)
-                SwitchRow(
-                    title = stringResource(R.string.settings_battery_ask_title),
-                    checked = power.warnOnDevice,
-                    onCheckedChange = { on -> onChange { it.copy(warnOnDevice = on) } },
-                    subtitle = stringResource(R.string.settings_battery_ask_subtitle),
-                    icon = LocusIcons.Phone,
-                )
+            JoinedList {
+                piece {
+                    SwitchRow(
+                        title = stringResource(R.string.settings_battery_pause_title),
+                        modifier = Modifier.setting(Setting.PauseExtras),
+                        checked = power.deferWhenHot,
+                        onCheckedChange = { on -> onChange { it.copy(deferWhenHot = on) } },
+                        subtitle = stringResource(R.string.settings_battery_pause_subtitle),
+                        icon = LocusIcons.Clock,
+                    )
+                }
+                piece {
+                    SwitchRow(
+                        title = stringResource(R.string.settings_battery_ask_title),
+                        modifier = Modifier.setting(Setting.AskOnDevice),
+                        checked = power.warnOnDevice,
+                        onCheckedChange = { on -> onChange { it.copy(warnOnDevice = on) } },
+                        subtitle = stringResource(R.string.settings_battery_ask_subtitle),
+                        icon = LocusIcons.Phone,
+                    )
+                }
             }
         }
         item {
@@ -154,45 +159,55 @@ internal fun BatterySettings(state: BatteryUiState, onBack: () -> Unit, onChange
                 NotePadding,
             )
         }
-        item { SectionLabel(stringResource(R.string.settings_battery_tasks_section), SectionPadding) }
+        item { SectionLabel(stringResource(R.string.settings_battery_tasks_section), large = true) }
         item {
-            CardGroup {
-                SwitchRow(
-                    title = stringResource(R.string.settings_battery_not_low_title),
-                    checked = tasks.batteryNotLow,
-                    onCheckedChange = { setTasks(tasks.copy(batteryNotLow = it)) },
-                    subtitle = stringResource(R.string.settings_battery_not_low_subtitle),
-                    icon = LocusIcons.Gauge,
-                )
-                GroupDivider(inset = Insets.iconRow)
-                SwitchRow(
-                    title = stringResource(R.string.settings_battery_charging_title),
-                    checked = tasks.requiresCharging,
-                    onCheckedChange = { setTasks(tasks.copy(requiresCharging = it)) },
-                    subtitle = stringResource(R.string.settings_battery_charging_subtitle),
-                    icon = LocusIcons.Plug,
-                )
-                GroupDivider(inset = Insets.iconRow)
-                SwitchRow(
-                    title = stringResource(R.string.settings_battery_wifi_title),
-                    checked = tasks.unmeteredOnly,
-                    onCheckedChange = { setTasks(tasks.copy(unmeteredOnly = it)) },
-                    subtitle = stringResource(R.string.settings_battery_wifi_subtitle),
-                    icon = LocusIcons.Globe,
-                )
+            JoinedList {
+                piece {
+                    SwitchRow(
+                        title = stringResource(R.string.settings_battery_not_low_title),
+                        modifier = Modifier.setting(Setting.TasksBatteryNotLow),
+                        checked = tasks.batteryNotLow,
+                        onCheckedChange = { setTasks(tasks.copy(batteryNotLow = it)) },
+                        subtitle = stringResource(R.string.settings_battery_not_low_subtitle),
+                        icon = LocusIcons.Gauge,
+                    )
+                }
+                piece {
+                    SwitchRow(
+                        title = stringResource(R.string.settings_battery_charging_title),
+                        modifier = Modifier.setting(Setting.TasksCharging),
+                        checked = tasks.requiresCharging,
+                        onCheckedChange = { setTasks(tasks.copy(requiresCharging = it)) },
+                        subtitle = stringResource(R.string.settings_battery_charging_subtitle),
+                        icon = LocusIcons.Plug,
+                    )
+                }
+                piece {
+                    SwitchRow(
+                        title = stringResource(R.string.settings_battery_wifi_title),
+                        modifier = Modifier.setting(Setting.TasksWifi),
+                        checked = tasks.unmeteredOnly,
+                        onCheckedChange = { setTasks(tasks.copy(unmeteredOnly = it)) },
+                        subtitle = stringResource(R.string.settings_battery_wifi_subtitle),
+                        icon = LocusIcons.Globe,
+                    )
+                }
             }
         }
         item { SectionNote(stringResource(R.string.settings_battery_tasks_note), NotePadding) }
-        item { SectionLabel(stringResource(R.string.settings_battery_downloads_section), SectionPadding) }
+        item { SectionLabel(stringResource(R.string.settings_battery_downloads_section), large = true) }
         item {
-            CardGroup {
-                SwitchRow(
-                    title = stringResource(R.string.settings_battery_downloads_title),
-                    checked = power.downloadsUnmeteredOnly,
-                    onCheckedChange = { on -> onChange { it.copy(downloadsUnmeteredOnly = on) } },
-                    subtitle = stringResource(R.string.settings_battery_downloads_subtitle),
-                    icon = LocusIcons.Import,
-                )
+            JoinedList {
+                piece {
+                    SwitchRow(
+                        title = stringResource(R.string.settings_battery_downloads_title),
+                        modifier = Modifier.setting(Setting.DownloadsWifi),
+                        checked = power.downloadsUnmeteredOnly,
+                        onCheckedChange = { on -> onChange { it.copy(downloadsUnmeteredOnly = on) } },
+                        subtitle = stringResource(R.string.settings_battery_downloads_subtitle),
+                        icon = LocusIcons.Import,
+                    )
+                }
             }
         }
     }

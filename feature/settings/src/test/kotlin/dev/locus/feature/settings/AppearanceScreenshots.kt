@@ -19,7 +19,7 @@ class AppearanceScreenshots : ScreenshotTest() {
     /** Before the stored choice is read: the spinner, not the defaults. */
     @Test
     fun loading() = snap("settings-appearance-loading") {
-        AppearanceOrLoading(appearance = null, onBack = {}, onChange = {})
+        AppearancePage(appearance = null, onBack = {}, onChange = {})
     }
 
     @Test

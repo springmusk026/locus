@@ -35,8 +35,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.locus.core.data.backup.BackupArchive
 import dev.locus.core.data.backup.BackupManifest
 import dev.locus.core.designsystem.Banner
-import dev.locus.core.designsystem.CardGroup
-import dev.locus.core.designsystem.GroupDivider
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.Locus
@@ -56,7 +55,6 @@ import dev.locus.core.designsystem.meterFraction
 import java.text.DateFormat
 import java.time.LocalDate
 import java.util.Date
-import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.RowChevron
 import dev.locus.core.designsystem.SwitchRow
 import android.content.res.Resources
@@ -169,25 +167,30 @@ internal fun BackupSettings(
     SettingsPageScaffold(stringResource(R.string.settings_backup_title), onBack) {
         // First: while it is kept, the only copy of an earlier backup may be this one, inside Locus.
         recoverySection(state.recovery, recoveryActions)
-        item { SectionLabel(stringResource(R.string.settings_backup_section), SectionPadding) }
+        item { SectionLabel(stringResource(R.string.settings_backup_section), large = true) }
         item {
-            CardGroup {
-                SwitchRow(
-                    title = stringResource(R.string.settings_backup_workspace_title),
-                    checked = state.includeWorkspace,
-                    onCheckedChange = onIncludeWorkspace,
-                    subtitle = estimate?.let { stringResource(R.string.settings_backup_workspace_size, formatBytes(it.workspaceBytes)) }
-                        ?: stringResource(if (state.estimating) R.string.settings_backup_workspace_estimating else R.string.settings_backup_workspace_subtitle),
-                    icon = LocusIcons.Folder,
-                )
-                GroupDivider(inset = Insets.iconRow)
-                SwitchRow(
-                    title = stringResource(R.string.settings_backup_vault_title),
-                    checked = state.includeVault,
-                    onCheckedChange = onIncludeVault,
-                    subtitle = stringResource(R.string.settings_backup_vault_subtitle),
-                    icon = LocusIcons.Key,
-                )
+            JoinedList {
+                piece {
+                    SwitchRow(
+                        title = stringResource(R.string.settings_backup_workspace_title),
+                        modifier = Modifier.setting(Setting.BackupWorkspace),
+                        checked = state.includeWorkspace,
+                        onCheckedChange = onIncludeWorkspace,
+                        subtitle = estimate?.let { stringResource(R.string.settings_backup_workspace_size, formatBytes(it.workspaceBytes)) }
+                            ?: stringResource(if (state.estimating) R.string.settings_backup_workspace_estimating else R.string.settings_backup_workspace_subtitle),
+                        icon = LocusIcons.Folder,
+                    )
+                }
+                piece {
+                    SwitchRow(
+                        title = stringResource(R.string.settings_backup_vault_title),
+                        modifier = Modifier.setting(Setting.BackupVault),
+                        checked = state.includeVault,
+                        onCheckedChange = onIncludeVault,
+                        subtitle = stringResource(R.string.settings_backup_vault_subtitle),
+                        icon = LocusIcons.Key,
+                    )
+                }
             }
         }
         if (state.includeVault) {
@@ -201,18 +204,21 @@ internal fun BackupSettings(
             }
         }
         item {
-            CardGroup(NotePadding) {
-                ListRow(
-                    title = stringResource(R.string.settings_backup_now_title),
-                    subtitle = estimate?.let { stringResource(R.string.settings_backup_now_size, formatBytes(it.baseBytes + if (state.includeWorkspace) it.workspaceBytes else 0)) }
-                        ?: stringResource(if (state.estimating) R.string.settings_backup_now_estimating else R.string.settings_backup_now_subtitle),
-                    subtitleMaxLines = 2,
-                    // While a backup runs the row is shown as unavailable, not just silent.
-                    onClick = onBackUp,
-                    enabled = !busy,
-                    leading = { IconTile(LocusIcons.Import) },
-                    trailing = { RowChevron() },
-                )
+            JoinedList(NotePadding) {
+                piece {
+                    ListRow(
+                        title = stringResource(R.string.settings_backup_now_title),
+                        modifier = Modifier.setting(Setting.BackUpNow),
+                        subtitle = estimate?.let { stringResource(R.string.settings_backup_now_size, formatBytes(it.baseBytes + if (state.includeWorkspace) it.workspaceBytes else 0)) }
+                            ?: stringResource(if (state.estimating) R.string.settings_backup_now_estimating else R.string.settings_backup_now_subtitle),
+                        subtitleMaxLines = 2,
+                        // While a backup runs the row is shown as unavailable, not just silent.
+                        onClick = onBackUp,
+                        enabled = !busy,
+                        leading = { IconTile(LocusIcons.Import) },
+                        trailing = { RowChevron() },
+                    )
+                }
             }
         }
         unlockProblem(unlockProblem, BackupUnlockPlace.Manual)
@@ -253,18 +259,21 @@ internal fun BackupSettings(
         }
         autoBackup?.let { autoBackupSection(it, autoBackupActions, enabled = !busy, unlockProblem) }
 
-        item { SectionLabel(stringResource(R.string.settings_backup_restore_section), SectionPadding) }
+        item { SectionLabel(stringResource(R.string.settings_backup_restore_section), large = true) }
         item {
-            CardGroup {
-                ListRow(
-                    title = stringResource(R.string.settings_backup_restore_title),
-                    subtitle = stringResource(R.string.settings_backup_restore_subtitle),
-                    subtitleMaxLines = 2,
-                    onClick = onRestore,
-                    enabled = !busy,
-                    leading = { IconTile(LocusIcons.Restore) },
-                    trailing = { RowChevron() },
-                )
+            JoinedList {
+                piece {
+                    ListRow(
+                        title = stringResource(R.string.settings_backup_restore_title),
+                        modifier = Modifier.setting(Setting.Restore),
+                        subtitle = stringResource(R.string.settings_backup_restore_subtitle),
+                        subtitleMaxLines = 2,
+                        onClick = onRestore,
+                        enabled = !busy,
+                        leading = { IconTile(LocusIcons.Restore) },
+                        trailing = { RowChevron() },
+                    )
+                }
             }
         }
         item { SectionNote(stringResource(R.string.settings_backup_restore_note), NotePadding) }
@@ -500,26 +509,29 @@ private fun NoSpaceBanner(need: SpaceNeeded) {
 
 @Composable
 private fun ManifestPreview(manifest: BackupManifest) {
-    CardGroup {
-        ListRow(
-            title = stringResource(R.string.settings_backup_made, DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(manifest.createdAt))),
-            subtitle = stringResource(R.string.settings_backup_made_version, manifest.appVersion).let { version ->
-                manifest.projects?.takeIf { it > 0 }
-                    ?.let { n -> summaryJoin(version, pluralStringResource(R.plurals.settings_backup_projects, n, n)) }
-                    ?: version
-            },
-            titleMaxLines = 2,
-            subtitleMaxLines = 2,
-            leading = { IconTile(LocusIcons.Clock) },
-        )
-        manifest.sections.forEach { section ->
-            GroupDivider(inset = Insets.iconRow)
+    JoinedList {
+        piece {
             ListRow(
-                title = sectionTitle(section.name),
-                subtitle = sectionSummary(LocalResources.current, section.name, section.files, section.bytes),
+                title = stringResource(R.string.settings_backup_made, DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(manifest.createdAt))),
+                subtitle = stringResource(R.string.settings_backup_made_version, manifest.appVersion).let { version ->
+                    manifest.projects?.takeIf { it > 0 }
+                        ?.let { n -> summaryJoin(version, pluralStringResource(R.plurals.settings_backup_projects, n, n)) }
+                        ?: version
+                },
                 titleMaxLines = 2,
-                leading = { IconTile(sectionIcon(section.name)) },
+                subtitleMaxLines = 2,
+                leading = { IconTile(LocusIcons.Clock) },
             )
+        }
+        manifest.sections.forEach { section ->
+            piece {
+                ListRow(
+                    title = sectionTitle(section.name),
+                    subtitle = sectionSummary(LocalResources.current, section.name, section.files, section.bytes),
+                    titleMaxLines = 2,
+                    leading = { IconTile(sectionIcon(section.name)) },
+                )
+            }
         }
     }
     if (manifest.proxySignInsLeftOut) {
