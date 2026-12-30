@@ -72,20 +72,18 @@ fun ApprovalCard(
     onDenyWithReason: ((String, String) -> Unit)? = null,
     /** Colours an edit's diff by the file's language (the chat's code highlighter); null shows it plain. */
     diffHighlighter: dev.locus.core.designsystem.DiffHighlighter? = null,
-) {
-    var showDetails by remember(request.key) { mutableStateOf(false) }
-    var reasonSheet by remember(request.key) { mutableStateOf(false) }
+) = key(request.key) {
+    // Everything here is this request's: another one in its place starts anew, and a finger still down on this one's answers lets go.
+    var showDetails by remember { mutableStateOf(false) }
+    var reasonSheet by remember { mutableStateOf(false) }
     // Allow confirms and Deny rejects (docs/design/design-system.md, "Haptics").
     val haptics = dev.locus.core.designsystem.rememberLocusHaptics()
-    // Keyed: a sheet on its way out goes with its request, so it can never answer the next one.
-    key(request.key) {
-        SheetFor(onDenyWithReason?.takeIf { reasonSheet }) { deny ->
-            DenyReasonSheet(
-                request,
-                onDeny = { reason -> reasonSheet = false; haptics.reject(); deny(request.key, reason) },
-                onDismiss = { reasonSheet = false },
-            )
-        }
+    SheetFor(onDenyWithReason?.takeIf { reasonSheet }) { deny ->
+        DenyReasonSheet(
+            request,
+            onDeny = { reason -> reasonSheet = false; haptics.reject(); deny(request.key, reason) },
+            onDismiss = { reasonSheet = false },
+        )
     }
     // One set of handlers for the buttons and TalkBack's actions on the title, so the two can't drift apart.
     val labels = (allowLabel ?: stringResource(R.string.ui_approval_allow)) to (denyLabel ?: stringResource(R.string.ui_approval_deny))
@@ -98,7 +96,11 @@ fun ApprovalCard(
     val pick = rememberAllowPick(request)
     val a11yActions = approvalCardCustomActions(
         ApprovalCardA11yActions(
-            request, answerable, labels.first, labels.second, answer, rememberChoice, openReason, opensHere, toggleDetails,
+            request, answerable, labels.first, labels.second,
+            // Each names in full what it allows, so none needs the line over the choice.
+            onAnswer = { allowed -> inView.still.answer { answer(allowed) } },
+            onRemember = { choice -> inView.still.answer { rememberChoice(choice) } },
+            openReason, opensHere, toggleDetails,
             showRest = if (inView.whole) null else inView::showMore,
         ),
     )
@@ -145,7 +147,7 @@ private class AllowPick(val choices: List<ApprovalAnswer>, private val picked: M
 
 @Composable
 private fun rememberAllowPick(request: ApprovalRequest): AllowPick {
-    val picked = remember(request.key) { mutableStateOf(ApprovalAnswer.ALLOW) }
+    val picked = remember { mutableStateOf(ApprovalAnswer.ALLOW) }
     return remember(request, picked) { AllowPick(answerChoices(request), picked) }
 }
 
@@ -182,6 +184,7 @@ private fun ApprovalAnswers(
             ApprovalAnswer.ALLOW_ALWAYS -> ButtonSpec(stringResource(R.string.ui_approval_allow_always), { onRemember(chosen) })
             else -> ButtonSpec(allow, { onRemember(chosen) })
         },
+        wider = chosen != ApprovalAnswer.ALLOW,
     )
 }
 

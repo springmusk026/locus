@@ -57,6 +57,7 @@
     <string name="ui_approval_always_reach_no_project">For 30 days, in every chat outside projects</string>
     <!-- %1$s is the project's name. -->
     <string name="ui_approval_always_reach_project">For 30 days, in every chat of %1$s</string>
+    <string name="ui_approval_always_reach_this_project">For 30 days, in every chat of this project</string>
     <!-- In place of Allow until everything the card asks has been in view: it scrolls on. -->
     <string name="ui_approval_show_rest">Show the rest</string>
     <!-- Where a command runs; %1$s is a folder. -->
@@ -70,6 +71,7 @@
     <string name="ui_approval_fact_where">Runs on</string>
     <string name="ui_approval_fact_phone">This phone</string>
     <string name="ui_approval_fact_folder">Folder</string>
+    <string name="ui_approval_fact_project">Project</string>
     <string name="ui_approval_fact_tool">Tool</string>
     <string name="ui_approval_fact_why">Why it asks</string>
     <string name="ui_approval_fact_why_set">This tool is set to ask first</string>

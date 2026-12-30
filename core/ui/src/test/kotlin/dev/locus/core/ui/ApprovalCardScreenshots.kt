@@ -37,6 +37,17 @@ class ApprovalCardScreenshots : ScreenshotTest() {
     @org.robolectric.annotation.Config(qualifiers = "+ar")
     fun commandArabic() = snap("approval-card-command-arabic", heightDp = HEIGHT, variants = Variant.look) { Card(commandRequest) }
 
+    /** The folder is a value of its own; so are a project and a machine whose names aren't plain. */
+    @Test
+    fun commandFolder() = snap("approval-card-command-folder", heightDp = LONG, variants = Variant.look) {
+        val sent = """{"command":"npm test -- --watch=false","cwd":"packages/web"}"""
+        val machine = dev.locus.core.agent.CallMachine.Remote("h", "Pi in the hall", "/srv/app")
+        Page {
+            ApprovalCard(commandRequest.copy(argumentsJson = sent), { _, _ -> }, { _, _ -> }, index = 0, count = 2)
+            ApprovalCard(commandRequest.copy(argumentsJson = sent, place = dev.locus.core.agent.CallPlace("Garden app, new", machine)), { _, _ -> }, { _, _ -> }, index = 1, count = 2)
+        }
+    }
+
     /** Always chosen: what it allows and where, before it counts. */
     @Test
     fun commandAlways() = snapAfter("approval-card-command-always", listOf(Step.Tap("Always")), heightDp = HEIGHT, variants = Variant.look - Variant.Font200) { Card(commandRequest) }
@@ -288,7 +299,7 @@ class ApprovalCardScreenshots : ScreenshotTest() {
     private val commandRequest = request(
         "run_command", "Run: npm test -- --watch=false", """{"command":"npm test -- --watch=false"}""",
         remember = RememberOffer(ApprovalScope("run_command", ApprovalScopeKind.COMMAND, "npm test", "npm test\u00A0…"), always = true),
-    ).copy(place = dev.locus.core.agent.CallPlace("garden-app", null))
+    ).copy(place = dev.locus.core.agent.CallPlace("garden-app", dev.locus.core.agent.CallMachine.Phone))
 
     private val chatOnlyRequest = request(
         "write_file", "Create notes.md (412 characters)", """{"path":"notes.md","content":"# Notes"}""", risk = ToolRisk.WRITE,

@@ -70,7 +70,9 @@ internal fun alwaysReach(request: ApprovalRequest): String {
     return when {
         place == null -> stringResource(R.string.ui_approval_always_reach)
         project == null -> stringResource(R.string.ui_approval_always_reach_no_project)
-        else -> stringResource(R.string.ui_approval_always_reach_project, LocalResources.current.isolated(directionShown(project)))
+        // Another name stands beside its label on the card, never in this sentence.
+        !isPlainName(project) -> stringResource(R.string.ui_approval_always_reach_this_project)
+        else -> stringResource(R.string.ui_approval_always_reach_project, LocalResources.current.isolated(project))
     }
 }
 

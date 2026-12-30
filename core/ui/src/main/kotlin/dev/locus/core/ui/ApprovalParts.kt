@@ -86,14 +86,15 @@ fun ApprovalBody(
     low: Boolean = false,
 ) {
     val resources = LocalResources.current
-    val place = remember(request, resources) { placeLine(resources, request) }
+    val place = remember(request, resources) { commandPlace(resources, request) }
     val says = remember(request, resources) { approvalSays(resources, request) }
     val shown = remember(request) { shownTexts(request) }
     Column(modifier.fillMaxWidth()) {
         ApprovalHeader(says.title, context = context, byline = byline, tool = request.toolName.takeIf { !low }, actions = actions, tone = tone)
         if (says.body.isNotBlank()) WholeText(says.body, LocusType.rowSupporting, Modifier.padding(top = Spacing.xs))
         says.command?.let { ApprovalCommand(it, Modifier.padding(top = Spacing.md)) }
-        place?.let { SupportingText(it, Modifier.padding(top = Spacing.xs), style = LocusType.rowSupporting) }
+        place?.sentence?.let { SupportingText(it, Modifier.padding(top = Spacing.xs), style = LocusType.rowSupporting) }
+        place?.rows?.forEach { KeyValueRow(stringResource(it.label), it.value, dense = true, valueMaxLines = Int.MAX_VALUE) }
         ApprovalReasons(says.reasons + listOfNotNull(request.reviewerNote), shown = shown)
         // The reviewer couldn't help: the Settings page that would fix it ("Choose one in Settings → Helper model & extras").
         request.reviewerFix?.let { fix -> SettingsLink(fix.destination, Modifier.padding(top = Spacing.xs), hint = fix.hint) }

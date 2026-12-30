@@ -37,6 +37,7 @@
     <string name="ui_approval_always_reach">Por 30 dias, aqui e em outros chats</string>
     <string name="ui_approval_always_reach_no_project">Por 30 dias, em todos os chats fora de projetos</string>
     <string name="ui_approval_always_reach_project">Por 30 dias, em todos os chats de %1$s</string>
+    <string name="ui_approval_always_reach_this_project">Por 30 dias, em todos os chats deste projeto</string>
     <string name="ui_approval_show_rest">Mostrar o resto</string>
     <string name="ui_approval_place_phone">Em %1$s, neste telefone</string>
     <string name="ui_approval_place_workspace">No espaço de trabalho, neste telefone</string>
@@ -45,6 +46,7 @@
     <string name="ui_approval_fact_where">Executa em</string>
     <string name="ui_approval_fact_phone">Este telefone</string>
     <string name="ui_approval_fact_folder">Pasta</string>
+    <string name="ui_approval_fact_project">Projeto</string>
     <string name="ui_approval_fact_tool">Ferramenta</string>
     <string name="ui_approval_fact_why">Por que pergunta</string>
     <string name="ui_approval_fact_why_set">Esta ferramenta está definida para perguntar antes</string>

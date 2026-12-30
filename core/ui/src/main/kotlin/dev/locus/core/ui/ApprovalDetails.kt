@@ -20,16 +20,13 @@ import dev.locus.core.designsystem.directionShown
 @Composable
 internal fun ApprovalDetails(request: ApprovalRequest, modifier: Modifier = Modifier) = Column(modifier.fillMaxWidth()) {
     val resources = LocalResources.current
-    val place = remember(request) { commandPlace(request) }
-    if (place != null) {
-        Fact(R.string.ui_approval_fact_where, place.machine ?: stringResource(R.string.ui_approval_fact_phone))
-        Fact(R.string.ui_approval_fact_folder, place.folder ?: place.project ?: stringResource(R.string.ui_approval_workspace))
-    }
+    val place = remember(request, resources) { commandPlace(resources, request) }
+    place?.more?.forEach { Fact(it.label, it.value) }
     // A plain Ask: nothing else made it ask. What did (outside content, a rule, the reviewer) stands on the card itself.
     val plain = request.flags?.isEmpty() == true && request.reviewerNote == null && remember(request, resources) { approvalSays(resources, request).reasons.isEmpty() }
     if (plain) Fact(R.string.ui_approval_fact_why, stringResource(R.string.ui_approval_fact_why_set))
     request.rememberNote?.takeIf { request.remember == null }?.let { Fact(R.string.ui_approval_fact_once, it) }
-    if (argumentsLeft(request)) {
+    if (argumentsLeft(request, place)) {
         Column(Modifier.padding(top = Spacing.xs)) { ApprovalArguments(request) }
     } else {
         Fact(R.string.ui_approval_fact_tool, request.toolName)

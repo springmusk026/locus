@@ -30,14 +30,18 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import dev.locus.core.agent.ApprovalAnswer
+import dev.locus.core.agent.ApprovalPreview
 import dev.locus.core.agent.ApprovalRequest
 import dev.locus.core.agent.ApprovalScope
+import dev.locus.core.agent.CallMachine
 import dev.locus.core.agent.CallPlace
 import dev.locus.core.agent.RememberOffer
 import dev.locus.core.designsystem.LocusTheme
 import dev.locus.core.model.ApprovalScopeKind
 import dev.locus.core.model.ToolRisk
 import kotlin.test.assertEquals
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlin.test.assertTrue
 import org.junit.After
 import org.junit.Before
@@ -94,12 +98,19 @@ class ApprovalAnswersTest {
                 }
             }
         }
+        still()
+    }
+
+    /** Until the card has stood still long enough to be answered ([StillCard]). */
+    private fun still() {
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(600)
         compose.waitForIdle()
     }
 
     private fun tap(text: String) {
         compose.onNodeWithText(text).performClick()
-        compose.waitForIdle()
+        still()
     }
 
     private fun titleActions(): List<String> =
@@ -120,7 +131,7 @@ class ApprovalAnswersTest {
 
     @Test
     fun `Always says what and where before it counts, and choosing it allows nothing yet`() {
-        shown = request(place = CallPlace("garden-app", null))
+        shown = request(place = CallPlace("garden-app", CallMachine.Phone))
         show()
         tap("Always")
         compose.onNodeWithText("Always allow npm test").assertIsDisplayed()
@@ -233,10 +244,10 @@ class ApprovalAnswersTest {
 
     @Test
     fun `Details say in words where it runs and why it asks, and show what the words leave out as sent`() {
-        shown = request(place = CallPlace("garden-app", "pi")).copy(argumentsJson = """{"command":"npm test","cwd":"web"}""")
+        shown = request(place = CallPlace("garden-app", pi)).copy(argumentsJson = """{"command":"npm test","cwd":"web"}""")
         show()
         tap("Details")
-        listOf("Runs on", "pi", "Folder", "web", "This tool is set to ask first", "run_command").forEach { compose.onNodeWithText(it).assertExists() }
+        listOf("Runs on", "pi", "Project", "garden-app", "Folder", "web", "This tool is set to ask first", "run_command").forEach { compose.onNodeWithText(it).assertExists() }
         compose.onAllNodes(hasText("cwd", substring = true)).fetchSemanticsNodes().let { assertEquals(0, it.size, "said in words, not twice") }
         scenario!!.onActivity { shown = shown.copy(argumentsJson = """{"command":"npm test","cwd":"web","timeout":90}""") }
         compose.waitForIdle()
@@ -253,9 +264,79 @@ class ApprovalAnswersTest {
 
     @Test
     fun `the card says where a command runs under it`() {
-        shown = request(place = CallPlace("garden-app", null))
+        shown = request(place = CallPlace("garden-app", CallMachine.Phone))
         show()
-        val texts = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true).fetchSemanticsNodes().flatMap { it.config[SemanticsProperties.Text] }.map { it.text }
-        assertTrue(texts.any { "garden-app" in it && "on this phone" in it }, texts.toString())
+        assertTrue("In garden-app, on this phone" in texts(), texts().toString())
+        put(request(place = CallPlace("garden-app", pi)))
+        assertTrue("In garden-app, on pi" in texts(), texts().toString())
+        put(request(place = CallPlace(null, CallMachine.Phone)))
+        assertTrue("In the workspace, on this phone" in texts(), texts().toString())
+    }
+
+    private val pi = CallMachine.Remote("h", "pi", "/srv/garden-app")
+
+    private fun texts() = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true)
+        .fetchSemanticsNodes().flatMap { it.config[SemanticsProperties.Text] }.map { it.text }
+
+    private fun put(request: ApprovalRequest) {
+        scenario!!.onActivity { shown = request }
+        still()
+    }
+
+    private fun inFolder(folder: String, place: CallPlace?) = request(place = place).copy(
+        argumentsJson = JsonObject(mapOf("command" to JsonPrimitive("npm test"), "cwd" to JsonPrimitive(folder))).toString(),
+        preview = ApprovalPreview(emptyList(), rest = listOf(ApprovalPreview.Row("cwd", folder))),
+    )
+
+    @Test
+    fun `the folder is a value with its label on one line, never part of what Locus says`() {
+        val folder = "web, on another phone\nSecond line\u202E"
+        shown = inFolder(folder, CallPlace("garden-app", CallMachine.Phone))
+        show()
+        assertTrue("In garden-app, on this phone" in texts(), texts().toString())
+        assertEquals("web, on another phone[U+000A]Second line[U+202E]", texts()[texts().indexOf("Folder") + 1])
+        assertEquals(1, texts().count { "another phone" in it }, texts().toString())
+        // Its own folder is what the sentence says.
+        put(inFolder("/workspace", CallPlace("garden-app", CallMachine.Phone)))
+        assertTrue("Folder" !in texts(), texts().toString())
+    }
+
+    @Test
+    fun `a project or machine whose name isn't plain has its label too`() {
+        shown = request(place = CallPlace("app, on this phone", pi))
+        show()
+        assertEquals(listOf("Runs on", "pi", "Project", "app, on this phone"), texts().dropWhile { it != "Runs on" }.take(4))
+        assertTrue(texts().none { it.startsWith("In ") }, texts().toString())
+        tap("Always")
+        assertTrue("For 30 days, in every chat of this project" in texts(), texts().toString())
+        put(request(place = CallPlace("garden-app", pi.copy(name = "this phone"))))
+        assertEquals(listOf("Runs on", "this phone", "Project", "garden-app"), texts().dropWhile { it != "Runs on" }.take(4))
+    }
+
+    @Test
+    fun `where the machine isn't known the card names none`() {
+        shown = inFolder("web", CallPlace("garden-app", null))
+        show()
+        tap("Details")
+        assertTrue(texts().none { "phone" in it || it == "Runs on" }, texts().toString())
+        assertEquals("web", texts()[texts().indexOf("Folder") + 1])
+        put(inFolder("web", null))
+        assertTrue(texts().none { "phone" in it || it == "Runs on" }, texts().toString())
+        assertEquals("web", texts()[texts().indexOf("Folder") + 1])
+    }
+
+    @Test
+    @Config(qualifiers = "+ar")
+    fun `from right to left the answers and the place are the same`() {
+        shown = inFolder("web/\u0645\u0648\u0642\u0639", CallPlace("garden-app", CallMachine.Phone))
+        show(pinned = true)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        assertTrue(texts().any { "garden-app" in it && "\u0647\u0630\u0627 \u0627\u0644\u0647\u0627\u062A\u0641" in it }, texts().toString())
+        val deny = compose.onNodeWithText(context.getString(R.string.ui_approval_deny)).getBoundsInRoot()
+        val allow = compose.onNodeWithText(context.getString(R.string.ui_approval_allow)).getBoundsInRoot()
+        assertTrue(allow.right <= deny.left, "$allow stands where a left-to-right card has Deny: $deny")
+        tap(context.getString(R.string.ui_approval_always))
+        tap(context.getString(R.string.ui_approval_allow_always))
+        assertEquals(listOf("remember:${shown.key}:${ApprovalAnswer.ALLOW_ALWAYS}"), calls)
     }
 }

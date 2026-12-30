@@ -16,6 +16,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -44,7 +45,9 @@ fun QuestionCard(
     modifier: Modifier = Modifier,
     /** False where there is no composer below (the full-screen browser): the card takes a typed answer itself. */
     composerBelow: Boolean = true,
-) {
+) = key(question.key) {
+    // An answer can send the agent on, so it counts as an approval's does ([StillCard]).
+    val still = rememberStillCard(question.key)
     var selected by rememberSaveable(question.callId) { mutableStateOf(listOf<String>()) }
     var other by rememberSaveable(question.callId) { mutableStateOf(false) }
     var otherText by rememberSaveable(question.callId) { mutableStateOf("") }
@@ -55,11 +58,13 @@ fun QuestionCard(
     // An answer sent confirms, like the composer's Send (docs/design/design-system.md, "Haptics").
     val haptics = dev.locus.core.designsystem.rememberLocusHaptics()
     fun send() {
-        haptics.confirm()
-        onAnswer(question.key, QuestionAnswer(question.options.filter { it in selected }, otherText.takeIf { typing }))
+        still.answer {
+            haptics.confirm()
+            onAnswer(question.key, QuestionAnswer(question.options.filter { it in selected }, otherText.takeIf { typing }))
+        }
     }
 
-    StateSurface(Tone.Caution, modifier, quietEnd = true) {
+    StateSurface(Tone.Caution, modifier.standsStill(still), quietEnd = true) {
         QuestionHeader(
             // A helper's question says which helper is asking.
             question.origin?.let { stringResource(R.string.ui_question_origin_asks, it.label) } ?: stringResource(R.string.ui_question_title),
@@ -70,19 +75,19 @@ fun QuestionCard(
         if (question.multi) {
             Picks(question, selected, other, onSelect = { selected = it }, onOther = { other = it })
         } else {
-            Choices(question, typing = other, onChoose = { haptics.confirm(); onAnswer(question.key, QuestionAnswer(chosen = listOf(it))) }, onOther = { other = true })
+            Choices(question, typing = other, onChoose = { still.answer { haptics.confirm(); onAnswer(question.key, QuestionAnswer(chosen = listOf(it))) } }, onOther = { other = true }, Modifier.pressedOnceStill(still))
         }
         if (typing) AnswerField(otherText, onChange = { otherText = it })
         Column(Modifier.fillMaxWidth().padding(top = Spacing.sm)) {
             // One choice is answered by its button; Send is for several picks or the user's own words.
-            if (question.multi || typing) SendAnswer(ready = selected.isNotEmpty() || (typing && otherText.isNotBlank()), onSend = { send() })
+            if (question.multi || typing) SendAnswer(ready = selected.isNotEmpty() || (typing && otherText.isNotBlank()), onSend = ::send, Modifier.pressedOnceStill(still))
             if (composerBelow) TypeBelow(hasOptions)
         }
     }
 }
 
 @Composable
-private fun SendAnswer(ready: Boolean, onSend: () -> Unit) = MainButton(stringResource(R.string.ui_question_send), onSend, Modifier.fillMaxWidth(), enabled = ready)
+private fun SendAnswer(ready: Boolean, onSend: () -> Unit, modifier: Modifier = Modifier) = MainButton(stringResource(R.string.ui_question_send), onSend, modifier.fillMaxWidth(), enabled = ready)
 
 @Composable
 private fun TypeBelow(hasOptions: Boolean) =
@@ -90,9 +95,9 @@ private fun TypeBelow(hasOptions: Boolean) =
 
 /** One of several: a tap on it answers. */
 @Composable
-private fun Choices(question: UserQuestion, typing: Boolean, onChoose: (String) -> Unit, onOther: () -> Unit) {
+private fun Choices(question: UserQuestion, typing: Boolean, onChoose: (String) -> Unit, onOther: () -> Unit, modifier: Modifier = Modifier) {
     if (question.options.isEmpty()) return
-    Column(Modifier.fillMaxWidth().padding(top = Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+    Column(modifier.fillMaxWidth().padding(top = Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         question.options.forEach { option -> MainButton(option, { onChoose(option) }, Modifier.fillMaxWidth(), tonal = true) }
         if (question.allowOther && !typing) TextButton(onClick = onOther, Modifier.fillMaxWidth()) { Text(stringResource(R.string.ui_question_other)) }
     }

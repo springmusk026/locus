@@ -75,6 +75,9 @@ class ApprovalCardA11yActionsTest {
             it.setContent { LocusTheme(darkTheme = false) { content() } }
         }
         compose.waitForIdle()
+        // Until the card has stood still long enough to be answered ([StillCard]).
+        compose.mainClock.advanceTimeBy(600)
+        compose.waitForIdle()
     }
 
     private fun card(

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -20,16 +21,22 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -44,7 +51,7 @@ import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.StateSurface
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
-import kotlin.time.Duration.Companion.milliseconds
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -55,7 +62,7 @@ import kotlinx.coroutines.launch
  * says"). Kept by [rememberAskedInView], filled by [ApprovalFrame].
  */
 @Stable
-class AskedInView internal constructor(private val scope: CoroutineScope, pinned: Boolean) {
+class AskedInView internal constructor(private val scope: CoroutineScope, pinned: Boolean, internal val still: StillCard) {
     internal val scroll = ScrollState(0)
     internal var height by mutableIntStateOf(0)
 
@@ -71,6 +78,17 @@ class AskedInView internal constructor(private val scope: CoroutineScope, pinned
 
     val whole: Boolean get() = above || read
 
+    /** The line that says what the chosen answer allows ([AllowFor]). */
+    internal val line = AllowedLine()
+
+    /** Whether the answer chosen may be given: all that is asked has been in view, and for a [wider] yes the line that says what it allows still is. */
+    fun mayAnswer(wider: Boolean): Boolean = whole && (!wider || line.shown)
+
+    /** [mayAnswer] is told by the button's words; the wait for the card to stand still isn't. */
+    fun answer(wider: Boolean = false, send: () -> Unit) {
+        if (mayAnswer(wider)) still.answer(send)
+    }
+
     /** Over the choice and over the buttons. */
     internal val gap: Dp get() = if (low) Spacing.sm else Spacing.lg
     internal val laidOut: Boolean get() = height > 0 && scroll.viewportSize > 0
@@ -79,6 +97,24 @@ class AskedInView internal constructor(private val scope: CoroutineScope, pinned
     /** The next part of what is asked. */
     fun showMore() {
         scope.launch { scroll.animateScrollBy(scroll.viewportSize * PAGE) }
+    }
+
+    /** What is missing before the answer may be given ([mayAnswer]). */
+    fun showRest() {
+        if (whole) showLine() else showMore()
+    }
+
+    /** The line's first part nobody has seen, else its end. */
+    internal fun showLine() {
+        scope.launch { line.bringIntoView(if (scroll.viewportSize > 0) scroll.viewportSize * PAGE else Float.MAX_VALUE) }
+    }
+
+    /** Where [text], the line of a [wider] answer or of the plain one, is drawn. */
+    internal fun linePlaced(text: AnnotatedString, wider: Boolean, at: LayoutCoordinates) {
+        val before = line.shown
+        line.placed(text, at)
+        // The button that brought it here becomes the answer: not under a finger that is still tapping.
+        if (wider && line.shown && !before) still.restart()
     }
 
     private companion object {
@@ -91,7 +127,8 @@ class AskedInView internal constructor(private val scope: CoroutineScope, pinned
 @Composable
 fun rememberAskedInView(id: Any, pinned: Boolean): AskedInView {
     val scope = rememberCoroutineScope()
-    val inView = remember(id, pinned) { AskedInView(scope, pinned) }
+    val still = rememberStillCard(id)
+    val inView = remember(still, pinned) { AskedInView(scope, pinned, still) }
     LaunchedEffect(inView) {
         if (!pinned) return@LaunchedEffect
         snapshotFlow { inView.laidOut }.first { it }
@@ -100,7 +137,7 @@ fun rememberAskedInView(id: Any, pinned: Boolean): AskedInView {
         val scrolled = !inView.atEnd
         snapshotFlow { inView.atEnd }.first { it }
         // The button that scrolled here becomes Allow: not under a finger that is still tapping.
-        if (scrolled) delay(SETTLE)
+        if (scrolled) delay(STILL_FOR)
         inView.read = true
     }
     return inView
@@ -140,7 +177,7 @@ fun ApprovalFrame(
         PinnedFrame(inView, parts, tone, index, count, modifier)
     } else {
         val large = largeFont()
-        StateSurface(tone, modifier, index, count, quietEnd = parts.quietEnd(above = large)) {
+        StateSurface(tone, modifier.standsStill(inView.still), index, count, quietEnd = parts.quietEnd(above = large)) {
             parts.asked(this)
             if (large) toggle?.Above()
             parts.details?.invoke(this)
@@ -176,7 +213,7 @@ private fun ColumnScope.Answers(parts: FrameParts, above: Boolean) {
 
 /** The card where the height is limited: how its parts share it is [ApprovalFrame]'s to say. */
 @Composable
-private fun PinnedFrame(inView: AskedInView, parts: FrameParts, tone: Tone, index: Int, count: Int, modifier: Modifier = Modifier) = BoxWithConstraints(modifier) {
+private fun PinnedFrame(inView: AskedInView, parts: FrameParts, tone: Tone, index: Int, count: Int, modifier: Modifier = Modifier) = BoxWithConstraints(modifier.standsStill(inView.still)) {
     val low = largeFont() || with(LocalDensity.current) { constraints.maxHeight < LowHeight.roundToPx() }
     // Before the parts below read it, so they have their form from the first frame.
     inView.low = low
@@ -186,7 +223,24 @@ private fun PinnedFrame(inView: AskedInView, parts: FrameParts, tone: Tone, inde
     val tight = room < 0
     val choiceScrolls = room < choiceHeight
     SideEffect { inView.above = tight }
-    val choicePart = @Composable { parts.choice?.let { Column(Modifier.fillMaxWidth().onSizeChanged { size -> choiceHeight = size.height }) { it() } } }
+    val choice by rememberUpdatedState(parts.choice)
+    var choiceTop by remember(inView) { mutableIntStateOf(0) }
+    var grew by remember(inView) { mutableStateOf(false) }
+    // One and the same in both places: the choices opened at a large font stay open when their height moves them.
+    val choicePart = remember(inView) {
+        movableContentOf {
+            choice?.let { Column(Modifier.fillMaxWidth().onPlaced { choiceTop = it.positionInParent().y.roundToInt() }.onSizeChanged { size ->
+                grew = choiceHeight in 1..<size.height
+                choiceHeight = size.height
+            }) { it() } }
+        }
+    }
+    // They moved because the user opened them: the card follows, so they aren't out of sight.
+    LaunchedEffect(choiceScrolls) {
+        if (!choiceScrolls || !grew) return@LaunchedEffect
+        withFrameNanos {}
+        inView.scroll.animateScrollTo(choiceTop)
+    }
     Column(Modifier.scrollsIf(tight, rememberScrollState())) {
         StateSurface(tone, index = index, count = count, quietEnd = parts.quietEnd(above = low)) {
             AskedOverDetails(
@@ -254,19 +308,39 @@ private fun AskedOverDetails(asked: @Composable () -> Unit, details: (@Composabl
  */
 @Composable
 fun AllowFor(asked: AskedInView, line: AnnotatedString, reach: String?, choices: List<String>, chosen: Int, onChoose: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val wider = chosen > 0
+    LaunchedEffect(line, wider) {
+        if (!wider) return@LaunchedEffect
+        withFrameNanos {}
+        asked.showLine()
+    }
     Column(modifier.fillMaxWidth().padding(top = asked.gap)) {
-        Text(line, style = LocusType.label, color = Locus.colors.onCautionContainer)
+        // Its own for each choice: another line starts unseen.
+        key(line) {
+            Text(
+                line,
+                Modifier.bringIntoViewRequester(asked.line.requester).onGloballyPositioned { asked.linePlaced(line, wider, it) },
+                style = LocusType.label,
+                color = Locus.colors.onCautionContainer,
+            )
+        }
         reach?.let { SupportingText(it, style = LocusType.rowSupporting) }
         ChoiceRow(stringResource(R.string.ui_approval_allow_for), choices, chosen, onChoose, Modifier.padding(top = Spacing.sm), tone = Tone.Caution)
     }
 }
 
-/** Deny and Allow side by side at every size, so neither is ever out of sight. Until all of what is asked was in view, [allow] shows the rest of it instead. */
+/**
+ * Deny and Allow side by side at every size, so neither is ever out of sight. Until all of what is asked was in view, and for
+ * a [wider] yes the line that says what it allows is, [allow] shows the rest instead.
+ *
+ * Neither counts before the card stands still ([StillCard]). Deny waits as well: a no to something nobody has read stops the
+ * task just the same, and can't be taken back either.
+ */
 @Composable
-fun ApprovalButtons(asked: AskedInView, deny: ButtonSpec, allow: ButtonSpec, modifier: Modifier = Modifier) = JoinedButtons(
-    quiet = deny,
-    main = if (asked.whole) allow else ButtonSpec(stringResource(R.string.ui_approval_show_rest), asked::showMore),
-    modifier = modifier.padding(top = asked.gap),
+fun ApprovalButtons(asked: AskedInView, deny: ButtonSpec, allow: ButtonSpec, modifier: Modifier = Modifier, wider: Boolean = false) = JoinedButtons(
+    quiet = deny.copy(onClick = { asked.still.answer(deny.onClick) }),
+    main = if (asked.mayAnswer(wider)) allow.copy(onClick = { asked.answer(wider, allow.onClick) }) else ButtonSpec(stringResource(R.string.ui_approval_show_rest), asked::showRest),
+    modifier = modifier.padding(top = asked.gap).pressedOnceStill(asked.still),
     mainWeight = if (largeFont()) 1f else ALLOW_WEIGHT,
     stack = false,
 )
@@ -275,7 +349,6 @@ fun ApprovalButtons(asked: AskedInView, deny: ButtonSpec, allow: ButtonSpec, mod
 private const val ALLOW_WEIGHT = 1.6f
 private const val DETAILS_PART = 3
 private const val FORM_FRAMES = 3
-private val SETTLE = 500.milliseconds
 
 /** What a title, a command, the choice, the answers and Details need. */
 private val LowHeight = Sizes.touchTarget * 8

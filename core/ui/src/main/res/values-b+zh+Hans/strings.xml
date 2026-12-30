@@ -35,6 +35,7 @@
     <string name="ui_approval_always_reach">30 天内，在此对话和其他对话中</string>
     <string name="ui_approval_always_reach_no_project">30 天内，在所有不属于项目的对话中</string>
     <string name="ui_approval_always_reach_project">30 天内，在 %1$s 的所有对话中</string>
+    <string name="ui_approval_always_reach_this_project">30 天内，在此项目的所有对话中</string>
     <string name="ui_approval_show_rest">显示其余内容</string>
     <string name="ui_approval_place_phone">在此手机的 %1$s 中</string>
     <string name="ui_approval_place_workspace">在此手机的工作区中</string>
@@ -43,6 +44,7 @@
     <string name="ui_approval_fact_where">运行位置</string>
     <string name="ui_approval_fact_phone">此手机</string>
     <string name="ui_approval_fact_folder">文件夹</string>
+    <string name="ui_approval_fact_project">项目</string>
     <string name="ui_approval_fact_tool">工具</string>
     <string name="ui_approval_fact_why">询问原因</string>
     <string name="ui_approval_fact_why_set">此工具设为先询问</string>

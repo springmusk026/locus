@@ -40,6 +40,7 @@
     <string name="ui_approval_always_reach">لمدة 30 يومًا، هنا وفي محادثات أخرى</string>
     <string name="ui_approval_always_reach_no_project">لمدة 30 يومًا، في كل المحادثات خارج المشاريع</string>
     <string name="ui_approval_always_reach_project">لمدة 30 يومًا، في كل محادثات %1$s</string>
+    <string name="ui_approval_always_reach_this_project">لمدة 30 يومًا، في كل محادثات هذا المشروع</string>
     <string name="ui_approval_show_rest">عرض البقية</string>
     <string name="ui_approval_place_phone">في %1$s، على هذا الهاتف</string>
     <string name="ui_approval_place_workspace">في مساحة العمل، على هذا الهاتف</string>
@@ -48,6 +49,7 @@
     <string name="ui_approval_fact_where">يعمل على</string>
     <string name="ui_approval_fact_phone">هذا الهاتف</string>
     <string name="ui_approval_fact_folder">المجلد</string>
+    <string name="ui_approval_fact_project">المشروع</string>
     <string name="ui_approval_fact_tool">الأداة</string>
     <string name="ui_approval_fact_why">سبب السؤال</string>
     <string name="ui_approval_fact_why_set">هذه الأداة مضبوطة على السؤال أولًا</string>
