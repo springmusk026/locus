@@ -271,12 +271,12 @@ internal object Fx {
             msg("v1", Role.USER, Part.Text("The checkout tests in garden-app fail since the Stripe update. Fix them.")),
             msg(
                 "k1", Role.ASSISTANT,
-                *files.mapIndexed { i, c -> call("f$i", "edit_file", "path" to c.path) }.toTypedArray(),
+                *files.mapIndexed { i, c -> call("edit$i", "edit_file", "path" to c.path) }.toTypedArray(),
                 call("f8", "read_file", "path" to changes[0].path), run("f9", "npm install"), run("f10", "npm test"),
             ),
             msg(
                 "y1", Role.TOOL,
-                *files.mapIndexed { i, c -> result("f$i", "edit_file", "Edited ${c.path}") }.toTypedArray(),
+                *files.mapIndexed { i, c -> result("edit$i", "edit_file", "Edited ${c.path}") }.toTypedArray(),
                 result("f8", "read_file", "export"), result("f9", "run_command", "Exit code 0 (4.0 s)."), tests,
             ),
             msg(
