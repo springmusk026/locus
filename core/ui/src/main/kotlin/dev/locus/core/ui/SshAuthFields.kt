@@ -17,6 +17,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import dev.locus.core.designsystem.SecretContent
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.R as DesignR
@@ -37,7 +38,7 @@ val SSH_AUTH_OPTIONS: List<Pair<SshAuth, Int>> = listOf(
  * fields, so text typed for one never shows up in (or gets saved as) the other.
  *
  * [needsSecret] is [sshNeedsSecret] for this editor: when false, a key or password is already saved and
- * a blank field keeps it. [secretNote] is shown under the key and password fields.
+ * a blank field keeps it. [secretNote] is shown under the key and password fields. The secret is the form's last field: Done.
  */
 @Composable
 fun SshAuthFields(
@@ -75,13 +76,14 @@ fun SshAuthFields(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, autoCorrectEnabled = false),
                 minLines = 3, maxLines = 6, modifier = Modifier.fillMaxWidth(),
             )
-            PasswordField(passphrase, onPassphrase, label = stringResource(R.string.ui_ssh_key_passphrase))
+            PasswordField(passphrase, onPassphrase, label = stringResource(R.string.ui_ssh_key_passphrase), imeAction = ImeAction.Done)
         }
         SshAuth.PASSWORD -> {
             PasswordField(
                 password, onPassword,
                 label = stringResource(if (needsSecret) R.string.ui_ssh_auth_password else R.string.ui_ssh_password_saved),
                 supportingText = secretNote,
+                imeAction = ImeAction.Done,
             )
         }
     }
@@ -105,14 +107,14 @@ fun SshAddressFields(
         OutlinedTextField(
             host, { onHost(it.trim()) },
             label = { Text(hostLabel) }, singleLine = true, modifier = modifier,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, imeAction = ImeAction.Next),
         )
     }
     val portField = @Composable { modifier: Modifier ->
         OutlinedTextField(
             port, { onPort(it.asciiDigits(5)) },
             label = { Text(portLabel) }, singleLine = true, modifier = modifier,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
         )
     }
     if (LocalDensity.current.fontScale > STACK_ADDRESS_FONT_SCALE) {
