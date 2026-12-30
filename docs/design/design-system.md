@@ -215,7 +215,7 @@ Pages inside one screen use the same two, and their back is predictive too: a `S
 
 `TerminalSizes` (beside `TerminalColors`) holds the interactive terminal's denser sizes: a tab name's maximum width, the extra keys' 40×44dp minimum, their 6dp `keyShape` and 14sp label. The extra-keys row is a keyboard, so its keys are smaller than the 48dp rule, as in Termux. `TerminalColors.keyLatched` is a latched Ctrl or Alt.
 
-`WidgetSizes` holds the home-screen widget's corner, padding, status dot and two text sizes. Glance draws with RemoteViews and can't read `LocusType` or `MaterialTheme.shapes`, so the widget takes its sizes from here and its colours from `LocusLightColors`/`LocusDarkColors`.
+`WidgetSizes` holds the home-screen widgets' corner, padding, mark, text sizes and line heights. Glance draws with RemoteViews and can't read `LocusType` or `MaterialTheme.shapes`, so the widgets take their sizes from here and their colours from `LocusLightColors`/`LocusDarkColors`. `WidgetFill` is a `StateSurface`'s colour for them (`Waiting`, `Stopped`); the app's `WidgetParts.kt` has the surface, title and text all three share ([the look](android-bridge.md#the-look)).
 
 ## Look C parts
 
@@ -228,7 +228,7 @@ The joined look, chosen by the owner from pictures, 2026-12-30. Screens move to 
 | `ShapedIcon` | An icon in one of Material's shapes | `IconTile` | `ShapedIcon(icon, tone = …, shape = IconShape.Clover, size = IconSize.shaped)` |
 | `JoinedList`, `joinedItems`, `JoinedPiece` | Rows that belong together, 2dp apart | `CardGroup` with `GroupDivider`, `cardSegment` | `JoinedList { piece { ListRow(…, strong = true) } }`; in a lazy list `joinedItems(items, key) { … }` |
 | `resultHeader` | How a finished job went, above its files | The run's summary card | `JoinedList { resultHeader("44 tests passed", "Done in 5m 12s"); piece { … } }` |
-| `JoinedButtons` | Two answers to one question | An outlined and a filled button side by side, `LocusSplitButton` | `JoinedButtons(quiet = ButtonSpec("Deny", …), main = ButtonSpec("Allow", …))`; `stack = false` keeps both in one row at 200% |
+| `JoinedButtons` | Two answers to one question | An outlined and a filled button side by side, `LocusSplitButton` | `JoinedButtons(quiet = ButtonSpec("Deny", …), main = ButtonSpec("Allow", …))`; `stack = false` keeps both in one row at 200%; `ButtonSpec(tone = Tone.Critical)` makes the main one red for what deletes or can't be undone |
 | `MainButton` | The main action, 56dp | A stretched `Button` | `MainButton(label, onClick, Modifier.fillMaxWidth())`; `tonal = true` when it's always there |
 | `ChoiceRow` | One of two to four short choices | `Segmented` | `ChoiceRow("Theme", choices, selected, onSelect)`; `tone = Tone.Caution` on a request |
 | `JoinedBar` | Home's doors | Home's five tiles | `JoinedBar(listOf(JoinedDoor(label, icon, description, attention) { … }))` |
@@ -295,7 +295,7 @@ The joined look, chosen by the owner from pictures, 2026-12-30. Screens move to 
 | A screen that couldn't load | `ErrorState` | What went wrong and Try again. `retrying` shows a spinner. The message is announced. `tone = Caution` and an `action` for a wall the user can work around rather than a failure (a gated model: "Search for …"). |
 | A problem that persists, inline | `Banner(tone = Critical/Caution)` | With actions. Actions under the text wrap onto a second line when they don't fit (200% font), never squeezing a label to a letter a line. |
 | A step the user put off (Quick start's skipped setup) | `SetupCard` | Plain card, no tone: a tinted tile, an eyebrow ("Finish setting up · 3 left"), title, body, one `TextButton` and a dismiss button in the header. The card itself isn't tappable. One at a time on Home (docs/design/onboarding-quick-start.md); the backup reminder shares that place and goes first (docs/design/backup.md). |
-| A yes or no question | `ConfirmSheet` | Instead of `AlertDialog`. `tone = Critical` for destructive actions; `busy`, `error`, and `content` for a field. Swiping it away means Cancel. |
+| A yes or no question | `ConfirmSheet` | Instead of `AlertDialog`. Its answers are `JoinedButtons`. `tone = Critical` for destructive actions; `busy`, `error`, and `content` for a field. Swiping it away means Cancel. |
 | A sheet that opens and closes | `SheetFor(value) { }`, `SheetWhen(open) { }` | Around every sheet that a state shows: it slides away when that state is cleared. See [How a sheet comes and goes](#how-a-sheet-comes-and-goes). |
 | Sheets that lead to one another | `SheetPages(value) { }` | One sheet whose content crossfades (the + sheet to Mode, Model to Effort, a flow's steps). |
 | A form or a picker | `LocusSheet` | From 150% font the header action moves under the title and subtitle (`isLargeFont()`), so they keep the sheet's width; so it does under a subtitle of more than two short lines. Content that scrolls (its own column, or a `LazyColumn` with `scrollable = false`) and the sheet's drag share one gesture through Material's nested scroll: the content scrolls while the sheet stays still, a drag past the content's top moves the sheet, and on release it settles open or closed in one move. Drag-to-close stays on for scrolling sheets; see "Scrolling sheets keep their drag" below. |

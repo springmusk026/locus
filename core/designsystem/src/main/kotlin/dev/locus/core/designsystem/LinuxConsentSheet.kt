@@ -26,14 +26,11 @@ fun LinuxConsentSheet(
         onConfirm = onAccept,
         onDismiss = onDismiss,
     ) {
-        CardGroup {
-            ConsentRow(LocusIcons.Import, R.string.designsystem_linux_consent_download_title, download)
-            GroupDivider()
-            ConsentRow(LocusIcons.Alert, R.string.designsystem_linux_consent_review_title, stringResource(R.string.designsystem_linux_consent_review_body))
-            GroupDivider()
-            ConsentRow(LocusIcons.Shield, R.string.designsystem_linux_consent_rights_title, stringResource(R.string.designsystem_linux_consent_rights_body))
-            GroupDivider()
-            ConsentRow(LocusIcons.Gauge, R.string.designsystem_linux_consent_size_title, estimate)
+        JoinedList {
+            piece { ConsentRow(LocusIcons.Import, R.string.designsystem_linux_consent_download_title, download) }
+            piece { ConsentRow(LocusIcons.Alert, R.string.designsystem_linux_consent_review_title, stringResource(R.string.designsystem_linux_consent_review_body)) }
+            piece { ConsentRow(LocusIcons.Shield, R.string.designsystem_linux_consent_rights_title, stringResource(R.string.designsystem_linux_consent_rights_body)) }
+            piece { ConsentRow(LocusIcons.Gauge, R.string.designsystem_linux_consent_size_title, estimate) }
         }
     }
 }
@@ -45,7 +42,7 @@ private fun ConsentRow(icon: androidx.compose.ui.graphics.vector.ImageVector, ti
         subtitle = body,
         titleMaxLines = 3,
         subtitleMaxLines = Int.MAX_VALUE,
-        leading = { IconTile(icon) },
+        leading = { ShapedIcon(icon) },
     )
 }
 

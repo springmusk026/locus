@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -62,7 +63,12 @@ fun JoinedButtons(quiet: ButtonSpec, main: ButtonSpec, modifier: Modifier = Modi
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TallButton(spec: ButtonSpec, tonal: Boolean, modifier: Modifier = Modifier, shape: Shape = Radius.pill) {
-    val colors: ButtonColors = if (tonal) ButtonDefaults.filledTonalButtonColors() else ButtonDefaults.buttonColors()
+    val colors: ButtonColors = when {
+        tonal -> ButtonDefaults.filledTonalButtonColors()
+        // Red for what deletes or can't be undone.
+        spec.tone == Tone.Critical -> ButtonDefaults.buttonColors(containerColor = Tone.Critical.color(), contentColor = MaterialTheme.colorScheme.surface)
+        else -> ButtonDefaults.buttonColors()
+    }
     val on = spec.enabled && !spec.busy
     Surface(
         modifier = modifier.then(spec.modifier),
