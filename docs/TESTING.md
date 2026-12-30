@@ -613,6 +613,10 @@ doesn't open; `ScreensOpenTest` opens them in the debug build:
 `tools/test_app_driver.py`, on every PR, fails when a route in `Routes.kt` or a page in `SettingsPage` is neither
 opened nor in this list, so a new screen can't be forgotten.
 
+Both checks start on Home. `HomeFromOutsideTest` (feature/chat) finds the labels they tap there on the real Home, at the
+emulator's size and in their order, so moving or renaming a door fails on the PR and not first on the emulator;
+`tools/test_app_driver.py` fails when its lists and the scripts differ.
+
 ## Known gaps
 
 - **UI on the JVM**: Compose screens have no JVM tests; the instrumentation suite opens every

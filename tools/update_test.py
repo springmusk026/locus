@@ -42,7 +42,7 @@ def add_data(phone, model):
     chat(phone, FIRST, FIRST_REPLY)
 
     send(phone, SAVE)
-    phone.tap("^Allow$", 60)  # Writing a file asks; saving a note doesn't.
+    allow(phone)  # Writing a file asks; saving a note doesn't.
     phone.wait(re.escape(SAVE_REPLY), 60)
 
     phone.home()
@@ -64,6 +64,18 @@ def add_data(phone, model):
     # would otherwise blame the update.
     check_note_and_file(phone)
     make_backup(phone)
+
+
+def allow(phone):
+    """Allows what's asked. A card that has just come in takes no answer for a moment (docs/design/approvals-waiting.md), so while it's still there it's tapped again."""
+    phone.tap("^Allow$", 60)
+    for _ in range(5):
+        time.sleep(2)  # an answered card is gone by then
+        card = phone.find("^Allow$")
+        if card is None:
+            return
+        phone.tap_node(card)
+    raise AssertionError("Allow didn't answer the approval")
 
 
 def check_note_and_file(phone):
