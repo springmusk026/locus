@@ -183,6 +183,10 @@ class OnboardingScreenshots : ScreenshotTest() {
     fun providerConnected() = snap("onboarding-provider-connected", variants = Variant.look, content = screen(saved("""{"data":[{"id":"claude-opus-5-5","display_name":"Claude Opus 5.5","type":"model"}],"has_more":false}""", HttpStatusCode.OK)))
 
     /** The provider answered, but not about the key: saved, and said to be unchecked. */
+    /** The key works, but the provider lists no model of that name: said on the step, and not called connected. */
+    @Test
+    fun providerNotListed() = snap("onboarding-provider-not-listed", content = screen(saved("""{"data":[{"id":"claude-elsewhere","type":"model"}],"has_more":false}""", HttpStatusCode.OK)))
+
     @Test
     fun providerUnchecked() = snap("onboarding-provider-unchecked", content = screen(saved("oops", HttpStatusCode.InternalServerError)))
 
@@ -294,6 +298,16 @@ class OnboardingScreenshots : ScreenshotTest() {
         vm.testModel()
         settle { !vm.modelTest.running && vm.modelTest != Job() }
         snap("onboarding-check-nothing", heightDp = 900, content = screen(vm))
+    }
+
+    /** The phone's own model is still downloading: it can be tested again, and is once it's there. */
+    @Test
+    fun checkDownloading() {
+        val phone = dev.locus.core.model.ProviderConfig("phone", "On this phone", dev.locus.core.model.ApiFormat.ON_DEVICE, "", "gemma-4-e2b", requiresKey = false)
+        val vm = vm(TestGraph(scope, dev.locus.core.model.AppSettings(providers = listOf(phone), defaultProviderId = phone.id)), Step.Test)
+        vm.testModel()
+        settle { !vm.modelTest.running && vm.modelTest != Job() }
+        snap("onboarding-check-downloading", heightDp = 900, content = screen(vm))
     }
 
     @Test

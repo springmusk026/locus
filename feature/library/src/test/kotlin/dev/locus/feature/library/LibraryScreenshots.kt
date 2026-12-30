@@ -764,6 +764,12 @@ class LibraryScreenshots : ScreenshotTest() {
         McpToolChangesSheet("Linear", toolChanges, onApprove = {}, onDismiss = {})
     }
 
+    /** The server listed other tools while these were read: nothing was approved, and the new list is shown. */
+    @Test
+    fun mcpToolChangesNewer() = snap("library-mcp-tool-changes-newer", heightDp = 2000) {
+        McpToolChangesSheet("Linear", toolChanges, onApprove = {}, onDismiss = {}, changed = true)
+    }
+
     @Test
     fun mcpToolChangesBanner() = snap("library-mcp-tool-changes-banner", heightDp = 400) {
         Surface(color = MaterialTheme.colorScheme.background) {

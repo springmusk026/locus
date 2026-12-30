@@ -483,7 +483,7 @@ If the seal breaks (the settings file was changed outside Locus), `PolicySeal.re
   - its description, split into sentences, and its arguments (pretty-printed JSON), drawn with the design system's `DiffLine` where something changed;
   - **all of it, always** (2026-12-30): nothing is cut, folded or summarised, and lines that didn't change are shown with the ones that did. Until then, unchanged runs were cut to one line of context and a new tool's text could be folded, so what was approved wasn't all on screen. `ToolChangesInFullTest` keeps it so.
   A description with hidden characters says how many (docs/design/taint.md, "Hidden characters"). The diff shows the text without them, which is what the model will read.
-- **Approve** or **Approve all** approves everything shown. **Not now** leaves them held back. Removing the server stops it entirely.
+- **Approve** or **Approve all** approves everything shown, and only that: when the server listed other tools while the sheet was open, nothing is approved, the sheet shows the new list with a note, and Approve is pressed again for that one. **Not now** leaves them held back. Removing the server stops it entirely.
 
 ### Trade-offs
 
