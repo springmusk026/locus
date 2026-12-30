@@ -1,28 +1,55 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="tasks_list_title">المهام المجدولة</string>
-    <plurals name="tasks_list_status_running">
-        <item quantity="zero">%1$d قيد التنفيذ</item>
-        <item quantity="one">مهمة واحدة قيد التنفيذ</item>
-        <item quantity="two">مهمتان (%1$d) قيد التنفيذ</item>
-        <item quantity="few">%1$d مهام قيد التنفيذ</item>
-        <item quantity="many">%1$d مهمة قيد التنفيذ</item>
-        <item quantity="other">%1$d مهمة قيد التنفيذ</item>
-    </plurals>
     <string name="tasks_list_status_paused">كلها متوقفة مؤقتًا</string>
     <string name="tasks_list_status_on">%1$d من %2$d مفعّلة</string>
     <string name="tasks_list_error_title">تعذّر تحميل مهامك</string>
     <string name="tasks_list_empty_title">لا توجد مهام بعد</string>
     <string name="tasks_list_empty_message">تعمل المهمة من تلقاء نفسها، وفق جدول أو عند وقوع شيء (اقتراب موعد في التقويم، أو رسالة ntfy، أو بريد جديد). تبحث عن المعلومات للقراءة فقط (لا تغيّر شيئًا ولا ترسل شيئًا أبدًا)، ثم ترسل إليك إشعارًا بملخّص قصير.</string>
     <string name="tasks_list_new">مهمة جديدة</string>
-    <string name="tasks_list_start_digest">البدء من الموجز الصباحي</string>
-    <string name="tasks_list_section_tasks">المهام</string>
     <string name="tasks_list_morning_title">الموجز الصباحي</string>
-    <string name="tasks_list_morning_subtitle">كل يوم عند 7:00: تقويم اليوم وما ينبغي تحضيره</string>
+    <string name="tasks_list_morning_subtitle">تقويم اليوم، كل يوم عند 7:00</string>
     <string name="tasks_list_news_title">موجز الأخبار</string>
-    <string name="tasks_list_news_subtitle">كل يوم عند 7:00: المقالات غير المقروءة من Miniflux لديك</string>
+    <string name="tasks_list_news_subtitle">المقالات غير المقروءة من Miniflux، كل يوم عند 7:00</string>
     <string name="tasks_list_battery_hint">تعمل المهام للقراءة فقط وتحتاج إلى اتصال بالشبكة. قد يؤخّر Android عمليات التشغيل والتحقق من الأحداث لتوفير البطارية، ويؤجّل Locus التشغيل عندما يكون الهاتف ساخنًا أو بطاريته منخفضة. يُضبط ما ينتظر في</string>
     <string name="tasks_feedback_open_chat">فتح المحادثة</string>
+    <string name="tasks_section_running">قيد التنفيذ الآن</string>
+    <string name="tasks_section_queued">بانتظار التشغيل</string>
+    <string name="tasks_section_coming_up">القادمة</string>
+    <string name="tasks_section_waiting">بانتظار حدث</string>
+    <string name="tasks_section_paused">متوقفة مؤقتًا</string>
+    <string name="tasks_section_ideas">أفكار</string>
+    <string name="tasks_next_due">حان موعدها، وتبدأ عندما يسمح Android</string>
+    <plurals name="tasks_next_minutes">
+        <item quantity="zero">خلال نحو %1$d دقيقة</item>
+        <item quantity="one">خلال نحو دقيقة واحدة</item>
+        <item quantity="two">خلال نحو دقيقتين (%1$d)</item>
+        <item quantity="few">خلال نحو %1$d دقائق</item>
+        <item quantity="many">خلال نحو %1$d دقيقة</item>
+        <item quantity="other">خلال نحو %1$d دقيقة</item>
+    </plurals>
+    <plurals name="tasks_next_hours">
+        <item quantity="zero">خلال نحو %1$d ساعة</item>
+        <item quantity="one">خلال نحو ساعة واحدة</item>
+        <item quantity="two">خلال نحو ساعتين (%1$d)</item>
+        <item quantity="few">خلال نحو %1$d ساعات</item>
+        <item quantity="many">خلال نحو %1$d ساعة</item>
+        <item quantity="other">خلال نحو %1$d ساعة</item>
+    </plurals>
+    <string name="tasks_next_today">اليوم نحو %1$s</string>
+    <string name="tasks_next_tomorrow">غدًا نحو %1$s</string>
+    <string name="tasks_next_day">%1$s نحو %2$s</string>
+    <string name="tasks_next_after">%1$s · التالي: %2$s</string>
+    <string name="tasks_next_after_due">%1$s · %2$s</string>
+    <string name="tasks_failed_at">فشل التشغيل %1$s</string>
+    <string name="tasks_failed">فشل التشغيل</string>
+    <string name="tasks_failed_stopped_at">أُوقف التشغيل %1$s</string>
+    <string name="tasks_failed_stopped">أُوقف التشغيل</string>
+    <string name="tasks_failed_check_at">فشل التحقق %1$s</string>
+    <string name="tasks_failed_check">فشل التحقق</string>
+    <string name="tasks_failed_open_run">فتح التشغيل</string>
+    <string name="tasks_failed_run_again">تشغيل مجددًا</string>
+    <string name="tasks_failed_check_again">التحقق مجددًا</string>
 
     <string name="tasks_row_delete_title">هل تريد حذف «%1$s»؟</string>
     <string name="tasks_row_delete_message_event">تتوقف عن انتظار الأحداث ويُحذف سجلها. تبقى محادثات عمليات التشغيل السابقة.</string>

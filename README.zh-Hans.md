@@ -16,6 +16,7 @@
 [![Get it on GitHub](https://img.shields.io/badge/Get%20it%20on-GitHub-181717?logo=github&logoColor=white)](https://github.com/springmusk026/locus/releases/latest)
 [![Google Play: closed test](https://img.shields.io/badge/Google%20Play-%E5%8A%A0%E5%85%A5%E6%B5%8B%E8%AF%95-01875F?logo=googleplay&logoColor=white)](#下载与更新)
 [![Track with Obtainium](https://img.shields.io/badge/Track%20with-Obtainium-6F42C1)](#下载与更新)
+[![Telegram 频道](https://img.shields.io/badge/Telegram-%40LocusAIAgent-26A5E4?logo=telegram&logoColor=white)](https://t.me/LocusAIAgent)
 [![Sponsor](https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-EA4AAA?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/springmusk026)
 
 [下载](#下载与更新) · [功能](#功能) · [截图](#截图) · [安全](#安全与隐私模型) · [发布视频](docs/media/locus-launch.mp4) · [路线图](docs/ROADMAP.md) · [常见问题](#常见问题)
@@ -298,7 +299,7 @@ Locus 是免费的。你按使用量直接向模型提供商付费，价格由�
 
 ## 参与贡献
 
-欢迎在 [Issues](https://github.com/springmusk026/locus/issues/new/choose) 中报告问题和提出想法。如果要贡献代码，请阅读 [CONTRIBUTING.md](CONTRIBUTING.md)，较大的改动请先开一个 issue。提问请看 [SUPPORT.md](SUPPORT.md)，所有人都应遵守[行为准则](CODE_OF_CONDUCT.md)。
+新闻和新版本会发布在 [Telegram 频道](https://t.me/LocusAIAgent)。欢迎在 [Issues](https://github.com/springmusk026/locus/issues/new/choose) 中报告问题和提出想法。如果要贡献代码，请阅读 [CONTRIBUTING.md](CONTRIBUTING.md)，较大的改动请先开一个 issue。提问请看 [SUPPORT.md](SUPPORT.md)，所有人都应遵守[行为准则](CODE_OF_CONDUCT.md)。
 
 ## 赞助
 

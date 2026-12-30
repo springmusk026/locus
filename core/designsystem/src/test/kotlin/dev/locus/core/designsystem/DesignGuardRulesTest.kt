@@ -33,6 +33,19 @@ class DesignGuardRulesTest {
     }
 
     @Test
+    fun `parts of the old look are counted, the joined ones are not`() {
+        val code = """
+            CardGroup { ListRow(title) }
+            GroupDivider(inset = Insets.iconRow)
+            Segmented(choices, selected, onSelect)
+            JoinedList { piece { ListRow(title) } }
+            ChoiceRow(label, choices, selected, onSelect)
+            // CardGroup { } in a comment is fine
+        """.trimIndent()
+        assertEquals(3, DesignGuard.countText(code)["old-look"])
+    }
+
+    @Test
     fun `a radio button or checkbox with a handler of its own is counted`() {
         val code = """
             trailing = { RadioButton(selected = selected, onClick = onClick) },

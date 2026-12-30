@@ -1,29 +1,13 @@
 package dev.locus.feature.tasks
 
 import android.Manifest
+import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import dev.locus.core.designsystem.LocusScreen
 import dev.locus.core.designsystem.ProseField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.saveable.listSaver
@@ -33,69 +17,48 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextDirection
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.locus.core.agent.workflow.WorkflowRender
 import dev.locus.core.data.tasks.RunNowStatus
 import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.rememberTypedSecret
-import dev.locus.core.designsystem.WorkingStatusLine
-import dev.locus.core.designsystem.AddRow
-import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.ConfirmSheet
-import dev.locus.core.designsystem.Emphasis
-import dev.locus.core.designsystem.EmptyState
-import dev.locus.core.designsystem.ErrorState
-import dev.locus.core.designsystem.GroupDivider
-import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.IconTile
-import dev.locus.core.designsystem.InlineSpinner
-import dev.locus.core.designsystem.InlineSwitch
-import dev.locus.core.designsystem.Insets
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LoadingState
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusFeedbackHost
 import dev.locus.core.designsystem.LocusIcons
+import dev.locus.core.designsystem.LocusListScreen
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.ProvideLocusFeedback
-import dev.locus.core.designsystem.Segmented
 import dev.locus.core.designsystem.SettingsLink
-import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
-import dev.locus.core.designsystem.StatusLine
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.SwitchRow
 import dev.locus.core.designsystem.TimeSheet
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.designsystem.asString
-import dev.locus.core.designsystem.color
 import dev.locus.core.designsystem.rememberLocusFeedbackState
 import dev.locus.core.designsystem.relativeTimeInSentence
 import dev.locus.core.designsystem.scheduleLabel
 import dev.locus.core.designsystem.scheduleText
 import dev.locus.core.designsystem.shortRes
-import dev.locus.core.model.QuietHours
+import dev.locus.core.designsystem.windowIsShort
+import dev.locus.core.designsystem.ChoiceRow
 import dev.locus.core.model.ScheduleIntervals
 import dev.locus.core.model.ScheduledTask
 import dev.locus.core.model.SettingsDestination
 import dev.locus.core.model.TaskConditions
 import dev.locus.core.model.TaskRunOutcome
-import dev.locus.core.model.TriggerSource
 import kotlinx.coroutines.launch
 
 @Composable
@@ -217,97 +180,56 @@ private fun TasksScreen(onBack: () -> Unit, onOpenChat: (String) -> Unit, viewMo
     }
     val reminders by viewModel.reminders.collectAsStateWithLifecycle()
     val zone = remember { java.time.ZoneId.systemDefault() }
-    val tasks = (state as? TasksUiState.Ready)?.tasks.orEmpty()
-    LocusScreen(
+    val context = LocalContext.current
+    val list = TaskListActions(
+        clock = { RunClock(viewModel.clock(), zone, DateFormat.is24HourFormat(context)) },
+        onOpenChat = onOpenChat,
+        onHistory = { sheet = SheetTarget.History(it.id) },
+        onTest = { sheet = SheetTarget.Test(it.id) },
+        onRunNow = { viewModel.runNow(it.id) },
+        onCheckNow = { viewModel.checkNow(it.id) },
+        onEdit = edit,
+        onDuplicate = duplicate,
+        onDelete = { viewModel.delete(it.id) },
+        onRetryDelivery = { viewModel.retryDelivery(it.id) },
+        onEnabled = { task, on -> viewModel.setEnabled(task.id, on) },
+        onSwitchModel = { viewModel.switchRetiredModel(it.id) },
+        calendarAccess = { task -> rememberCalendarAccess(viewModel) { viewModel.checkNow(task.id) } },
+    )
+    val newTask = { sheet = SheetTarget.New() }
+    // The digests' names, in the app's language: a new task's title the user can change.
+    val morningTitle = stringResource(R.string.tasks_list_morning_title)
+    val newsTitle = stringResource(R.string.tasks_list_news_title)
+    val shown = state
+    val hasList = shown is TasksUiState.Ready && (shown.tasks.isNotEmpty() || reminders.isNotEmpty())
+    // A short window has no room for a dock under the list, so the button is the list's last action there.
+    val docked = hasList && !windowIsShort()
+    LocusListScreen(
         stringResource(R.string.tasks_list_title),
         onBack = onBack,
-        status = {
-            if (tasks.isNotEmpty()) {
-                val running = tasks.count { it.active == RunNowStatus.RUNNING }
-                val active = tasks.count { it.task.enabled }
-                when {
-                    running > 0 -> WorkingStatusLine(pluralStringResource(R.plurals.tasks_list_status_running, running, running))
-                    active == 0 -> StatusLine(stringResource(R.string.tasks_list_status_paused), Tone.Neutral)
-                    else -> StatusLine(stringResource(R.string.tasks_list_status_on, active, tasks.size), Tone.Brand)
-                }
-            }
-        },
         snackbarHost = snackbarHost,
-    ) { padding ->
-        // The digests' names, in the app's language: a new task's title the user can change.
-        val morningTitle = stringResource(R.string.tasks_list_morning_title)
-        val newsTitle = stringResource(R.string.tasks_list_news_title)
-        when (val s = state) {
-            TasksUiState.Loading -> LoadingState(Modifier.padding(padding))
-            is TasksUiState.Error -> ErrorState(
-                stringResource(R.string.tasks_list_error_title),
-                s.message.asString(),
-                onRetry = viewModel::retry,
-                modifier = Modifier.padding(padding),
-            )
-            is TasksUiState.Ready -> if (s.tasks.isEmpty() && reminders.isEmpty()) {
-                EmptyState(
-                    stringResource(R.string.tasks_list_empty_title),
-                    stringResource(R.string.tasks_list_empty_message),
-                    Modifier.padding(padding),
-                    icon = LocusIcons.Clock,
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Button(onClick = { sheet = SheetTarget.New() }) { Text(stringResource(R.string.tasks_list_new)) }
-                        TextButton(onClick = { sheet = SheetTarget.New(TaskDraft.morningDigest(viewModel.defaultConditions.value, morningTitle)) }) { Text(stringResource(R.string.tasks_list_start_digest)) }
-                    }
-                }
-            } else {
-                LazyColumn(
-                    Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = padding.calculateTopPadding() + Spacing.sm, bottom = Spacing.xxl),
-                ) {
+        largeTitle = true,
+        bottomBar = { if (docked) NewTaskDock(newTask) },
+    ) {
+        when (shown) {
+            TasksUiState.Loading -> item(key = "loading") { LoadingState(Modifier.fillParentMaxSize()) }
+            is TasksUiState.Error -> item(key = "error") { TasksError(shown.message.asString(), viewModel::retry) }
+            is TasksUiState.Ready -> {
+                if (!hasList) item(key = "none") { NoTasks(newTask) }
+                taskSections(TaskGroups.of(shown.tasks), list) {
                     remindersSection(
                         reminders, viewModel.clock(), zone, viewModel.exactReminders(),
                         // A repeating one asks first: every time to come would go.
                         onCancel = { r -> if (r.repeat != null && r.upcoming) sheet = SheetTarget.DeleteSeries(r.id) else viewModel.cancelReminder(r.id) },
                         onOpen = { r -> sheet = SheetTarget.Reminder(r.id) },
                     )
-                    if (reminders.isNotEmpty()) item { dev.locus.core.designsystem.SectionLabel(stringResource(R.string.tasks_list_section_tasks)) }
-                    item {
-                        CardGroup {
-                            s.tasks.forEachIndexed { i, item ->
-                                if (i > 0) GroupDivider(inset = Insets.iconRow)
-                                TaskRow(
-                                    item, viewModel,
-                                    onEdit = { edit(item.task) },
-                                    onDuplicate = { duplicate(item.task) },
-                                    onTest = { sheet = SheetTarget.Test(item.task.id) },
-                                    onHistory = { sheet = SheetTarget.History(item.task.id) },
-                                    onOpenChat = onOpenChat,
-                                )
-                            }
-                            if (s.tasks.isNotEmpty()) GroupDivider(inset = Insets.iconRow)
-                            AddRow(stringResource(R.string.tasks_list_new)) { sheet = SheetTarget.New() }
-                            GroupDivider(inset = Insets.iconRow)
-                            ListRow(
-                                stringResource(R.string.tasks_list_morning_title),
-                                subtitle = stringResource(R.string.tasks_list_morning_subtitle),
-                                leading = { IconTile(LocusIcons.Sunrise) },
-                                onClick = { sheet = SheetTarget.New(TaskDraft.morningDigest(viewModel.defaultConditions.value, morningTitle)) },
-                            )
-                            GroupDivider(inset = Insets.iconRow)
-                            ListRow(
-                                stringResource(R.string.tasks_list_news_title),
-                                subtitle = stringResource(R.string.tasks_list_news_subtitle),
-                                leading = { IconTile(LocusIcons.Note) },
-                                onClick = { sheet = SheetTarget.New(TaskDraft.newsDigest(viewModel.defaultConditions.value, newsTitle)) },
-                            )
-                        }
-                    }
-                    item {
-                        SettingsLink(
-                            SettingsDestination.Battery,
-                            Modifier.padding(top = Spacing.sm),
-                            hint = stringResource(R.string.tasks_list_battery_hint),
-                        )
-                    }
                 }
+                ideas(
+                    onMorningDigest = { sheet = SheetTarget.New(TaskDraft.morningDigest(viewModel.defaultConditions.value, morningTitle)) },
+                    onNewsDigest = { sheet = SheetTarget.New(TaskDraft.newsDigest(viewModel.defaultConditions.value, newsTitle)) },
+                )
+                if (hasList && !docked) item(key = "new") { NewTaskButton(newTask, Modifier.padding(top = Spacing.xl)) }
+                listNotes(shown.tasks)
             }
         }
     }
@@ -408,7 +330,7 @@ internal fun runFinishedMessage(event: TaskEvent.RunFinished): Pair<UiText, Tone
  */
 internal fun taskStatusLine(task: ScheduledTask, at: String? = null, now: (Long) -> String): UiText {
     if (task.trigger != null) return triggerStatusLine(task, now)
-    val schedule = scheduleText(task.intervalMinutes).let { if (at != null) UiText.Res(R.string.tasks_schedule_at, it, at) else it }
+    val schedule = scheduleWords(task, at)
     val at = task.lastRunAt?.let { now(it) }
     return when {
         !task.enabled -> UiText.Res(R.string.tasks_status_paused, schedule)
@@ -422,163 +344,17 @@ internal fun taskStatusLine(task: ScheduledTask, at: String? = null, now: (Long)
     }
 }
 
+/** What starts [task], in words: "Daily at 7:00 AM" ([at] formatted), "Every 6 hours", or an event task's source. */
+internal fun scheduleWords(task: ScheduledTask, at: String? = null): UiText {
+    task.trigger?.let { return UiText.Res(it.source.labelRes()) }
+    return scheduleText(task.intervalMinutes).let { if (at != null) UiText.Res(R.string.tasks_schedule_at, it, at) else it }
+}
+
 /** What a run in progress says on its row. */
 internal fun runNowLine(status: RunNowStatus, fromEvent: Boolean = false): UiText = when (status) {
     RunNowStatus.QUEUED -> UiText.Res(if (fromEvent) R.string.tasks_run_line_event_queued else R.string.tasks_run_line_queued)
     RunNowStatus.RUNNING -> UiText.Res(if (fromEvent) R.string.tasks_run_line_event_running else R.string.tasks_run_line_running)
     else -> UiText.Plain("")
-}
-
-/** A task: what starts it and on/off up front; its prompt, last result and actions when opened. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun TaskRow(
-    item: TaskItem,
-    viewModel: TasksViewModel,
-    onEdit: () -> Unit,
-    onDuplicate: () -> Unit,
-    onTest: () -> Unit,
-    onHistory: () -> Unit,
-    onOpenChat: (String) -> Unit,
-) {
-    val task = item.task
-    val trigger = task.trigger
-    val resources = LocalResources.current
-    var expanded by rememberSaveable(task.id) { mutableStateOf(false) }
-    var confirmDelete by remember { mutableStateOf(false) }
-    val calendar = rememberCalendarAccess(viewModel) { viewModel.checkNow(task.id) }
-    SheetWhen(confirmDelete) {
-        ConfirmSheet(
-            title = stringResource(R.string.tasks_row_delete_title, task.title),
-            message = stringResource(if (trigger != null) R.string.tasks_row_delete_message_event else R.string.tasks_row_delete_message_schedule),
-            confirmLabel = stringResource(R.string.tasks_row_delete_confirm),
-            tone = Tone.Critical,
-            onConfirm = { viewModel.delete(task.id); confirmDelete = false },
-            onDismiss = { confirmDelete = false },
-        )
-    }
-    val problem = lastRunProblem(task)
-    val red = if (trigger != null) triggerHasProblem(task) else task.enabled && problem != null
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val at = item.timeOfDay?.let { clockText(context, it) }
-    val delivery = item.delivery
-    val retryAt = delivery?.nextAttemptAt?.let { retryTimeText(context, it, viewModel.clock(), java.time.ZoneId.systemDefault()) }
-    // The task's own problem (a broken trigger, a failed run) comes first: its red line stays, the box says the rest.
-    val deliveryText = delivery?.takeUnless { red }?.let { deliveryLine(it, retryAt) }
-    Column(Modifier.fillMaxWidth()) {
-        val a11yActions = taskRowCustomActions(
-            item,
-            TaskRowActions(
-                onOpenChat, onHistory, onTest, onRunNow = { viewModel.runNow(task.id) }, onEdit = onEdit, onDuplicate = onDuplicate, onDelete = { confirmDelete = true },
-                onRetryDelivery = { viewModel.retryDelivery(task.id) },
-            ),
-        )
-        ListRow(
-            title = task.title,
-            modifier = Modifier.semantics { customActions = a11yActions },
-            onClick = { expanded = !expanded },
-            leading = { IconTile(trigger?.source?.icon() ?: LocusIcons.Clock, tint = if (task.enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) },
-            meta = {
-                val run = item.active
-                if (run != null) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        InlineSpinner(Modifier.padding(end = Spacing.xs), size = IconSize.small, color = MaterialTheme.colorScheme.primary)
-                        Text(
-                            runNowLine(run, fromEvent = item.run?.active != true).asString(),
-                            style = LocusType.rowSupporting, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                } else if (delivery != null && deliveryText != null) {
-                    // A result the reach-me channels didn't take says so until it's sent (the outbox).
-                    DeliveryMetaLine(delivery, deliveryText)
-                } else {
-                    Text(
-                        taskStatusLine(task, at) { relativeTimeInSentence(resources, it) }.asString(),
-                        style = LocusType.rowSupporting,
-                        color = if (red) Tone.Critical.color() else MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                item.retirement?.let { TaskRetirementLabel(it) }
-            },
-            trailing = {
-                InlineSwitch(
-                    checked = task.enabled,
-                    onCheckedChange = { viewModel.setEnabled(task.id, it) },
-                    contentDescription = stringResource(if (trigger != null) R.string.tasks_row_switch_event else R.string.tasks_row_switch_schedule, task.title),
-                )
-            },
-        )
-        AnimatedVisibility(expanded) {
-            Column(
-                Modifier.padding(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.sm),
-                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-            ) {
-                Text(WorkflowRender.visible(task.prompt), Modifier.fillMaxWidth(), style = LocusType.rowSupporting.copy(textDirection = TextDirection.Content))
-                item.retirement?.let { TaskRetirementWarning(it, onSwitch = { viewModel.switchRetiredModel(task.id) }) }
-                if (trigger != null) {
-                    SupportingText(triggerDetails(trigger))
-                    if (task.enabled) SourceProblem(task, calendar.denied, calendar.request)
-                } else if (item.timeOfDay == null && runsOnDays(task.intervalMinutes)) {
-                    // A daily task saved before tasks ran at a time of day: it drifts with each run until it's given one.
-                    SupportingText(stringResource(R.string.tasks_row_no_time))
-                }
-                SupportingText(conditionsText(LocalResources.current, task.conditions))
-                task.lastSummary?.takeIf { it.isNotBlank() }?.let { summary ->
-                    Column(
-                        Modifier.fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = Emphasis.subtleFill), MaterialTheme.shapes.medium)
-                            .padding(Spacing.md),
-                        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-                    ) {
-                        Text(
-                            problem?.asString() ?: stringResource(if (task.lastNoNews) R.string.tasks_row_no_news else R.string.tasks_row_last_result),
-                            style = LocusType.chip,
-                            color = if (problem != null) Tone.Critical.color() else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            summary.trim(), Modifier.fillMaxWidth(),
-                            style = LocusType.rowSupporting.copy(textDirection = TextDirection.Content), maxLines = 8, overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                delivery?.let { DeliveryBlock(it, retryAt) { viewModel.retryDelivery(task.id) } }
-                FlowRow(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs, Alignment.End),
-                ) {
-                    task.lastConversationId?.let { chat ->
-                        RowAction(stringResource(R.string.tasks_row_action_open_last_run), LocusIcons.Chats) { onOpenChat(chat) }
-                    }
-                    if (trigger != null) {
-                        RowAction(stringResource(R.string.tasks_row_action_history), LocusIcons.Activity, onClick = onHistory)
-                        RowAction(stringResource(R.string.tasks_row_action_test_event), LocusIcons.Send, onClick = onTest)
-                    }
-                    RowAction(stringResource(if (item.running) R.string.tasks_row_action_running else R.string.tasks_row_action_run_now), LocusIcons.Play, enabled = !item.running) { viewModel.runNow(task.id) }
-                    RowAction(stringResource(R.string.tasks_row_action_edit), LocusIcons.Edit, onClick = onEdit)
-                    RowAction(stringResource(R.string.tasks_row_action_duplicate), LocusIcons.Copy, onClick = onDuplicate)
-                    RowAction(stringResource(R.string.tasks_row_action_delete), LocusIcons.Trash, color = Tone.Critical.color()) { confirmDelete = true }
-                }
-            }
-        }
-    }
-}
-
-/** A text action under an opened task, with its icon (described by the label beside it). */
-@Composable
-internal fun RowAction(
-    label: String,
-    icon: ImageVector,
-    enabled: Boolean = true,
-    color: Color = MaterialTheme.colorScheme.primary,
-    onClick: () -> Unit,
-) {
-    TextButton(onClick = onClick, enabled = enabled, modifier = Modifier.heightIn(min = Sizes.touchTarget)) {
-        val tint = if (enabled) color else color.copy(alpha = Emphasis.disabled)
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.padding(end = Spacing.xs).size(IconSize.small))
-        Text(label, style = LocusType.label, color = tint)
-    }
 }
 
 /** "Last run failed" or "Last run stopped" when the last run didn't finish; null when it did (or hasn't run). */
@@ -641,21 +417,19 @@ internal fun TaskSheet(
         ProseField(draft.title, { update(current().copy(title = it)) }, label = stringResource(R.string.tasks_sheet_name), singleLine = true)
         ProseField(draft.prompt, { update(current().copy(prompt = it)) }, label = stringResource(R.string.tasks_sheet_prompt), minLines = 3, maxLines = PROMPT_MAX_LINES)
         Text(stringResource(R.string.tasks_sheet_starts), style = LocusType.cardTitle)
-        Segmented(
+        ChoiceRow(
+            stringResource(R.string.tasks_sheet_starts),
             listOf(stringResource(R.string.tasks_sheet_mode_schedule), stringResource(R.string.tasks_sheet_mode_event)),
             selected = draft.mode.ordinal,
             onSelect = { update(current().copy(mode = StartMode.entries[it])) },
-            modifier = Modifier.fillMaxWidth(),
-            compact = true,
         )
         if (draft.mode == StartMode.SCHEDULE) {
             Text(stringResource(R.string.tasks_sheet_how_often), style = LocusType.cardTitle)
-            Segmented(
+            ChoiceRow(
+                stringResource(R.string.tasks_sheet_how_often),
                 ScheduleIntervals.all.map { stringResource(it.shortRes) },
                 selected = ScheduleIntervals.indexOf(draft.intervalMinutes),
                 onSelect = { update(current().copy(intervalMinutes = ScheduleIntervals.all[it].minutes)) },
-                modifier = Modifier.fillMaxWidth(),
-                compact = true,
             )
             if (ScheduleIntervals.indexOf(draft.intervalMinutes) < 0) {
                 SupportingText(stringResource(R.string.tasks_sheet_custom_interval, scheduleLabel(draft.intervalMinutes).lowercase()))
@@ -679,7 +453,7 @@ internal fun TaskSheet(
             TriggerFields(draft, setup, calendar.denied, calendar.request) { update(it) }
         }
         Text(stringResource(R.string.tasks_sheet_only_run), style = LocusType.cardTitle)
-        CardGroup { ConditionSwitches(draft.conditions) { update(current().copy(conditions = it)) } }
+        ConditionSwitches(draft.conditions) { update(current().copy(conditions = it)) }
         NotifyChoice(draft.notify, onChange = { update(current().copy(notify = it)) })
         KeepRunsChoice(draft.keepRuns, onChange = { update(current().copy(keepRuns = it)) })
     }
@@ -705,14 +479,16 @@ internal fun TaskSheet(
 private fun TimeOfDay(draft: TaskDraft, changed: Boolean, zone: java.time.ZoneId, now: Long, onPick: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val at = draft.firstRunAt
-    CardGroup {
-        ListRow(
-            stringResource(R.string.tasks_sheet_time_title),
-            subtitle = if (at != null) clockText(context, at) else stringResource(R.string.tasks_sheet_time_set),
-            leading = { IconTile(LocusIcons.Clock) },
-            trailing = { dev.locus.core.designsystem.RowChevron() },
-            onClick = onPick,
-        )
+    JoinedList {
+        piece {
+            ListRow(
+                stringResource(R.string.tasks_sheet_time_title),
+                subtitle = if (at != null) clockText(context, at) else stringResource(R.string.tasks_sheet_time_set),
+                leading = { IconTile(LocusIcons.Clock) },
+                trailing = { dev.locus.core.designsystem.RowChevron() },
+                onClick = onPick,
+            )
+        }
     }
     if (at == null) {
         // What it does now: one period after each run, so the hour drifts.
@@ -752,14 +528,16 @@ private fun StartingAt(draft: TaskDraft, zone: java.time.ZoneId, now: Long, onPi
     // In the phone's 12- or 24-hour format, with the weekday for the list.
     fun format(run: java.time.ZonedDateTime, flags: Int) =
         android.text.format.DateUtils.formatDateTime(context, run.toInstant().toEpochMilli(), android.text.format.DateUtils.FORMAT_SHOW_TIME or flags)
-    CardGroup {
-        ListRow(
-            stringResource(R.string.tasks_sheet_start_title),
-            subtitle = if (at != null) format(runs.first(), 0) else stringResource(R.string.tasks_sheet_start_now),
-            leading = { IconTile(LocusIcons.Clock) },
-            trailing = { dev.locus.core.designsystem.RowChevron() },
-            onClick = onPick,
-        )
+    JoinedList {
+        piece {
+            ListRow(
+                stringResource(R.string.tasks_sheet_start_title),
+                subtitle = if (at != null) format(runs.first(), 0) else stringResource(R.string.tasks_sheet_start_now),
+                leading = { IconTile(LocusIcons.Clock) },
+                trailing = { dev.locus.core.designsystem.RowChevron() },
+                onClick = onPick,
+            )
+        }
     }
     val times = runs.joinToString(", ") { format(it, android.text.format.DateUtils.FORMAT_SHOW_WEEKDAY or android.text.format.DateUtils.FORMAT_ABBREV_WEEKDAY) }
     SupportingText(stringResource(R.string.tasks_sheet_next_runs, times, zoneName(zone)))
@@ -782,25 +560,29 @@ internal fun nextWholeHour(now: Long, zone: java.time.ZoneId): Int = (java.time.
 
 /** The three run conditions, as WorkManager constraints (docs/design/battery-thermal.md). */
 @Composable
-private fun ConditionSwitches(conditions: TaskConditions, onChange: (TaskConditions) -> Unit) {
-    SwitchRow(
-        stringResource(R.string.tasks_sheet_charging_title),
-        conditions.requiresCharging,
-        { onChange(conditions.copy(requiresCharging = it)) },
-        subtitle = stringResource(R.string.tasks_sheet_charging_subtitle),
-    )
-    GroupDivider()
-    SwitchRow(
-        stringResource(R.string.tasks_sheet_wifi_title),
-        conditions.unmeteredOnly,
-        { onChange(conditions.copy(unmeteredOnly = it)) },
-        subtitle = stringResource(R.string.tasks_sheet_wifi_subtitle),
-    )
-    GroupDivider()
-    SwitchRow(
-        stringResource(R.string.tasks_sheet_battery_title),
-        conditions.batteryNotLow,
-        { onChange(conditions.copy(batteryNotLow = it)) },
-        subtitle = stringResource(R.string.tasks_sheet_battery_subtitle),
-    )
+private fun ConditionSwitches(conditions: TaskConditions, onChange: (TaskConditions) -> Unit) = JoinedList {
+    piece {
+        SwitchRow(
+            stringResource(R.string.tasks_sheet_charging_title),
+            conditions.requiresCharging,
+            { onChange(conditions.copy(requiresCharging = it)) },
+            subtitle = stringResource(R.string.tasks_sheet_charging_subtitle),
+        )
+    }
+    piece {
+        SwitchRow(
+            stringResource(R.string.tasks_sheet_wifi_title),
+            conditions.unmeteredOnly,
+            { onChange(conditions.copy(unmeteredOnly = it)) },
+            subtitle = stringResource(R.string.tasks_sheet_wifi_subtitle),
+        )
+    }
+    piece {
+        SwitchRow(
+            stringResource(R.string.tasks_sheet_battery_title),
+            conditions.batteryNotLow,
+            { onChange(conditions.copy(batteryNotLow = it)) },
+            subtitle = stringResource(R.string.tasks_sheet_battery_subtitle),
+        )
+    }
 }

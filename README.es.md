@@ -16,6 +16,7 @@ Usa tu propia clave, tu plan de ChatGPT, un servidor local o un modelo en el tel
 [![Get it on GitHub](https://img.shields.io/badge/Get%20it%20on-GitHub-181717?logo=github&logoColor=white)](https://github.com/springmusk026/locus/releases/latest)
 [![Google Play: closed test](https://img.shields.io/badge/Google%20Play-%C3%9Anete%20a%20la%20prueba-01875F?logo=googleplay&logoColor=white)](#descarga-y-actualizaciones)
 [![Track with Obtainium](https://img.shields.io/badge/Track%20with-Obtainium-6F42C1)](#descarga-y-actualizaciones)
+[![Canal de Telegram](https://img.shields.io/badge/Telegram-%40LocusAIAgent-26A5E4?logo=telegram&logoColor=white)](https://t.me/LocusAIAgent)
 [![Sponsor](https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-EA4AAA?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/springmusk026)
 
 [Descarga](#descarga-y-actualizaciones) · [Funciones](#funciones) · [Capturas](#capturas-de-pantalla) · [Seguridad](#modelo-de-seguridad-y-privacidad) · [Vídeo de lanzamiento](docs/media/locus-launch.mp4) · [Hoja de ruta](docs/ROADMAP.md) · [Preguntas frecuentes](#preguntas-frecuentes)
@@ -298,7 +299,7 @@ Sí, con un modelo en el dispositivo: Gemma 4 con LiteRT-LM o un modelo GGUF con
 
 ## Contribuir
 
-Los informes de errores y las ideas son bienvenidos en [Issues](https://github.com/springmusk026/locus/issues/new/choose). Para código, lee [CONTRIBUTING.md](CONTRIBUTING.md) y abre un issue antes de cualquier cosa grande. Las preguntas van a [SUPPORT.md](SUPPORT.md), y se espera que todo el mundo siga el [Código de conducta](CODE_OF_CONDUCT.md).
+Las novedades y las nuevas versiones se publican en el [canal de Telegram](https://t.me/LocusAIAgent). Los informes de errores y las ideas son bienvenidos en [Issues](https://github.com/springmusk026/locus/issues/new/choose). Para código, lee [CONTRIBUTING.md](CONTRIBUTING.md) y abre un issue antes de cualquier cosa grande. Las preguntas van a [SUPPORT.md](SUPPORT.md), y se espera que todo el mundo siga el [Código de conducta](CODE_OF_CONDUCT.md).
 
 ## Patrocinadores
 
