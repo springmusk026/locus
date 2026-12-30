@@ -22,10 +22,8 @@ import dev.locus.core.designsystem.EmptyState
 import dev.locus.core.designsystem.FileTypeIcon
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusIcons
-import dev.locus.core.designsystem.SectionNote
 import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.SheetWhen
-import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.joinedItems
 import dev.locus.core.designsystem.relativeTime
@@ -50,7 +48,6 @@ internal fun TrashList(state: WorkspaceUiState, onRestore: (String) -> Unit, onP
         return
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
-        item(key = "note") { SectionNote(stringResource(R.string.workspace_trash_note), Modifier.padding(bottom = Spacing.md)) }
         joinedItems(state.trash, key = { it.id }) { TrashRow(it, onRestore = { onRestore(it.id) }, onPurge = { purging = it.id }) }
     }
 }

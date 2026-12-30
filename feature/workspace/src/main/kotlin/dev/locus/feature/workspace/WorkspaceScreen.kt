@@ -197,6 +197,7 @@ fun WorkspaceRoute(
         onBack = { if (!viewModel.up()) onBack() },
         // Workspace, Trash and Linux are the app's own pages; a folder and a file are the user's things.
         largeTitle = page.own,
+        subtitle = if (page.trash && state.trash.isNotEmpty()) stringResource(R.string.workspace_trash_note) else null,
         status = if (page.own) null else ({
             if (file == null && state.opening == null && inConnected != null) {
                 ConnectedFolderStatus(state.folder)
