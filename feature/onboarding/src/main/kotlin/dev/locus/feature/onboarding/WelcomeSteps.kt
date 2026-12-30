@@ -15,7 +15,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.locus.core.designsystem.JoinedList
@@ -32,6 +31,7 @@ import dev.locus.core.designsystem.SwitchRow
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.WrappingStatusLine
 import dev.locus.core.designsystem.checkChoice
+import dev.locus.core.designsystem.isLargeFont
 import dev.locus.core.designsystem.windowIsShort
 
 @Composable
@@ -73,7 +73,7 @@ internal fun PrivacyStep(viewModel: OnboardingViewModel) {
 
 /** The consent stays in view above the button; where the window is short or the text large, it ends the page instead. */
 @Composable
-internal fun consentIsPinned(): Boolean = !windowIsShort() && LocalDensity.current.fontScale < LARGE_FONT
+internal fun consentIsPinned(): Boolean = !windowIsShort() && !isLargeFont()
 
 /**
  * What the person agrees to, as one piece: how much the agent may do on its own, with the others behind Change, and the
@@ -143,6 +143,3 @@ private fun ProfileSheet(shown: PermissionProfile?, canKeep: Boolean, replaces: 
 @Composable
 private fun Profile(title: Int, summary: Int, selected: Boolean, onSelect: () -> Unit) =
     RadioRow(stringResource(title), selected, onSelect, subtitle = stringResource(summary), subtitleMaxLines = Int.MAX_VALUE, titleMaxLines = Int.MAX_VALUE)
-
-/** From here on the shared parts stack instead of standing side by side. */
-internal const val LARGE_FONT = 1.5f

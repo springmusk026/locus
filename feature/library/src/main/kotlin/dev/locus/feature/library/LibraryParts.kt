@@ -1,7 +1,6 @@
 package dev.locus.feature.library
 
 import dev.locus.core.designsystem.JoinedList
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -34,7 +33,6 @@ import dev.locus.core.designsystem.StateHeader
 import dev.locus.core.designsystem.StateSurface
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
-import dev.locus.core.designsystem.fill
 import dev.locus.core.designsystem.windowIsShort
 
 // What Library's five kinds are made of: what waits for the user, a row, a notice.
@@ -67,15 +65,12 @@ internal fun ProgressRow(title: String, text: String, icon: ImageVector, onCance
 
 /** A line or two the user should read before going on, on its state's colour; [index] and [count] join several of one state. */
 @Composable
-internal fun Notice(text: String, tone: Tone, modifier: Modifier = Modifier, title: String? = null, index: Int = 0, count: Int = 1, action: (@Composable () -> Unit)? = null) {
-    JoinedPiece(index, count, modifier, color = tone.fill()) {
-        Column(Modifier.padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            if (title != null) Text(title, style = LocusType.cardTitle)
-            Text(text, style = LocusType.rowSupporting)
-            action?.invoke()
-        }
+internal fun Notice(text: String, tone: Tone, modifier: Modifier = Modifier, title: String? = null, index: Int = 0, count: Int = 1, action: (@Composable () -> Unit)? = null) =
+    StateSurface(tone, modifier, index, count) {
+        if (title != null) StateHeader(title, tone, Modifier.padding(bottom = Spacing.xs))
+        Text(text, style = LocusType.rowSupporting)
+        action?.invoke()
     }
-}
 
 /** What a sheet's request came back with when it failed, and Try again where that can help. */
 @Composable

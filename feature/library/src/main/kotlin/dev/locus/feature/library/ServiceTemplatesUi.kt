@@ -28,7 +28,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
@@ -58,6 +57,7 @@ import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.SwitchRow
 import dev.locus.core.designsystem.Tone
+import dev.locus.core.designsystem.isLargeFont
 import dev.locus.core.designsystem.rememberTypedSecret
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.designsystem.asString
@@ -387,7 +387,7 @@ internal fun HomeRulesFields(rules: RulesForm) {
     JoinedList {
         piece { AbilityRow(stringResource(R.string.library_rules_physical_security), stringResource(R.string.library_rules_physical_security_body, HomeAssistantSafety.builtInSummary(shown)), LocusIcons.Lock) }
     }
-    val large = LocalDensity.current.fontScale >= 1.5f
+    val large = isLargeFont()
     val minField = @Composable { m: Modifier ->
         OutlinedTextField(
             rules.min, { rules.min = it }, label = { Text(stringResource(R.string.library_rules_lowest)) }, singleLine = true, modifier = m,
