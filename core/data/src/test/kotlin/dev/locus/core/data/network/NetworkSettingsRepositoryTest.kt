@@ -136,6 +136,21 @@ class NetworkSettingsRepositoryTest {
     }
 
     @Test
+    fun `saving no default proxy while the settings' seal can't be checked leaves the saved password`() = runTest {
+        val graph = TestGraph(backgroundScope)
+        val key = EndpointKey()
+        fun repo() = NetworkSettingsRepository(graph.context, SealedSettingsStore(graph.settingsStore, EndpointKey(), IntegrityAlerts(), backgroundScope, key), graph.secrets)
+        val proxy = ProxyConfig(ProxyType.HTTP, "proxy.corp", 3128, hasCredentials = true)
+        repo().setDefaultProxy(proxy, "alice" to "pw-123456")
+        val saved = graph.secrets.entries("proxy:")
+        assertEquals(setOf(SecretStore.proxyCredentials(SecretStore.DEFAULT_PROXY_SCOPE, proxy.address)), saved.keys)
+
+        key.down = true
+        repo().setDefaultProxy(null, null)
+        assertEquals(saved, graph.secrets.entries("proxy:"))
+    }
+
+    @Test
     fun `a provider's own proxy credentials are saved with it and removed with it`() = runTest {
         val graph = TestGraph(backgroundScope)
         val settings = graph.settingsRepository
