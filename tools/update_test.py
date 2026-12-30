@@ -126,8 +126,8 @@ def check_backup(phone, old_name):
 
 def open_appearance(phone):
     phone.tap("^Settings$")
-    phone.tap("^Appearance$", 60, scroll=True)
-    phone.wait("^System default$")
+    phone.tap("^Appearance( and language)?$", 60, scroll=True)  # the short name up to 0.6
+    phone.wait("^Pure black$")
 
 
 def check_dark(phone):
