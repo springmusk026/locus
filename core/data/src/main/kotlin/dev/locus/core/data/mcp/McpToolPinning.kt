@@ -171,7 +171,10 @@ object McpPinning {
      */
     fun approve(pins: McpToolPins, server: String, defs: List<McpToolDef>, now: Long, last: Boolean = false): McpToolPins {
         val twice = duplicates(defs)
-        val tools = pins.servers[server].orEmpty() + defs.filter { it.name !in twice }.associate { it.name to pin(it, approvedAt = if (server in pins.restored) 0L else now) }
+        val restored = server in pins.restored
+        // The last approval ends "came with a backup": a tool the connector didn't list yet is then a new one, shown whole.
+        val kept = pins.servers[server].orEmpty().filterValues { !(restored && last && it.hash.isEmpty()) }
+        val tools = kept + defs.filter { it.name !in twice }.associate { it.name to pin(it, approvedAt = if (restored) 0L else now) }
         return pins.copy(servers = pins.servers + (server to tools), restored = if (last) pins.restored - server else pins.restored)
     }
 

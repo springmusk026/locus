@@ -204,6 +204,21 @@ class McpToolPinningTest {
     }
 
     @Test
+    fun `a restored tool the connector lists only after the last approval is a new one, shown whole`() {
+        val (echo, late) = listOf("echo", "late").map { McpToolDef(it, "The $it tool.", JsonObject(emptyMap()), null) }
+        val restored = McpPinning.firstUse(McpToolPins(), "files", listOf(echo, late))!!.heldByRestore()
+        val approved = McpPinning.approve(restored, "files", listOf(echo), now = 5, last = true)
+        val check = McpPinning.check(approved, "files", listOf(echo, late), chatStartedAt = 1)
+        assertEquals(setOf("echo"), check.usable)
+        val waiting = check.pending.single()
+        assertEquals(PendingTool.Change.NEW to null, waiting.change to waiting.before)
+        assertEquals(listOf("+ The late tool."), waiting.descriptionDiff())
+        // While others still wait, it stays a tool that came with the backup.
+        val partly = McpPinning.approve(restored, "files", listOf(echo), now = 5)
+        assertEquals(PendingTool.Change.REVIEW to true, McpPinning.check(partly, "files", listOf(late), chatStartedAt = 1).pending.single().let { it.change to it.restored })
+    }
+
+    @Test
     fun `find_tools offers a version approved after the chat started to new chats only`() = runBlocking<Unit> {
         connect()
         val old = g.conversations.create(ScriptedProvider.config.id)
