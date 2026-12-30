@@ -20,8 +20,7 @@ import dev.locus.feature.workspace.R
  * metered connection.
  */
 @Composable
-fun LinuxRoute(onBack: () -> Unit, onOpenTerminal: () -> Unit, onOpenHealth: () -> Unit) {
-    val viewModel: LinuxViewModel = hiltViewModel()
+fun LinuxRoute(onBack: () -> Unit, onOpenTerminal: () -> Unit, onOpenHealth: () -> Unit, viewModel: LinuxViewModel = hiltViewModel()) {
     val consent by viewModel.consent.asking.collectAsStateWithLifecycle()
     SheetFor(consent) { LinuxConsentSheet(it.summary.asString(), onAccept = viewModel.consent::accept, onDismiss = viewModel.consent::dismiss) }
     MeteredQuestion(viewModel.metered)
