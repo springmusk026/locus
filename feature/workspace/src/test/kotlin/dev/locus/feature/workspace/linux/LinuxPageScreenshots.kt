@@ -23,6 +23,7 @@ import dev.locus.core.screenshot.ScreenshotTest
 import dev.locus.core.screenshot.Variant
 import dev.locus.core.testing.MainDispatcherRule
 import dev.locus.core.testing.TestGraph
+import dev.locus.feature.workspace.WithViewModels
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -78,7 +79,7 @@ class LinuxPageScreenshots : ScreenshotTest() {
     fun asAScreen() {
         val g = TestGraph(scope, dispatcher = Dispatchers.Unconfined)
         val vm = main.own(LinuxViewModel(g.linuxSetup, g.linux, g.settingsRepository, g.io) {})
-        snap("linux-screen", heightDp = 1000) { LinuxRoute(onBack = {}, onOpenTerminal = {}, onOpenHealth = {}, viewModel = vm) }
+        snap("linux-screen", heightDp = 1000) { WithViewModels(vm) { LinuxRoute(onBack = {}, onOpenTerminal = {}, onOpenHealth = {}) } }
     }
 
     @Test
