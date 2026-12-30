@@ -35,8 +35,22 @@ data class McpToolPins(
      * use either: whatever was removed outside Locus must be approved again.
      */
     val noFirstUse: Boolean = false,
+    /**
+     * The connectors that came with a backup and whose tools the user hasn't approved again: what waits for review says
+     * so, and an approval counts for every chat, the restored ones included. A connector leaves it once nothing waits.
+     */
+    val restored: Set<String> = emptySet(),
 ) {
-    val isEmpty: Boolean get() = servers.isEmpty() && !noFirstUse
+    val isEmpty: Boolean get() = servers.isEmpty() && !noFirstUse && restored.isEmpty()
+
+    /** These pins with an empty record for each of [ids] that has none: its first list of tools waits for the user. */
+    fun awaiting(ids: Set<String>): McpToolPins {
+        val without = ids - servers.keys
+        return copy(servers = servers + without.associateWith { emptyMap() }, restored = restored + without)
+    }
+
+    /** Every tool of every connector kept for review after a restore; one added later is a first connect as always. */
+    fun heldByRestore(): McpToolPins = forReview().copy(noFirstUse = noFirstUse, restored = servers.keys)
 
     /** Every pin kept for review only: what's left of pins that failed their seal check. */
     fun forReview(): McpToolPins = McpToolPins(

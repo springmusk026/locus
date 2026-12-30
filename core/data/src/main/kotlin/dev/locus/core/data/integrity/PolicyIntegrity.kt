@@ -31,7 +31,7 @@ import javax.inject.Singleton
  */
 @Singleton
 class PolicyIntegrity @Inject constructor(
-    private val settings: DataStore<AppSettings>,
+    private val store: DataStore<AppSettings>,
     private val home: AgentHome,
     private val alerts: IntegrityAlerts,
     private val key: IntegrityKey,
@@ -52,7 +52,7 @@ class PolicyIntegrity @Inject constructor(
             runCatching { key.createdThisRun() }
             runCatching { endpointKey.createdThisRun() }
             runCatching { instructionKey.createdThisRun() }
-            runCatching { settings.data.first() }
+            runCatching { store.data.first() }
             runCatching { home.connectors() }
             // What instructs the agent: a change made while Locus wasn't running is held for review now.
             runCatching { home.skills() }
@@ -68,6 +68,9 @@ class PolicyIntegrity @Inject constructor(
     val destination: Flow<SettingsDestination?> = alerts.alerts.map { list -> list.firstNotNullOfOrNull { Companion.destination(it) } }
 
     fun dismiss() = alerts.dismiss()
+
+    /** The settings in use, as far as their seals hold. */
+    suspend fun settings(): AppSettings = store.data.first()
 
     /** Seals the staged settings and connectors of a backup the user is restoring, with this phone's key. */
     suspend fun sealRestored(settingsFile: File, agentHomeDir: File) {

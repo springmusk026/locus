@@ -71,8 +71,8 @@ class BackupRoundTripTest {
         assertEquals(before, old.contents(), "a backup changes nothing on the phone it is made on")
 
         val new = phone(emptyDisk(), "new phone").also { it.start() }
-        assertEquals(manifest, new.check(old.picked))
-        new.confirm()
+        assertEquals(manifest, new.check(old.picked).copy(permissions = BackupPermissions()))
+        new.confirm(withPermissions = true)
         assertTrue(new.contents().tables.getValue("conversations").isEmpty(), "nothing changes before the restart")
         val restored = new.reopened("new phone")
         val after = restored.contents()
@@ -87,7 +87,9 @@ class BackupRoundTripTest {
         val state = STATE.findAll(after.tables.getValue("scheduled_tasks").joinToString("\n")).map { it.groupValues[1] }.single { it != "NULL" }
         assertEquals("<time>", TriggerState.fromJson(state).cursor, "the trigger starts over from the restore")
 
-        assertEquals(before.settings.copy(policySeal = "", endpointSeal = ""), after.settings.copy(policySeal = "", endpointSeal = ""))
+        // A connector whose tools the user never approved waits for that.
+        val pins = before.settings.mcpToolPins.awaiting(setOf("weather"))
+        assertEquals(before.settings.copy(policySeal = "", endpointSeal = "", mcpToolPins = pins), after.settings.copy(policySeal = "", endpointSeal = ""))
         assertEquals(before.vault, after.vault)
         assertEquals(noSeals(before.agentHome), noSeals(after.agentHome))
         assertEquals(before.workspace, after.workspace)
@@ -114,7 +116,7 @@ class BackupRoundTripTest {
         other.check(old.picked)
         val staged = File(other.context.noBackupFilesDir, "restore")
         assertEquals(emptyList(), staged.walkTopDown().filter { f -> f.isFile && f.readBytes().decodeToString().let { "Ada-provider-key" in it || "Ada-weather-key" in it } }.toList())
-        other.confirm()
+        other.confirm(withPermissions = true)
         val after = other.reopened("this phone").contents()
         assertEquals(before.tables.getValue("messages"), after.tables.getValue("messages"))
         assertEquals(noSeals(before.agentHome), noSeals(after.agentHome))

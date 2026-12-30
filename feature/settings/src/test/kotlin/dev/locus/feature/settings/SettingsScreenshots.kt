@@ -2,6 +2,8 @@ package dev.locus.feature.settings
 
 import dev.locus.core.agent.integrations.Integrations
 import dev.locus.core.data.backup.BackupEstimate
+import dev.locus.core.data.backup.BackupPermissions
+import dev.locus.core.data.backup.PermissionKind
 import dev.locus.core.data.diagnostics.DiagnosticEntry
 import dev.locus.core.data.diagnostics.DiagnosticKind
 import dev.locus.core.data.diagnostics.SelfTestFix
@@ -62,6 +64,7 @@ import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import dev.locus.core.designsystem.UiText
+import org.robolectric.annotation.Config
 
 /** Every Settings page, sheet and state (docs/design/design-system.md, "Review gate"). */
 class SettingsScreenshots : ScreenshotTest() {
@@ -146,7 +149,7 @@ class SettingsScreenshots : ScreenshotTest() {
                 "github" to McpFirstStatus(Integrations.github, connector = null, builtInKey = true, mcpReady = false),
             ),
             network = network,
-            networkSecrets = SavedNetworkSecrets(headers = mapOf("openrouter" to setOf("http-referer")), proxyScopes = setOf(SavedNetworkSecrets.DEFAULT_SCOPE)),
+            networkSecrets = SavedNetworkSecrets(headers = mapOf("openrouter" to setOf("http-referer")), proxies = mapOf(SavedNetworkSecrets.DEFAULT_SCOPE to setOf(network.proxy!!.address))),
             taskBudget = TaskBudget(tokens = 500_000, costUsd = 2.0, minutes = 30),
             fallbackModels = listOf(ModelRef("openrouter", "deepseek/deepseek-chat-v3.1"), ModelRef("chatgpt", "gpt-5-codex")),
             remembered = listOf(
@@ -306,12 +309,21 @@ class SettingsScreenshots : ScreenshotTest() {
         NetworkSettings(
             NetworkUiState(
                 defaults = network,
-                saved = SavedNetworkSecrets(proxyScopes = setOf(SavedNetworkSecrets.DEFAULT_SCOPE)),
+                saved = SavedNetworkSecrets(proxies = mapOf(SavedNetworkSecrets.DEFAULT_SCOPE to setOf(network.proxy!!.address))),
                 usedBy = mapOf("corp-root" to listOf("OpenRouter", "Ollama on the desktop")),
             ),
             onBack = {}, onImport = {}, onDismissMessage = {}, onSetProxy = { _, _, _ -> }, onSetTrustedByAll = { _, _ -> }, onRemove = {},
         )
     }
+
+    /** A proxy with a sign-in and no password for its address, as after a restore: the row and the sheet say so. */
+    @Test
+    fun networkPasswordNeeded() = snap("settings-network-password-needed", heightDp = 1000, content = networkPage(NetworkUiState(defaults = network)))
+
+    @Test
+    fun networkPasswordNeededSheet() = snapAfter(
+        "settings-network-password-needed-sheet", listOf(Step.Tap("proxy.northwind.lan:3128")), heightDp = 1100, content = networkPage(NetworkUiState(defaults = network)),
+    )
 
     @Test
     fun networkEmpty() = snap("settings-network-empty") {
@@ -979,6 +991,19 @@ class SettingsScreenshots : ScreenshotTest() {
     }
 
     @Test
+    fun providerNetworkSheetPasswordNeeded() = snap("settings-provider-network-sheet-password-needed", heightDp = 1700) {
+        ProviderNetworkSheet(
+            providerId = "ollama",
+            providerName = "Ollama on the desktop",
+            signsIn = false,
+            draft = NetworkDraft(ProviderNetwork(proxyMode = ProxyMode.CUSTOM, proxy = ProxyConfig(ProxyType.SOCKS5, "10.8.0.1", 1080, hasCredentials = true))),
+            defaults = NetworkDefaults(),
+            savedSecrets = SavedNetworkSecrets(),
+            onDismiss = {},
+        )
+    }
+
+    @Test
     fun chatGptSignedIn() = snap("settings-chatgpt-signed-in", heightDp = 300) {
         // As the provider editor lays it out: in a column, on the screen's background.
         OnScreen { ChatGptAccountSection("chatgpt", signedIn = true, email = "maya.okafor@fastmail.com", actions = ChatGptActions.None) }
@@ -1022,7 +1047,7 @@ class SettingsScreenshots : ScreenshotTest() {
 
     private val sheetNetworkState = NetworkUiState(
         defaults = sheetNetwork,
-        saved = SavedNetworkSecrets(proxyScopes = setOf(SavedNetworkSecrets.DEFAULT_SCOPE)),
+        saved = SavedNetworkSecrets(proxies = mapOf(SavedNetworkSecrets.DEFAULT_SCOPE to setOf(network.proxy!!.address))),
         usedBy = mapOf("corp-root" to listOf("OpenRouter", "Ollama on the desktop")),
     )
 
@@ -1051,12 +1076,12 @@ class SettingsScreenshots : ScreenshotTest() {
 
     @Test
     fun backupPassword() = snap("settings-backup-password-sheet", heightDp = 800) {
-        PrivateComposable(backupFile, "NewPasswordSheet", false, androidx.compose.runtime.remember { BackupPasswordFields() }, {}, { _: String -> })
+        PrivateComposable(backupFile, "NewPasswordSheet", false, androidx.compose.runtime.remember { BackupPasswordFields() }, {}, { _: String -> }, null)
     }
 
     @Test
     fun backupPasswordShort() = snapAfter("settings-backup-password-sheet-short", listOf(Step.Type("basil")), heightDp = 800) {
-        PrivateComposable(backupFile, "NewPasswordSheet", true, androidx.compose.runtime.remember { BackupPasswordFields() }, {}, { _: String -> })
+        PrivateComposable(backupFile, "NewPasswordSheet", true, androidx.compose.runtime.remember { BackupPasswordFields() }, {}, { _: String -> }, null)
     }
 
     @Test
@@ -1065,13 +1090,13 @@ class SettingsScreenshots : ScreenshotTest() {
         listOf(Step.Type("tram twenty eight lisbon"), Step.Type("tram twenty eight lisboa", index = 1)),
         heightDp = 800,
     ) {
-        PrivateComposable(backupFile, "NewPasswordSheet", true, androidx.compose.runtime.remember { BackupPasswordFields() }, {}, { _: String -> })
+        PrivateComposable(backupFile, "NewPasswordSheet", true, androidx.compose.runtime.remember { BackupPasswordFields() }, {}, { _: String -> }, null)
     }
 
     private val backupUri = android.net.Uri.parse("content://com.android.providers.downloads.documents/document/msf%3A1000004521")
 
     private fun restore(step: RestoreStep, runActive: Boolean = false) = @androidx.compose.runtime.Composable {
-        PrivateComposable(backupFile, "RestoreSheet", step, runActive, androidx.compose.runtime.remember { BackupPasswordFields() }, { _: String -> }, {}, {}, {})
+        PrivateComposable(backupFile, "RestoreSheet", step, runActive, androidx.compose.runtime.remember { BackupPasswordFields() }, { _: String -> }, {}, {}, {}, { _: Boolean -> })
     }
 
     private val manifest = dev.locus.core.data.backup.BackupManifest(
@@ -1092,6 +1117,50 @@ class SettingsScreenshots : ScreenshotTest() {
     @Test fun restoreVerifying() = snap("settings-restore-verifying", heightDp = 500, content = restore(RestoreStep.Verifying(BackupProgress(UiText.Res(R.string.settings_backup_progress_checking), 402_000_000, 1_291_700_000))))
     @Test fun restorePreview() = snap("settings-restore-preview", heightDp = 1100, content = restore(RestoreStep.Preview(manifest)))
     @Test fun restorePreviewRunActive() = snap("settings-restore-preview-run-active", heightDp = 1200, content = restore(RestoreStep.Preview(manifest.copy(sections = manifest.sections.take(3))), runActive = true))
+
+    // What the backup allows without asking: a few kinds, all of them with the switch on, and what this version can't restore.
+
+    private val somePermissions = restore(
+        RestoreStep.Preview(manifest.copy(permissions = BackupPermissions(mapOf(PermissionKind.TOOLS to 4, PermissionKind.APPROVALS to 12, PermissionKind.TASKS to 1)))),
+    )
+    private val allPermissions = restore(
+        RestoreStep.Preview(manifest.copy(sections = manifest.sections.dropLast(1), permissions = BackupPermissions(PermissionKind.entries.associateWith { it.ordinal + 1 }, unknown = true), proxySignInsLeftOut = true), withPermissions = true),
+    )
+
+    @Test fun restorePreviewPermissions() = snap("settings-restore-preview-permissions", heightDp = 1500, content = somePermissions)
+    @Test fun restorePreviewPermissionsAll() = snap("settings-restore-preview-permissions-all", heightDp = 2200, content = allPermissions)
+
+    /** The card alone, which at 200% is below the sheet's fold. */
+    @Test
+    fun restorePermissionsCard() = snap("settings-restore-permissions-card", heightDp = 1800, variants = listOf(Variant.Font200)) {
+        OnScreen { BackupPermissionsCard(BackupPermissions(mapOf(PermissionKind.TOOLS to 4, PermissionKind.LOCAL_CONNECTORS to 2, PermissionKind.PROXY to 1, PermissionKind.CERTIFICATES to 1), unknown = true), on = false, onChange = {}) }
+    }
+
+    @Test
+    @Config(qualifiers = "+ar")
+    fun restorePreviewPermissionsArabic() = snap("settings-restore-preview-permissions-arabic", heightDp = 2200, content = allPermissions)
+
+    @Test
+    @Config(qualifiers = "+ar")
+    fun networkPasswordNeededArabic() = snapAfter(
+        "settings-network-password-needed-arabic", listOf(Step.Tap("يلزم إدخال كلمة المرور مجددًا لهذا العنوان")), heightDp = 1100, content = networkPage(NetworkUiState(defaults = network)),
+    )
+
+    @Test
+    fun restorePreviewSettingsUnreadable() = snap(
+        "settings-restore-preview-settings-unreadable", heightDp = 1200,
+        content = restore(RestoreStep.Preview(manifest.copy(permissions = BackupPermissions(settingsUnreadable = true)))),
+    )
+
+    /** The unlock before a backup didn't work: under the row it was asked from. */
+    @Test
+    fun backupUnlockFailed() = snap("settings-backup-unlock-failed", heightDp = 1000) {
+        BackupSettings(
+            BackupUiState(), onBack = {}, onIncludeWorkspace = {}, onIncludeVault = {}, onBackUp = {}, onCancelBackup = {}, onDismissResult = {}, onRestore = {},
+            autoBackup = AutoBackupUiState(),
+            unlockProblem = BackupUnlockProblem(BackupUnlockPlace.Manual, dev.locus.core.ui.lockMessage(dev.locus.core.model.DeviceAuthOutcome.LOCKOUT)!!),
+        )
+    }
 
     @Test
     fun restorePreviewNoSpace() = snap(

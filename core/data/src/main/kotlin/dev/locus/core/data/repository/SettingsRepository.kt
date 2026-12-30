@@ -7,6 +7,7 @@ import dev.locus.core.data.auth.ChatGptSignIn
 import dev.locus.core.data.auth.ProviderAccess
 import dev.locus.core.data.auth.testConnection
 import dev.locus.core.data.network.NetworkSecretEdits
+import dev.locus.core.data.network.ProxyPasswords
 import dev.locus.core.datastore.SecretStore
 import dev.locus.core.model.AppSettings
 import dev.locus.core.model.HelperPrompt
@@ -82,10 +83,12 @@ class SettingsRepository @Inject constructor(
      * the vault is closed; so do the other saves and removals here that write settings and secrets.
      */
     suspend fun saveProvider(provider: ProviderConfig, apiKey: String?, network: NetworkSecretEdits = NetworkSecretEdits(), backupKeys: String? = null) {
-        val previous = store.data.first().providers.firstOrNull { it.id == provider.id }
+        val before = store.data.first()
+        val previous = before.providers.firstOrNull { it.id == provider.id }
         // Saved from the editor, where the user sees the address: that confirms it.
         val cleaned = provider.copy(network = NetworkSecretEdits.sanitize(provider.network), addressUnconfirmed = false)
         if (apiKey != null || backupKeys != null || network.writesSecrets(previous?.network, cleaned.network)) secrets.requireOpen()
+        ProxyPasswords.bind(secrets, before)
         store.updateData { s ->
             val providers = if (s.providers.any { it.id == provider.id }) {
                 s.providers.map { if (it.id == provider.id) cleaned else it }

@@ -105,10 +105,10 @@ private fun RulesList(state: ProjectRulesState, onBack: () -> Unit, onOpenLinux:
         if (state.suspended > 0) {
             item(key = "suspended") {
                 Banner(
-                    stringResource(R.string.chat_rules_suspended_banner),
+                    stringResource(if (state.restored) R.string.chat_rules_restored_banner else R.string.chat_rules_suspended_banner),
                     Tone.Caution,
                     Modifier.padding(bottom = Spacing.sm),
-                    title = stringResource(R.string.chat_rules_suspended_title),
+                    title = stringResource(if (state.restored) R.string.chat_rules_restored_title else R.string.chat_rules_suspended_title),
                 )
             }
         }
@@ -231,7 +231,7 @@ private fun RuleEditorSheet(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             if (draft.suspended) {
-                Banner(stringResource(R.string.chat_rules_suspended_editor), Tone.Caution)
+                Banner(stringResource(if (draft.restored) R.string.chat_rules_restored_editor else R.string.chat_rules_suspended_editor), Tone.Caution)
             }
             ProseField(
                 draft.name, { v -> onChange { copy(name = v.take(ProjectRule.MAX_NAME)) } },

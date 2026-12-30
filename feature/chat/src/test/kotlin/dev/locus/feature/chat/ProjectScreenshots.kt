@@ -195,6 +195,31 @@ class ProjectScreenshots : ScreenshotTest() {
         snap("project-rules-suspended", heightDp = 1200) { ProjectRulesRoute(garden.id, onBack = {}, onOpenLinux = {}, viewModel = vm) }
     }
 
+    /** After a restore: the rules that run a command wait for the user, the one that blocks goes on. */
+    @Test
+    fun rulesRestored() {
+        val (garden, _, _) = seed()
+        val vm = rulesVm(garden, listOf(ruff, tests).map { it.copy(suspended = true, restored = true) } + noPush)
+        snap("project-rules-restored", heightDp = 1200) { ProjectRulesRoute(garden.id, onBack = {}, onOpenLinux = {}, viewModel = vm) }
+    }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "+ar")
+    fun rulesRestoredArabic() {
+        val (garden, _, _) = seed()
+        val vm = rulesVm(garden, listOf(ruff, tests).map { it.copy(suspended = true, restored = true) } + noPush)
+        snap("project-rules-restored-arabic", heightDp = 1200) { ProjectRulesRoute(garden.id, onBack = {}, onOpenLinux = {}, viewModel = vm) }
+    }
+
+    @Test
+    fun ruleEditorRestored() {
+        val (garden, _, _) = seed()
+        val restored = ruff.copy(suspended = true, restored = true)
+        val vm = rulesVm(garden, listOf(restored))
+        vm.edit(restored)
+        snap("project-rule-editor-restored", heightDp = 1400) { ProjectRulesRoute(garden.id, onBack = {}, onOpenLinux = {}, viewModel = vm) }
+    }
+
     @Test
     fun ruleEditorAfterEdit() {
         val (garden, _, _) = seed()

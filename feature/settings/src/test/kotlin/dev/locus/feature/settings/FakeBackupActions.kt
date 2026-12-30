@@ -37,6 +37,9 @@ internal class FakeBackupActions : BackupActions {
     var verifyFailure: Exception? = null
 
     var restores = 0
+
+    /** What each restore was told about the backup's permissions. */
+    val restoredWithPermissions = mutableListOf<Boolean>()
     var restoreGate: CompletableDeferred<Unit>? = null
     var restoreFailure: Exception? = null
 
@@ -84,8 +87,9 @@ internal class FakeBackupActions : BackupActions {
         return MANIFEST
     }
 
-    override suspend fun restoreAndRestart() {
+    override suspend fun restoreAndRestart(withPermissions: Boolean) {
         restores++
+        restoredWithPermissions += withPermissions
         restoreGate?.await()
         restoreFailure?.let { throw it }
     }

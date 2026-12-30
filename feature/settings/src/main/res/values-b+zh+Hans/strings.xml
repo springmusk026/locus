@@ -593,6 +593,7 @@
     <string name="settings_network_no_proxy">不使用代理</string>
     <string name="settings_network_with_sign_in">需要登录</string>
     <string name="settings_network_no_sign_in">无需登录</string>
+    <string name="settings_network_password_needed">需要为此地址重新输入密码</string>
     <string name="settings_network_direct">模型提供商直接连接</string>
     <string name="settings_network_proxy_note">所有设为“默认”的模型提供商都会使用它。本机地址始终直接连接。集成、MCP 服务器和网页获取不会使用它。编辑提供商时，可在“网络”中选择“不使用代理”或其专属代理。</string>
     <string name="settings_network_certificates_section">受信任的证书</string>
@@ -695,6 +696,7 @@
     <string name="settings_pnet_username">用户名</string>
     <string name="settings_pnet_password_saved">密码（已保存，输入以替换）</string>
     <string name="settings_pnet_password">密码</string>
+    <string name="settings_pnet_password_needed">没有为此地址保存密码。请重新输入：Locus 只会把密码发送给保存密码时所用的代理。</string>
     <string name="settings_pnet_proxy_note">只有模型请求会使用此代理。本机地址（localhost、127.0.0.1）始终直接连接。</string>
     <string name="settings_pnet_certs_expired">已于 %1$s 过期</string>
     <string name="settings_pnet_certs_expires">将于 %1$s 到期</string>
@@ -841,6 +843,56 @@
     <string name="settings_backup_run_active_title">有任务正在运行</string>
     <string name="settings_backup_run_active_text">请先停止它，再恢复。</string>
     <string name="settings_backup_restore_confirm">恢复并重启</string>
+    <string name="settings_backup_allows_title">此备份允许以下操作而不询问</string>
+    <string name="settings_backup_allows_switch">同时恢复这些权限</string>
+    <string name="settings_backup_allows_switch_text">关闭时，已记住的回答、你添加的编程智能体、SSH 关联和默认代理不会恢复。规则、连接器工具以及会运行命令的连接器会等待你审核，任务保持关闭，直到你将其开启。备份中设为拒绝或询问的内容始终会恢复。</string>
+    <string name="settings_backup_allows_reviewer">安全审查器可以代你回答</string>
+    <string name="settings_backup_allows_automation">其他应用可以启动任务</string>
+    <string name="settings_backup_allows_telegram">Telegram 可以批准操作或启动任务</string>
+    <string name="settings_backup_allows_proxy">模型提供商使用的默认代理</string>
+    <plurals name="settings_backup_allows_tools">
+        <item quantity="other">%1$d 个工具设为“允许”</item>
+    </plurals>
+    <plurals name="settings_backup_allows_approvals">
+        <item quantity="other">%1$d 个已记住的回答</item>
+    </plurals>
+    <plurals name="settings_backup_allows_projects">
+        <item quantity="other">%1$d 个权限更宽松的项目</item>
+    </plurals>
+    <plurals name="settings_backup_allows_tasks">
+        <item quantity="other">%1$d 个自动运行的任务</item>
+    </plurals>
+    <plurals name="settings_backup_allows_rules">
+        <item quantity="other">%1$d 条会运行命令的项目规则</item>
+    </plurals>
+    <plurals name="settings_backup_allows_remotes">
+        <item quantity="other">%1$d 个在 SSH 主机上运行的项目</item>
+    </plurals>
+    <plurals name="settings_backup_allows_agents">
+        <item quantity="other">%1$d 个你添加的编程智能体</item>
+    </plurals>
+    <plurals name="settings_backup_allows_agent_instructions">
+        <item quantity="other">%1$d 个会把指令发送给编程智能体的项目</item>
+    </plurals>
+    <plurals name="settings_backup_allows_connector_tools">
+        <item quantity="other">%1$d 个已批准的连接器工具</item>
+    </plurals>
+    <plurals name="settings_backup_allows_folders">
+        <item quantity="other">%1$d 个已连接的文件夹</item>
+    </plurals>
+    <plurals name="settings_backup_allows_local_connectors">
+        <item quantity="other">%1$d 个在这部手机上运行命令的连接器</item>
+    </plurals>
+    <plurals name="settings_backup_allows_certificates">
+        <item quantity="other">%1$d 个受所有提供商信任的证书</item>
+    </plurals>
+    <string name="settings_backup_unknown_title">部分设置不会恢复</string>
+    <string name="settings_backup_unknown_text">此版本的 Locus 不认识这些设置，因此会将其略过。</string>
+    <string name="settings_backup_unreadable_title">备份中的设置不会恢复</string>
+    <string name="settings_backup_unreadable_text">Locus 无法读取这些设置。这部手机上的设置保持不变。</string>
+    <string name="settings_backup_signins_title">代理的登录信息不会恢复</string>
+    <string name="settings_backup_signins_text">Locus 目前无法打开这部手机上保存的密钥。恢复后，请重新输入每个代理的密码。</string>
+    <string name="settings_backup_unlock">解锁以备份已锁定的对话</string>
     <string name="settings_backup_restoring_title">正在恢复</string>
     <string name="settings_backup_restoring_subtitle">Locus 即将重启。</string>
     <string name="settings_backup_no_space_title">空间不足</string>

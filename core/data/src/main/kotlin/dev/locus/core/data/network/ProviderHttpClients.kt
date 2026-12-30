@@ -121,7 +121,8 @@ class ProviderHttpClients internal constructor(
     private val lock = Mutex()
 
     internal suspend fun clientFor(provider: ProviderConfig): ProviderClient {
-        val plan = NetworkPlan.resolve(provider, settings.data.first().network)
+        val current = settings.data.first()
+        val plan = NetworkPlan.resolve(provider, current.network)
         if (plan.isDirect || provider.format == ApiFormat.ON_DEVICE) {
             lock.withLock { cache.remove(provider.id)?.client?.close() }
             return ProviderClient(shared, emptyList())
@@ -129,7 +130,7 @@ class ProviderHttpClients internal constructor(
         val headers = HeaderValues(
             plan.headerNames.mapNotNull { name -> secrets.get(SecretStore.providerHeader(provider.id, name))?.let { name to it } }.toMap(),
         )
-        val proxyCredentials = plan.proxyScope?.let { readProxyCredentials(secrets.get(SecretStore.proxyCredentials(it))) }
+        val proxyCredentials = plan.proxy?.let { proxy -> plan.proxyScope?.let { ProxyPasswords.read(secrets, current, it, proxy) } }
         val secretValues = headers.values.values.toList() + listOfNotNull(proxyCredentials?.password)
         // The key carries a digest of the secret values, never the values themselves.
         val key = plan.toString() + digest(headers.values.entries.joinToString("\u0000") { "${it.key}=${it.value}" } + "\u0000" + proxyCredentials?.let { "${it.username}:${it.password}" })

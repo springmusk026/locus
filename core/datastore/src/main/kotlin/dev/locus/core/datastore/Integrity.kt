@@ -360,7 +360,7 @@ class SealedSettingsStore(
                 alerts.report(IntegrityAlert.Endpoints)
                 Checked(EndpointSeal.restricted(s), policyKnown)
             }
-            SealCheck.UNAVAILABLE -> Checked(EndpointSeal.restricted(s), known = false)
+            SealCheck.UNAVAILABLE -> Checked(EndpointSeal.restricted(s).copy(endpointsUnchecked = true), known = false)
         }
     }
 

@@ -124,7 +124,7 @@ When the check fails:
 
 A suspended rule does nothing. Project → Rules shows it with a caution mark and its full command or pattern, and the user resumes it after reading it. A rule the user deletes is gone. A deleted project's rules are dropped with its permissions.
 
-A restored backup's rules are taken as the user's own and resealed, like the rest of its permissions ([backup](backup.md)).
+After a restore, a rule that blocks a command goes on blocking. The rules that run a command are suspended until the user resumes them, unless "Also restore these permissions" was on ([backup](backup.md), "Permissions in a backup"). Rules and the rule's own page then say "Rules from a backup" rather than "changed outside Locus" (`ProjectRule.restored`, which is sealed). All of them are sealed with this phone's key.
 
 ## The prompt cache
 

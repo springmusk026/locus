@@ -33,6 +33,7 @@ import dev.locus.core.designsystem.Tone
 internal fun toolChangesBadge(pending: List<PendingTool>): String? = when {
     pending.isEmpty() -> null
     pending.all { it.change == PendingTool.Change.DUPLICATE } -> stringResource(R.string.library_toolchanges_badge_duplicate)
+    pending.any { it.restored } -> stringResource(R.string.library_toolchanges_badge_restored)
     pending.all { it.change == PendingTool.Change.NEW } -> pluralStringResource(R.plurals.library_toolchanges_badge_new, pending.size)
     else -> stringResource(R.string.library_toolchanges_badge_changed)
 }
@@ -53,6 +54,7 @@ private fun approvableSummary(pending: List<PendingTool>): String {
     val new = pending.count { it.change == PendingTool.Change.NEW }
     val changed = pending.size - new
     return when {
+        pending.any { it.restored } -> pluralStringResource(R.plurals.library_toolchanges_summary_restored, pending.size, pending.size)
         new == 0 -> pluralStringResource(R.plurals.library_toolchanges_summary_changed, changed, changed)
         changed == 0 -> pluralStringResource(R.plurals.library_toolchanges_summary_new, new, new)
         else -> stringResource(
@@ -63,11 +65,11 @@ private fun approvableSummary(pending: List<PendingTool>): String {
     }
 }
 
-/** The connector row's banner with Review changes. */
+/** The connector row's banner with Review changes, or Review tools after a restore. */
 @Composable
 internal fun ToolChangesBanner(pending: List<PendingTool>, onReview: () -> Unit) {
     Banner(toolChangesSummary(pending), Tone.Caution, title = toolChangesBadge(pending)) {
-        TextButton(onClick = onReview) { Text(stringResource(R.string.library_toolchanges_review)) }
+        TextButton(onClick = onReview) { Text(stringResource(if (pending.any { it.restored }) R.string.library_toolchanges_sheet_title_restored else R.string.library_toolchanges_review)) }
     }
 }
 
@@ -96,17 +98,18 @@ internal fun PartToolListBanner(part: McpListing.Partial) {
 
 /**
  * What changed in [server]'s tools since the user approved them, as diffs: each tool's description and
- * arguments, the old lines red, the new green. Approve lets new chats use them; chats already open keep
- * what they had (docs/design/mcp-connectors.md, "Tool pinning").
+ * arguments, the old lines red, the new green. Approve lets new chats use them, and chats
+ * already open keep what they had; after a restore it lets every chat use them (docs/design/mcp-connectors.md, "Tool pinning").
  */
 @Composable
 internal fun McpToolChangesSheet(server: String, pending: List<PendingTool>, onApprove: () -> Unit, onDismiss: () -> Unit) {
     // Approve sits under the diffs, not beside the title: it's read first, then decided.
     // A name listed twice is shown but can't be approved (McpToolPinStore.approve skips it).
     val approvable = pending.count { it.change != PendingTool.Change.DUPLICATE }
+    val restored = pending.any { it.restored }
     ConfirmSheet(
-        title = stringResource(R.string.library_toolchanges_sheet_title),
-        message = stringResource(R.string.library_toolchanges_sheet_body, server),
+        title = stringResource(if (restored) R.string.library_toolchanges_sheet_title_restored else R.string.library_toolchanges_sheet_title),
+        message = stringResource(if (restored) R.string.library_toolchanges_sheet_body_restored else R.string.library_toolchanges_sheet_body, server),
         confirmLabel = pluralStringResource(R.plurals.library_toolchanges_approve, approvable.coerceAtLeast(1)),
         dismissLabel = stringResource(R.string.library_action_not_now),
         tone = Tone.Caution,
@@ -135,7 +138,7 @@ private fun ToolChange(tool: PendingTool) {
             )
         }
         if (tool.change == PendingTool.Change.REVIEW) {
-            SupportingText(stringResource(R.string.library_toolchanges_record_changed))
+            SupportingText(stringResource(if (tool.restored) R.string.library_toolchanges_restored else R.string.library_toolchanges_record_changed))
         }
         if (tool.change == PendingTool.Change.DUPLICATE) {
             SupportingText(stringResource(R.string.library_toolchanges_duplicate))

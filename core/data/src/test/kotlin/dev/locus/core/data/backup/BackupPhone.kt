@@ -15,6 +15,7 @@ import dev.locus.core.agent.home.AgentHome
 import dev.locus.core.agent.home.ConnectorSeal
 import dev.locus.core.agent.home.InstructionSeal
 import dev.locus.core.data.integrity.PolicyIntegrity
+import dev.locus.core.data.network.NetworkSettingsRepository
 import dev.locus.core.data.tasks.TaskRepository
 import dev.locus.core.data.tasks.TaskWork
 import dev.locus.core.database.DatabaseBackup
@@ -136,15 +137,20 @@ internal class BackupPhone(
     @Volatile private var staging = false
 
     private var left: PhoneDisk? = null
-    private lateinit var room: RoomFile
+    lateinit var room: RoomFile
+        private set
     private val work = Schedules(FakeTaskWork(), disk.scheduled)
     private val autoData = InMemoryDataStore(disk.auto)
     val auto = AutoBackupStore(CountedSettings(autoData))
     private val alerts = IntegrityAlerts()
-    private lateinit var settings: DataStore<AppSettings>
-    private lateinit var vault: SecretStore
-    private lateinit var home: AgentHome
-    private lateinit var tasks: TaskRepository
+    lateinit var settings: DataStore<AppSettings>
+        private set
+    lateinit var vault: SecretStore
+        private set
+    lateinit var home: AgentHome
+        private set
+    lateinit var tasks: TaskRepository
+        private set
     private lateinit var integrity: PolicyIntegrity
     lateinit var manager: BackupManager
         private set
@@ -186,6 +192,7 @@ internal class BackupPhone(
         tasks = TaskRepository(room.daos.scheduledTaskDao, room.daos.triggerEventDao, work, vault)
         manager = BackupManager(
             context, room.backup, vault, { idle.runner }, { tasks }, scope, integrity, CountedProjects(room.daos.projectDao), BackupReminder(auto),
+            NetworkSettingsRepository(context, settings, vault),
         )
         val field = BackupManager::class.java.getDeclaredField("pending").apply { isAccessible = true }
         field.set(manager, (field.get(manager) as PendingRestore).counted())
@@ -243,11 +250,11 @@ internal class BackupPhone(
         return manager.verify(Uri.fromFile(file), pw) { _, _ -> if (pieces++ % 40 == 0) steps.moment("backup unpacked") }
     }
 
-    /** Restore pressed in the preview, without the restart at its end. */
-    suspend fun confirm() {
+    /** Restore pressed in the preview, without the restart at its end. [withPermissions]: "Also restore these permissions" is on. */
+    suspend fun confirm(withPermissions: Boolean = false) {
         staging = true
         try {
-            manager.confirmRestore()
+            manager.confirmRestore(withPermissions)
         } finally {
             staging = false
         }

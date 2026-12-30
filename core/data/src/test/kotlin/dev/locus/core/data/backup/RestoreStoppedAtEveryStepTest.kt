@@ -71,7 +71,7 @@ class RestoreStoppedAtEveryStepTest {
     private val confirmed by lazy {
         on(bobs.copy()) {
             it.check(backup)
-            it.confirm()
+            it.confirm(withPermissions = true)
             it.end()
         }
     }
@@ -110,7 +110,7 @@ class RestoreStoppedAtEveryStepTest {
                 steps.arm()
                 val result = phone.asked {
                     check(backup)
-                    confirm()
+                    confirm(withPermissions = true)
                     confirmed = true
                 }
                 alive = steps.alive
