@@ -628,7 +628,7 @@ fun LocusTopBar(
         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background, scrolledContainerColor = MaterialTheme.colorScheme.background),
         navigationIcon = { if (onBack != null) IconButton(onClick = onBack) { Icon(backIcon, contentDescription = backLabel ?: stringResource(R.string.common_back)) } },
         title = {
-            Column {
+            Column(if (onBack == null) Modifier.reachUnderActions() else Modifier) {
                 Text(
                     title,
                     Modifier.semantics {
@@ -645,6 +645,17 @@ fun LocusTopBar(
         },
         actions = actions,
     )
+}
+
+/**
+ * Lets a top bar's title without a back button run on under the empty edge of the first action button, 8dp of it. Material
+ * 3 1.5 takes the title's own inset off its width, which wraps Home's status line on a 360dp phone; before, the text had
+ * this room.
+ */
+private fun Modifier.reachUnderActions(): Modifier = layout { measurable, constraints ->
+    val reach = if (constraints.hasBoundedWidth) Spacing.sm.roundToPx() else 0
+    val title = measurable.measure(constraints.copy(maxWidth = constraints.maxWidth + reach))
+    layout(title.width.coerceAtMost(constraints.maxWidth), title.height) { title.placeRelative(0, 0) }
 }
 
 // ---------------------------------------------------------------------------------------------
