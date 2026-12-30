@@ -1,5 +1,6 @@
 package dev.locus.feature.settings
 
+import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
@@ -83,7 +84,7 @@ internal fun languageSummaryText(tags: String): String =
  * The language of the app, on Android 13 and later, where an app has its own; below that Locus follows the phone and there
  * is no row. Android keeps the choice, and changing it recreates the screen, which reads it again here.
  */
-@RequiresApi(33)
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 @Composable
 internal fun LanguageRow() {
     val context = LocalContext.current
