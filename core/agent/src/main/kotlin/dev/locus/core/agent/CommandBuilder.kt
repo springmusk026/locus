@@ -17,6 +17,12 @@ internal class SimpleCommand(
 ) {
     private val bodies = mutableListOf<String?>()
 
+    /** The `$(…)` and the like in its words and redirections: the group each one's commands are in. */
+    var substitutions: List<ShellGroup> = emptyList()
+        private set
+
+    fun holding(groups: List<ShellGroup>) = apply { substitutions = groups }
+
     /** Adds the body of one of its here-documents ([HereBody.program]: null when the shell expands it). */
     fun hereDoc(body: String?) {
         bodies += body
@@ -54,6 +60,9 @@ internal class CommandBuilder(var group: ShellGroup? = null) {
 
     private var words = mutableListOf<String>()
     private var redirects = mutableListOf<String>()
+
+    /** The groups of the substitutions read into the current command. */
+    val substitutions = mutableListOf<ShellGroup>()
 
     /** After `<<`: the next word is a here-document's delimiter. */
     fun expectsDelimiter(c: Char): Boolean = hereTabs != null && !inWord && ShellWords.delimiterChar(c)
@@ -137,7 +146,8 @@ internal class CommandBuilder(var group: ShellGroup? = null) {
     private fun finish() {
         redirectNext = false
         hereTabs = null
-        if (words.isNotEmpty() || redirects.isNotEmpty() || inputs > 0) commands += SimpleCommand(words, redirects, inputs, writes, braces.expands, group)
+        if (words.isNotEmpty() || redirects.isNotEmpty() || inputs > 0) commands += SimpleCommand(words, redirects, inputs, writes, braces.expands, group).holding(substitutions.toList())
+        substitutions.clear()
         words = mutableListOf()
         redirects = mutableListOf()
         inputs = 0

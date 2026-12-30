@@ -236,11 +236,14 @@ class FilesFromOutsideTest {
             run("cat x.txt", cwd = "/workspace/downloads"), run("sort < downloads/x.txt"), run("node build.js --in=downloads/x.txt"), run("sh -c 'cat downloads/x.txt'"), run("cat \"downloads/x.txt"),
             run("true; (cat 'downloads/x.txt' | head)"), run("cat bulk/a.txt"), run("grep -r tag bulk"),
             run("bash -lc 'cat downloads/x.txt'"), run("fish --command='cat downloads/x.txt'"), run("(cd src && ls); cat downloads/x.txt"), run("(cd downloads; (cd in); cat x.txt)"),
-            run("pushd src && popd && cat downloads/x.txt"), run("pushd downloads && cat x.txt"), run("pushd downloads; pushd ../src; pushd; cat x.txt"),
+            run("pushd src && popd && cat downloads/x.txt"), run("pushd downloads && cat x.txt"), run("pushd downloads; pushd /workspace/src; pushd; cat x.txt"),
             // The folder isn't known: also from where the command starts.
             run("cd src; cd \"${'$'}DIR\"; cat downloads/x.txt"), run("a=${'$'}(cat downloads/x.txt); cd src"), run("popd +1; cat downloads/x.txt"),
-            // Too many words to look each up.
-            run("cat \"" + (1..300).joinToString(" ") { "word$it" }),
+            // `/bin/sh` has no pushd and popd, and bash may refuse them: also from where the command would be then.
+            run("pushd downloads; popd; cat x.txt"), run("pushd src; cd ../downloads; popd; cat x.txt"), run("pushd -n downloads; popd; cat x.txt"),
+            run("cd downloads && echo ${'$'}(cat x.txt)"), run("(cd downloads; echo `cat x.txt`)"), run("cd downloads; echo ${'$'}(echo ${'$'}(cat x.txt))"),
+            // Many words, one of them the file.
+            run("cat \"" + (1..300).joinToString(" ") { "word$it" } + " downloads/x.txt"),
         )
         naming.forEachIndexed { i, command ->
             val c = chat("c", command, write("w$i.md", page))
@@ -251,7 +254,7 @@ class FilesFromOutsideTest {
         assertEquals("a file written after reading a file sent by the connector docs", origin("w0.md")?.label)
         File(ws.base, "mine.txt").writeText("mine")
         listOf(run("npm test"), run("cat mine.txt"), run("echo downloads/x.txt"), run("cat x.txt"), run("ls ..", cwd = "downloads"),
-            run("(cd downloads && ls); cat x.txt"), run("pushd downloads; popd; cat x.txt"), run("bash -lc 'cat mine.txt'"), run("cat \"mine.txt and x.txt"),
+            run("(cd downloads && ls); cat x.txt"), run("cat \"" + (1..300).joinToString(" ") { "word$it" }), run("cd downloads && echo ${'$'}(cat ../x.txt)"), run("bash -lc 'cat mine.txt'"), run("cat \"mine.txt and x.txt"),
         ).forEachIndexed { i, command ->
             chat("d", command, write("d$i.md", "mine"))
             assertNull(origin("d$i.md"), "$command")

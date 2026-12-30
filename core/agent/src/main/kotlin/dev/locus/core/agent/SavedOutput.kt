@@ -92,8 +92,11 @@ fun interface OutputSpill {
     suspend fun named(command: String, cwd: String?): String? = null
 }
 
-/** The most names in one command that [WorkspaceOutputSpill.named] looks up. */
+/** The most names in one command that [WorkspaceOutputSpill.named] looks up on disk, where a link may lead elsewhere. */
 private const val MAX_NAMED = 200
+
+/** The longest path Linux takes. */
+private const val MAX_PATH = 4096
 
 /** The [OutputSpill.named] files of a [toolName] call with [args]; null for anything but a run_command. */
 internal suspend fun OutputSpill.namedBy(toolName: String, args: JsonObject?): String? =
@@ -136,10 +139,11 @@ class WorkspaceOutputSpill(
     }
 
     override suspend fun named(command: String, cwd: String?): String? = withContext(Dispatchers.IO) {
-        val names = LocalOutput.named(command, cwd)
-        // Too many to look each up: as if one of them had a record.
-        val origins = if (names.size > MAX_NAMED) listOf(FileOrigin(FileOrigin.Kind.UNKNOWN)) else names.flatMap { path ->
-            val key = runCatching { workspace.originKey(workspace.resolve(path.removePrefix(WorkspacePaths.WORKSPACE).ifEmpty { "." })) }.getOrNull()
+        val root = workspace.originKey(workspace.root).let { if (it == ".") "" else "$it/" }
+        val names = LocalOutput.named(command, cwd).filter { it.length <= MAX_PATH }.map { it.removePrefix(WorkspacePaths.WORKSPACE).trimStart('/') }
+        val origins = names.flatMapIndexed { i, path ->
+            // The names after the first ones as they are written.
+            val key = if (i >= MAX_NAMED) root + path else runCatching { workspace.originKey(workspace.resolve(path.ifEmpty { "." })) }.getOrNull()
             // A folder's own record is under its name with a "/".
             key?.let { listOfNotNull(workspace.origins.of(it), workspace.origins.of("$it/")) }.orEmpty()
         }

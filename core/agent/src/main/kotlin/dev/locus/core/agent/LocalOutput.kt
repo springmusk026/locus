@@ -51,7 +51,7 @@ internal object LocalOutput {
             val words = c.words.dropWhile { ASSIGNMENT.matches(it) || it in KEYWORDS }
             val name = words.firstOrNull()?.substringAfterLast('/')
             val args = words.drop(1)
-            val at = folders.at(c.group, name, args)
+            val at = folders.at(c, name, args)
             ((if (name in PRINTERS) emptyList() else c.words) + c.redirects).forEach { word -> at.forEach { see(word, it) } }
             if (depth < MAX_DEPTH) inner(name, args).forEach { walk(it, at, depth + 1, see) }
         }
@@ -77,7 +77,7 @@ internal object LocalOutput {
             val name = words.firstOrNull()?.substringAfterLast('/')
             // echo and printf print their words; they read no file.
             val args = if (name in PRINTERS) emptyList() else words.drop(1)
-            val at = folders.at(c.group, name, args)
+            val at = folders.at(c, name, args)
             val read = (c.words.take(c.words.size - words.size) + args).flatMap(::values) + c.redirects
             at.any { cwd -> WorkspacePaths.under(cwd, WorkspacePaths.OUTSIDE) || name == "git" && gitElsewhere(cwd, args) || read.any { WorkspacePaths.outside(it, cwd) } } ||
                 depth < MAX_DEPTH && inner(name, args).any { readsOutside(it, at, depth + 1) }
