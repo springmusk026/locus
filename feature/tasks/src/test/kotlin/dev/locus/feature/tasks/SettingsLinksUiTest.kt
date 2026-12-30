@@ -30,7 +30,7 @@ import org.robolectric.annotation.Config
 import java.time.ZoneId
 import kotlin.test.assertEquals
 
-/** Notes in Tasks that name a settings page link to it (#901), spoken as "Settings, Phone". */
+/** Notes in Tasks that name a settings page link to it (#901), spoken as "Settings, Phone and automation". */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class SettingsLinksUiTest {
@@ -64,14 +64,14 @@ class SettingsLinksUiTest {
     @Test
     fun `without exact timing the reminders note opens the Phone page`() {
         showReminders(exact = false)
-        compose.onNodeWithContentDescription("Settings, Phone").performClick()
+        compose.onNodeWithContentDescription("Settings, Phone and automation").performClick()
         assertEquals(listOf(SettingsDestination.Phone), opened)
     }
 
     @Test
     fun `with exact timing there is nothing to link`() {
         showReminders(exact = true)
-        assertEquals(0, compose.onAllNodesWithContentDescription("Settings, Phone").fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithContentDescription("Settings, Phone and automation").fetchSemanticsNodes().size)
     }
 
     private fun showDelivery(error: String) = show {

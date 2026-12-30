@@ -111,7 +111,7 @@ object AutomationAccess {
     ): AccessDecision = when {
         !permissionIsOurs -> AccessDecision.Refuse("Another app has defined Locus's automation permission, so Locus won't take requests until that app is removed.")
         caller.packageName == ownPackage -> AccessDecision.Refuse("Locus doesn't take automation requests from itself.")
-        remembered == false -> AccessDecision.Refuse("You chose never to let ${caller.shown} start Locus tasks (Settings → Automation).")
+        remembered == false -> AccessDecision.Refuse("You chose never to let ${caller.shown} start Locus tasks (Settings → Phone and automation → Automation).")
         !enabled -> AccessDecision.Off
         caller.verified && (remembered == true || holdsPermission) -> AccessDecision.Run
         else -> AccessDecision.Confirm

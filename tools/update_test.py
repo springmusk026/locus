@@ -80,7 +80,7 @@ def check_note_and_file(phone):
 def open_backup_page(phone):
     phone.home()
     phone.tap("^Settings$")
-    phone.tap("^Backup & restore$", 60, scroll=True)
+    phone.tap("^Backup (&|and) restore$", 60, scroll=True)  # "&" up to 0.6
     phone.wait("^Back up now$")
 
 
@@ -126,8 +126,8 @@ def check_backup(phone, old_name):
 
 def open_appearance(phone):
     phone.tap("^Settings$")
-    phone.tap("^Appearance$", 60, scroll=True)
-    phone.wait("^System default$")
+    phone.tap("^Appearance( and language)?$", 60, scroll=True)  # the short name up to 0.6
+    phone.wait("^Pure black$")
 
 
 def check_dark(phone):

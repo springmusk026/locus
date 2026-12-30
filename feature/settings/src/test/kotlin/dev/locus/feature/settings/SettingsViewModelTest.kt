@@ -123,6 +123,32 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun `Change model saves a provider's model for new chats, and leaves its key and the rest alone`() = runTest {
+        val f = fixture()
+        f.vm.saveProvider(anthropic, "KEY-A")
+        f.vm.saveProvider(openAi, "KEY-B")
+        val said = mutableListOf<dev.locus.core.designsystem.UiText?>()
+        f.vm.useForNewChats("b", "gpt-next", 400_000) { said += it }.join()
+        val s = f.vm.state { rows -> rows.providers.any { it.config.model == "gpt-next" } }
+        assertEquals(openAi.copy(model = "gpt-next", contextWindow = 400_000), s.providers.single { it.isDefault }.config)
+        assertTrue(s.providers.all { it.hasKey })
+        assertEquals(listOf<dev.locus.core.designsystem.UiText?>(null), said)
+    }
+
+    /** Its address isn't seen there, so choosing it must not be what confirms it: a key would go to that address. */
+    @Test
+    fun `Change model doesn't confirm an address that was changed outside Locus`() = runTest {
+        val changed = openAi.copy(baseUrl = "https://elsewhere.test/v1", addressUnconfirmed = true)
+        val f = fixture(AppSettings(providers = listOf(anthropic, changed), defaultProviderId = "a"))
+        val said = mutableListOf<dev.locus.core.designsystem.UiText?>()
+        f.vm.useForNewChats("b", "gpt-next", null) { said += it }.join()
+        val s = f.vm.state { it.providers.size == 2 }
+        assertEquals("a", s.providers.single { it.isDefault }.config.id)
+        assertEquals(changed, s.providers.last().config)
+        assertTrue(said.single() != null, "and says it wasn't saved")
+    }
+
+    @Test
     fun `listing models with a blank key uses the saved one, a typed key wins`() = runTest {
         val f = fixture()
         f.vm.saveProvider(openAi, "SAVED")

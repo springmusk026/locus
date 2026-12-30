@@ -22,13 +22,11 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.BrandLogo
-import dev.locus.core.designsystem.CardGroup
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.ContinueWithChatGptButton
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.IconTile
-import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
@@ -93,34 +91,38 @@ internal fun ChatGptAccountSection(providerId: String, signedIn: Boolean, email:
     PlanNotOfferedNote(actions.planOffered, signedIn)
     if (signedIn) {
         // The account and what can be done with it, in one card.
-        CardGroup {
-            ListRow(
-                title = email ?: stringResource(R.string.settings_chatgpt_account),
-                subtitle = stringResource(R.string.settings_chatgpt_using_plan),
-                titleMaxLines = 2,
-                subtitleMaxLines = 2,
-                leading = { LogoTile(BrandLogo.OpenAI, size = IconSize.tile) },
-                // Under the text, so the address has the row's whole width.
-                meta = { StatusPill(stringResource(R.string.settings_chatgpt_signed_in), Tone.Live) },
-            )
-            GroupDivider(inset = Insets.iconRow)
-            ListRow(
-                title = stringResource(R.string.settings_chatgpt_manage_usage),
-                subtitle = stringResource(R.string.settings_chatgpt_manage_usage_subtitle),
-                subtitleMaxLines = 2,
-                onClick = { uriHandler.openUri(ChatGptErrors.USAGE_URL) },
-                leading = { IconTile(LocusIcons.Gauge) },
-                trailing = { RowChevron() },
-            )
-            GroupDivider(inset = Insets.iconRow)
-            ListRow(
-                title = stringResource(R.string.settings_chatgpt_sign_out),
-                subtitle = stringResource(R.string.settings_chatgpt_sign_out_subtitle),
-                subtitleMaxLines = 2,
-                onClick = { confirmSignOut = true },
-                enabled = !busy,
-                leading = { IconTile(LocusIcons.Close) },
-            )
+        JoinedList {
+            piece {
+                ListRow(
+                    title = email ?: stringResource(R.string.settings_chatgpt_account),
+                    subtitle = stringResource(R.string.settings_chatgpt_using_plan),
+                    titleMaxLines = 2,
+                    subtitleMaxLines = 2,
+                    leading = { LogoTile(BrandLogo.OpenAI, size = IconSize.tile) },
+                    // Under the text, so the address has the row's whole width.
+                    meta = { StatusPill(stringResource(R.string.settings_chatgpt_signed_in), Tone.Live) },
+                )
+            }
+            piece {
+                ListRow(
+                    title = stringResource(R.string.settings_chatgpt_manage_usage),
+                    subtitle = stringResource(R.string.settings_chatgpt_manage_usage_subtitle),
+                    subtitleMaxLines = 2,
+                    onClick = { uriHandler.openUri(ChatGptErrors.USAGE_URL) },
+                    leading = { IconTile(LocusIcons.Gauge) },
+                    trailing = { RowChevron() },
+                )
+            }
+            piece {
+                ListRow(
+                    title = stringResource(R.string.settings_chatgpt_sign_out),
+                    subtitle = stringResource(R.string.settings_chatgpt_sign_out_subtitle),
+                    subtitleMaxLines = 2,
+                    onClick = { confirmSignOut = true },
+                    enabled = !busy,
+                    leading = { IconTile(LocusIcons.Close) },
+                )
+            }
         }
     } else if (actions.planOffered) {
         SupportingText(

@@ -242,17 +242,17 @@ internal fun minutesLabel(resources: Resources, minutes: Int): String =
 // Settings pages
 // ---------------------------------------------------------------------------------------------
 
-/** The page's name parts after "Settings", as the hub's rows name them ([SettingsDestination.path] in English). */
+/** The page's name parts after "Settings", as Settings titles them from the hub down (`SettingsPagesTest` compares; [SettingsDestination.path] in English). */
 fun SettingsDestination.pathRes(): List<Int> = when (this) {
     SettingsDestination.Models -> listOf(R.string.designsystem_settings_models)
     SettingsDestination.OnDeviceModels -> listOf(R.string.designsystem_settings_models, R.string.designsystem_settings_on_device_models)
-    SettingsDestination.Extras -> listOf(R.string.designsystem_settings_extras)
-    SettingsDestination.Network -> listOf(R.string.designsystem_settings_network)
+    SettingsDestination.Extras -> listOf(R.string.designsystem_settings_models, R.string.designsystem_settings_extras)
+    SettingsDestination.Network -> listOf(R.string.designsystem_settings_models, R.string.designsystem_settings_network)
     SettingsDestination.Agent -> listOf(R.string.designsystem_settings_agent)
     SettingsDestination.Permissions -> listOf(R.string.designsystem_settings_permissions)
     SettingsDestination.Battery -> listOf(R.string.designsystem_settings_battery)
     SettingsDestination.Voice -> listOf(R.string.designsystem_settings_voice)
-    SettingsDestination.Automation -> listOf(R.string.designsystem_settings_automation)
+    SettingsDestination.Automation -> listOf(R.string.designsystem_settings_phone, R.string.designsystem_settings_automation)
     SettingsDestination.Phone -> listOf(R.string.designsystem_settings_phone)
     SettingsDestination.Integrations -> listOf(R.string.designsystem_settings_integrations)
     SettingsDestination.Ssh -> listOf(R.string.designsystem_settings_ssh)

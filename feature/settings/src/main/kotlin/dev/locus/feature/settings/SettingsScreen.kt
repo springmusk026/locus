@@ -1,8 +1,11 @@
 package dev.locus.feature.settings
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -11,6 +14,8 @@ import dev.locus.core.agent.integrations.Integration
 import dev.locus.core.data.network.NetworkSecretEdits
 import dev.locus.core.designsystem.PredictivePages
 import dev.locus.core.designsystem.rememberPredictivePages
+import dev.locus.core.designsystem.rememberTypedSecret
+import dev.locus.core.model.AppearanceSettings
 import dev.locus.core.model.ProviderConfig
 import dev.locus.core.model.ReviewerMode
 import dev.locus.core.model.HelperPrompt
@@ -47,6 +52,8 @@ fun SettingsRoute(
     viewModel: SettingsViewModel = hiltViewModel(),
     /** Settings → Models → a provider → Test connection. */
     connectionTestModel: ConnectionTestViewModel = hiltViewModel(),
+    appearanceModel: AppearanceViewModel = hiltViewModel(),
+    updatesModel: UpdatesViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val feedback = dev.locus.core.designsystem.Locus.feedback
@@ -59,11 +66,17 @@ fun SettingsRoute(
     androidx.compose.runtime.LaunchedEffect(viewModel) {
         viewModel.failedRemovals.collect { feedback.show(it.asString(resources), dev.locus.core.designsystem.Tone.Critical) }
     }
+    val appearance by appearanceModel.appearance.collectAsStateWithLifecycle()
+    val updates by updatesModel.uiState.collectAsStateWithLifecycle()
     val requestedDraft by viewModel.requestedDraft.collectAsStateWithLifecycle()
     val pickerModels by viewModel.pickerModels.collectAsStateWithLifecycle()
     val connectionTests by connectionTestModel.state.collectAsStateWithLifecycle()
     SettingsScreen(
         state = state,
+        updates = updates,
+        appearance = appearance,
+        onAppearance = { appearanceModel.update(it) },
+        onSetDefaultModel = { id, model, window, done -> viewModel.useForNewChats(id, model, window, done) },
         pickerModels = pickerModels,
         pickerActions = viewModel.pickerActions,
         connectionTests = connectionTests,
@@ -136,60 +149,6 @@ fun SettingsRoute(
     )
 }
 
-/** The pages inside Settings. Every [SettingsDestination] is one of them, by the same name. */
-internal enum class SettingsPage { Hub, Models, Extras, Agent, Permissions, Integrations, Ssh, Logins, Network, Battery, Voice, Automation, Phone, Backup, ImportChats, About, Privacy, Diagnostics, SelfTest, Storage, Appearance }
-
-/**
- * The page a link to [destination] opens; the hub for none. On-device models is a screen of its own
- * (the app routes links to it there), so a Settings route that names it opens Models, its parent.
- */
-internal fun settingsPageFor(destination: SettingsDestination?): SettingsPage = when (destination) {
-    null -> SettingsPage.Hub
-    SettingsDestination.OnDeviceModels -> SettingsPage.Models
-    else -> SettingsPage.entries.firstOrNull { it.name == destination.name } ?: SettingsPage.Hub
-}
-
-/**
- * Where back goes from [page] when Settings opened on [start]: null leaves Settings. A page a link
- * opened goes back to the link's screen, not to a hub the user never saw; Diagnostics and the privacy
- * map go back to About, and Self-test and Storage to Diagnostics, where they're opened from. Used when
- * [SettingsTrail] has nothing before the page.
- */
-internal fun settingsBack(page: SettingsPage, start: SettingsPage): SettingsPage? = when {
-    page == SettingsPage.Hub || page == start -> null
-    page == SettingsPage.Diagnostics || page == SettingsPage.Privacy -> SettingsPage.About
-    page == SettingsPage.SelfTest || page == SettingsPage.Storage -> SettingsPage.Diagnostics
-    page == SettingsPage.ImportChats -> SettingsPage.Backup
-    else -> SettingsPage.Hub
-}
-
-/**
- * The pages opened inside Settings, oldest first, so back returns to the page a row was tapped on (the
- * privacy map's rows open other pages, and back from them comes back to the map).
- */
-internal object SettingsTrail {
-    /** [trail] with [page] opened. A page already on it cuts the trail back to it, so it never loops. */
-    fun open(trail: List<SettingsPage>, page: SettingsPage): List<SettingsPage> {
-        val at = trail.indexOf(page)
-        return if (at >= 0) trail.subList(0, at + 1) else trail + page
-    }
-
-    /** The trail after back, or null when back leaves Settings. Settings opened on [start]. */
-    fun back(trail: List<SettingsPage>, start: SettingsPage): List<SettingsPage>? =
-        if (trail.size > 1) trail.dropLast(1) else settingsBack(trail.last(), start)?.let(::listOf)
-
-    /** How deep [page] is, for which way the pages move: its place on the [trail]; back leads [under] it, and a page left is over it. */
-    fun depth(trail: List<SettingsPage>, under: List<SettingsPage>?, page: SettingsPage): Int = when {
-        page in trail -> trail.indexOf(page)
-        page == under?.last() -> -1
-        else -> trail.size
-    }
-
-    fun save(trail: List<SettingsPage>): String = trail.joinToString(",") { it.name }
-
-    fun restore(saved: String): List<SettingsPage> = saved.split(',').mapNotNull { n -> SettingsPage.entries.firstOrNull { it.name == n } }
-}
-
 @Composable
 internal fun SettingsScreen(
     state: SettingsUiState,
@@ -197,6 +156,13 @@ internal fun SettingsScreen(
     privacyUrl: String = "",
     onBack: () -> Unit,
     initialPage: SettingsDestination? = null,
+    /** Where this copy's updates come from, for what the search finds. */
+    updates: UpdatesUiState = UpdatesUiState(),
+    /** The look, for the hub's theme choice; null until it's read. */
+    appearance: AppearanceSettings? = null,
+    onAppearance: (transform: (AppearanceSettings) -> AppearanceSettings) -> Unit = {},
+    /** The hub's Change model: the provider's id, the model and its context window. */
+    onSetDefaultModel: SetDefaultModel = { _, _, _, _ -> },
     onOpenConnectors: () -> Unit,
     onUseMcpTemplate: (String) -> Unit = {},
     onSetUseMcp: (String, Boolean) -> Unit = { _, _ -> },
@@ -260,15 +226,48 @@ internal fun SettingsScreen(
     var saved by rememberSaveable { mutableStateOf(SettingsTrail.save(listOf(start))) }
     val trail = SettingsTrail.restore(saved).ifEmpty { listOf(start) }
     val page = trail.last()
-    val open = { to: SettingsPage -> saved = SettingsTrail.save(SettingsTrail.open(trail, to)) }
+    // The setting a link or a search hit is about, until it was shown: once, when its page opens. Saved, so a rotation doesn't
+    // show it again, nor lose it while its page loads. Going anywhere else ends it.
+    var wanted by rememberSaveable { mutableStateOf(settingFor(initialPage)?.anchor) }
+    fun targetOf(anchor: String?) = anchor?.let { SettingTarget(it) { wanted = null } }
+    var target by remember { mutableStateOf(targetOf(wanted)) }
+    fun aim(anchor: String?) { wanted = anchor; target = targetOf(anchor) }
+    // A provider whose form opens with Models and network, from the hub's "has no key"; empty for the list of new ones.
+    var openProvider by remember { mutableStateOf<String?>(null) }
+    // In memory only: a search isn't kept anywhere, not even in saved state.
+    var query by rememberTypedSecret("settings-search")
+    fun show(to: SettingsPage, anchor: String? = null) {
+        aim(anchor)
+        openProvider = null
+        saved = SettingsTrail.save(SettingsTrail.open(trail, to))
+    }
+    val open = { to: SettingsPage -> show(to) }
     val under = SettingsTrail.back(trail, start)
-    val back = { if (under == null) onBack() else saved = SettingsTrail.save(under) } // a page's own back arrow, and the gesture
+    val back = { // a page's own back arrow, and the gesture
+        aim(null)
+        if (under == null) onBack() else saved = SettingsTrail.save(under)
+    }
 
     // When back leaves Settings there's no page under this one, and the app's own (Nav3) predictive pop takes the gesture.
     val transition = rememberPredictivePages(page, previous = under?.last(), onBack = back)
+    // Here and not in the hub, which is still there while a hit's page moves in: back then leaves that page.
+    BackHandler(page == SettingsPage.Hub && query.isNotEmpty()) { query = "" }
     PredictivePages(transition, page, depth = { SettingsTrail.depth(trail, under, it) }, label = "settings-page") { current ->
-        when (current) {
-            SettingsPage.Hub -> SettingsHub(state, onBack = onBack, onOpen = open)
+        CompositionLocalProvider(LocalSettingTarget provides target.takeIf { current == page }) { when (current) {
+            SettingsPage.Hub -> SettingsHub(
+                state, onBack = onBack, onOpen = open,
+                actions = HubActions(
+                    onFound = { show(it.page, it.anchor) },
+                    onTheme = { theme -> onAppearance { it.copy(theme = theme) } },
+                    onProvider = { id -> show(SettingsPage.Models); openProvider = id.orEmpty() },
+                    onDefaultModel = onSetDefaultModel,
+                    onListModels = onListModels,
+                ),
+                query = query,
+                onQuery = { query = it },
+                appearance = appearance,
+                notHere = settingsNotHere(state, privacyUrl, updates),
+            )
             SettingsPage.Models -> ModelsSettings(
                 state, onBack = back,
                 onSaveProvider = onSaveProvider, onDeleteProvider = onDeleteProvider, onSetDefault = onSetDefault,
@@ -279,6 +278,8 @@ internal fun SettingsScreen(
                 onOpenOnDeviceModels = onOpenOnDeviceModels,
                 onApproveDraft = onApproveDraft,
                 onDiscardDraft = onDiscardDraft,
+                onOpen = open,
+                openProvider = openProvider,
                 openDraft = openDraft,
                 onDraftOpened = onDraftOpened,
                 pickerModels = pickerModels,
@@ -311,8 +312,7 @@ internal fun SettingsScreen(
             SettingsPage.Network -> NetworkRoute(onBack = back)
             SettingsPage.Battery -> BatteryRoute(onBack = back)
             SettingsPage.Voice -> VoiceRoute(onBack = back, onOpenModels = { open(SettingsPage.Models) })
-            SettingsPage.Appearance -> AppearanceRoute(onBack = back)
-            SettingsPage.Automation -> AutomationRoute(onBack = back)
+            SettingsPage.Appearance -> AppearancePage(appearance, onBack = back, onChange = onAppearance)
             SettingsPage.Phone -> PhoneRoute(onBack = back)
             SettingsPage.Backup -> BackupRoute(onBack = back, onSuggestMemories = onSuggestMemories)
             SettingsPage.ImportChats -> ImportChatsRoute(onBack = back, onSuggestMemories = onSuggestMemories)
@@ -344,6 +344,6 @@ internal fun SettingsScreen(
                 onOpenModels = onOpenOnDeviceModels,
                 onOpenLinux = onOpenLinux,
             )
-        }
+        } }
     }
 }

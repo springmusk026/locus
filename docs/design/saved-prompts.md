@@ -136,7 +136,7 @@ The clipboard is read only when the user picks a prompt that uses `{{clipboard}}
 
 `{{date}}` and `{{time}}` are text the user inserts into their own message, so they read the way the user does, not the English that model-facing text keeps (docs/design/localization.md, "What stays English"):
 
-- the date is Java's full localized date in the language Locus is shown in (the phone's, unless Settings → Language picks another): "Saturday, November 21, 2026", "sábado, 21 de noviembre de 2026", "2026年11月21日星期六";
+- the date is Java's full localized date in the language Locus is shown in (the phone's, unless Settings → Appearance and language picks another): "Saturday, November 21, 2026", "sábado, 21 de noviembre de 2026", "2026年11月21日星期六";
 - the time follows the phone's 12- or 24-hour setting (`DateFormat.getTimeFormat`);
 - both use the phone's time zone.
 

@@ -78,7 +78,7 @@
 
         <!-- "Locus" in other apps' text-selection menu (docs/design/everyday-tools.md): a sheet over the
              other app that rewrites, fixes, shortens or translates the selection and can put the result
-             back, or opens a new chat with it (Ask). Settings → Phone can turn the entry off, which
+             back, or opens a new chat with it (Ask). Settings → Phone and automation can turn the entry off, which
              disables this component. Not noHistory: the result is read as it finishes. -->
         <activity
             android:name=".ProcessTextActivity"

@@ -46,6 +46,10 @@ class OnDeviceUiTest {
     fun linksToOnDeviceModelsOpenItsOwnScreen() {
         assertEquals(SettingsDestination.OnDeviceModels, SettingsDestination.inText("Import one in Settings → Models → On-device models."))
         assertEquals(SettingsDestination.Models, SettingsDestination.inText("Add a key in Settings → Models."))
+        // As Settings names the page since the new look.
+        assertEquals(SettingsDestination.OnDeviceModels, SettingsDestination.inText("Try it in Settings → Models and network → On-device models."))
+        assertEquals(SettingsDestination.Models, SettingsDestination.inText("Turn it on in Settings → Models and network."))
+        assertEquals(SettingsDestination.Storage, SettingsDestination.inText("Settings → About and privacy → Diagnostics → Storage shows it."))
         // A Settings route naming it (not routed by the app) still lands on its parent page.
         assertEquals(SettingsPage.Models, settingsPageFor(SettingsDestination.OnDeviceModels))
     }

@@ -41,12 +41,12 @@ class EngineStopNoticeTest {
     fun `each stop is said plainly, with what Locus did about it`() {
         assertEquals(
             "Locus closed while loading Gemma 4 E2B on the GPU: the on-device engine crashed. So it doesn't happen again, Gemma 4 E2B now runs " +
-                "on the CPU on this phone: slower, but steadier. You can try the GPU again in Settings → Models → On-device models.",
+                "on the CPU on this phone: slower, but steadier. You can try the GPU again in Settings → Models and network → On-device models.",
             engineStopMessage(res, stop(Accelerator.GPU, NativePhase.LOAD, ExitCause.NATIVE_CRASH, gpuOff = true)),
         )
         assertEquals(
             "Locus closed while Gemma 4 E2B was replying on the GPU, and Android didn't record why. So it doesn't happen again, Gemma 4 E2B now runs " +
-                "on the CPU on this phone: slower, but steadier. You can try the GPU again in Settings → Models → On-device models.",
+                "on the CPU on this phone: slower, but steadier. You can try the GPU again in Settings → Models and network → On-device models.",
             engineStopMessage(res, stop(Accelerator.GPU, NativePhase.GENERATE, ExitCause.UNKNOWN, gpuOff = true)),
         )
         assertEquals(

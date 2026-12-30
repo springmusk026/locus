@@ -695,22 +695,22 @@
 
     <!-- Settings pages, as the Settings hub names them: links read "Settings → Battery & heat". -->
     <string name="designsystem_settings">Settings</string>
-    <string name="designsystem_settings_models">Models</string>
+    <string name="designsystem_settings_models">Models and network</string>
     <string name="designsystem_settings_on_device_models">On-device models</string>
-    <string name="designsystem_settings_extras">Helper model &amp; extras</string>
+    <string name="designsystem_settings_extras">Helper model and extras</string>
     <string name="designsystem_settings_network">Network</string>
     <string name="designsystem_settings_agent">Agent</string>
     <string name="designsystem_settings_permissions">Permissions</string>
-    <string name="designsystem_settings_battery">Battery &amp; heat</string>
+    <string name="designsystem_settings_battery">Battery and heat</string>
     <string name="designsystem_settings_voice">Voice</string>
     <string name="designsystem_settings_automation">Automation</string>
-    <string name="designsystem_settings_phone">Phone</string>
+    <string name="designsystem_settings_phone">Phone and automation</string>
     <string name="designsystem_settings_integrations">Integrations</string>
     <string name="designsystem_settings_ssh">SSH machines</string>
     <string name="designsystem_settings_logins">Saved logins</string>
-    <string name="designsystem_settings_backup">Backup &amp; restore</string>
+    <string name="designsystem_settings_backup">Backup and restore</string>
     <string name="designsystem_settings_import_chats">Import from ChatGPT or Claude</string>
-    <string name="designsystem_settings_about">About &amp; privacy</string>
+    <string name="designsystem_settings_about">About and privacy</string>
     <string name="designsystem_settings_diagnostics">Diagnostics</string>
     <string name="designsystem_settings_self_test">Self-test</string>
     <string name="designsystem_settings_storage">Storage</string>

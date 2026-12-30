@@ -109,7 +109,7 @@ class SettingsPagesTest {
 
     private companion object {
         const val HUB_TITLE = "Settings"
-        const val FIRST = "Models"
+        const val FIRST = "Search settings"
         const val HOSTS = "SSH machines"
     }
 }

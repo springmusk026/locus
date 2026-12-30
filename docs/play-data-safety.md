@@ -74,4 +74,4 @@ Because this is the one developer-side collection, the privacy policy has to say
 
 ## In-app and policy text that must match
 
-The calendar sheets (the read and write sheets in `core/data`, `data_calendar_rationale_*`, shown before Android's prompt; and Settings → Phone, `settings_phone_rationale_text`) and the privacy map's "Phone data the agent reads" row say that read events go to the chat's model provider. The privacy policy page (locus.basanta.app, not in this repo) must list the same data types, say Locus has no server, and say how long reports are kept.
+The calendar sheets (the read and write sheets in `core/data`, `data_calendar_rationale_*`, shown before Android's prompt; and Settings → Phone and automation, `settings_phone_rationale_text`) and the privacy map's "Phone data the agent reads" row say that read events go to the chat's model provider. The privacy policy page (locus.basanta.app, not in this repo) must list the same data types, say Locus has no server, and say how long reports are kept.

@@ -223,7 +223,7 @@
     <string name="tasks_reminders_cancelled">أُلغي التذكير: %1$s</string>
     <string name="tasks_reminders_clear">محو التذكير: %1$s</string>
     <string name="tasks_reminders_note">التذكير إشعار من Locus؛ لا يعمل شيء عند ظهوره.</string>
-    <string name="tasks_reminders_note_inexact">التذكير إشعار من Locus؛ لا يعمل شيء عند ظهوره. بدون التوقيت الدقيق (الإعدادات ← الهاتف) قد يظهر متأخرًا حتى 10 دقائق.</string>
+    <string name="tasks_reminders_note_inexact">التذكير إشعار من Locus؛ لا يعمل شيء عند ظهوره. بدون التوقيت الدقيق (الإعدادات ← الهاتف والأتمتة) قد يظهر متأخرًا حتى 10 دقائق.</string>
     <string name="tasks_reminders_shown">ظهر في %1$s</string>
     <string name="tasks_reminders_today">اليوم %1$s</string>
     <string name="tasks_reminders_tomorrow">غدًا %1$s</string>

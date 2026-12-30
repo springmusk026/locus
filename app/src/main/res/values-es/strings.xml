@@ -127,7 +127,7 @@
     </plurals>
     <string name="app_automation_off_title">¿Permitir que otras apps inicien tareas de Locus?</string>
     <string name="app_automation_turn_on">Activar</string>
-    <string name="app_automation_off_message">%1$s pidió a Locus lo siguiente: %2$s. La automatización está desactivada, así que las apps no pueden iniciar tareas de Locus. Actívala para revisar esta solicitud; puedes volver a desactivarla en Ajustes → Automatización.</string>
+    <string name="app_automation_off_message">%1$s pidió a Locus lo siguiente: %2$s. La automatización está desactivada, así que las apps no pueden iniciar tareas de Locus. Actívala para revisar esta solicitud; puedes volver a desactivarla en Ajustes → Teléfono y automatización.</string>
     <string name="app_automation_request_title">¿Permitir esta solicitud?</string>
     <string name="app_automation_from">De %1$s</string>
     <string name="app_automation_run_once">Ejecutar una vez</string>

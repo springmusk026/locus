@@ -177,7 +177,7 @@
         ["timeout", "-k", "30s", "25m", "python3", "-u", "tools/release_screens_test.py", "--serial", "emulator-5554", "--apk", "build/release-screens/apks/new.apk"]
       ],
       "count": {"output": "(?m)^(\\d+) screens opened\\.$"},
-      "min_tests": 42,
+      "min_tests": 41,
       "apks": ["build/release-screens/apks/new.apk"],
       "needs": ["java", "ndk", "emulator"],
       "timeout_minutes": 60

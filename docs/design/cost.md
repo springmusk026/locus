@@ -647,7 +647,7 @@ last one counts). Both are left out until there's a reason to mark them.
 
 ## The helper model
 
-**Setting.** Settings → Helper model & extras → **Helper model** has three choices: **Automatic** (the
+**Setting.** Settings → Models and network → Helper model and extras → **Helper model** has three choices: **Automatic** (the
 default), **Same as each chat**, or a provider with an optional model. A project's own helper model
 still wins over all three (`HelperModel.providerFor`). A chat on the on-device model never gets one,
 whatever is chosen: it keeps its first line as title, has no suggestions, side questions or reviewer, and

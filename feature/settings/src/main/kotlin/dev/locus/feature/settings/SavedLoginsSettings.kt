@@ -1,5 +1,6 @@
 package dev.locus.feature.settings
 
+import androidx.compose.foundation.layout.Box
 import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.rememberTypedSecret
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,13 +29,11 @@ import dev.locus.core.designsystem.SecretContent
 import dev.locus.core.designsystem.sortedForDisplay
 import dev.locus.core.designsystem.AddRow
 import dev.locus.core.designsystem.Banner
-import dev.locus.core.designsystem.CardGroup
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.R as DesignR
 import dev.locus.core.designsystem.CriticalOutlinedButton
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconTile
-import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LoadingState
 import dev.locus.core.designsystem.Locus
@@ -131,7 +130,7 @@ internal fun SavedLoginsSettings(
         newLogin = login?.id?.takeIf { id -> state.logins.none { it.id == id } }
     }
 
-    SettingsPageScaffold(stringResource(R.string.settings_logins_title), onBack) {
+    SettingsPageScaffold(stringResource(R.string.settings_logins_title), onBack, ready = !state.loading && state.problem == null) {
         state.problem?.let { problem ->
             item {
                 Banner(problem.asString(), Tone.Critical, NotePadding) {
@@ -141,21 +140,21 @@ internal fun SavedLoginsSettings(
         }
         if (state.loading && state.problem == null) item { LoadingState(Modifier.fillParentMaxSize()) }
         if (state.problem == null && !state.loading) {
-            item { SectionLabel(stringResource(R.string.settings_logins_section), SectionPadding) }
+            item { SectionLabel(stringResource(R.string.settings_logins_section), large = true) }
             item {
-                CardGroup {
-                    state.logins.forEachIndexed { i, login ->
-                        if (i > 0) GroupDivider(inset = Insets.iconRow)
-                        ListRow(
-                            title = login.title,
-                            subtitle = loginSubtitle(login),
-                            onClick = { edit(login) },
-                            leading = { IconTile(LocusIcons.Key) },
-                            trailing = { RowChevron() },
-                        )
+                JoinedList {
+                    state.logins.forEach { login ->
+                        piece {
+                            ListRow(
+                                title = login.title,
+                                subtitle = loginSubtitle(login),
+                                onClick = { edit(login) },
+                                leading = { IconTile(LocusIcons.Key) },
+                                trailing = { RowChevron() },
+                            )
+                        }
                     }
-                    if (state.logins.isNotEmpty()) GroupDivider(inset = Insets.iconRow)
-                    AddRow(stringResource(R.string.settings_logins_add)) { edit(SiteLogin(UUID.randomUUID().toString(), "", "", "")) }
+                    piece { Box(Modifier.setting(Setting.AddLogin)) { AddRow(stringResource(R.string.settings_logins_add)) { edit(SiteLogin(UUID.randomUUID().toString(), "", "", "")) } } }
                 }
             }
             item {
@@ -232,12 +231,15 @@ private fun LoginEditor(
         onSave(saved, finish)
     }
 
+    val unsaved = site != initial.origin || username != initial.username || label != initial.label || password.isNotEmpty() || totp.isNotEmpty() || removeTotp
     LocusSheet(
         title = if (isNew) stringResource(R.string.settings_logins_add) else initial.title,
         subtitle = stringResource(R.string.settings_logins_editor_subtitle),
         onDismiss = onDone,
         action = stringResource(if (saving) R.string.settings_logins_saving else R.string.settings_logins_save),
         actionEnabled = !saving && origin != null && (password.isNotEmpty() || !isNew),
+        unsavedChanges = unsaved,
+        problem = error?.asString(),
         onAction = { if (replaced != null) confirmReplace = true else save() },
     ) {
         OutlinedTextField(
@@ -281,7 +283,6 @@ private fun LoginEditor(
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         )
-        error?.let { Text(it.asString(), color = Locus.colors.critical, style = LocusType.supporting) }
         if (!isNew) {
             if (confirmDelete) {
                 Banner(stringResource(R.string.settings_logins_delete_message, initial.title), Tone.Critical, title = stringResource(R.string.settings_logins_delete_title)) {

@@ -640,7 +640,7 @@
     <string name="designsystem_budget_tokens_amount">%1$s 令牌</string>
 
     <string name="designsystem_settings">设置</string>
-    <string name="designsystem_settings_models">模型</string>
+    <string name="designsystem_settings_models">模型与网络</string>
     <string name="designsystem_settings_on_device_models">设备端模型</string>
     <string name="designsystem_settings_extras">辅助模型与附加功能</string>
     <string name="designsystem_settings_network">网络</string>
@@ -649,7 +649,7 @@
     <string name="designsystem_settings_battery">电池与发热</string>
     <string name="designsystem_settings_voice">语音</string>
     <string name="designsystem_settings_automation">自动化</string>
-    <string name="designsystem_settings_phone">手机</string>
+    <string name="designsystem_settings_phone">手机与自动化</string>
     <string name="designsystem_settings_integrations">集成</string>
     <string name="designsystem_settings_ssh">SSH 主机</string>
     <string name="designsystem_settings_logins">已保存的登录</string>

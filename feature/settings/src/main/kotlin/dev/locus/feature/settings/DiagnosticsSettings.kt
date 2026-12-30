@@ -2,13 +2,9 @@ package dev.locus.feature.settings
 
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,10 +25,9 @@ import dev.locus.core.data.agent.WakeLockBudget
 import dev.locus.core.data.diagnostics.DiagnosticEntry
 import dev.locus.core.data.diagnostics.DiagnosticKind
 import dev.locus.core.data.diagnostics.DiagnosticsRepository
-import dev.locus.core.designsystem.CardGroup
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.EmptyState
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.ListRow
@@ -143,44 +138,51 @@ internal fun DiagnosticsSettings(
 ) {
     var confirmClear by remember { mutableStateOf(false) }
     SettingsPageScaffold(stringResource(R.string.settings_diagnostics_title), onBack) {
-        item { SectionLabel(stringResource(R.string.settings_diagnostics_tools_section), SectionPadding) }
+        item { SectionLabel(stringResource(R.string.settings_diagnostics_tools_section), large = true) }
         item {
-            CardGroup {
-                ListRow(
-                    title = stringResource(R.string.settings_diagnostics_self_test_title),
-                    subtitle = stringResource(R.string.settings_diagnostics_self_test_subtitle),
-                    subtitleMaxLines = 2,
-                    onClick = onOpenSelfTest,
-                    leading = { IconTile(LocusIcons.Check) },
-                    trailing = { RowChevron() },
-                )
-                GroupDivider(inset = Insets.iconRow)
-                ListRow(
-                    title = stringResource(R.string.settings_diagnostics_storage_title),
-                    subtitle = stringResource(R.string.settings_diagnostics_storage_subtitle),
-                    subtitleMaxLines = 2,
-                    onClick = onOpenStorage,
-                    leading = { IconTile(LocusIcons.Folder) },
-                    trailing = { RowChevron() },
-                )
+            JoinedList {
+                piece {
+                    ListRow(
+                        title = stringResource(R.string.settings_selftest_title),
+                        subtitle = stringResource(R.string.settings_diagnostics_self_test_subtitle),
+                        subtitleMaxLines = 2,
+                        onClick = onOpenSelfTest,
+                        leading = { IconTile(LocusIcons.Check) },
+                        trailing = { RowChevron() },
+                    )
+                }
+                piece {
+                    ListRow(
+                        title = stringResource(R.string.settings_storage_title),
+                        subtitle = stringResource(R.string.settings_diagnostics_storage_subtitle),
+                        subtitleMaxLines = 2,
+                        onClick = onOpenStorage,
+                        leading = { IconTile(LocusIcons.Folder) },
+                        trailing = { RowChevron() },
+                    )
+                }
             }
         }
-        item { SectionLabel(stringResource(R.string.settings_diagnostics_battery_section), SectionPadding) }
+        item { SectionLabel(stringResource(R.string.settings_diagnostics_battery_section), large = true) }
         item {
-            CardGroup {
-                val (used, total) = wakeBudgetMinutes(wakeUsedMs)
-                ListRow(
-                    title = stringResource(R.string.settings_diagnostics_wake_title),
-                    subtitle = stringResource(R.string.settings_diagnostics_wake_subtitle, used, total),
-                    subtitleMaxLines = 2,
-                    titleMaxLines = 2,
-                    leading = { IconTile(LocusIcons.Clock) },
-                )
+            JoinedList {
+                piece {
+                    val (used, total) = wakeBudgetMinutes(wakeUsedMs)
+                    ListRow(
+                        title = stringResource(R.string.settings_diagnostics_wake_title),
+                        modifier = Modifier.setting(Setting.WakeTime),
+                        subtitle = stringResource(R.string.settings_diagnostics_wake_subtitle, used, total),
+                        subtitleMaxLines = 2,
+                        titleMaxLines = 2,
+                        leading = { IconTile(LocusIcons.Clock) },
+                    )
+                }
             }
         }
-        item { SectionLabel(stringResource(R.string.settings_diagnostics_memory_section), SectionPadding) }
-        item { CardGroup { MemoryRow(memory) } }
-        item { SectionLabel(stringResource(R.string.settings_diagnostics_problems_section), SectionPadding) }
+        item { SectionLabel(stringResource(R.string.settings_diagnostics_memory_section), Modifier.setting(Setting.PhoneMemory), large = true) }
+        item { JoinedList { piece { MemoryRow(memory)  }
+        } }
+        item { SectionLabel(stringResource(R.string.settings_diagnostics_problems_section), Modifier.setting(Setting.Problems), large = true) }
         item {
             SectionNote(
                 stringResource(R.string.settings_diagnostics_problems_note),
@@ -191,30 +193,32 @@ internal fun DiagnosticsSettings(
             item { EmptyState(stringResource(R.string.settings_diagnostics_empty_title), stringResource(R.string.settings_diagnostics_empty_body), icon = LocusIcons.Check) }
         } else {
             item {
-                CardGroup(Modifier.padding(top = Spacing.md)) {
-                    entries.forEachIndexed { i, entry ->
-                        if (i > 0) GroupDivider(inset = Insets.iconRow)
-                        DiagnosticRow(entry)
+                JoinedList(Modifier.padding(top = Spacing.md)) {
+                    entries.forEach { entry ->
+                        piece { DiagnosticRow(entry) }
                     }
                 }
             }
             item {
-                CardGroup(Modifier.padding(top = Spacing.md)) {
-                    ListRow(
-                        title = stringResource(R.string.settings_diagnostics_share_row_title),
-                        subtitle = stringResource(R.string.settings_diagnostics_share_row_subtitle),
-                        subtitleMaxLines = 2,
-                        onClick = onShare,
-                        leading = { IconTile(LocusIcons.Share) },
-                    )
-                    GroupDivider(inset = Insets.iconRow)
-                    ListRow(
-                        title = stringResource(R.string.settings_diagnostics_clear),
-                        subtitle = stringResource(R.string.settings_diagnostics_clear_subtitle),
-                        subtitleMaxLines = 2,
-                        onClick = { confirmClear = true },
-                        leading = { IconTile(LocusIcons.Trash) },
-                    )
+                JoinedList(Modifier.padding(top = Spacing.md)) {
+                    piece {
+                        ListRow(
+                            title = stringResource(R.string.settings_diagnostics_share_row_title),
+                            subtitle = stringResource(R.string.settings_diagnostics_share_row_subtitle),
+                            subtitleMaxLines = 2,
+                            onClick = onShare,
+                            leading = { IconTile(LocusIcons.Share) },
+                        )
+                    }
+                    piece {
+                        ListRow(
+                            title = stringResource(R.string.settings_diagnostics_clear),
+                            subtitle = stringResource(R.string.settings_diagnostics_clear_subtitle),
+                            subtitleMaxLines = 2,
+                            onClick = { confirmClear = true },
+                            leading = { IconTile(LocusIcons.Trash) },
+                        )
+                    }
                 }
             }
         }

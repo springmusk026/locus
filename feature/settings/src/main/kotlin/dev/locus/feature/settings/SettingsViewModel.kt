@@ -439,6 +439,20 @@ class SettingsViewModel @Inject constructor(
     /** The effort offer's Keep High: nothing changes, and the offer doesn't come back. */
     fun keepProviderEffort(id: String) = viewModelScope.launch { settings.keepProviderEffort(id) }
 
+    /**
+     * The hub's Change model: the saved provider [id] gets [model] with its context [window], and new chats use it. A
+     * provider whose address was changed outside Locus is left alone: saving it here, where the address isn't seen, would
+     * confirm it. [onDone] gets null, or why it wasn't saved.
+     */
+    fun useForNewChats(id: String, model: String, window: Int?, onDone: (UiText?) -> Unit = {}) = viewModelScope.launch {
+        onDone(failureOf(SaveFailed) {
+            val saved = settings.current().providers.firstOrNull { it.id == id }
+            check(saved != null && !saved.addressUnconfirmed)
+            if (saved.model != model || saved.contextWindow != window) settings.saveProvider(saved.copy(model = model, contextWindow = window), null)
+            settings.setDefaultProvider(id)
+        })
+    }
+
     fun setDefault(id: String) = viewModelScope.launch { settings.setDefaultProvider(id) }
 
     fun setPolicy(tool: ToolRow, policy: ToolPolicy) = viewModelScope.launch {

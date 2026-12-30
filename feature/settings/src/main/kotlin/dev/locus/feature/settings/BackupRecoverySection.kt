@@ -26,12 +26,10 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import dev.locus.core.data.backup.RecoveryCopy
 import dev.locus.core.designsystem.Banner
-import dev.locus.core.designsystem.CardGroup
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.DateSkeleton
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconTile
-import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusIcons
@@ -80,13 +78,12 @@ internal fun rememberRecoveryActions(viewModel: BackupViewModel, state: Recovery
  */
 internal fun LazyListScope.recoverySection(state: RecoveryUiState, actions: RecoveryActions) {
     if (state.copies.isEmpty() && state.result == null) return
-    item { SectionLabel(stringResource(R.string.settings_backup_recovery_section), SectionPadding) }
+    item { SectionLabel(stringResource(R.string.settings_backup_recovery_section), large = true) }
     if (state.copies.isNotEmpty()) {
         item {
-            CardGroup {
-                state.copies.forEachIndexed { i, copy ->
-                    if (i > 0) GroupDivider(inset = Insets.iconRow)
-                    RecoveryCopyRow(copy, state, actions)
+            JoinedList {
+                state.copies.forEach { copy ->
+                    piece { RecoveryCopyRow(copy, state, actions) }
                 }
             }
         }

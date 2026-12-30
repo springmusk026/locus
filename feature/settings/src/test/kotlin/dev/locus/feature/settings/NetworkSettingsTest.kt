@@ -35,8 +35,8 @@ class NetworkSettingsTest {
             "2 headers · No proxy · 1 certificate",
             networkSummary(res, ProviderNetwork(headerNames = listOf("A", "B"), proxyMode = ProxyMode.DIRECT, certificateIds = listOf("c1")), defaults),
         )
-        assertEquals("SOCKS5 proxy · 1 certificate", networkHubSummary(res, defaults))
-        assertEquals("Direct", networkHubSummary(res, NetworkDefaults()))
+        assertEquals("SOCKS5 proxy · 1 certificate", networkSummary(res, defaults))
+        assertEquals("Direct", networkSummary(res, NetworkDefaults()))
         assertEquals("Not used by any provider yet", certificateUse(res, cert, emptyList()))
         assertEquals("Trusted by every provider", certificateUse(res, cert.copy(allProviders = true), listOf("A")))
     }
