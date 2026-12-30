@@ -104,7 +104,7 @@ There is no 6, although it was used 19 times. Use `xs` or `sm`. `Insets.iconRow`
 | `medium` | 20 | A row's trailing icon, `InlineSpinner` | 20 (13), 18 (22), 22 |
 | `large` | 24 | Default `Icon` size, every `IconButton` | 24 |
 | `tileSmall` | 28 | `AccentTile` in step and tool rows | 28, 32 (7) |
-| `tile` | 36 | A list row's leading `IconTile` | 36 (8) |
+| `tile` | 36 | A list row's leading `IconTile`, a `ShapedIcon` at this size | 36 (8) |
 | `hero` | 56 | The tile above an empty or error state | 44, 48, 56 |
 | `dot` | 8 | A state dot (`StatusDot`) or a chart legend's dot | 8 |
 

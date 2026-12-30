@@ -78,6 +78,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.isUnspecified
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -328,19 +329,25 @@ fun ListRow(
     }
 }
 
-/** A neutral square tile for an icon, used where colour would carry no meaning. [contentDescription] is read by TalkBack. */
+/**
+ * [ShapedIcon] at a [ListRow]'s own size: quiet, where colour would carry no meaning. [tint] colours the icon alone; the
+ * accent's also takes the accent's container. [contentDescription] is read by TalkBack.
+ */
 @Composable
 fun IconTile(
     icon: ImageVector,
     modifier: Modifier = Modifier,
-    size: Dp = 36.dp,
-    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    size: Dp = IconSize.tile,
+    tint: Color = Color.Unspecified,
     contentDescription: String? = null,
 ) {
-    Box(
-        modifier.size(size).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f), RoundedCornerShape(size / 3.5f)),
-        contentAlignment = Alignment.Center,
-    ) { Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(size * 0.56f)) }
+    val colors = MaterialTheme.colorScheme
+    val tone = if (tint == colors.primary) Tone.Brand else Tone.Neutral
+    if (tint.isUnspecified || tone == Tone.Brand) {
+        ShapedIcon(icon, modifier, tone, size = size, contentDescription = contentDescription)
+    } else {
+        IconInShape(icon, colors.secondaryContainer, tint, tone.iconShape(), size, modifier, contentDescription)
+    }
 }
 
 /**
