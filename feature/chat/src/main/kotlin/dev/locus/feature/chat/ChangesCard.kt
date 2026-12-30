@@ -1,23 +1,13 @@
 package dev.locus.feature.chat
 
 import dev.locus.core.designsystem.JoinedList
-import dev.locus.core.designsystem.FileTypeIcon
 import dev.locus.core.designsystem.ButtonSpec
-import androidx.compose.ui.draw.alpha
-import androidx.compose.material3.IconButton
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
-import androidx.compose.runtime.produceState
-import androidx.compose.ui.draw.rotate
 import android.content.res.Resources
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.runtime.key
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.SheetFor
@@ -25,16 +15,12 @@ import dev.locus.core.designsystem.diffWithoutFileHeaders
 import dev.locus.core.designsystem.DiffLines
 import dev.locus.core.designsystem.diffLines
 import dev.locus.core.designsystem.leftToRight
-import dev.locus.core.designsystem.rememberDiffCode
-import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.designsystem.asString
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,23 +30,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.text.style.TextOverflow
 import dev.locus.core.agent.tools.ShellSnapshots
 import dev.locus.core.data.repository.ShellNote
 import dev.locus.core.data.repository.TrackedChange
 import dev.locus.core.data.repository.UndoCheck
 import dev.locus.core.designsystem.Banner
-import dev.locus.core.designsystem.DiffLine
-import dev.locus.core.designsystem.Emphasis
-import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusSheet
@@ -366,17 +345,6 @@ internal fun unbreakable(text: String): String = text.replace(' ', ' ')
 internal fun diffSheetLines(diff: String?): DiffLines =
     diffLines(diffWithoutFileHeaders(diff?.lines()?.dropLastWhile { it.isEmpty() }.orEmpty()))
 
-/** A diff's lines in the sheet: numbered, and in the chat's code colours ([ChatDiffHighlighter]) for a language it knows. */
-@Composable
-private fun SheetDiffLines(diff: DiffLines, path: String, modifier: Modifier = Modifier) {
-    val code = rememberDiffCode(diff, path, ChatDiffHighlighter)
-    Column(modifier.fillMaxWidth()) {
-        diff.lines.forEachIndexed { i, line ->
-            DiffLine(line, kind = diff.kinds[i], numbers = diff.numbers[i], digits = diff.digits, code = code.getOrNull(i))
-        }
-    }
-}
-
 /** "write_file" → "Wrote the file", a command → "Changed by a command or you". */
 internal fun editLabel(resources: Resources, edit: dev.locus.core.data.repository.FileEdit): String = resources.getString(
     when {
@@ -394,186 +362,6 @@ internal fun editLabel(resources: Resources, edit: dev.locus.core.data.repositor
         }
     },
 )
-
-/**
- * The change as a unified diff (the net change for the turn), then each edit to the file in this turn
- * in order with its time, the tool that made it and its own diff (a tap opens it). Undo in the header
- * while it can be undone; under it, the file's place among the turn's [files] with the next one a tap away.
- */
-@Composable
-internal fun DiffSheet(
-    change: TrackedChange,
-    files: List<TrackedChange>,
-    menu: List<FileMenuItem>,
-    actions: ChangeActions,
-    onShow: (TrackedChange) -> Unit,
-    onDismiss: () -> Unit,
-    onUndo: () -> Unit,
-) {
-    val lines = remember(change.diff) { diffSheetLines(change.diff) }
-    val code = rememberDiffCode(lines, change.path, ChatDiffHighlighter)
-    var openEdits by rememberSaveable(change.id) { mutableStateOf(emptySet<Int>()) }
-    // Changed since the agent's last edit (a command, the user, a later turn): no per-edit detail for that.
-    val changedSince by produceState(false, change.id, change.updatedAt) {
-        value = !change.undone && runCatching { actions.check(change.id).changedSince }.getOrDefault(false)
-    }
-    val clock = remember { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT) }
-    val resources = LocalResources.current
-    LocusSheet(
-        title = change.path.substringAfterLast('/'),
-        subtitle = listOfNotNull(
-            change.path.substringBeforeLast('/', "").ifEmpty { null },
-            changeSummary(resources, change),
-            editCountLabel(resources, change),
-            byCommandLabel(resources, change),
-        ).joinToString(" · "),
-        action = if (!change.undone && change.canUndo) stringResource(R.string.chat_changes_undo) else null,
-        onAction = onUndo,
-        onDismiss = onDismiss,
-        scrollable = false,
-    ) {
-        ReviewBar(change, files, menu, onShow)
-        val note = when {
-            change.undone -> stringResource(R.string.chat_changes_you_undid)
-            !change.canUndo && change.beforeInSnapshot -> stringResource(R.string.chat_changes_cannot_undo_snapshot)
-            !change.canUndo -> stringResource(R.string.chat_changes_cannot_undo)
-            else -> null
-        }
-        if (note != null) SupportingText(note, style = LocusType.rowSupporting)
-        // Long lines wrap: on a phone that beats scrolling sideways line by line. As tall as the sheet
-        // allows, then it scrolls.
-        LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
-            item(key = "net") { SupportingText(stringResource(R.string.chat_changes_net), style = LocusType.chip) }
-            when {
-                change.isDirectory -> item { SupportingText(stringResource(R.string.chat_changes_folder), style = LocusType.rowSupporting) }
-                change.binary -> item { SupportingText(stringResource(R.string.chat_changes_binary), style = LocusType.rowSupporting) }
-                lines.size == 0 -> item {
-                    SupportingText(
-                        stringResource(if (change.diff == null) R.string.chat_changes_too_large else R.string.chat_changes_no_lines),
-                        style = LocusType.rowSupporting,
-                    )
-                }
-                else -> items(lines.size) { i ->
-                    DiffLine(
-                        lines.lines[i],
-                        Modifier.background(MaterialTheme.colorScheme.onSurface.copy(alpha = Emphasis.subtleFill)),
-                        kind = lines.kinds[i],
-                        numbers = lines.numbers[i],
-                        digits = lines.digits,
-                        code = code.getOrNull(i),
-                    )
-                }
-            }
-            item(key = "history") {
-                Text(
-                    when {
-                        change.edits.isEmpty() -> stringResource(R.string.chat_changes_history)
-                        change.editCount <= 1 -> stringResource(R.string.chat_changes_history_once)
-                        else -> pluralStringResource(R.plurals.chat_changes_history_times, change.editCount, change.editCount)
-                    },
-                    Modifier.padding(top = Spacing.md),
-                    style = LocusType.cardTitle,
-                )
-            }
-            if (change.edits.isEmpty()) {
-                item {
-                    SupportingText(
-                        stringResource(R.string.chat_changes_no_history),
-                        style = LocusType.rowSupporting,
-                    )
-                }
-            }
-            change.edits.forEachIndexed { i, edit ->
-                item(key = "edit:$i") {
-                    val open = i in openEdits
-                    val canOpen = !edit.outside && edit.diff != null
-                    Column(Modifier.fillMaxWidth()) {
-                        Row(
-                            Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget)
-                                .then(
-                                    if (canOpen) Modifier.clickable(role = Role.Button, onClickLabel = stringResource(if (open) R.string.chat_changes_hide_edit else R.string.chat_changes_show_edit)) {
-                                        openEdits = if (open) openEdits - i else openEdits + i
-                                    } else Modifier,
-                                ),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            SupportingText(clock.format(java.util.Date(edit.at)), Modifier.padding(end = Spacing.sm), style = LocusType.mono)
-                            Column(Modifier.weight(1f)) {
-                                Text(editLabel(resources, edit), style = LocusType.rowSupporting, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                // Mono for the line counts only; a sentence reads in the supporting role.
-                                val counts = !edit.outside && !edit.binary
-                                SupportingText(
-                                    when {
-                                        edit.outside -> stringResource(R.string.chat_changes_edit_outside)
-                                        edit.binary -> stringResource(R.string.chat_changes_edit_binary)
-                                        edit.diff == null && (edit.added > 0 || edit.removed > 0) -> stringResource(R.string.chat_changes_edit_too_large, resources.leftToRight(lineCounts(edit.added, edit.removed).orEmpty()))
-                                        else -> lineCounts(edit.added, edit.removed)?.let(resources::leftToRight) ?: stringResource(R.string.chat_changes_edit_none)
-                                    },
-                                    style = if (counts) LocusType.mono else LocusType.supporting,
-                                )
-                            }
-                            if (canOpen) {
-                                Icon(
-                                    LocusIcons.Disclosure,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.outline,
-                                    modifier = Modifier.size(IconSize.small).rotate(if (open) 270f else 90f),
-                                )
-                            }
-                        }
-                        if (open) {
-                            val editLines = remember(edit.diff) { diffSheetLines(edit.diff) }
-                            SheetDiffLines(editLines, change.path, Modifier.clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.onSurface.copy(alpha = Emphasis.subtleFill)))
-                        }
-                    }
-                }
-            }
-            if (changedSince) {
-                item(key = "since") {
-                    // Not an edit with a time: the file's state now, so it reads as a note under the history.
-                    Banner(
-                        text = stringResource(R.string.chat_changes_since_body),
-                        tone = Tone.Caution,
-                        title = stringResource(R.string.chat_changes_since_title),
-                        modifier = Modifier.padding(top = Spacing.sm),
-                    )
-                }
-            }
-        }
-    }
-}
-
-/** Which of the turn's files this is, what they add up to, the ones before and after it, and the file's menu. */
-@Composable
-private fun ReviewBar(change: TrackedChange, files: List<TrackedChange>, menu: List<FileMenuItem>, onShow: (TrackedChange) -> Unit) {
-    val resources = LocalResources.current
-    val at = files.indexOfFirst { it.id == change.id }
-    val name = change.path.substringAfterLast('/')
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        FileTypeIcon(name, change.isDirectory, modifier = Modifier.alpha(if (changeOnDisk(change)) 1f else Emphasis.disabled), size = IconSize.tile)
-        Column(Modifier.weight(1f).padding(horizontal = Spacing.md)) {
-            if (files.size > 1) {
-                val (added, removed) = changesTotals(files)
-                Text(stringResource(R.string.chat_review_position, at + 1, files.size), style = LocusType.rowSupporting)
-                countsText(added, removed, emptyList()).takeIf { it.isNotEmpty() }?.let { SupportingText(resources.allFiles(it)) }
-                changesTotalsParts(resources, files).takeIf { it.isNotEmpty() }?.let { SupportingText(it.joinToString(" · ")) }
-            }
-        }
-        if (files.size > 1) {
-            IconButton(onClick = { onShow(files[at - 1]) }, enabled = at > 0) { Icon(LocusIcons.ChevronLeft, contentDescription = stringResource(R.string.chat_review_previous)) }
-            IconButton(onClick = { onShow(files[at + 1]) }, enabled = at < files.lastIndex) { Icon(LocusIcons.ChevronRight, contentDescription = stringResource(R.string.chat_review_next)) }
-        }
-        FileMenuButton(name, menu)
-    }
-}
-
-/** "All files: +42 −5", the counts keeping their colours. */
-private fun Resources.allFiles(counts: AnnotatedString): AnnotatedString {
-    val (before, after) = getString(R.string.chat_review_all_files, COUNTS_PLACE).split(COUNTS_PLACE)
-    return buildAnnotatedString { append(before); append(counts); append(after) }
-}
-
-private const val COUNTS_PLACE = "\u0000"
 
 /** Confirms an undo: what goes back, where the current version goes, and a warning when it changed since. */
 @Composable

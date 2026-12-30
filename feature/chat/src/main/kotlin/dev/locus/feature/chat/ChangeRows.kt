@@ -5,7 +5,6 @@ import dev.locus.core.designsystem.Spacing
 import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.padding
 import android.content.res.Resources
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -162,7 +161,7 @@ internal fun ChangeFileRow(change: TrackedChange, items: List<FileMenuItem>, onC
         clickLabel = stringResource(R.string.chat_changes_show_diff),
         modifier = modifier,
         // Undone reads from the strike-through and the "Undone" tag, not from faint text alone.
-        nameStyle = if (change.undone) LocusType.rowTitleStrong.copy(textDecoration = TextDecoration.LineThrough, color = MaterialTheme.colorScheme.onSurfaceVariant) else LocusType.rowTitleStrong,
+        nameStyle = if (change.undone) LocusType.rowTitleStrong.copy(textDecoration = TextDecoration.LineThrough) else LocusType.rowTitleStrong,
         trailing = { if (counts != null && !large) Text(counts, Modifier.padding(start = Spacing.md), style = LocusType.mono) },
     )
 }

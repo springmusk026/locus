@@ -19,7 +19,6 @@
     <ID>CompositionLocalAllowlist:SentFileCard.kt:/** * Opens a workspace file (its path relative to the workspace) in Locus's own viewer, the Workspace's; * back returns to the chat. Null where there's nowhere to go (previews); Open then uses another app. */ internal val LocalOpenWorkspaceFile = staticCompositionLocalOf&lt;((String) -&gt; Unit)?&gt; { null }</ID>
     <ID>CompositionLocalAllowlist:ReplyReportViewModel.kt:/** This chat's report and hide for reply rows; null where they aren't offered (an imported archive, previews). */ internal val LocalReplyReporting = compositionLocalOf&lt;ReplyReporting?&gt; { null }</ID>
     <ID>CyclomaticComplexMethod:ChangesCard.kt:@Composable internal fun ChangesCard</ID>
-    <ID>CyclomaticComplexMethod:ChangesCard.kt:@Composable private fun DiffSheet</ID>
     <ID>CyclomaticComplexMethod:ChangesCard.kt:internal fun changeSummary: String</ID>
     <ID>CyclomaticComplexMethod:ChatCode.kt:internal fun languageDisplayName: String</ID>
     <ID>CyclomaticComplexMethod:ChatExport.kt:ChatExport$fun markdown: String</ID>
@@ -71,7 +70,6 @@
     <ID>LambdaParameterInRestartableEffect:VoiceModeScreen.kt:onExit: () -&gt; Unit</ID>
     <ID>LargeClass:ChatViewModel.kt:ChatViewModel : ViewModel</ID>
     <ID>LongMethod:ChangesCard.kt:@Composable internal fun ChangesCard</ID>
-    <ID>LongMethod:ChangesCard.kt:@Composable private fun DiffSheet</ID>
     <ID>LongMethod:ChatExport.kt:ChatExport$fun markdown: String</ID>
     <ID>LongMethod:ChatPage.kt:ChatPage$fun build: BuiltPage</ID>
     <ID>LongMethod:ChatScreen.kt:@Composable fun ChatRoute</ID>

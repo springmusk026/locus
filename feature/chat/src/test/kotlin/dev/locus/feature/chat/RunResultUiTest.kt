@@ -22,6 +22,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import dev.locus.core.data.repository.FileEdit
 import dev.locus.core.data.repository.TrackedChange
 import dev.locus.core.designsystem.LocusTheme
 import dev.locus.core.model.ReceiptApprovals
@@ -104,6 +105,21 @@ class RunResultUiTest {
         compose.waitForIdle()
         compose.onNodeWithText("File 2 of 3").assertExists()
         compose.onNode(hasContentDescription("More actions for f2.ts")).assertExists()
+    }
+
+    @Test
+    fun `the next file starts with its edits folded`() {
+        val edited = files.map { f -> f.copy(edits = listOf(FileEdit(f.path, "e${f.id}", "edit_file", 0, 1, 0, diff = "@@ -1 +1 @@\n+edit of ${f.id}"))) }
+        show { ChangesCard(ChatItem.Changes("m:changes", "m", edited), ChangeActions()) }
+        compose.onNode(hasText("Review changes") and hasClickAction()).performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNode(hasText("Edited") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        compose.onNode(hasText("edit of 1", substring = true)).assertExists()
+        compose.onNodeWithContentDescription("Next file").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("File 2 of 3").assertExists()
+        compose.onNode(hasText("edit of 2", substring = true)).assertDoesNotExist()
     }
 
     @Test

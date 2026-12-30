@@ -445,27 +445,33 @@ internal fun receiptChecks(resources: Resources, r: TaskReceipt): String? {
 
 /** "tests passed", "build failed"; "checks …" for lint and type checks, and for more than one [kind] together (null). */
 internal fun checkPhrase(kind: Verification.Kind?, state: CheckState): Int = when (kind) {
-    Verification.Kind.TEST -> when (state) {
-        CheckState.FAILED -> R.string.chat_receipt_tests_failed
-        CheckState.TIMED_OUT -> R.string.chat_receipt_tests_timed_out
-        CheckState.UNCLEAR -> R.string.chat_receipt_tests_finished
-        CheckState.OUTDATED -> R.string.chat_receipt_tests_outdated
-        CheckState.PASSED -> R.string.chat_receipt_tests_passed
-    }
-    Verification.Kind.BUILD -> when (state) {
-        CheckState.FAILED -> R.string.chat_receipt_build_failed
-        CheckState.TIMED_OUT -> R.string.chat_receipt_build_timed_out
-        CheckState.UNCLEAR -> R.string.chat_receipt_build_finished
-        CheckState.OUTDATED -> R.string.chat_receipt_build_outdated
-        CheckState.PASSED -> R.string.chat_receipt_build_passed
-    }
-    else -> when (state) {
-        CheckState.FAILED -> R.string.chat_receipt_checks_failed
-        CheckState.TIMED_OUT -> R.string.chat_receipt_checks_timed_out
-        CheckState.UNCLEAR -> R.string.chat_receipt_checks_finished
-        CheckState.OUTDATED -> R.string.chat_receipt_checks_outdated
-        CheckState.PASSED -> R.string.chat_receipt_checks_passed
-    }
+    Verification.Kind.TEST -> testsPhrase(state)
+    Verification.Kind.BUILD -> buildPhrase(state)
+    else -> checksPhrase(state)
+}
+
+private fun testsPhrase(state: CheckState): Int = when (state) {
+    CheckState.FAILED -> R.string.chat_receipt_tests_failed
+    CheckState.TIMED_OUT -> R.string.chat_receipt_tests_timed_out
+    CheckState.UNCLEAR -> R.string.chat_receipt_tests_finished
+    CheckState.OUTDATED -> R.string.chat_receipt_tests_outdated
+    CheckState.PASSED -> R.string.chat_receipt_tests_passed
+}
+
+private fun buildPhrase(state: CheckState): Int = when (state) {
+    CheckState.FAILED -> R.string.chat_receipt_build_failed
+    CheckState.TIMED_OUT -> R.string.chat_receipt_build_timed_out
+    CheckState.UNCLEAR -> R.string.chat_receipt_build_finished
+    CheckState.OUTDATED -> R.string.chat_receipt_build_outdated
+    CheckState.PASSED -> R.string.chat_receipt_build_passed
+}
+
+private fun checksPhrase(state: CheckState): Int = when (state) {
+    CheckState.FAILED -> R.string.chat_receipt_checks_failed
+    CheckState.TIMED_OUT -> R.string.chat_receipt_checks_timed_out
+    CheckState.UNCLEAR -> R.string.chat_receipt_checks_finished
+    CheckState.OUTDATED -> R.string.chat_receipt_checks_outdated
+    CheckState.PASSED -> R.string.chat_receipt_checks_passed
 }
 
 /** "2 passed · 1 failed" ([TaskReceipts.checksDetail]). */

@@ -19,6 +19,14 @@ internal data class RunResult(val title: String, val detail: String, val tone: T
     val line: String get() = listOf(title, detail).filter { it.isNotEmpty() }.joinToString(SEPARATOR)
 }
 
+/**
+ * A [RunResult] as it's drawn, in Locus's chats and the coding agents' (docs/design/task-receipt.md). [spoken] is what
+ * TalkBack reads. [filled]: the state's colour fills it, only while it is the chat's latest run and nothing else asks for
+ * the user ([RowState.settled]). [onOpen] shows the run's details; null where there are none.
+ */
+@Immutable
+internal class ResultHead(val result: RunResult, val spoken: String, val filled: Boolean, val onOpen: (() -> Unit)?)
+
 private const val SEPARATOR = " · "
 
 /** What a result is made of, whichever agent ran: [says] are its parts, the one for the title first. */

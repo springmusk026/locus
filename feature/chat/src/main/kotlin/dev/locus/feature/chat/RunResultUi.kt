@@ -13,7 +13,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,14 +37,6 @@ import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.color
 import dev.locus.core.designsystem.fill
-
-/**
- * A [RunResult] as it's drawn, in Locus's chats and the coding agents' (docs/design/task-receipt.md). [spoken] is what
- * TalkBack reads. [filled]: the state's colour fills it, only while it is the chat's latest run and nothing else asks for
- * the user ([RowState.settled]). [onOpen] shows the run's details; null where there are none.
- */
-@Immutable
-internal class ResultHead(val result: RunResult, val spoken: String, val filled: Boolean, val onOpen: (() -> Unit)?)
 
 /** The result as the first piece of what the run made; its colour comes in as the run ends, the chat's one such moment. */
 internal fun JoinedListScope.result(head: ResultHead) = piece(
@@ -74,7 +65,7 @@ internal fun ResultRow(head: ResultHead, loud: Boolean, modifier: Modifier = Mod
 }
 
 @Composable
-private fun QuietResult(head: ResultHead, modifier: Modifier) {
+private fun QuietResult(head: ResultHead, modifier: Modifier = Modifier) {
     val open = stringResource(R.string.chat_receipt_show_details)
     Row(
         modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)

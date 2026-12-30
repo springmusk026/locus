@@ -88,10 +88,12 @@ internal fun budgetFraction(m: BudgetMeter): Float? = when {
 private fun part(used: Double, of: Double): Float? = if (of > 0) (used / of).toFloat().coerceIn(0f, 1f) else null
 
 @Composable
-internal fun memoryValue(fraction: Float?, count: Long): String = fraction?.let { "${(it * 100).toInt()}%" } ?: compactCount(count)
+internal fun memoryValue(fraction: Float?, count: Long): String = fraction?.let { "${(it * PERCENT).toInt()}%" } ?: compactCount(count)
 
 /** A memory this full (Locus is about to summarise the chat), or a budget this used up, shows in the top bar too, without opening the menu. */
 internal fun nearlyFull(fraction: Float?): Boolean = fraction != null && fraction >= NEARLY_FULL
 
 /** Where a level turns to caution everywhere (`levelColor`). */
 private const val NEARLY_FULL = 0.8f
+
+private const val PERCENT = 100

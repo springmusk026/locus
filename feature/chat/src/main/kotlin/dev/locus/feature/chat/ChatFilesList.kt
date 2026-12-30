@@ -179,8 +179,8 @@ private fun LargePicture(info: SentFileInfo, onOpen: () -> Unit) {
 }
 
 /** The right-pointing chevron turned to point up (open) or down (folded). */
-private const val FILES_CHEVRON_UP = 270f
-private const val FILES_CHEVRON_DOWN = 90f
+internal const val FILES_CHEVRON_UP = 270f
+internal const val FILES_CHEVRON_DOWN = 90f
 
 /** Roughly the card's width at the densest screens. */
 private const val LARGE_PX = 512
