@@ -231,36 +231,19 @@ private fun PinnedFrame(inView: AskedInView, parts: FrameParts, tone: Tone, inde
     inView.low = low
     inView.room = constraints.maxHeight
     var answersHeight by remember(inView, low) { mutableIntStateOf(0) }
-    var choiceHeight by remember(inView) { mutableIntStateOf(0) }
+    val place = remember(inView) { ChoicePlace() }
     val room = with(LocalDensity.current) { constraints.maxHeight - answersHeight - AskedMin.roundToPx() }
     val tight = room < 0
-    val choiceScrolls = room < choiceHeight
+    val choiceScrolls = room < place.height
     SideEffect { inView.above = tight }
     val choice by rememberUpdatedState(parts.choice)
-    var choiceTop by remember(inView) { mutableIntStateOf(0) }
-    // Its height before it was opened; 0 while it wasn't.
-    var closed by remember(inView) { mutableIntStateOf(0) }
-    var said by remember(inView) { mutableStateOf<AnnotatedString?>(null) }
     // One and the same in both places: the choices opened at a large font stay open when their height moves them.
     val choicePart = remember(inView) {
         movableContentOf {
-            choice?.let { Column(Modifier.fillMaxWidth().onPlaced { choiceTop = it.positionInParent().y.roundToInt() }.onSizeChanged { size ->
-                closed = if (size.height > choiceHeight) choiceHeight else 0
-                said = inView.line.text
-                choiceHeight = size.height
-            }) { it() } }
+            choice?.let { Column(Modifier.fillMaxWidth().onPlaced { place.top = it.positionInParent().y.roundToInt() }.onSizeChanged { place.resized(it.height, inView.line.text) }) { it() } }
         }
     }
-    // The user opened them: the card follows, so they aren't out of sight. If they don't all fit, from the first one down.
-    LaunchedEffect(choiceScrolls, choiceHeight) {
-        val header = closed
-        if (!choiceScrolls || header == 0) return@LaunchedEffect
-        withFrameNanos {}
-        // Another line: it grew because one was chosen, and [AllowFor] shows what that allows.
-        if (inView.line.text != said) return@LaunchedEffect
-        val end = choiceTop + choiceHeight - inView.scroll.viewportSize
-        inView.scroll.animateScrollTo(end.coerceIn(choiceTop, choiceTop + header))
-    }
+    LaunchedEffect(choiceScrolls, place.height) { if (choiceScrolls) place.follow(inView) }
     Column(Modifier.scrollsIf(tight, rememberScrollState())) {
         StateSurface(tone, index = index, count = count, quietEnd = parts.quietEnd(above = low)) {
             AskedOverDetails(
@@ -286,6 +269,33 @@ private fun PinnedFrame(inView: AskedInView, parts: FrameParts, tone: Tone, inde
                 Column(Modifier.fillMaxWidth().onSizeChanged { if (!inView.above) answersHeight = it.height }) { Answers(parts, above = low) }
             }
         }
+    }
+}
+
+/** Where the choice stands in [PinnedFrame]'s card, and how the card follows it when it's opened. */
+@Stable
+private class ChoicePlace {
+    var height by mutableIntStateOf(0)
+        private set
+    var top = 0
+
+    /** Its height before it was opened; 0 while it wasn't. */
+    private var closed = 0
+    private var said: AnnotatedString? = null
+
+    fun resized(to: Int, line: AnnotatedString?) {
+        closed = if (to > height) height else 0
+        said = line
+        height = to
+    }
+
+    /** The user opened it: the card scrolls, so the choices aren't out of sight. If they don't all fit, from the first one down. */
+    suspend fun follow(inView: AskedInView) {
+        val header = closed
+        withFrameNanos {}
+        // Another line: it grew because one was chosen, and [AllowFor] shows what that allows.
+        if (header == 0 || inView.line.text != said) return
+        inView.scroll.animateScrollTo((top + height - inView.scroll.viewportSize).coerceIn(top, top + header))
     }
 }
 
