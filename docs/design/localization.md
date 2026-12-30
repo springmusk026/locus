@@ -27,11 +27,11 @@ Android's own per-app language, through `AppLocale` (core/designsystem), which c
 - Below API 33 Locus follows the phone's language and Settings doesn't show the Language row. The guide's only way to choose a language there is AppCompat (`AppCompatDelegate` with an `AppCompatActivity` and an AppCompat theme); Locus stays a Compose `ComponentActivity` app with its platform theme, so it doesn't use it.
 - With `generateLocaleConfig`, Android 13+ also lists Locus under Settings → System → Languages → App languages, picker or not.
 
-Changing the language recreates the open screens. Settings → Language lists "Same as phone" (an empty locale list) and the five languages, each named in its own language and never translated, so someone who picked the wrong one can find theirs.
+Changing the language recreates the open screens. Settings → Appearance and language → Language lists "Same as phone" (an empty locale list) and the five languages, each named in its own language and never translated, so someone who picked the wrong one can find theirs.
 
 ## Strings
 
-- **One `strings.xml` per module**, in that module's `src/main/res/values`, beside the code that shows it. A key is `<module>_<screen>_<element>`: `settings_hub_language_title`, `chat_composer_send`. Text two or more modules share is `common_*` in core/designsystem (`common_cancel`, `common_retry`).
+- **One `strings.xml` per module**, in that module's `src/main/res/values`, beside the code that shows it. A key is `<module>_<screen>_<element>`: `settings_language_title`, `chat_composer_send`. Text two or more modules share is `common_*` in core/designsystem (`common_cancel`, `common_retry`).
 - **Composables** read `stringResource(R.string.…)` and `pluralStringResource(R.plurals.…, count, count)`.
 - **Text made outside a composable** (a view model's message, a use case's error) is a `UiText`: `UiText.Res(R.string.backup_saved, size)`, `UiText.Plural(R.plurals.tasks_scheduled, n)`, or `UiText.Plain(serverMessage)` for text that isn't ours. The screen calls `asString()`; a `UiText` argument resolves first. A `UiText.Plural` with no arguments passes its count.
 - **Plurals** have every CLDR category the language uses: `one` and `other` in English; `one`, `many` and `other` in Spanish and Portuguese (`many` is for large round numbers such as 1 000 000); `other` only in Chinese; `zero`, `one`, `two`, `few`, `many` and `other` in Arabic. Never build a plural from `if (n == 1)`.

@@ -8,7 +8,7 @@ Code:
 - Timers and alarms: `core/data/.../device/ClockTools.kt` (tools, bounds, results), `PhoneIntents.clock` and `openClock`, `IntentLauncher.ask`; `ClockTools` in core/model (names); `ClockStepUi.kt` and `voice/VoiceClock.kt` in feature/chat.
 - Music and navigation: `core/data/.../device/PlayAndNavigateTools.kt`, `PhoneIntents.playMedia` and `map`, `IntentLauncher.ask`; `MusicWords` in core/model.
 - Hand-offs: `core/data/.../device/PhoneHandoffTools.kt`, `PhoneIntents.kt`.
-- Settings → Phone: `feature/settings/.../PhoneSettings.kt`. Its Text selection section turns Locus's entry in other apps' text-selection menu on or off ([everyday tools](everyday-tools.md)).
+- Settings → Phone and automation (one page since 2026-12-30): `feature/settings/.../PhoneSettings.kt`. Its Text selection section turns Locus's entry in other apps' text-selection menu on or off ([everyday tools](everyday-tools.md)).
 - Approval card fields: `Tool.preview` and `ApprovalPreview` (core/agent), `ApprovalPreviewRows` in `feature/chat/.../ChatScreen.kt`. "This calendar": `Tool.rememberScope`, `ApprovalMemory.matchScope`, `ApprovalScopeKind.CALENDAR`.
 
 Tests: `CalendarWriteToolsTest`, `RemindersTest`, `PhoneHandoffToolsTest` (JVM, fakes), `PhoneAndroidTest` (Robolectric, in core/ui where Robolectric already is, since its BouncyCastle breaks core/data's in-process SSH tests: the intents, the clip flag, the provider's ContentValues through a stand-in provider, the alarms). Renders: `settings-phone*`, `tasks-reminders*`, `chat-approval-calendar-*`.

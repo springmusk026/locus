@@ -148,7 +148,7 @@ Text on a tone's container uses `tone.onContainer()`, never `tone.color()`. In t
 
 `LocusTheme(darkTheme)` decides, and everything reads it back as `Locus.isDark`. `Accent`, `LocusCard`'s glow, the file-type tile and the ChatGPT button now do this too, so the design system has no `isSystemInDarkTheme()` left apart from the theme's default argument. Six feature files still compute it themselves (the baseline lists them). They move over in their screens' migration PRs.
 
-### Appearance (Settings → Appearance)
+### Appearance (Settings → Appearance and language)
 
 `LocusTheme(appearance)` takes the user's `AppearanceSettings` (core/model, stored in `AppSettings.appearance`, not sealed: it grants nothing; its "Start in the last chat" is in [app-start.md](app-start.md)). With no arguments it is Locus's own look, following the phone, which is what previews, screenshot tests and the Glance widget (`LocusLightColors`/`LocusDarkColors`, unchanged) use. The colour rules are plain functions in `LocusSchemes` (Appearance.kt), tested without a device.
 
