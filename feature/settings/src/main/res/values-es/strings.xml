@@ -5,7 +5,7 @@
     <string name="settings_hub_title">Ajustes</string>
     <string name="settings_hub_loading">Cargando…</string>
     <string name="settings_hub_section_how_it_works">Cómo funciona Locus</string>
-    <string name="settings_hub_battery_summary">Qué espera cuando el teléfono está caliente o con poca batería</string>
+    <string name="settings_hub_battery_summary">Espera si el teléfono está caliente</string>
     <string name="settings_hub_voice_summary">Lectura en voz alta, modo de voz</string>
     <string name="settings_hub_phone_summary">Calendario, recordatorios, otras apps</string>
     <string name="settings_hub_section_connections">Conexiones</string>
@@ -25,7 +25,7 @@
         <item quantity="many">%1$d de %2$d extras</item>
         <item quantity="other">%1$d de %2$d extras</item>
     </plurals>
-    <string name="settings_hub_agent_summary">Identidad, instrucciones y presupuesto de tareas</string>
+    <string name="settings_hub_agent_summary">Identidad e instrucciones</string>
     <string name="settings_hub_agent_custom">Tus instrucciones están activas</string>
     <string name="settings_hub_permissions_reviewer_on">revisor de seguridad activado</string>
     <string name="settings_hub_integrations_none">Nada conectado todavía</string>
@@ -171,6 +171,7 @@
     <string name="settings_find_lock_after">tiempo, minutos, enseguida, huella</string>
     <string name="settings_find_setup">bienvenida, configuración inicial, empezar de nuevo, Linux</string>
     <string name="settings_find_version">número de versión, qué versión, información de la app</string>
+    <string name="settings_find_telegram_channel">comunidad, noticias, novedades, anuncios</string>
     <string name="settings_find_wake_time">uso de batería, consumo, tiempo en segundo plano</string>
     <string name="settings_find_phone_memory">RAM, app cerrada, fallo</string>
     <string name="settings_find_problems">errores, registros, fallo, informe</string>
@@ -376,6 +377,8 @@
     <string name="settings_about_setup_subtitle">Recorre de nuevo los pasos del primer uso</string>
     <string name="settings_about_section">Acerca de</string>
     <string name="settings_about_app_subtitle">Agente de código abierto y local primero</string>
+    <string name="settings_about_telegram_title">Canal de Telegram</string>
+    <string name="settings_about_telegram_subtitle">Noticias y nuevas versiones</string>
 
     <!-- Settings → Helper prompts -->
     <string name="settings_helper_prompt_explain_title">Se envía al modelo auxiliar tras la primera respuesta de un chat. La primera línea de su respuesta pasa a ser el título del chat.</string>
@@ -646,7 +649,6 @@
     <string name="settings_selftest_providers_none">No hay proveedores en la nube configurados.</string>
     <string name="settings_selftest_providers_network">Usa la red.</string>
     <string name="settings_selftest_providers_note">Desactivado por defecto. Al activarlo, la próxima ejecución pide a cada proveedor en la nube su lista de modelos en su propia dirección y con su propia clave, para ver que responde y acepta la clave. No se envía nada más, y las claves nunca van a otro sitio. Las demás comprobaciones se quedan en este teléfono, y aquí no se guarda ni se comparte nada.</string>
-    <string name="settings_selftest_result">Resultado: %1$s</string>
     <string name="settings_selftest_checking">Comprobando…</string>
     <string name="settings_selftest_all_good">Todo lo comprobado funciona</string>
     <string name="settings_selftest_progress_description">Autoprueba, %1$s completado</string>
@@ -689,7 +691,6 @@
 
     <!-- Settings → Integrations & connectors -->
     <string name="settings_integrations_title">Integraciones</string>
-    <string name="settings_integrations_section">Integraciones</string>
     <string name="settings_integrations_mcp_using">Usando su servidor MCP</string>
     <string name="settings_integrations_mcp_available">Servidor MCP disponible</string>
     <string name="settings_integrations_connected">Conectado</string>
@@ -1537,7 +1538,7 @@
     <string name="settings_permissions_reviewer_hint_off">Las acciones configuradas en Preguntar siempre te preguntan.</string>
     <string name="settings_permissions_reviewer_hint_asks">Revisa las acciones configuradas en Preguntar: ejecuta las que claramente están bien, bloquea las que claramente están mal y te pregunta por el resto. Usa %1$s.</string>
     <string name="settings_permissions_reviewer_hint_all">También revisa las acciones permitidas que cambian algo; las que no apruebe te llegan a ti. Usa %1$s.</string>
-    <string name="settings_permissions_reviewer_own_model">el modelo de cada chat (configura un modelo auxiliar en Ajustes → Modelo auxiliar y extras para uno más rápido)</string>
+    <string name="settings_permissions_reviewer_own_model">el modelo de cada chat (configura un modelo auxiliar en Ajustes → Modelos y red → Modelo auxiliar y extras para uno más rápido)</string>
 
     <!-- Settings → Backup & restore: progress, outcomes and errors -->
     <string name="settings_backup_progress_backing_up">Haciendo la copia de seguridad</string>
@@ -1655,7 +1656,7 @@
     <string name="settings_integrations_mcpfirst_body_not_ready">“%1$s” aún no se puede usar. Hasta que funcione, los chats nuevos usan las herramientas integradas de %2$s.</string>
 
     <!-- Settings: agent cost note, saved logins and self-test messages -->
-    <string name="settings_agent_cost_note">El coste necesita los precios de los modelos: activa los detalles de modelos (models.dev) en Ajustes → Modelos.</string>
+    <string name="settings_agent_cost_note">El coste necesita los precios de los modelos: activa los detalles de modelos (models.dev) en Ajustes → Modelos y red.</string>
     <string name="settings_logins_problem">Ahora no se pueden abrir los inicios de sesión guardados. %1$s</string>
     <string name="settings_logins_problem_locked">El almacén está bloqueado.</string>
     <string name="settings_logins_save_failed">No se pudo guardar el inicio de sesión.</string>
@@ -1923,7 +1924,7 @@
     <string name="settings_engine_stop_crash">Locus se cerró %1$s: el motor en el dispositivo falló.</string>
     <string name="settings_engine_stop_unknown">Locus se cerró %1$s, y Android no registró por qué.</string>
     <string name="settings_engine_stop_memory">Android cerró Locus %1$s para liberar memoria. Cierra otras apps o usa un modelo más pequeño.</string>
-    <string name="settings_engine_stop_gpu_off">Para que no vuelva a pasar, %1$s ahora funciona en la CPU de este teléfono: más lento, pero más estable. Puedes volver a probar la GPU en Ajustes → Modelos → Modelos en el dispositivo.</string>
+    <string name="settings_engine_stop_gpu_off">Para que no vuelva a pasar, %1$s ahora funciona en la CPU de este teléfono: más lento, pero más estable. Puedes volver a probar la GPU en Ajustes → Modelos y red → Modelos en el dispositivo.</string>
     <string name="settings_engine_stop_again">Si vuelve a pasar, reinicia el teléfono o prueba un modelo más pequeño.</string>
     <string name="settings_ondevice_gpu_off_title">La GPU está desactivada para este modelo</string>
     <string name="settings_ondevice_gpu_off_load">Locus se cerró mientras cargaba este modelo en la GPU (%1$s). Ahora funciona en la CPU: más lento, pero más estable.</string>

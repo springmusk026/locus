@@ -1,9 +1,11 @@
 package dev.locus.feature.settings
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -14,9 +16,9 @@ import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.SectionLabel
-import dev.locus.core.designsystem.SectionNote
 import dev.locus.core.designsystem.RowChevron
 
 /** Version, updates, the way into the privacy map (what leaves the phone), the app lock, Diagnostics, and a way back into setup. */
@@ -35,7 +37,7 @@ internal fun AboutSettings(
     /** The privacy policy page (`-Plocus.privacyUrl`); empty leaves the row out. */
     privacyUrl: String = "",
 ) {
-    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+    val uriHandler = LocalUriHandler.current
     val version = appVersion()
     val updates by updatesViewModel.uiState.collectAsStateWithLifecycle()
     val updateActions = remember(updatesViewModel) { updatesViewModel.actions() }
@@ -46,6 +48,8 @@ internal fun AboutSettings(
         // Installed from Play in the Play build: Play's own updates instead (docs/design/updates.md, "Play build").
         val store = updates.store
         if (store != null) storeUpdatesSection(store, storeActions) else updatesSection(updates, updateActions)
+
+        item { JoinedList(Modifier.padding(top = Spacing.lg)) { piece { TelegramChannelRow() } } }
 
         item { SectionLabel(stringResource(R.string.settings_about_leaves_section), large = true) }
         item {
@@ -77,7 +81,7 @@ internal fun AboutSettings(
                 }
             }
         }
-        item { DestinationLink(destinationPath(stringResource(R.string.settings_about_activity_name)), onNavigate = onOpenActivity, modifier = NotePadding, hint = stringResource(R.string.settings_about_activity_hint)) }
+        item { DestinationLink(destinationPath(stringResource(R.string.settings_about_activity_name)), onNavigate = onOpenActivity, modifier = NotePadding.padding(start = Spacing.sm), hint = stringResource(R.string.settings_about_activity_hint)) }
 
         // Who can see what's on the phone: Lock Locus and locked chats.
         if (lock != null) appLockSection(lock, lockActions)
@@ -129,6 +133,24 @@ internal fun AboutSettings(
         }
     }
 }
+
+/** Locus's own channel, in Telegram or the browser; nothing of it is loaded before the tap. The user's own bot is under Integrations. */
+@Composable
+internal fun TelegramChannelRow() {
+    val uriHandler = LocalUriHandler.current
+    ListRow(
+        title = stringResource(R.string.settings_about_telegram_title),
+        modifier = Modifier.setting(Setting.TelegramChannel),
+        subtitle = stringResource(R.string.settings_about_telegram_subtitle),
+        titleMaxLines = 2,
+        subtitleMaxLines = 2,
+        onClick = { uriHandler.openUri(TELEGRAM_CHANNEL) },
+        leading = { IconTile(LocusIcons.Chats) },
+        trailing = { androidx.compose.material3.Icon(LocusIcons.OpenExternal, contentDescription = null) },
+    )
+}
+
+internal const val TELEGRAM_CHANNEL = "https://t.me/LocusAIAgent"
 
 /** The privacy policy row's address: the build's `locus.privacyUrl` when it's an https address; null leaves the row out. */
 internal fun privacyPolicyLink(url: String): String? = url.trim().takeIf { it.startsWith("https://") && it.length > "https://".length }

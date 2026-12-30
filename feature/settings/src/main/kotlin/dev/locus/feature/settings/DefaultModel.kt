@@ -78,13 +78,12 @@ private fun SettingsUiState.modelName(id: String): String =
 
 @Composable
 private fun ModelSurface(name: String, provider: ProviderConfig? = null, button: @Composable (Modifier) -> Unit = {}) = StateSurface(Tone.Brand) {
-    val on = MaterialTheme.colorScheme.onPrimaryContainer
-    Text(stringResource(R.string.settings_hub_new_chats_use), style = LocusType.label, color = on)
-    Text(name, Modifier.padding(top = Spacing.xs).semantics { heading() }, style = LocusType.bigValue.directedBy(name), color = on)
+    Text(stringResource(R.string.settings_hub_new_chats_use), style = LocusType.label, color = MaterialTheme.colorScheme.onPrimaryContainer)
+    Text(name, Modifier.padding(top = Spacing.xs).semantics { heading() }, style = LocusType.bigValue.directedBy(name), color = MaterialTheme.colorScheme.onPrimaryContainer)
     if (provider != null) {
         Row(Modifier.padding(top = Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
             ProviderBadge(provider.name, provider.baseUrl, provider.format == ApiFormat.ON_DEVICE, size = IconSize.large)
-            Text(providerName(provider.name), Modifier.padding(start = Spacing.sm), style = LocusType.rowTitle, color = on)
+            Text(providerName(provider.name), Modifier.padding(start = Spacing.sm), style = LocusType.rowTitle, color = MaterialTheme.colorScheme.onPrimaryContainer)
         }
     }
     button(Modifier.fillMaxWidth().padding(top = Spacing.xl))
@@ -134,6 +133,8 @@ internal fun DefaultModelSheet(
                         leading = { ProviderBadge(p.name, p.baseUrl, p.format == ApiFormat.ON_DEVICE, size = IconSize.tile, model = p.model) },
                         // Its address is confirmed in its form, where it's seen; choosing it here would do that blindly.
                         enabled = !p.addressUnconfirmed,
+                        titleMaxLines = 2,
+                        subtitleMaxLines = 2,
                     )
                 }
             }
@@ -161,5 +162,5 @@ internal fun DefaultModelSheet(
 private fun OnDeviceChoices(state: SettingsUiState, selected: String, onSelect: (String) -> Unit) {
     val ready = state.onDeviceModels.filter { it.second == ModelState.Ready }.map { it.first.id to it.first.name } +
         state.ggufModels.filterNot { it.tooLarge }.map { it.model.id to it.model.name }
-    JoinedList { ready.forEach { (id, name) -> piece { RadioRow(name, selected == id, { onSelect(id) }) } } }
+    JoinedList { ready.forEach { (id, name) -> piece { RadioRow(name, selected == id, { onSelect(id) }, titleMaxLines = 2) } } }
 }

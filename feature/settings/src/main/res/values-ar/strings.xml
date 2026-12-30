@@ -5,7 +5,7 @@
     <string name="settings_hub_title">الإعدادات</string>
     <string name="settings_hub_loading">جارٍ التحميل…</string>
     <string name="settings_hub_section_how_it_works">كيف يعمل Locus</string>
-    <string name="settings_hub_battery_summary">ما ينتظر عندما يكون الهاتف ساخنًا أو بطاريته منخفضة</string>
+    <string name="settings_hub_battery_summary">ينتظر عندما يكون الهاتف ساخنًا</string>
     <string name="settings_hub_voice_summary">القراءة بصوت عالٍ، الوضع الصوتي</string>
     <string name="settings_hub_phone_summary">التقويم، التذكيرات، التطبيقات الأخرى</string>
     <string name="settings_hub_section_connections">الخدمات المتصلة</string>
@@ -28,7 +28,7 @@
         <item quantity="many">%1$d من %2$d إضافة</item>
         <item quantity="other">%1$d من %2$d إضافة</item>
     </plurals>
-    <string name="settings_hub_agent_summary">الهوية والتعليمات وميزانية المهام</string>
+    <string name="settings_hub_agent_summary">الهوية والتعليمات</string>
     <string name="settings_hub_agent_custom">تعليماتك مفعّلة</string>
     <string name="settings_hub_permissions_reviewer_on">مراجع الأمان مفعّل</string>
     <string name="settings_hub_integrations_none">لا شيء متصل بعد</string>
@@ -192,6 +192,7 @@
     <string name="settings_find_lock_after">مهلة، دقائق، فورًا، بصمة</string>
     <string name="settings_find_setup">الترحيب، الإعداد الأولي، البدء من جديد، Linux</string>
     <string name="settings_find_version">رقم الإصدار، أي إصدار، معلومات التطبيق</string>
+    <string name="settings_find_telegram_channel">المجتمع، أخبار، مستجدات، إعلانات، تيليجرام</string>
     <string name="settings_find_wake_time">استهلاك البطارية، وقت الخلفية</string>
     <string name="settings_find_phone_memory">RAM، إغلاق التطبيق، تعطّل</string>
     <string name="settings_find_problems">أخطاء، سجلات، تعطّل، تقرير</string>
@@ -413,6 +414,8 @@
     <string name="settings_about_setup_subtitle">المرور بخطوات التشغيل الأول</string>
     <string name="settings_about_section">حول التطبيق</string>
     <string name="settings_about_app_subtitle">وكيل مفتوح المصدر يعمل محليًا أولًا</string>
+    <string name="settings_about_telegram_title">قناة Telegram</string>
+    <string name="settings_about_telegram_subtitle">الأخبار والإصدارات الجديدة</string>
 
     <!-- Settings → Helper prompts -->
     <string name="settings_helper_prompt_explain_title">يُرسَل إلى النموذج المساعد بعد أول رد في المحادثة. يصبح السطر الأول من إجابته عنوان المحادثة.</string>
@@ -686,7 +689,6 @@
     <string name="settings_selftest_providers_none">لا يوجد مزوّد سحابي معدّ.</string>
     <string name="settings_selftest_providers_network">يستخدم الشبكة.</string>
     <string name="settings_selftest_providers_note">متوقف افتراضيًا. عند تفعيله، يطلب التشغيل التالي من كل مزوّد سحابي قائمة نماذجه على عنوانه الخاص وبمفتاحه الخاص، للتأكد من أنه يستجيب ويقبل المفتاح. لا يُرسَل أي شيء آخر، ولا تذهب المفاتيح إلى أي مكان آخر أبدًا. تبقى كل عمليات التحقق الأخرى على هذا الهاتف، ولا يُحفظ أو يُشارك شيء هنا.</string>
-    <string name="settings_selftest_result">النتيجة: %1$s</string>
     <string name="settings_selftest_checking">جارٍ التحقق…</string>
     <string name="settings_selftest_all_good">كل ما جرى التحقق منه يعمل</string>
     <string name="settings_selftest_progress_description">الاختبار الذاتي، اكتمل %1$s</string>
@@ -744,7 +746,6 @@
 
     <!-- Settings → Integrations & connectors -->
     <string name="settings_integrations_title">عمليات التكامل</string>
-    <string name="settings_integrations_section">عمليات التكامل</string>
     <string name="settings_integrations_mcp_using">يستخدم خادم MCP الخاص به</string>
     <string name="settings_integrations_mcp_available">يتوفر خادم MCP</string>
     <string name="settings_integrations_connected">متصل</string>
@@ -1674,7 +1675,7 @@
     <string name="settings_permissions_reviewer_hint_off">الإجراءات المضبوطة على «سؤال» تسألك دائمًا.</string>
     <string name="settings_permissions_reviewer_hint_asks">يتحقق من الإجراءات المضبوطة على «سؤال»: ينفّذ السليم منها بوضوح، ويحظر الخاطئ بوضوح، ويسألك عن الباقي. يستخدم %1$s.</string>
     <string name="settings_permissions_reviewer_hint_all">يتحقق أيضًا من الإجراءات المسموحة التي تغيّر شيئًا؛ وما لا يجيزه منها يُعرض عليك. يستخدم %1$s.</string>
-    <string name="settings_permissions_reviewer_own_model">نموذج كل محادثة نفسه (اضبط نموذجًا مساعدًا في الإعدادات ← النموذج المساعد والإضافات للحصول على نموذج أسرع)</string>
+    <string name="settings_permissions_reviewer_own_model">نموذج كل محادثة نفسه (اضبط نموذجًا مساعدًا في الإعدادات ← النماذج والشبكة ← النموذج المساعد والإضافات للحصول على نموذج أسرع)</string>
 
     <!-- Settings → Backup & restore: progress, outcomes and errors -->
     <string name="settings_backup_progress_backing_up">جارٍ النسخ الاحتياطي</string>
@@ -1801,7 +1802,7 @@
     <string name="settings_integrations_mcpfirst_body_not_ready">لا يمكن استخدام «%1$s» بعد. إلى أن يعمل، تستخدم المحادثات الجديدة أدوات %2$s المضمّنة.</string>
 
     <!-- Settings: agent cost note, saved logins and self-test messages -->
-    <string name="settings_agent_cost_note">تتطلب التكلفة أسعار النماذج: فعّل تفاصيل النماذج (models.dev) في الإعدادات ← النماذج.</string>
+    <string name="settings_agent_cost_note">تتطلب التكلفة أسعار النماذج: فعّل تفاصيل النماذج (models.dev) في الإعدادات ← النماذج والشبكة.</string>
     <string name="settings_logins_problem">لا يمكن فتح بيانات الدخول المحفوظة الآن. %1$s</string>
     <string name="settings_logins_problem_locked">الخزنة مقفلة.</string>
     <string name="settings_logins_save_failed">تعذّر حفظ بيانات الدخول.</string>
@@ -2115,7 +2116,7 @@
     <string name="settings_engine_stop_crash">أُغلق Locus %1$s: تعطّل المحرك على الجهاز.</string>
     <string name="settings_engine_stop_unknown">أُغلق Locus %1$s، ولم يسجّل Android السبب.</string>
     <string name="settings_engine_stop_memory">أغلق Android تطبيق Locus %1$s لتحرير الذاكرة. أغلق التطبيقات الأخرى، أو استخدم نموذجًا أصغر.</string>
-    <string name="settings_engine_stop_gpu_off">حتى لا يتكرر ذلك، يعمل %1$s الآن على CPU في هذا الهاتف: أبطأ لكن أكثر ثباتًا. يمكنك تجربة GPU مجددًا في الإعدادات ← النماذج ← النماذج على الجهاز.</string>
+    <string name="settings_engine_stop_gpu_off">حتى لا يتكرر ذلك، يعمل %1$s الآن على CPU في هذا الهاتف: أبطأ لكن أكثر ثباتًا. يمكنك تجربة GPU مجددًا في الإعدادات ← النماذج والشبكة ← النماذج على الجهاز.</string>
     <string name="settings_engine_stop_again">إذا تكرر ذلك، أعد تشغيل الهاتف أو جرّب نموذجًا أصغر.</string>
     <string name="settings_ondevice_gpu_off_title">GPU متوقف لهذا النموذج</string>
     <string name="settings_ondevice_gpu_off_load">أُغلق Locus أثناء تحميل هذا النموذج على GPU (%1$s). يعمل الآن على CPU: أبطأ لكن أكثر ثباتًا.</string>

@@ -8,13 +8,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.LayoutAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.SemanticsModifierNode
 import androidx.compose.ui.node.currentValueOf
@@ -47,7 +50,7 @@ internal class SettingTarget(val anchor: String) {
     internal val mark = Animatable(0f)
     internal var markColor = Color.Unspecified
 
-    internal var marked = false
+    internal var marked by mutableStateOf(false)
         private set
 
     /** Shown once: coming back to the page later neither scrolls nor marks. */
@@ -62,30 +65,34 @@ internal class SettingTarget(val anchor: String) {
         if (shown) return
         shown = true
         withTimeoutOrNull(LOADING) {
-            while (!lookThrough(list)) {
+            while (true) {
                 val rows = list.layoutInfo.totalItemsCount
-                snapshotFlow { row != null || list.layoutInfo.totalItemsCount != rows }.first { it }
+                if (lookThrough(list)) break
+                snapshotFlow { list.layoutInfo.totalItemsCount != rows }.first { it }
             }
         }
         val found = row ?: return
         found.bringIntoView()
         marked = true
-        found.invalidateSemantics()
         if (still) mark.snapTo(1f) else mark.animateTo(1f)
         delay(MARKED)
         if (still) mark.snapTo(0f) else mark.animateTo(0f)
         marked = false
-        found.invalidateSemantics()
     }
 
     private suspend fun lookThrough(list: LazyListState): Boolean {
         var at = 0
-        while (row == null && at < list.layoutInfo.totalItemsCount) {
+        while (at < list.layoutInfo.totalItemsCount) {
             list.scrollToItem(at)
+            // A lazy list also makes rows ahead of time: only one that has got its place by the next frame is in view.
+            if (row != null) {
+                withFrameNanos {}
+                if (row?.placed == true) return true
+            }
             at = maxOf(at + 1, list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: at)
         }
-        if (row == null) list.scrollToItem(0)
-        return row != null
+        list.scrollToItem(0)
+        return false
     }
 
     private companion object {
@@ -98,6 +105,7 @@ internal class SettingTarget(val anchor: String) {
 }
 
 /** Where a hit leads on the page being shown; null when it was opened as usual. */
+@Suppress("CompositionLocalAllowlist") // Between Settings and the one row a hit leads to; a parameter would cross every page and row.
 internal val LocalSettingTarget = compositionLocalOf<SettingTarget?> { null }
 
 /** The name a row has for [SettingTarget]; tests read it to know that no row was forgotten (`SettingsIndexTest`). */
@@ -119,8 +127,12 @@ private data class SettingAnchorElement(val anchor: String) : ModifierNodeElemen
     }
 }
 
-internal class SettingAnchorNode(private var anchor: String) : Modifier.Node(), DrawModifierNode, SemanticsModifierNode, CompositionLocalConsumerModifierNode {
+internal class SettingAnchorNode(private var anchor: String) : Modifier.Node(), DrawModifierNode, SemanticsModifierNode, LayoutAwareModifierNode, CompositionLocalConsumerModifierNode {
     private var target: SettingTarget? = null
+
+    /** On the page, not only made for it. */
+    internal var placed = false
+        private set
 
     fun become(anchor: String) {
         if (anchor == this.anchor) return
@@ -135,7 +147,12 @@ internal class SettingAnchorNode(private var anchor: String) : Modifier.Node(), 
         target?.row = this
     }
 
+    override fun onPlaced(coordinates: LayoutCoordinates) {
+        placed = true
+    }
+
     override fun onDetach() {
+        placed = false
         if (target?.row === this) target?.row = null
         target = null
     }

@@ -72,4 +72,16 @@ class SettingsSearchTest {
         assertTrue(search.find(" … ").isEmpty())
         assertTrue(search.find("zzzzzz").isEmpty())
     }
+
+    @Test
+    fun `an ending on a word doesn't hide the setting`() {
+        val steps = entry("Step limit of scheduled tasks", "how long a task goes on")
+        assertEquals(listOf(steps), SettingsSearch(listOf(theme, steps, proxy)).find("steps"))
+    }
+
+    @Test
+    fun `a slip in a whole word comes before one at the start of a longer word`() {
+        val providers = entry("Providers", "models, keys")
+        assertEquals(proxy, SettingsSearch(listOf(providers, proxy)).find("proxi").first())
+    }
 }

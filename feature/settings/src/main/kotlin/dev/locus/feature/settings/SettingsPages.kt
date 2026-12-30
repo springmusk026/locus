@@ -8,7 +8,7 @@ import dev.locus.core.model.SettingsDestination
 /** The pages inside Settings: what each is called, everywhere, its icon, and the page it is opened from. */
 internal enum class SettingsPage(@param:StringRes val title: Int, val icon: ImageVector, val parent: SettingsPage? = null) {
     Hub(R.string.settings_hub_title, LocusIcons.Settings),
-    Models(R.string.settings_models_title, LocusIcons.Sparkle, Hub),
+    Models(R.string.settings_models_title, LocusIcons.Chip, Hub),
     Extras(R.string.settings_extras_title, LocusIcons.Chats, Models),
     Network(R.string.settings_network_title, LocusIcons.Globe, Models),
     Agent(R.string.settings_agent_title, LocusIcons.Note, Hub),

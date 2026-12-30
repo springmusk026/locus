@@ -5,7 +5,7 @@
     <string name="settings_hub_title">设置</string>
     <string name="settings_hub_loading">正在加载…</string>
     <string name="settings_hub_section_how_it_works">Locus 的工作方式</string>
-    <string name="settings_hub_battery_summary">手机过热或电量低时哪些任务会等待</string>
+    <string name="settings_hub_battery_summary">手机过热时等待</string>
     <string name="settings_hub_voice_summary">朗读、语音模式</string>
     <string name="settings_hub_phone_summary">日历、提醒、其他应用</string>
     <string name="settings_hub_section_connections">连接</string>
@@ -23,7 +23,7 @@
     <plurals name="settings_hub_extras_count">
         <item quantity="other">%1$d/%2$d 项附加功能</item>
     </plurals>
-    <string name="settings_hub_agent_summary">身份、指令与任务预算</string>
+    <string name="settings_hub_agent_summary">身份与指令</string>
     <string name="settings_hub_agent_custom">你的指令已启用</string>
     <string name="settings_hub_permissions_reviewer_on">安全审查器已开启</string>
     <string name="settings_hub_integrations_none">尚未连接任何服务</string>
@@ -157,6 +157,7 @@
     <string name="settings_find_lock_after">超时，分钟，立即，指纹</string>
     <string name="settings_find_setup">欢迎页，引导，重新开始，Linux</string>
     <string name="settings_find_version">版本号，哪个版本，应用信息</string>
+    <string name="settings_find_telegram_channel">社区，新闻，消息，公告，电报</string>
     <string name="settings_find_wake_time">耗电，后台时间，电量使用</string>
     <string name="settings_find_phone_memory">内存，RAM，应用关闭，崩溃</string>
     <string name="settings_find_problems">错误，日志，崩溃，报告</string>
@@ -350,6 +351,8 @@
     <string name="settings_about_setup_subtitle">重新走一遍首次使用的步骤</string>
     <string name="settings_about_section">关于</string>
     <string name="settings_about_app_subtitle">开源、本地优先的智能体</string>
+    <string name="settings_about_telegram_title">Telegram 频道</string>
+    <string name="settings_about_telegram_subtitle">新闻和新版本</string>
 
     <!-- Settings → Helper prompts -->
     <string name="settings_helper_prompt_explain_title">在对话的第一条回复之后发送给辅助模型。其回答的第一行会成为对话标题。</string>
@@ -618,7 +621,6 @@
     <string name="settings_selftest_providers_none">未设置任何云端提供商。</string>
     <string name="settings_selftest_providers_network">会使用网络。</string>
     <string name="settings_selftest_providers_note">默认关闭。开启后，下次运行时会用各云端提供商自己的密钥，向其自身地址请求模型列表，以确认它能响应并接受该密钥。不会发送其他任何内容，密钥也绝不会发往其他地方。其余检查都只在这部手机上进行，此处的任何内容都不会被保存或分享。</string>
-    <string name="settings_selftest_result">结果：%1$s</string>
     <string name="settings_selftest_checking">正在检查…</string>
     <string name="settings_selftest_all_good">所有已检查项均正常</string>
     <string name="settings_selftest_progress_description">自检，已完成 %1$s</string>
@@ -651,7 +653,6 @@
 
     <!-- Settings → Integrations & connectors -->
     <string name="settings_integrations_title">集成</string>
-    <string name="settings_integrations_section">集成</string>
     <string name="settings_integrations_mcp_using">正在使用其 MCP 服务器</string>
     <string name="settings_integrations_mcp_available">有可用的 MCP 服务器</string>
     <string name="settings_integrations_connected">已连接</string>
@@ -1439,7 +1440,7 @@
     <string name="settings_permissions_reviewer_hint_off">设为“询问”的操作总会询问你。</string>
     <string name="settings_permissions_reviewer_hint_asks">检查设为“询问”的操作：明显没问题的直接运行，明显有问题的予以阻止，其余的询问你。使用%1$s。</string>
     <string name="settings_permissions_reviewer_hint_all">还会检查已允许且会做出更改的操作；未通过的会交给你决定。使用%1$s。</string>
-    <string name="settings_permissions_reviewer_own_model">每个对话自己的模型（在“设置 → 辅助模型与附加功能”中设置辅助模型可更快）</string>
+    <string name="settings_permissions_reviewer_own_model">每个对话自己的模型（在“设置 → 模型与网络 → 辅助模型与附加功能”中设置辅助模型可更快）</string>
 
     <!-- Settings → Backup & restore: progress, outcomes and errors -->
     <string name="settings_backup_progress_backing_up">正在备份</string>
@@ -1551,7 +1552,7 @@
     <string name="settings_integrations_mcpfirst_body_not_ready">“%1$s”暂时无法使用。在它恢复之前，新对话使用内置的 %2$s 工具。</string>
 
     <!-- Settings: agent cost note, saved logins and self-test messages -->
-    <string name="settings_agent_cost_note">费用需要模型价格：请在“设置 → 模型”中开启模型详情（models.dev）。</string>
+    <string name="settings_agent_cost_note">费用需要模型价格：请在“设置 → 模型与网络”中开启模型详情（models.dev）。</string>
     <string name="settings_logins_problem">目前无法打开已保存的登录。%1$s</string>
     <string name="settings_logins_problem_locked">保管库已锁定。</string>
     <string name="settings_logins_save_failed">无法保存登录信息。</string>
@@ -1785,7 +1786,7 @@
     <string name="settings_engine_stop_crash">Locus %1$s关闭：设备端引擎崩溃了。</string>
     <string name="settings_engine_stop_unknown">Locus %1$s关闭，Android 没有记录原因。</string>
     <string name="settings_engine_stop_memory">Android %1$s关闭了 Locus 以释放内存。请关闭其他应用，或使用更小的模型。</string>
-    <string name="settings_engine_stop_gpu_off">为避免再次发生，%1$s 现在在这台手机的 CPU 上运行：更慢，但更稳定。你可以在 设置 → 模型 → 设备端模型 中再次尝试 GPU。</string>
+    <string name="settings_engine_stop_gpu_off">为避免再次发生，%1$s 现在在这台手机的 CPU 上运行：更慢，但更稳定。你可以在 设置 → 模型与网络 → 设备端模型 中再次尝试 GPU。</string>
     <string name="settings_engine_stop_again">如果再次发生，请重启手机或尝试更小的模型。</string>
     <string name="settings_ondevice_gpu_off_title">此模型已关闭 GPU</string>
     <string name="settings_ondevice_gpu_off_load">在 GPU 上加载此模型时 Locus 关闭了（%1$s）。它现在在 CPU 上运行：更慢，但更稳定。</string>

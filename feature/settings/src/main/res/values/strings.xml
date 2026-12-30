@@ -5,7 +5,7 @@
     <string name="settings_hub_title">Settings</string>
     <string name="settings_hub_loading">Loading…</string>
     <string name="settings_hub_section_how_it_works">How Locus works</string>
-    <string name="settings_hub_battery_summary">What waits when the phone is hot or low</string>
+    <string name="settings_hub_battery_summary">Waits when the phone is hot</string>
     <string name="settings_hub_voice_summary">Reading aloud, voice mode</string>
     <string name="settings_hub_phone_summary">Calendar, reminders, other apps</string>
     <string name="settings_hub_section_connections">Connections</string>
@@ -24,7 +24,7 @@
         <item quantity="one">%1$d of %2$d extra</item>
         <item quantity="other">%1$d of %2$d extras</item>
     </plurals>
-    <string name="settings_hub_agent_summary">Identity, instructions and task budget</string>
+    <string name="settings_hub_agent_summary">Identity and instructions</string>
     <string name="settings_hub_agent_custom">Your instructions are on</string>
     <string name="settings_hub_permissions_reviewer_on">safety reviewer on</string>
     <string name="settings_hub_integrations_none">Nothing connected yet</string>
@@ -160,10 +160,11 @@
     <string name="settings_find_beta">preview, early, test version, prerelease</string>
     <string name="settings_find_privacy_map">privacy, what is sent, servers, tracking, data</string>
     <string name="settings_find_privacy_policy">legal, GDPR, data protection</string>
-    <string name="settings_find_lock">fingerprint, face, PIN, biometric, password, hide chats</string>
+    <string name="settings_find_lock">passcode, fingerprint, face, PIN, biometric, password, hide chats</string>
     <string name="settings_find_lock_after">timeout, minutes, at once, fingerprint</string>
     <string name="settings_find_setup">onboarding, welcome, start over, Linux</string>
     <string name="settings_find_version">version number, build, which version, app info</string>
+    <string name="settings_find_telegram_channel">community, news, announcements, updates channel</string>
     <string name="settings_find_wake_time">battery use, drain, background time</string>
     <string name="settings_find_phone_memory">RAM, app closed, crash</string>
     <string name="settings_find_problems">errors, logs, crash, report, bug</string>
@@ -365,6 +366,8 @@
     <string name="settings_about_section">About</string>
     <string name="settings_about_app_title" translatable="false">Locus</string>
     <string name="settings_about_app_subtitle">Open source, local-first agent</string>
+    <string name="settings_about_telegram_title">Telegram channel</string>
+    <string name="settings_about_telegram_subtitle">News and new releases</string>
 
     <!-- Settings → Helper prompts -->
     <string name="settings_helper_prompt_explain_title">Sent to the helper model after a chat\'s first reply. The first line of its answer becomes the chat\'s title.</string>
@@ -635,7 +638,6 @@
     <string name="settings_selftest_providers_none">No cloud providers are set up.</string>
     <string name="settings_selftest_providers_network">Uses the network.</string>
     <string name="settings_selftest_providers_note">Off by default. When on, the next run asks each cloud provider for its model list at its own address, with its own key, to see that it answers and accepts the key. Nothing else is sent, and keys never go anywhere else. Every other check stays on this phone, and nothing here is saved or shared.</string>
-    <string name="settings_selftest_result">Result: %1$s</string>
     <string name="settings_selftest_checking">Checking…</string>
     <string name="settings_selftest_all_good">Everything checked works</string>
     <string name="settings_selftest_progress_description">Self-test, %1$s done</string>
@@ -673,7 +675,6 @@
 
     <!-- Settings → Integrations & connectors -->
     <string name="settings_integrations_title">Integrations</string>
-    <string name="settings_integrations_section">Integrations</string>
     <string name="settings_integrations_mcp_using">Using its MCP server</string>
     <string name="settings_integrations_mcp_available">MCP server available</string>
     <string name="settings_integrations_connected">Connected</string>
@@ -1042,7 +1043,7 @@
         <item quantity="other">%1$d projects</item>
     </plurals>
 
-    <!-- Settings → Models → Provider draft review -->
+    <!-- Settings → Models and network → Provider draft review -->
     <string name="settings_draft_row_subtitle">%1$s · drafted by the agent</string>
     <string name="settings_draft_needs_review">Needs review</string>
     <string name="settings_draft_no_answer">No answer.</string>
@@ -1233,7 +1234,7 @@
         <item quantity="other">%1$d models</item>
     </plurals>
 
-    <!-- Settings → Models → On-device models: shared pieces -->
+    <!-- Settings → Models and network → On-device models: shared pieces -->
     <string name="settings_ondevice_get">Get</string>
     <string name="settings_ondevice_default">Default</string>
     <string name="settings_ondevice_tools">Tools</string>
@@ -1300,7 +1301,7 @@
     <string name="settings_ondevice_learn_sources_title">Where files come from</string>
     <string name="settings_ondevice_learn_sources_body">Recommended models and Hugging Face links are checked against the exact file Hugging Face lists before they\'re used. Search and downloads contact only huggingface.co and the download server it sends Locus to, with no account, key or anything about you. Downloads wait for Wi-Fi unless you allow mobile data in Settings → Battery &amp; heat.</string>
 
-    <!-- Settings → Models → On-device models -->
+    <!-- Settings → Models and network → On-device models -->
     <string name="settings_ondevice_library_open">Open</string>
     <string name="settings_ondevice_library_title">On-device models</string>
     <string name="settings_ondevice_library_search">Search Hugging Face</string>
@@ -1332,7 +1333,7 @@
     <string name="settings_ondevice_library_dismiss">Dismiss</string>
     <string name="settings_ondevice_library_pick_another">Pick another file</string>
 
-    <!-- Settings → Models → On-device models → Search -->
+    <!-- Settings → Models and network → On-device models → Search -->
     <string name="settings_ondevice_search_title">Search Hugging Face</string>
     <string name="settings_ondevice_search_placeholder">Model name, e.g. qwen 2b</string>
     <string name="settings_ondevice_search_note">Only models with files Locus can run are listed. Open one to pick a size. Searching sends only your words to huggingface.co.</string>
@@ -1347,7 +1348,7 @@
     <string name="settings_ondevice_search_row_subtitle">%1$s · %2$s downloads</string>
     <string name="settings_ondevice_search_needs_login">Needs login</string>
 
-    <!-- Settings → Models → On-device models → Model -->
+    <!-- Settings → Models and network → On-device models → Model -->
     <string name="settings_ondevice_fit_fits_figures">Fits this phone: needs about %1$s GB of its %2$s GB.</string>
     <string name="settings_ondevice_fit_fits">Fits this phone.</string>
     <string name="settings_ondevice_fit_tight_figures">A tight fit: needs about %1$s GB of this phone\'s %2$s GB. It may be slow, or Android may stop Locus to free memory.</string>
@@ -1423,7 +1424,7 @@
         <item quantity="other">%1$d more files aren\'t listed: vision projectors or split parts, which Locus can\'t run on their own.</item>
     </plurals>
 
-    <!-- Settings → Models → On-device models → Model (messages) -->
+    <!-- Settings → Models and network → On-device models → Model (messages) -->
     <string name="settings_ondevice_notice_default">New chats use this model.</string>
     <string name="settings_ondevice_notice_unloaded">Unloaded. Its memory is free.</string>
     <string name="settings_ondevice_notice_unload_busy">It\'s replying now. Unload when it finishes.</string>
@@ -1508,7 +1509,7 @@
     <string name="settings_permissions_reviewer_hint_off">Actions set to Ask always ask you.</string>
     <string name="settings_permissions_reviewer_hint_asks">Checks actions set to Ask: runs the clearly fine ones, blocks the clearly wrong ones, asks you about the rest. Uses %1$s.</string>
     <string name="settings_permissions_reviewer_hint_all">Also checks allowed actions that change something; any it doesn\'t clear come to you. Uses %1$s.</string>
-    <string name="settings_permissions_reviewer_own_model">each chat\'s own model (set a helper model in Settings → Helper model &amp; extras for a faster one)</string>
+    <string name="settings_permissions_reviewer_own_model">each chat\'s own model (set a helper model in Settings → Models and network → Helper model and extras for a faster one)</string>
 
     <!-- Settings → Backup & restore: progress, outcomes and errors -->
     <string name="settings_backup_progress_backing_up">Backing up</string>
@@ -1529,9 +1530,9 @@
     <string name="settings_backup_error_rollback_pending">An earlier restore hasn\'t finished. Restart Locus so it can finish it, then restore.</string>
     <string name="settings_backup_error_read">Couldn\'t read the file: %1$s</string>
     <string name="settings_backup_error_unknown">unknown error</string>
-    <string name="settings_backup_failed_no_space">Backup failed: the phone ran out of space. Free some space, then back up again; Settings → About &amp; privacy → Diagnostics → Storage shows what Locus uses. Any earlier backup in that file was kept.</string>
+    <string name="settings_backup_failed_no_space">Backup failed: the phone ran out of space. Free some space, then back up again; Settings → About and privacy → Diagnostics → Storage shows what Locus uses. Any earlier backup in that file was kept.</string>
     <string name="settings_backup_failed_write">Backup failed: Locus couldn\'t write the file. Try again, or save it in another folder. Any earlier backup in that file was kept.</string>
-    <string name="settings_backup_failed_temp_space">Backup failed: not enough free space for the temporary copy. Locus writes the whole backup on the phone first, then copies it to the file you chose. Free some space, then back up again; Settings → About &amp; privacy → Diagnostics → Storage shows what Locus uses. Any earlier backup in that file was kept.</string>
+    <string name="settings_backup_failed_temp_space">Backup failed: not enough free space for the temporary copy. Locus writes the whole backup on the phone first, then copies it to the file you chose. Free some space, then back up again; Settings → About and privacy → Diagnostics → Storage shows what Locus uses. Any earlier backup in that file was kept.</string>
     <string name="settings_backup_failed_not_restored">Backup failed, and the earlier backup in the file you chose couldn\'t be put back. Locus keeps a copy of it inside the app. You can save it from the top of this page.</string>
     <string name="settings_backup_recovery_section">Earlier backup kept by Locus</string>
     <string name="settings_backup_recovery_title">Kept %1$s</string>
@@ -1623,7 +1624,7 @@
     <string name="settings_integrations_mcpfirst_body_not_ready">“%1$s” can\'t be used yet. Until it works, new chats use the built-in %2$s tools.</string>
 
     <!-- Settings: agent cost note, saved logins and self-test messages -->
-    <string name="settings_agent_cost_note">Cost needs model prices: turn on model details (models.dev) in Settings → Models.</string>
+    <string name="settings_agent_cost_note">Cost needs model prices: turn on model details (models.dev) in Settings → Models and network.</string>
     <string name="settings_logins_problem">Saved logins can\'t be opened right now. %1$s</string>
     <string name="settings_logins_problem_locked">The vault is locked.</string>
     <string name="settings_logins_save_failed">Couldn\'t save the login.</string>
@@ -1633,7 +1634,7 @@
     <string name="settings_logins_replace_message">Its username, password and authenticator key are deleted from this phone. This can\'t be undone.</string>
     <string name="settings_logins_replace_confirm">Replace</string>
 
-    <!-- Settings → Models → On-device models: fit, states, problems and file kinds -->
+    <!-- Settings → Models and network → On-device models: fit, states, problems and file kinds -->
     <string name="settings_ondevice_fitchip_fits">Fits this phone</string>
     <string name="settings_ondevice_fitchip_fits_spoken">fits this phone</string>
     <string name="settings_ondevice_fitchip_tight">Tight fit</string>
@@ -1874,7 +1875,7 @@
     <string name="settings_engine_stop_crash">Locus closed %1$s: the on-device engine crashed.</string>
     <string name="settings_engine_stop_unknown">Locus closed %1$s, and Android didn\'t record why.</string>
     <string name="settings_engine_stop_memory">Android closed Locus %1$s to free memory. Close other apps, or use a smaller model.</string>
-    <string name="settings_engine_stop_gpu_off">So it doesn\'t happen again, %1$s now runs on the CPU on this phone: slower, but steadier. You can try the GPU again in Settings → Models → On-device models.</string>
+    <string name="settings_engine_stop_gpu_off">So it doesn\'t happen again, %1$s now runs on the CPU on this phone: slower, but steadier. You can try the GPU again in Settings → Models and network → On-device models.</string>
     <string name="settings_engine_stop_again">If it happens again, restart the phone or try a smaller model.</string>
     <string name="settings_ondevice_gpu_off_title">GPU is off for this model</string>
     <string name="settings_ondevice_gpu_off_load">Locus closed while loading this model on the GPU (%1$s). It runs on the CPU now: slower, but steadier.</string>

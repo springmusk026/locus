@@ -1,5 +1,6 @@
 package dev.locus.feature.settings
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -13,6 +14,7 @@ import dev.locus.core.agent.integrations.Integration
 import dev.locus.core.data.network.NetworkSecretEdits
 import dev.locus.core.designsystem.PredictivePages
 import dev.locus.core.designsystem.rememberPredictivePages
+import dev.locus.core.designsystem.rememberTypedSecret
 import dev.locus.core.model.AppearanceSettings
 import dev.locus.core.model.ProviderConfig
 import dev.locus.core.model.ReviewerMode
@@ -50,6 +52,7 @@ fun SettingsRoute(
     viewModel: SettingsViewModel = hiltViewModel(),
     /** Settings → Models → a provider → Test connection. */
     connectionTestModel: ConnectionTestViewModel = hiltViewModel(),
+    appearanceModel: AppearanceViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val feedback = dev.locus.core.designsystem.Locus.feedback
@@ -62,7 +65,6 @@ fun SettingsRoute(
     androidx.compose.runtime.LaunchedEffect(viewModel) {
         viewModel.failedRemovals.collect { feedback.show(it.asString(resources), dev.locus.core.designsystem.Tone.Critical) }
     }
-    val appearanceModel: AppearanceViewModel = hiltViewModel()
     val appearance by appearanceModel.appearance.collectAsStateWithLifecycle()
     val requestedDraft by viewModel.requestedDraft.collectAsStateWithLifecycle()
     val pickerModels by viewModel.pickerModels.collectAsStateWithLifecycle()
@@ -223,6 +225,8 @@ internal fun SettingsScreen(
     var target by remember { mutableStateOf(settingFor(initialPage)?.let { SettingTarget(it.anchor) }) }
     // A provider whose form opens with Models and network, from the hub's "has no key"; empty for the list of new ones.
     var openProvider by remember { mutableStateOf<String?>(null) }
+    // In memory only: a search isn't kept anywhere, not even in saved state.
+    var query by rememberTypedSecret("settings-search")
     fun show(to: SettingsPage, anchor: String? = null) {
         target = anchor?.let(::SettingTarget)
         openProvider = null
@@ -237,6 +241,8 @@ internal fun SettingsScreen(
 
     // When back leaves Settings there's no page under this one, and the app's own (Nav3) predictive pop takes the gesture.
     val transition = rememberPredictivePages(page, previous = under?.last(), onBack = back)
+    // Here and not in the hub, which is still there while a hit's page moves in: back then leaves that page.
+    BackHandler(page == SettingsPage.Hub && query.isNotEmpty()) { query = "" }
     PredictivePages(transition, page, depth = { SettingsTrail.depth(trail, under, it) }, label = "settings-page") { current ->
         CompositionLocalProvider(LocalSettingTarget provides target.takeIf { current == page }) { when (current) {
             SettingsPage.Hub -> SettingsHub(
@@ -248,6 +254,8 @@ internal fun SettingsScreen(
                     onDefaultModel = onSetDefaultModel,
                     onListModels = onListModels,
                 ),
+                query = query,
+                onQuery = { query = it },
                 appearance = appearance,
                 notHere = settingsNotHere(state, privacyUrl),
             )

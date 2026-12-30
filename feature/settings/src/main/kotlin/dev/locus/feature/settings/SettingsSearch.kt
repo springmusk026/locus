@@ -8,7 +8,8 @@ import kotlin.math.max
 /**
  * One thing Settings' search finds, in the app's language: a page, a setting, or something of the user's own on one (a
  * provider, a machine). [path] is where it stands, [words] what people call it otherwise. Tapping it opens [page] at
- * [anchor] ([setting]), or at its top for none.
+ * [anchor] ([setting]), or at its top for none. With [explained] the result shows [about] too, where the name alone could
+ * be taken for something else: "Telegram" is the user's own bot, "Telegram channel" Locus's news.
  */
 internal data class SettingEntry(
     val title: String,
@@ -17,6 +18,7 @@ internal data class SettingEntry(
     val anchor: String? = null,
     val about: String = "",
     val words: String = "",
+    val explained: Boolean = false,
 )
 
 /**
@@ -64,29 +66,46 @@ internal class SettingsSearch(private val entries: List<SettingEntry>) {
         const val MOST = 40
 
         fun literalFit(word: String, field: Field): Double = when {
-            isHan(word) -> if (word in field.run) 1.0 else 0.0
-            word in field.words -> 1.0
-            field.words.any { it.startsWith(word) } -> 0.9
-            word.length >= INSIDE && field.words.any { word in it } -> 0.6
+            isHan(word) -> if (word in field.run) WHOLE else 0.0
+            word in field.words -> WHOLE
+            field.words.any { it.startsWith(word) } -> START
+            // "steps" for "Step limit": an ending or two on what the setting says.
+            field.words.any { it.length >= STEM && word.length - it.length in 1..2 && word.startsWith(it) } -> ENDING
+            word.length >= INSIDE && field.words.any { word in it } -> PART
             else -> 0.0
         }
 
         fun mistypedFit(word: String, field: Field): Double {
-            // Without spaces between words a slip is one pair of characters that isn't there.
-            if (isHan(word)) {
-                val pairs = word.windowed(2)
-                return if (pairs.size > 1 && pairs.count { it in field.run } >= pairs.size - 1) 0.5 else 0.0
+            val allowed = if (word.length >= TWO_SLIPS) 2 else 1
+            return when {
+                isHan(word) -> mistypedHan(word, field)
+                word.length < ONE_SLIP -> 0.0
+                else -> field.words.maxOfOrNull { mistypedWord(word, it, allowed) } ?: 0.0
             }
-            val allowed = when {
-                word.length >= TWO_SLIPS -> 2
-                word.length >= ONE_SLIP -> 1
-                else -> return 0.0
-            }
-            val slips = field.words.minOfOrNull { slips(word, it, allowed) } ?: return 0.0
-            return if (slips > allowed) 0.0 else 0.6 - 0.1 * slips
         }
 
+        /** Without spaces between words a slip is one pair of characters that isn't there. */
+        fun mistypedHan(word: String, field: Field): Double {
+            val pairs = word.windowed(2)
+            return if (pairs.size > 1 && pairs.count { it in field.run } >= pairs.size - 1) SLIPPED - SLIP else 0.0
+        }
+
+        /** A whole word is likelier meant than the start of a longer one: "proxi" is proxy, not providers. */
+        fun mistypedWord(typed: String, word: String, allowed: Int): Double {
+            val slips = slips(typed, word, allowed)
+            return if (slips > allowed) 0.0 else SLIPPED - SLIP * slips + if (word.length - typed.length <= allowed) SLIP / 2 else 0.0
+        }
+
+        // How well a word fits: as it is, as a start, with an ending or two, as a part, and with a slip, less for each.
+        const val WHOLE = 1.0
+        const val START = 0.9
+        const val ENDING = 0.8
+        const val PART = 0.6
+        const val SLIPPED = 0.6
+        const val SLIP = 0.1
+
         const val INSIDE = 3
+        const val STEM = 4
         const val ONE_SLIP = 4
         const val TWO_SLIPS = 8
     }
@@ -99,28 +118,19 @@ private val Marks = Regex("\\p{Mn}+")
  * its tatweel and article go, and Chinese stays in runs of characters, apart from Latin words it touches ("SSH主机").
  */
 internal fun searchWords(text: String): List<String> {
-    val plain = Marks.replace(Normalizer.normalize(text, Normalizer.Form.NFKD), "").lowercase(Locale.ROOT)
-    val words = mutableListOf<StringBuilder>()
-    var before = 0
-    plain.codePoints().forEach { c ->
-        val kind = if (!Character.isLetterOrDigit(c)) 0 else if (Character.isIdeographic(c)) 2 else 1
-        if (c == TATWEEL) return@forEach
-        if (kind != 0) {
-            if (kind != before) words += StringBuilder()
-            when (c) {
-                'ß'.code -> words.last().append("ss")
-                'ı'.code -> words.last().append('i')
-                'ى'.code -> words.last().append('ي')
-                'ة'.code -> words.last().append('ه')
-                else -> words.last().appendCodePoint(c)
-            }
-        }
-        before = kind
-    }
-    return words.map { word -> ArabicArticles.firstOrNull { word.startsWith(it) && word.length >= it.length + 3 }?.let { word.substring(it.length) } ?: word.toString() }
+    val plain = Marks.replace(Normalizer.normalize(text, Normalizer.Form.NFKD), "").replace(Tatweel, "").lowercase(Locale.ROOT)
+    return Runs.findAll(Spellings.entries.fold(plain) { t, (from, to) -> t.replace(from, to) }).map { withoutArticle(it.value) }.toList()
 }
 
-private const val TATWEEL = 0x640
+/** Chinese characters, or letters and digits of any other script: "SSH主机" is two. Written so Java's and Android's regex both know it. */
+private val Runs = Regex("\\p{script=Han}+|(?:(?!\\p{script=Han})[\\p{L}\\p{N}])+")
+private val Spellings = mapOf("ß" to "ss", "ı" to "i", "ى" to "ي", "ة" to "ه")
+private const val Tatweel = "\u0640"
+
+private fun withoutArticle(word: String): String =
+    ArabicArticles.firstOrNull { word.startsWith(it) && word.length >= it.length + SHORTEST }?.let(word::removePrefix) ?: word
+
+private const val SHORTEST = 3
 private val ArabicArticles = listOf("وال", "بال", "ال")
 
 private fun isHan(word: String) = Character.isIdeographic(word.codePointAt(0))
@@ -140,10 +150,12 @@ internal fun slips(typed: String, word: String, allowed: Int): Int {
         for (j in 1..start.length) {
             val same = typed[i - 1] == start[j - 1]
             row[j] = minOf(last[j] + 1, row[j - 1] + 1, last[j - 1] + if (same) 0 else 1)
-            if (i > 1 && j > 1 && typed[i - 1] == start[j - 2] && typed[i - 2] == start[j - 1]) row[j] = minOf(row[j], twoAgo[j - 2] + 1)
+            if (swapped(typed, i, start, j)) row[j] = minOf(row[j], twoAgo[j - 2] + 1)
         }
         twoAgo = last
         last = row
     }
     return last.min()
 }
+
+private fun swapped(a: String, i: Int, b: String, j: Int) = minOf(i, j) > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1]

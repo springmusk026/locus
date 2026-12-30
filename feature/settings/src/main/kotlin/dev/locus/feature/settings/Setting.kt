@@ -106,7 +106,7 @@ internal enum class Setting(
     Assistant(SettingsPage.Phone, R.string.settings_automation_assistant_title, R.string.settings_find_assistant, R.string.settings_automation_assistant_note),
     Developers(SettingsPage.Phone, R.string.settings_automation_developers_section, R.string.settings_find_developers),
 
-    IntegrationKeys(SettingsPage.Integrations, R.string.settings_integrations_section, R.string.settings_find_integrations),
+    IntegrationKeys(SettingsPage.Integrations, R.string.settings_integrations_title, R.string.settings_find_integrations),
     Connectors(SettingsPage.Integrations, R.string.settings_integrations_connectors_title, R.string.settings_find_connectors, R.string.settings_integrations_connectors_subtitle),
     HomeServices(SettingsPage.Integrations, R.string.settings_integrations_home_title, R.string.settings_find_home, R.string.settings_integrations_home_subtitle),
 
@@ -129,6 +129,7 @@ internal enum class Setting(
 
     Updates(SettingsPage.About, R.string.settings_updates_section, R.string.settings_find_updates),
     BetaVersions(SettingsPage.About, R.string.settings_updates_beta_title, R.string.settings_find_beta, R.string.settings_updates_beta_subtitle, Updates),
+    TelegramChannel(SettingsPage.About, R.string.settings_about_telegram_title, R.string.settings_find_telegram_channel, R.string.settings_about_telegram_subtitle),
     PrivacyMap(SettingsPage.About, R.string.settings_about_privacy_map_title, R.string.settings_find_privacy_map, R.string.settings_about_privacy_map_subtitle),
     PrivacyPolicy(SettingsPage.About, R.string.settings_about_privacy_policy_title, R.string.settings_find_privacy_policy, R.string.settings_about_privacy_policy_subtitle),
     Lock(SettingsPage.About, R.string.settings_lock_title, R.string.settings_find_lock, R.string.settings_lock_subtitle),
@@ -167,16 +168,16 @@ internal fun settingsNotHere(state: SettingsUiState, privacyUrl: String): Set<Se
  * integrations, the tools by group, the prompts, and the user's providers and machines by their names.
  */
 internal fun settingEntries(res: Resources, state: SettingsUiState, notHere: Set<Setting> = emptySet()): List<SettingEntry> {
-    fun on(page: SettingsPage, title: String, anchor: String?, about: String = "", words: String = "") =
-        SettingEntry(title, page.path(res), page, anchor, about, words)
+    fun on(page: SettingsPage, title: String, anchor: String?, about: String = "", words: String = "", explained: Boolean = false) =
+        SettingEntry(title, page.path(res), page, anchor, about, words, explained)
     return buildList {
         SettingsPage.entries.filter { it != SettingsPage.Hub }.forEach { page ->
             add(SettingEntry(res.getString(page.title), page.parent?.takeIf { it != SettingsPage.Hub }?.path(res).orEmpty(), page))
         }
         Setting.entries.filter { it !in notHere }.forEach { s ->
-            add(on(s.page, res.getString(s.title), s.anchor, s.about?.let(res::getString).orEmpty(), res.getString(s.words)))
+            add(on(s.page, res.getString(s.title), s.anchor, s.about?.let(res::getString).orEmpty(), res.getString(s.words), explained = s == Setting.TelegramChannel))
         }
-        Integrations.all.forEach { add(on(SettingsPage.Integrations, it.displayName(res), Setting.integration(it.id), it.summaryText(res))) }
+        Integrations.all.forEach { add(on(SettingsPage.Integrations, it.displayName(res), Setting.integration(it.id), it.summaryText(res), explained = true)) }
         HelperPrompt.entries.forEach { add(on(SettingsPage.Extras, res.getString(it.labelRes), Setting.prompt(it), words = res.getString(R.string.settings_find_prompts))) }
         state.tools.groupBy { accentFor(it.name).first }.forEach { (group, tools) ->
             add(on(SettingsPage.Permissions, res.getString(groupTitle(group)), Setting.tools(group), words = tools.joinToString { it.name }))
