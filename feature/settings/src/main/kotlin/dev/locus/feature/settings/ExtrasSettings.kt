@@ -180,6 +180,7 @@ private fun HelperSheet(
         subtitle = stringResource(R.string.settings_extras_sheet_subtitle),
         onDismiss = onDismiss,
         action = stringResource(R.string.settings_extras_sheet_save),
+        unsavedChanges = id != selectedId || model != selectedModel || (id == null && automatic != selectedAutomatic),
         onAction = { onSave(id, if (id == null) "" else model, id == null && automatic) },
     ) {
         JoinedList {

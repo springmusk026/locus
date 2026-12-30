@@ -1,5 +1,6 @@
 package dev.locus.feature.settings
 
+import androidx.compose.ui.text.input.ImeAction
 import dev.locus.core.designsystem.RowChevron
 import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.SheetPages
@@ -18,7 +19,6 @@ import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.LoadingState
 import dev.locus.core.designsystem.LocalNetworkNote
-import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Meter
 import dev.locus.core.designsystem.Sizes
@@ -244,6 +244,7 @@ internal fun ModelsSettings(
                         ListRow(
                             title = stringResource(page.title),
                             subtitle = if (page == SettingsPage.Extras) extrasSummary(state) else networkSummary(LocalResources.current, state.network),
+                            titleMaxLines = 2,
                             subtitleMaxLines = 4,
                             onClick = { onOpen(page) },
                             leading = { IconTile(page.icon) },
@@ -395,7 +396,8 @@ internal fun ModelsSettings(
                 },
                 onMakeDefault = {
                     onSetDefault(e.config.id)
-                    editing = null
+                    // The form stays, with what was typed in it.
+                    editing = e.copy(isDefault = true)
                 },
                 isLast = state.providers.none { it.config.id != e.config.id },
                 onDismiss = {
@@ -506,6 +508,7 @@ private fun FallbackPicker(
         onDismiss = onDismiss,
         action = stringResource(R.string.settings_models_backup_picker_action),
         actionEnabled = provider != null && model.ifBlank { provider.model }.isNotBlank(),
+        unsavedChanges = model.isNotBlank() || id != providers.firstOrNull()?.id,
         onAction = { provider?.let { onAdd(ModelRef(it.id, model.ifBlank { it.model })) } },
     ) {
         JoinedList {
@@ -518,6 +521,8 @@ private fun FallbackPicker(
                         onSelect = select,
                         subtitle = p.model.takeIf { it.isNotBlank() }?.let { dev.locus.core.model.ModelNames.display(it) } ?: stringResource(R.string.settings_models_not_set),
                         leading = { ProviderBadge(p.name, p.baseUrl, false, size = IconSize.tile, model = p.model) },
+                        titleMaxLines = 2,
+                        subtitleMaxLines = 2,
                     )
                 }
             }
@@ -675,7 +680,7 @@ private fun ProviderEditor(
             }
         },
     ) {
-        ProseField(name, { name = it }, label = stringResource(R.string.settings_models_name), singleLine = true)
+        ProseField(name, { name = it }, label = stringResource(R.string.settings_models_name), singleLine = true, keyboardOptions = KeyboardOptions(imeAction = if (onDevice) ImeAction.Done else ImeAction.Next))
         if (onDevice) {
             OnDeviceModelPicker(onDeviceModels, pausedBytes, ramWarnings, selected = model, onSelect = { model = it }, onAction = onModelAction)
             GgufModelChoices(ggufModels, selected = model, onSelect = { model = it })
@@ -693,7 +698,7 @@ private fun ProviderEditor(
                 label = { Text(stringResource(R.string.settings_models_base_url)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
                 supportingText = (
                     urlWarning ?: if (initial.addressUnconfirmed) {
                         UiText.Res(if (initial.requiresKey) R.string.settings_models_address_changed else R.string.settings_models_address_changed_no_key)
@@ -758,7 +763,7 @@ private fun ProviderEditor(
                 label = { Text(stringResource(R.string.settings_models_context_window)) },
                 placeholder = { Text(stringResource(R.string.settings_models_context_window_placeholder)) },
                 singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = if (signsIn) ImeAction.Done else ImeAction.Next),
                 supportingText = { Text(stringResource(R.string.settings_models_context_window_hint)) },
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -890,7 +895,7 @@ private fun LongestReplyField(value: String, onValue: (String) -> Unit, problem:
         },
         singleLine = true,
         isError = problem != null,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
         supportingText = { Text(problem?.asString() ?: stringResource(R.string.settings_models_longest_reply_hint)) },
         modifier = Modifier.fillMaxWidth(),
     )
@@ -977,6 +982,8 @@ internal fun ModelField(
             label = { Text(stringResource(R.string.settings_models_model)) },
             placeholder = { Text(stringResource(if (loading) R.string.settings_models_loading else R.string.settings_models_pick)) },
             singleLine = true,
+            // Done: what follows is a list to pick from, or a button to load it.
+            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
             modifier = Modifier.fillMaxWidth(),
             trailingIcon = {
                 if (models.isNotEmpty()) TextButton(onClick = { open = !open }) { Text(if (open) stringResource(R.string.settings_models_hide) else pluralStringResource(R.plurals.settings_models_count, models.size, models.size)) }

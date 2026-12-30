@@ -231,12 +231,15 @@ private fun LoginEditor(
         onSave(saved, finish)
     }
 
+    val unsaved = site != initial.origin || username != initial.username || label != initial.label || password.isNotEmpty() || totp.isNotEmpty() || removeTotp
     LocusSheet(
         title = if (isNew) stringResource(R.string.settings_logins_add) else initial.title,
         subtitle = stringResource(R.string.settings_logins_editor_subtitle),
         onDismiss = onDone,
         action = stringResource(if (saving) R.string.settings_logins_saving else R.string.settings_logins_save),
         actionEnabled = !saving && origin != null && (password.isNotEmpty() || !isNew),
+        unsavedChanges = unsaved,
+        problem = error?.asString(),
         onAction = { if (replaced != null) confirmReplace = true else save() },
     ) {
         OutlinedTextField(
@@ -280,7 +283,6 @@ private fun LoginEditor(
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         )
-        error?.let { Text(it.asString(), color = Locus.colors.critical, style = LocusType.supporting) }
         if (!isNew) {
             if (confirmDelete) {
                 Banner(stringResource(R.string.settings_logins_delete_message, initial.title), Tone.Critical, title = stringResource(R.string.settings_logins_delete_title)) {

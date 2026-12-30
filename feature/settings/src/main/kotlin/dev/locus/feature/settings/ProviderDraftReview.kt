@@ -1,11 +1,11 @@
 package dev.locus.feature.settings
 
 import dev.locus.core.designsystem.SheetWhen
+import dev.locus.core.designsystem.StateSurface
 import dev.locus.core.designsystem.rememberTypedSecret
 import dev.locus.core.data.connectors.errorText
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -47,7 +47,6 @@ import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.InlineSpinner
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocalNetworkNote
-import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.ChipVariant
 import dev.locus.core.designsystem.LocusIcons
@@ -167,12 +166,15 @@ internal fun ProviderDraftSheet(
         draft, id, name, api, url ?: draft.baseUrl, model, requiresKey = needsKey, headerNames = headers.keys.toList(), fieldNames = fields.keys.toList(),
     )
 
+    val unsaved = name != draft.name || api != draft.api || baseUrl != draft.baseUrl || model != draft.models.firstOrNull().orEmpty() ||
+        key != initialKey || noKey != draft.local || removedHeaders.isNotEmpty() || removedFields.isNotEmpty()
     LocusSheet(
         title = stringResource(R.string.settings_draft_title),
         subtitle = stringResource(R.string.settings_draft_subtitle, draft.chatTitle ?: stringResource(R.string.settings_draft_a_chat)),
         onDismiss = onDismiss,
         action = stringResource(R.string.settings_draft_approve),
         actionEnabled = ready,
+        unsavedChanges = unsaved,
         problem = saveError?.asString(),
         onAction = {
             val approved = config(java.util.UUID.randomUUID().toString())
@@ -181,13 +183,6 @@ internal fun ProviderDraftSheet(
         },
     ) {
         Destination(host, url ?: baseUrl, known = row.knownHost && !edited, named = draft.userNamedHost && !edited, local = local, unfamiliar = unfamiliar)
-        if (unfamiliar) {
-            Banner(
-                stringResource(R.string.settings_draft_unfamiliar_text, host),
-                Tone.Caution,
-                title = stringResource(R.string.settings_draft_unfamiliar_title),
-            )
-        }
         if (draft.tainted) {
             Banner(
                 stringResource(R.string.settings_draft_tainted_text, ProviderDrafts.describeSources(draft.taintSources)),
@@ -198,7 +193,7 @@ internal fun ProviderDraftSheet(
         address.warningText?.let { Banner(it.asString(), Tone.Caution, title = stringResource(R.string.settings_draft_not_encrypted)) }
 
         SectionLabel(stringResource(R.string.settings_draft_provider_section))
-        ProseField(name, { name = it.take(ProviderDrafts.MAX_NAME) }, label = stringResource(R.string.settings_draft_name), singleLine = true)
+        ProseField(name, { name = it.take(ProviderDrafts.MAX_NAME) }, label = stringResource(R.string.settings_draft_name), singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next))
         OutlinedTextField(
             baseUrl, { baseUrl = it.trim(); check = null },
             label = { Text(stringResource(R.string.settings_draft_base_url)) },
@@ -376,7 +371,7 @@ private fun Destination(host: String, url: String, known: Boolean, named: Boolea
         named -> stringResource(R.string.settings_draft_pill_named)
         else -> stringResource(R.string.settings_draft_pill_unfamiliar)
     }
-    LocusCard(outline = if (unfamiliar) Tone.Caution.color() else null) {
+    StateSurface(if (unfamiliar) Tone.Caution else Tone.Neutral) {
         SupportingText(stringResource(R.string.settings_draft_destination))
         Text(
             host.ifBlank { stringResource(R.string.settings_draft_no_address) },
@@ -385,7 +380,13 @@ private fun Destination(host: String, url: String, known: Boolean, named: Boolea
             modifier = Modifier.padding(top = Spacing.xxs).semantics { heading() },
         )
         SupportingText(url, style = LocusType.path, maxLines = 3)
-        Box(Modifier.padding(top = Spacing.sm)) { StatusPill(pill, tone) }
+        if (unfamiliar) {
+            // What to do about it, on the surface that says it.
+            Text(stringResource(R.string.settings_draft_unfamiliar_title), Modifier.padding(top = Spacing.md), style = LocusType.rowTitleStrong)
+            SupportingText(stringResource(R.string.settings_draft_unfamiliar_text, host))
+        } else {
+            Box(Modifier.padding(top = Spacing.sm)) { StatusPill(pill, tone) }
+        }
     }
 }
 

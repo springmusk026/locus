@@ -158,6 +158,7 @@ private fun AddFieldsSheet(format: ApiFormat, existing: List<String>, onAdd: (Ma
         onDismiss = onDismiss,
         action = stringResource(R.string.settings_pnet_add),
         actionEnabled = fields.isNotEmpty() && problem == null,
+        unsavedChanges = text.isNotBlank(),
         onAction = { onAdd(fields.mapValues { it.value.toString() }) },
     ) {
         OutlinedTextField(

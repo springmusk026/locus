@@ -1,5 +1,6 @@
 package dev.locus.feature.settings
 
+import androidx.compose.ui.text.input.ImeAction
 import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.model.asciiDigits
 import androidx.compose.foundation.layout.Row
@@ -37,7 +38,6 @@ import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
-import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.Segmented
 import dev.locus.core.designsystem.Spacing
@@ -301,6 +301,8 @@ internal fun ProviderNetworkSheet(
                             },
                             // Who trusts it, or when it runs out; the fingerprint is in the certificate's own sheet.
                             subtitle = if (cert.allProviders) stringResource(R.string.settings_pnet_certs_all) else certificateExpiry(cert.notAfter, System.currentTimeMillis()),
+                            titleMaxLines = 2,
+                            subtitleMaxLines = 2,
                             trailing = { RowCheckbox(checked, enabled = !cert.allProviders) },
                         )
                     }
@@ -351,13 +353,14 @@ private fun AddHeaderSheet(existing: Set<String>, onAdd: (String, String) -> Uni
     }
     val valueError = if (value.isEmpty()) null else HeaderRules.checkValue(value)
     val canAdd = name.isNotBlank() && nameError == null && value.isNotEmpty() && valueError == null
-    LocusSheet(title = stringResource(R.string.settings_pnet_header_add), onDismiss = onDismiss, action = stringResource(R.string.settings_pnet_add), actionEnabled = canAdd, onAction = { onAdd(name.trim(), value) }) {
+    LocusSheet(title = stringResource(R.string.settings_pnet_header_add), onDismiss = onDismiss, action = stringResource(R.string.settings_pnet_add), actionEnabled = canAdd, unsavedChanges = name.isNotEmpty() || value.isNotEmpty(), onAction = { onAdd(name.trim(), value) }) {
         OutlinedTextField(
             name,
             { name = it.trim() },
             label = { Text(stringResource(R.string.settings_pnet_add_name)) },
             placeholder = { Text(stringResource(R.string.settings_pnet_add_name_placeholder)) },
             singleLine = true,
+            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Next),
             isError = nameError != null,
             supportingText = when {
                 nameError != null -> ({ Text(nameError) })
@@ -377,6 +380,7 @@ private fun AddHeaderSheet(existing: Set<String>, onAdd: (String, String) -> Uni
             label = stringResource(R.string.settings_pnet_add_value),
             isError = valueError != null,
             supportingText = valueError ?: stringResource(R.string.settings_pnet_add_value_hint),
+            imeAction = ImeAction.Done,
         )
     }
 }
@@ -409,7 +413,7 @@ internal fun ProxyFields(
             label = { Text(stringResource(R.string.settings_pnet_host)) },
             placeholder = { Text(stringResource(R.string.settings_pnet_host_placeholder)) },
             singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
             modifier = modifier,
         )
     }
@@ -420,7 +424,7 @@ internal fun ProxyFields(
             label = { Text(stringResource(R.string.settings_pnet_port)) },
             placeholder = { Text(stringResource(if (type == ProxyType.SOCKS5) R.string.settings_pnet_port_socks else R.string.settings_pnet_port_http)) },
             singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = if (auth) ImeAction.Next else ImeAction.Done),
             modifier = modifier,
         )
     }
@@ -442,12 +446,14 @@ internal fun ProxyFields(
             onUser,
             label = { Text(stringResource(if (credentialsSaved) R.string.settings_pnet_username_saved else R.string.settings_pnet_username)) },
             singleLine = true,
+            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Next),
             modifier = Modifier.fillMaxWidth(),
         )
         PasswordField(
             password,
             onPassword,
             label = stringResource(if (credentialsSaved) R.string.settings_pnet_password_saved else R.string.settings_pnet_password),
+            imeAction = ImeAction.Done,
         )
     }
     SupportingText(

@@ -4,6 +4,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.designsystem.SheetPages
 import dev.locus.core.designsystem.SheetWhen
+import dev.locus.core.designsystem.StateSurface
 import dev.locus.core.model.SettingsDestination
 import dev.locus.core.designsystem.PasswordField
 import androidx.annotation.StringRes
@@ -39,7 +40,6 @@ import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.Locus
-import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
@@ -211,7 +211,7 @@ internal fun BackupSettings(
                         modifier = Modifier.setting(Setting.BackUpNow),
                         subtitle = estimate?.let { stringResource(R.string.settings_backup_now_size, formatBytes(it.baseBytes + if (state.includeWorkspace) it.workspaceBytes else 0)) }
                             ?: stringResource(if (state.estimating) R.string.settings_backup_now_estimating else R.string.settings_backup_now_subtitle),
-                        subtitleMaxLines = 2,
+                        subtitleMaxLines = 3,
                         // While a backup runs the row is shown as unavailable, not just silent.
                         onClick = onBackUp,
                         enabled = !busy,
@@ -289,7 +289,7 @@ internal fun LazyListScope.unlockProblem(problem: BackupUnlockProblem?, place: B
 
 @Composable
 private fun ProgressCard(progress: BackupProgress, onCancel: (() -> Unit)? = null, showLabel: Boolean = true) {
-    LocusCard(NotePadding) {
+    StateSurface(Tone.Neutral, NotePadding) {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             val amount = if (progress.total > 0) stringResource(R.string.settings_backup_progress_amount, formatBytes(progress.done), formatBytes(progress.total)) else null
             Text(
@@ -333,6 +333,7 @@ internal fun NewPasswordSheet(includesVault: Boolean, fields: BackupPasswordFiel
         onDismiss = onDismiss,
         action = stringResource(R.string.settings_backup_password_action),
         actionEnabled = passwordProblem == null,
+        unsavedChanges = (password + again).isNotEmpty(),
         problem = problem,
         onAction = { onDone(password) },
     ) {

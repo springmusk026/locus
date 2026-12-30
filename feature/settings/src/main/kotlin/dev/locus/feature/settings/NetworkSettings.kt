@@ -15,8 +15,6 @@ import dev.locus.core.designsystem.SettingsLink
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -26,7 +24,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.padding
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -41,7 +38,6 @@ import dev.locus.core.designsystem.CriticalOutlinedButton
 import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.ListRow
-import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.SectionLabel
@@ -198,6 +194,8 @@ internal fun NetworkSettings(
                         ListRow(
                             title = cert.subject,
                             subtitle = certificateUse(LocalResources.current, cert, users),
+                            titleMaxLines = 2,
+                            subtitleMaxLines = 2,
                             onClick = { openCert = cert.id },
                             leading = { IconTile(LocusIcons.Shield) },
                             trailing = {
@@ -268,6 +266,10 @@ private fun DefaultProxySheet(proxy: ProxyConfig?, passwordSaved: (ProxyConfig) 
     var saveError by remember { mutableStateOf<UiText?>(null) }
     val config = ProxyConfig(type, host.trim(), port.toIntOrNull() ?: 0, hasCredentials = auth).takeIf { it.isValid }
     val credentialsSaved = config != null && passwordSaved(config)
+    val unsaved = enabled != (proxy != null) || (enabled && (
+        type != (proxy?.type ?: ProxyType.HTTP) || host != proxy?.host.orEmpty() || port != proxy?.port?.toString().orEmpty() ||
+            auth != (proxy?.hasCredentials == true) || user.isNotEmpty() || password.isNotEmpty()
+        ))
     val needsCredentials = auth && !credentialsSaved && user.isEmpty() && password.isEmpty()
     LocusSheet(
         title = stringResource(R.string.settings_network_proxy_section),
@@ -275,6 +277,7 @@ private fun DefaultProxySheet(proxy: ProxyConfig?, passwordSaved: (ProxyConfig) 
         onDismiss = onDismiss,
         action = stringResource(R.string.settings_network_save),
         actionEnabled = !enabled || (config != null && !needsCredentials),
+        unsavedChanges = unsaved,
         problem = saveError?.asString(),
         onAction = {
             saveError = null

@@ -1,8 +1,11 @@
 package dev.locus.feature.settings
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
 import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.SheetWhen
+import dev.locus.core.designsystem.StateSurface
 import dev.locus.core.designsystem.rememberTypedSecret
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.OutlinedTextField
@@ -24,7 +27,6 @@ import dev.locus.core.designsystem.KeyValueRow
 import dev.locus.core.designsystem.SettingsLink
 import dev.locus.core.model.AgentAwayLimit
 import dev.locus.core.model.SettingsDestination
-import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.Segmented
 import dev.locus.core.designsystem.helperTimeLimitLabel
 import androidx.compose.ui.platform.LocalResources
@@ -82,6 +84,8 @@ internal fun SshSettings(
                             title = host.alias,
                             modifier = Modifier.settingAnchor(Setting.machine(host.id)),
                             subtitle = sshHostSubtitle(host),
+                            titleMaxLines = 2,
+                            subtitleMaxLines = 2,
                             onClick = { editingSsh = host },
                             leading = { IconTile(LocusIcons.Server) },
                             trailing = { RowChevron() },
@@ -95,7 +99,7 @@ internal fun SshSettings(
         item { SectionLabel(stringResource(R.string.settings_ssh_drop_section), Modifier.setting(Setting.ConnectionDrops), large = true) }
         item {
             val choices = AgentAwayLimit.CHOICES
-            LocusCard {
+            StateSurface(Tone.Neutral) {
                 Segmented(
                     options = choices.map { h -> if (h == 0) stringResource(R.string.settings_ssh_drop_off) else helperTimeLimitLabel(LocalResources.current, h * MINUTES_PER_HOUR) },
                     selected = choices.indexOf(AgentAwayLimit.normalized(state.agentAwayHours)).coerceAtLeast(0),
@@ -152,6 +156,8 @@ private fun SshHostEditor(
     val addressEdited = { fingerprint = ""; probe++; checking = false; probeError = null }
     val aliasTaken = SshHost.aliasTaken(others, alias, initial.id)
     val localNetwork = rememberLocalNetworkGate()
+    val unsaved = alias != initial.alias || host != initial.host || port != initial.port.toString() || user != initial.user || method != initial.authMethod ||
+        listOf(privateKey, password, passphrase).any { it.isNotEmpty() }
 
     LocusSheet(
         title = if (isNew) stringResource(R.string.settings_ssh_editor_title) else initial.alias,
@@ -160,6 +166,7 @@ private fun SshHostEditor(
         action = stringResource(R.string.settings_ssh_trust_and_save),
         actionEnabled = alias.isNotBlank() && !aliasTaken && host.isNotBlank() && user.isNotBlank() && fingerprint.isNotBlank() &&
             sshSecretReady(method, initial.authMethod, isNew, privateKey, password),
+        unsavedChanges = unsaved,
         problem = saveError?.asString(),
         onAction = {
             val saved = initial.copy(alias = alias.trim(), host = host, port = port.toIntOrNull() ?: 22, user = user, auth = method.id, fingerprint = fingerprint)
@@ -172,6 +179,7 @@ private fun SshHostEditor(
             alias, { alias = it },
             label = stringResource(R.string.settings_ssh_name),
             singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
             isError = aliasTaken,
             supportingText = if (aliasTaken) stringResource(R.string.settings_ssh_name_taken) else null,
         )
@@ -182,7 +190,13 @@ private fun SshHostEditor(
             portLabel = stringResource(R.string.settings_ssh_port),
         )
         LocalNetworkNote(host, localNetwork)
-        OutlinedTextField(user, { user = it.trim() }, label = { Text(stringResource(R.string.settings_ssh_user)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(
+            user, { user = it.trim() },
+            label = { Text(stringResource(R.string.settings_ssh_user)) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Next),
+            modifier = Modifier.fillMaxWidth(),
+        )
         SshAuthFields(
             method, { method = it },
             privateKey, { privateKey = it },

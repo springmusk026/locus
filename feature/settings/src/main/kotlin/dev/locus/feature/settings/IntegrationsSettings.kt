@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import dev.locus.core.data.mcp.McpTemplate
 import dev.locus.core.data.mcp.McpTemplates
 import dev.locus.core.data.mcp.McpFirstStatus
@@ -14,15 +15,11 @@ import dev.locus.core.agent.integrations.McpFirst
 import androidx.compose.runtime.LaunchedEffect
 import dev.locus.core.designsystem.PasswordField
 import dev.locus.core.designsystem.ConfirmSheet
-import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.Spacing
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -46,6 +43,7 @@ import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
+import dev.locus.core.designsystem.StateSurface
 import dev.locus.core.designsystem.StatusPill
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
@@ -91,9 +89,9 @@ internal fun IntegrationsSettings(
     LaunchedEffect(Unit) { onCheckMcp() }
 
     SettingsPageScaffold(stringResource(R.string.settings_integrations_title), onBack) {
-        item { SectionLabel(stringResource(R.string.settings_integrations_section), Modifier.setting(Setting.IntegrationKeys), large = true) }
+        // The page's own name says what this first list is.
         item {
-            JoinedList {
+            JoinedList(Modifier.setting(Setting.IntegrationKeys)) {
                 state.integrations.forEach { (integration, hasKey) ->
                     piece {
                         val mcpHint: (@Composable () -> Unit)? = when {
@@ -201,7 +199,7 @@ private fun McpHint(text: String, tone: Tone) {
 private fun McpFirstCard(integration: Integration, status: McpFirstStatus, onSetUseMcp: (Boolean) -> Unit) {
     val resources = LocalResources.current
     val server = status.connector?.name ?: stringResource(R.string.settings_integrations_mcpfirst_the_server)
-    LocusCard {
+    StateSurface(Tone.Neutral) {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             Text(mcpFirstTitle(resources, status), style = LocusType.cardTitle)
             SupportingText(mcpFirstBody(resources, integration, status, server))
@@ -242,7 +240,7 @@ internal fun mcpFirstBody(res: Resources, integration: Integration, status: McpF
 /** The recommendation inside an integration's sheet, with the way to the template. */
 @Composable
 private fun UseMcpCard(integration: Integration, template: McpTemplate, onUse: () -> Unit) {
-    LocusCard {
+    StateSurface(Tone.Neutral) {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             // Search keys also power web_search's fallback chain, which an MCP server can't join.
             val search = integration in Integrations.searchOrder
@@ -299,6 +297,7 @@ private fun IntegrationKeySheet(
         onDismiss = onDismiss,
         action = stringResource(R.string.settings_integrations_save),
         actionEnabled = value.isNotBlank() && problem == null,
+        unsavedChanges = value.isNotEmpty(),
         problem = error?.asString(),
         onAction = { error = null; onSave(value) { error = it } },
     ) {
@@ -310,6 +309,7 @@ private fun IntegrationKeySheet(
             label = integration.keyLabelText(res).let { if (hasKey) stringResource(R.string.settings_integrations_key_saved, it) else it },
             isError = problem != null,
             supportingText = problem?.asString() ?: integration.keyHelpText(res),
+            imeAction = ImeAction.Done,
         )
         SupportingText(stringResource(R.string.settings_integrations_key_stored))
         // Side by side while they fit; at a large font "Remove key" moves to its own line instead of breaking.

@@ -28,6 +28,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import dev.locus.core.designsystem.AddRow
 import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.JoinedList
@@ -188,7 +189,7 @@ private fun NameField(value: String, label: Int, note: Int, onChange: (String) -
         label = { Text(stringResource(label)) },
         supportingText = { Text(stringResource(note)) },
         singleLine = true,
-        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
         modifier = modifier.fillMaxWidth(),
     )
 }

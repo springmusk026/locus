@@ -1,10 +1,12 @@
 package dev.locus.feature.settings
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
+import dev.locus.core.designsystem.ChoiceRow
 import dev.locus.core.designsystem.ProseField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -22,14 +24,15 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.ListRow
-import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
 import dev.locus.core.designsystem.RowChevron
-import dev.locus.core.designsystem.Segmented
+import dev.locus.core.designsystem.StateSurface
+import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.SwitchRow
 import dev.locus.core.designsystem.TextArea
+import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.helperTimeLimitLabel
 import dev.locus.core.data.integrations.disclosureLines
 import dev.locus.core.model.AiDisclosure
@@ -38,7 +41,6 @@ import dev.locus.core.model.ScheduledStepLimit
 import dev.locus.core.data.tasks.ScheduledRun
 import androidx.compose.ui.platform.LocalConfiguration
 import dev.locus.core.model.MemoryApproval
-import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Spacing
 
 /** Who the agent is and how it should work with you. */
@@ -81,7 +83,7 @@ internal fun AgentSettings(
         item { SectionNote(stringResource(R.string.settings_agent_instructions_note), NotePadding) }
         item { SectionLabel(stringResource(R.string.settings_agent_budget_section), Modifier.setting(Setting.TaskBudget), large = true) }
         item {
-            LocusCard {
+            StateSurface(Tone.Neutral) {
                 dev.locus.core.designsystem.TaskBudgetEditor(
                     state.taskBudget,
                     onChange = onSetTaskBudget,
@@ -100,13 +102,13 @@ internal fun AgentSettings(
         item { SectionLabel(stringResource(R.string.settings_agent_memory_section), Modifier.setting(Setting.MemoryApproval), large = true) }
         item {
             val choices = MemoryApproval.entries
-            LocusCard {
-                Text(stringResource(R.string.settings_agent_memory_ask_title), style = LocusType.rowTitle)
-                Segmented(
-                    options = choices.map { stringResource(if (it == MemoryApproval.ALWAYS) R.string.settings_agent_memory_ask_always else R.string.settings_agent_memory_ask_outside) },
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                SupportingText(stringResource(R.string.settings_agent_memory_ask_title), Modifier.padding(start = Spacing.sm))
+                ChoiceRow(
+                    stringResource(R.string.settings_agent_memory_ask_title),
+                    choices.map { stringResource(if (it == MemoryApproval.ALWAYS) R.string.settings_agent_memory_ask_always else R.string.settings_agent_memory_ask_outside) },
                     selected = choices.indexOf(state.memoryApproval),
                     onSelect = { onSetMemoryApproval(choices[it]) },
-                    modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm),
                 )
             }
         }
@@ -154,14 +156,12 @@ internal fun AgentSettings(
         item { SectionLabel(stringResource(R.string.settings_agent_time_limit_section), Modifier.setting(Setting.HelperTimeLimit), large = true) }
         item {
             val choices = HelperTimeLimit.CHOICES
-            LocusCard {
-                Segmented(
-                    options = choices.map { helperTimeLimitLabel(LocalResources.current, it) },
-                    selected = choices.indexOf(HelperTimeLimit.normalized(state.helperTimeoutMinutes)).coerceAtLeast(0),
-                    onSelect = { onSetHelperTimeout(choices[it]) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+            ChoiceRow(
+                stringResource(R.string.settings_agent_time_limit_section),
+                choices.map { helperTimeLimitLabel(LocalResources.current, it) },
+                selected = choices.indexOf(HelperTimeLimit.normalized(state.helperTimeoutMinutes)).coerceAtLeast(0),
+                onSelect = { onSetHelperTimeout(choices[it]) },
+            )
         }
         item {
             SectionNote(
@@ -174,14 +174,12 @@ internal fun AgentSettings(
         item {
             val choices = ScheduledStepLimit.CHOICES
             val locale = LocalConfiguration.current.locales[0]
-            LocusCard {
-                Segmented(
-                    options = choices.map { String.format(locale, "%d", it) },
-                    selected = choices.indexOf(ScheduledStepLimit.normalized(state.scheduledMaxSteps)).coerceAtLeast(0),
-                    onSelect = { onSetScheduledSteps(choices[it]) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+            ChoiceRow(
+                stringResource(R.string.settings_agent_task_steps_section),
+                choices.map { String.format(locale, "%d", it) },
+                selected = choices.indexOf(ScheduledStepLimit.normalized(state.scheduledMaxSteps)).coerceAtLeast(0),
+                onSelect = { onSetScheduledSteps(choices[it]) },
+            )
         }
         item {
             val minutes = helperTimeLimitLabel(LocalResources.current, ScheduledRun.RUN_BUDGET.inWholeMinutes.toInt())
@@ -234,7 +232,7 @@ private fun disclosureNote(disclosure: AiDisclosure): String =
 
 @Composable
 private fun InstructionsEditor(saved: String, text: String, onText: (String) -> Unit, onSave: (String) -> Unit) {
-    LocusCard {
+    StateSurface(Tone.Neutral) {
         TextArea(
             value = text,
             onValueChange = onText,
