@@ -2925,4 +2925,45 @@
     <string name="chat_half_unfinished_note">模型看不到这段文字。对话继续后它会消失。</string>
     <string name="chat_half_replaced">较早的文字，正在被替换</string>
     <string name="chat_half_no_reply">上一条回复没有完成。</string>
+    <!-- A run's result, its work in a line, and what runs now (docs/design/task-receipt.md). -->
+    <plurals name="chat_result_tests_passed">
+        <item quantity="other">%1$d 项测试通过</item>
+    </plurals>
+    <plurals name="chat_result_tests_failed">
+        <item quantity="other">%1$d 项测试失败</item>
+    </plurals>
+    <plurals name="chat_result_files">
+        <item quantity="other">更改了 %1$d 个文件</item>
+    </plurals>
+    <plurals name="chat_result_undone_some">
+        <item quantity="other">%2$d 个文件中已撤销 %1$d 个</item>
+    </plurals>
+    <string name="chat_result_done_in">用时 %1$s 完成</string>
+    <string name="chat_result_before_undo">撤销前%1$s</string>
+    <string name="chat_result_no_tests">未运行测试</string>
+    <string name="chat_result_review">查看更改</string>
+    <string name="chat_review_position">第 %1$d 个文件，共 %2$d 个</string>
+    <string name="chat_review_all_files">全部文件：%1$s</string>
+    <string name="chat_review_previous">上一个文件</string>
+    <string name="chat_review_next">下一个文件</string>
+    <plurals name="chat_work_read">
+        <item quantity="other">读取了 %1$d 个文件</item>
+    </plurals>
+    <plurals name="chat_work_pages">
+        <item quantity="other">阅读了 %1$d 个网页</item>
+    </plurals>
+    <plurals name="chat_work_changed">
+        <item quantity="other">更改了 %1$d 个文件</item>
+    </plurals>
+    <plurals name="chat_work_commands">
+        <item quantity="other">运行了 %1$d 条命令</item>
+    </plurals>
+    <plurals name="chat_work_other">
+        <item quantity="other">其他 %1$d 个步骤</item>
+    </plurals>
+    <string name="chat_work_searched">搜索了网页</string>
+    <string name="chat_work_browser">使用了浏览器</string>
+    <string name="chat_live_tests">正在运行测试</string>
+    <string name="chat_live_build">正在构建</string>
+    <string name="chat_live_checks">正在运行检查</string>
 </resources>

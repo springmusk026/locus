@@ -1,6 +1,7 @@
 package dev.locus.core.agent
 
 import dev.locus.core.model.AuditEntry
+import dev.locus.core.model.CheckState
 import dev.locus.core.model.ChargedPart
 import dev.locus.core.model.Message
 import dev.locus.core.model.ModelNames
@@ -23,6 +24,7 @@ import dev.locus.core.model.TaskRecord
 import dev.locus.core.model.TokenUsage
 import dev.locus.core.model.UsageSource
 import dev.locus.core.model.Verification
+import dev.locus.core.model.worstEnd
 import dev.locus.core.model.ReceiptWorkflow
 import dev.locus.core.agent.workflow.WorkflowChecks
 import dev.locus.core.agent.workflow.WorkflowRender
@@ -198,20 +200,17 @@ object TaskReceipts {
         val changeTurns = ids.filter { changes[it].orEmpty().isNotEmpty() }
         val files = changeTurns.flatMap { changes[it].orEmpty() }.toSet().size
 
-        val runs = replies.flatMap { m ->
-            // run_command through call_tool counts too (docs/design/tool-discovery.md).
-            m.toolCalls.map { c -> dev.locus.core.model.DiscoveryTools.unwrap(c.name, c.argumentsJson).let { (n, a) -> c.copy(name = n, argumentsJson = a) } }
-                .filter { it.name == "run_command" }.mapNotNull { call ->
-                val result = results[dev.locus.core.model.ToolPairs.key(m.id, call.id)] ?: return@mapNotNull null
-                Verification.ofRunCommand(call.argumentsJson, result.content, result.isError)
-                    ?.let { ReceiptCheck(m.id, call.id, it.command.kind, it.passed, uncertain = it.verdict == Verification.Verdict.UNCERTAIN) }
-            }
-        }
+        val taskAudit = audit.filter { inTask(it.startedAt) }
+        val own = TaskChecks.own(replies, results, taskAudit.filter { it.conversationId == record.conversationId })
+        val elsewhere = TaskChecks.elsewhere(taskAudit, started.mapTo(HashSet()) { it.conversationId })
+        val found = TaskChecks.of(own, elsewhere)
         // A passing run that files changed after isn't a pass any more (docs/design/task-receipt.md, "When a result is out of date").
-        val checks = ReceiptStaleness.mark(runs, path, results, audit, record, log)
+        val checks = ReceiptStaleness.mark(found.checks, path, results, audit, record, log, elsewhere)
+        // A helper that worked in steps and left nothing in Activity: what it ran isn't known.
+        val silent = started.any { h -> h.requests.count { inTask(it.at) } > 1 && taskAudit.none { it.conversationId == h.conversationId } }
 
         val chats = started.mapTo(HashSet()) { it.conversationId } + record.conversationId
-        val decisions = audit.filter { it.conversationId in chats && inTask(it.startedAt) && it.toolName !in NOT_DECISIONS }.map { it.decision }
+        val decisions = taskAudit.filter { it.conversationId in chats && it.toolName !in NOT_DECISIONS }.map { it.decision }
         val approvals = ReceiptApprovals(
             approved = decisions.count { it in ReceiptApprovals.APPROVED },
             declined = decisions.count { it in ReceiptApprovals.DECLINED },
@@ -238,6 +237,7 @@ object TaskReceipts {
             files = files,
             changeTurns = changeTurns,
             checks = checks,
+            checksUnknown = found.unknown || silent && checks.isEmpty(),
             approvals = approvals,
             outsideContent = outside,
             taintedFromStart = inherited.isNotEmpty(),
@@ -402,23 +402,21 @@ object TaskReceipts {
     }
 
     /**
-     * "tests passed", "build failed", "checks timed out", "tests passed, then files changed"; null when nothing was
-     * checked. Failed wins over timed out, over unclear, over out of date, over passed.
+     * "tests passed", "build failed", "checks timed out", "tests passed, then files changed": the worst of
+     * [TaskReceipt.checkEnds], so a failure that was fixed and run again isn't one; null when nothing was checked.
      */
-    fun checksLabel(r: TaskReceipt): String? {
-        if (r.checks.isEmpty()) return null
-        val kinds = r.checks.map { it.kind }.toSet()
-        val noun = when (kinds.singleOrNull()) {
+    fun checksLabel(r: TaskReceipt): String? = worstEnd(r.checkEnds)?.let { (kind, state) ->
+        val noun = when (kind) {
             Verification.Kind.TEST -> "tests"
             Verification.Kind.BUILD -> "build"
             else -> "checks"
         }
-        return when {
-            r.checks.any { it.passed == false } -> "$noun failed"
-            r.checks.any { it.passed == null } -> "$noun timed out"
-            r.checks.any { it.uncertain } -> "$noun finished"
-            r.checks.any { it.outdated } -> "$noun passed, then files changed"
-            else -> "$noun passed"
+        when (state) {
+            CheckState.FAILED -> "$noun failed"
+            CheckState.TIMED_OUT -> "$noun timed out"
+            CheckState.UNCLEAR -> "$noun finished"
+            CheckState.OUTDATED -> "$noun passed, then files changed"
+            CheckState.MAYBE_OUTDATED, CheckState.PASSED -> "$noun passed"
         }
     }
 

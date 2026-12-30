@@ -1,13 +1,13 @@
 package dev.locus.feature.chat.agents
 
+import dev.locus.feature.chat.nearlyFull
+import dev.locus.feature.chat.memoryMenuItem
+import dev.locus.feature.chat.ChatMenuItem
+import dev.locus.feature.chat.ChatMenu
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -106,7 +106,8 @@ internal fun ExternalTopBar(
     actions: ExternalChatActions,
     streaming: () -> String = { "" },
 ) {
-    val meter = header != null && (state.transcript.usage != null || hasPlan)
+    // In the menu until it's nearly full, as in Locus's own chat.
+    val meter = header != null && nearlyFull(state.transcript.usage?.fraction)
     // The bar has one line under the title: at a large font who the agent is moves under the bar, where it wraps.
     val agentBelow = largeFont()
     ChatHeader(
@@ -114,10 +115,9 @@ internal fun ExternalTopBar(
         onBack = actions.onBack,
         status = header?.let { h -> { HeaderStatus(h, chrome.onOpenProject, showAgent = !agentBelow) } },
         // At a large font the meter joins the agent's line under the bar (the bar's height is fixed).
-        meters = if (meter && !agentBelow) ({ UsageButton(state, hasPlan) { ui.sheet = USAGE_SHEET } }) else null,
+        meters = if (meter && !agentBelow) ({ UsageMeter(state) { ui.sheet = USAGE_SHEET } }) else null,
         actions = {
             if (header != null) {
-                chrome.lockButton?.invoke()
                 val items = remember(state.transcript.items) { exportItems(state.transcript.items) }
                 // Nothing to share until the chat has a message.
                 if (items.isNotEmpty()) {
@@ -129,18 +129,17 @@ internal fun ExternalTopBar(
                         fullExportItems(state.transcript.items, notKept, now, chrome.fullText)
                     })
                 }
-                ChatMenu(
-                    state.connecting, actions.onReconnect, onSessions = actions.sessions.onShow.takeIf { state.agent?.listSessions == true },
-                    addToHome = chrome.addToHome, onContinueOn = chrome.onContinueOn,
-                    brief = MenuItem(stringResource(R.string.external_brief_title, header.spec.name)) { ui.sheet = BRIEF_SHEET }.takeIf { state.agent?.systemPrompt == true },
-                ) { ui.confirmDelete = true }
+                ChatMenu(agentMenu(header, state, chrome, ui, hasPlan, actions)) { close ->
+                    chrome.addToHome?.invoke(close)
+                    DropdownMenuItem(text = { Text(stringResource(R.string.external_delete)) }, onClick = { close(); ui.confirmDelete = true })
+                }
             }
         },
         below = {
             if (header != null && agentBelow) {
                 Row(Modifier.padding(start = Spacing.lg, end = Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
                     AgentLine(header, maxLines = Int.MAX_VALUE, modifier = Modifier.weight(1f))
-                    if (meter) UsageButton(state, hasPlan) { ui.sheet = USAGE_SHEET }
+                    if (meter) UsageMeter(state) { ui.sheet = USAGE_SHEET }
                 }
             }
             WaitingChatsSlot(chrome.waiting, chrome.onOpenWaiting, Modifier.padding(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.xs))
@@ -181,43 +180,23 @@ private fun AgentLine(header: ExternalChatHeader, maxLines: Int, modifier: Modif
     }
 }
 
-/** An entry of [ChatMenu] with words of its own. */
-private class MenuItem(val label: String, val onClick: () -> Unit)
-
-/** The top bar's menu: the agent's earlier sessions (when it lists them), Continue on…, what it's told, Reconnect, Add to home screen and Delete. */
+/** The menu: the memory in use, the agent's earlier sessions (when it lists them), Continue on…, what it's told, Reconnect and the lock; Add to home screen and Delete follow. */
 @Composable
-private fun ChatMenu(
-    connecting: Boolean,
-    onReconnect: () -> Unit,
-    onSessions: (() -> Unit)?,
-    /** The "Add to home screen" entry, given the menu's close; null where it isn't offered. */
-    addToHome: (@Composable (close: () -> Unit) -> Unit)? = null,
-    /** "Continue on…"; null while there's nothing to go on with. */
-    onContinueOn: (() -> Unit)? = null,
-    /** What the agent is told; null for one that takes no such text. */
-    brief: MenuItem? = null,
-    onDelete: () -> Unit,
-) {
-    var menu by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { menu = true }) { Icon(LocusIcons.More, contentDescription = stringResource(R.string.external_more)) }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            onSessions?.let { show ->
-                DropdownMenuItem(text = { Text(stringResource(R.string.external_sessions_title)) }, onClick = { menu = false; show() })
-            }
-            onContinueOn?.let { go ->
-                DropdownMenuItem(text = { Text(stringResource(R.string.continue_on_title)) }, onClick = { menu = false; go() })
-            }
-            brief?.let { item -> DropdownMenuItem(text = { Text(item.label) }, onClick = { menu = false; item.onClick() }) }
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.external_reconnect)) },
-                enabled = !connecting,
-                onClick = { menu = false; onReconnect() },
-            )
-            addToHome?.invoke { menu = false }
-            DropdownMenuItem(text = { Text(stringResource(R.string.external_delete)) }, onClick = { menu = false; onDelete() })
-        }
-    }
+private fun agentMenu(header: ExternalChatHeader, state: ExternalChatState, chrome: ExternalChrome, ui: ExternalUi, hasPlan: Boolean, actions: ExternalChatActions): List<ChatMenuItem> {
+    val usage = state.transcript.usage
+    val openUsage = { ui.sheet = USAGE_SHEET }
+    return listOfNotNull(
+        when {
+            usage != null -> memoryMenuItem(usage.fraction, usage.used, openUsage)
+            hasPlan -> ChatMenuItem(stringResource(R.string.quota_open), LocusIcons.Gauge, onClick = openUsage)
+            else -> null
+        },
+        actions.sessions.onShow.takeIf { state.agent?.listSessions == true }?.let { ChatMenuItem(stringResource(R.string.external_sessions_title), onClick = it) },
+        chrome.onContinueOn?.let { ChatMenuItem(stringResource(R.string.continue_on_title), onClick = it) },
+        ChatMenuItem(stringResource(R.string.external_brief_title, header.spec.name)) { ui.sheet = BRIEF_SHEET }.takeIf { state.agent?.systemPrompt == true },
+        ChatMenuItem(stringResource(R.string.external_reconnect), enabled = !state.connecting, onClick = actions.onReconnect),
+        chrome.lock,
+    )
 }
 
 /**

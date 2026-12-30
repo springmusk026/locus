@@ -13,8 +13,8 @@ import dev.locus.core.model.Verification
 internal object CommandSteps {
     private val QUOTED = Regex("'[^']*'|\"(?:[^\"\\\\]|\\\\.)*\"")
     private val SEPARATOR = Regex("&&|\\|\\||;|\\||\n")
-    private val LEADING_ENV = Regex("^([A-Za-z_][A-Za-z0-9_]*=\\S*\\s+)+")
-    private val WHITESPACE = Regex("\\s+")
+    val LEADING_ENV = Regex("^([A-Za-z_][A-Za-z0-9_]*=\\S*\\s+)+")
+    val WHITESPACE = Regex("\\s+")
 
     /** Steps that change nothing on their own (with no redirect to a file). */
     private val HARMLESS = setOf("cd", "echo", "export", "set", "true", ":", "pwd")
@@ -46,10 +46,10 @@ internal object CommandSteps {
     private val CD = Regex("^cd\\s+(\\S+)$")
 
     /** One step: its [text] with quoted text left out, and as [written]. */
-    private class Step(val text: String, val written: String)
+    class Step(val text: String, val written: String)
 
     /** The command's steps, split at `&&`, `||`, `;`, `|` and new lines outside quotes. */
-    private fun split(command: String): List<Step> {
+    fun split(command: String): List<Step> {
         // Quoted text covered by as many other characters, so the separators found are the shell's own.
         val covered = command.replace(QUOTED) { "\"".repeat(it.value.length) }
         val separators = SEPARATOR.findAll(covered).map { it.range }.toList()
@@ -103,7 +103,8 @@ internal object CommandSteps {
 
     private fun isCheck(step: String) = Verification.detect(step) != null
 
-    private fun harmless(step: Step): Boolean {
+    /** The step only reads, or changes nothing on its own. */
+    fun harmless(step: Step): Boolean {
         val words = step.text.replace(LEADING_ENV, "").split(WHITESPACE).filter { it.isNotEmpty() }
         val program = words.firstOrNull()?.substringAfterLast('/')
         return (program in HARMLESS && !WRITES.containsMatchIn(step.text)) ||

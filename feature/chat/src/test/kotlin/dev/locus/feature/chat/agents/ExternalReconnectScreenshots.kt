@@ -64,7 +64,7 @@ class ExternalReconnectScreenshots : ScreenshotTest() {
 
     @Test
     fun away() = snap("external-away", heightDp = 1200, variants = variants) {
-        ExternalChatScreen(mac, true, ExternalChatState(phase = ExternalPhase.Working(0), transcript = going, away = true), emptyMap(), null, ExternalChatActions())
+        ExternalChatScreen(mac, true, ExternalChatState(phase = ExternalPhase.Working(System.currentTimeMillis() - 80_000), transcript = going, away = true), emptyMap(), null, ExternalChatActions())
     }
 
     @Test

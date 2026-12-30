@@ -1,5 +1,6 @@
 package dev.locus.feature.chat.agents
 
+import dev.locus.core.data.acp.AcpToolCall
 import dev.locus.core.data.acp.AcpToolKind
 import dev.locus.core.data.acp.AgentTurnRecord
 import dev.locus.core.data.acp.AcpToolStatus
@@ -10,6 +11,8 @@ import dev.locus.core.data.acp.ExternalPhase
 import dev.locus.core.data.acp.ExternalQueued
 import dev.locus.core.data.acp.LocalFileRefs
 import dev.locus.core.data.repository.TrackedChange
+import dev.locus.core.model.CheckEnd
+import dev.locus.core.model.checkEnds
 
 /**
  * One row of an external-agent chat, in the normal chat's shapes (docs/design/external-agents.md, "The
@@ -64,21 +67,28 @@ internal sealed interface ExternalRow {
         override val key: String get() = item.key
     }
 
-    data class Changes(val turn: String, val files: List<TrackedChange>) : ExternalRow {
+    /** The files the turn changed; [result]: how it went, once it ended, which heads them (docs/design/task-receipt.md). */
+    data class Changes(val turn: String, val files: List<TrackedChange>, val result: Receipt? = null) : ExternalRow {
         override val key: String get() = "$turn:changes"
     }
 
     /**
-     * How the turn went, once it ended (docs/design/external-agents.md, "After a turn"): its [record] (outcome, time,
-     * the cost the agent reported) and the [files] it changed that weren't undone.
+     * How a turn that changed no files went, once it ended (docs/design/external-agents.md, "After a turn"): its
+     * [record] has the outcome, the time and the cost the agent reported. [current]: the chat's latest turn. [checks]: the
+     * tests, builds and checks its steps show ([agentChecks]).
      */
-    data class Receipt(val turn: String, val record: AgentTurnRecord, val files: Int) : ExternalRow {
+    data class Receipt(val turn: String, val record: AgentTurnRecord, val current: Boolean = true, val checks: List<CheckEnd> = emptyList()) : ExternalRow {
         override val key: String get() = "$turn:receipt"
     }
 
     /** The turn runs but nothing in it moves: no reply being written, no tool running. */
     data object Working : ExternalRow {
         override val key: String get() = "working"
+    }
+
+    /** The agent asked something or wants a permission: nothing moves while it waits for the user. */
+    data object Waiting : ExternalRow {
+        override val key: String get() = "waiting"
     }
 
     /** A tool call runs: its title on the live line under the steps, as Locus's own chat says what it's doing. */
@@ -141,7 +151,7 @@ internal fun externalRows(
     val lastTool = lastToolIndex(items)
     // An agent out of reach may still be at its tools: they aren't said not to have run.
     val going = state.working || (state.phase as? ExternalPhase.Offline)?.problem is ExternalProblem.SshAway
-    val rows = RowBuilder(changed, receipts, going, state.unsent?.keys.orEmpty())
+    val rows = RowBuilder(changed, receipts, going, state.unsent?.keys.orEmpty(), items.lastOrNull { it is ExternalItem.User }?.key)
     items.forEachIndexed { i, item -> rows.add(item, inWork = lastTool[i] > i, streaming = state.working && i == items.lastIndex) }
     rows.closeTurn()
     return rows.rows + listOfNotNull(liveRow(state)) + queuedRows(state)
@@ -197,12 +207,16 @@ private fun lastToolIndex(items: List<ExternalItem>): IntArray {
     return lastTool
 }
 
+/** The agent can't go on until the user answers a card above the composer. */
+private val ExternalChatState.waitsForUser: Boolean get() = permissions.isNotEmpty() || questions.isNotEmpty()
+
 /** The line under everything while the agent works: the running tool's title, or the working line when nothing moves. */
 private fun liveRow(state: ExternalChatState): ExternalRow? {
     val items = state.transcript.items
     val running = items.lastOrNull { it is ExternalItem.Tool && it.call.status.running } as ExternalItem.Tool?
     return when {
         !state.working -> null
+        state.waitsForUser -> ExternalRow.Waiting
         running != null -> ExternalRow.Live(running.call.title)
         items.lastOrNull() !is ExternalItem.Agent -> ExternalRow.Working
         else -> null
@@ -215,10 +229,14 @@ private class RowBuilder(
     private val receipts: Map<String, AgentTurnRecord>,
     private val working: Boolean,
     private val unsent: List<String>,
+    private val lastTurn: String?,
 ) {
     val rows = ArrayList<ExternalRow>()
     private val run = mutableListOf<ExternalItem>()
     private var turn: String? = null
+
+    /** Every tool call of the turn, for what it tested. */
+    private val calls = mutableListOf<AcpToolCall>()
 
     /** The agent has read outside content by this point in the chat. */
     private var outside = false
@@ -232,6 +250,7 @@ private class RowBuilder(
             }
             is ExternalItem.Tool -> {
                 run += item
+                calls += item.call
                 if (item.call.kind.readsOutside) outside = true
             }
             is ExternalItem.Thought -> if (inWork) run += item else row(ExternalRow.Thought(item))
@@ -271,11 +290,13 @@ private class RowBuilder(
 
     fun closeTurn() {
         flush()
+        val checks = checkEnds(agentChecks(calls))
+        calls.clear()
         val t = turn ?: return
         val files = changed[t].orEmpty()
-        if (files.isNotEmpty()) rows += ExternalRow.Changes(t, files)
         // A turn's receipt once it ended; a turn still running (or sent again, running anew) has none yet.
-        receipts[t]?.takeIf { it.endedAt != null && it.outcome != null }?.let { rows += ExternalRow.Receipt(t, it, files.count { f -> !f.undone }) }
+        val receipt = receipts[t]?.takeIf { it.endedAt != null && it.outcome != null }?.let { ExternalRow.Receipt(t, it, current = t == lastTurn, checks) }
+        if (files.isNotEmpty()) rows += ExternalRow.Changes(t, files, receipt) else if (receipt != null) rows += receipt
     }
 }
 

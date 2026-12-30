@@ -185,7 +185,7 @@ class ArabicTextTest {
     fun `a plan, the steps of a task and a task draft read by their own words`() {
         val plan = ChatItem.Plan("p", ProposedPlan("انقل الخادم (v2).", listOf("انسخ الملفات.")), PlanStatus.Waiting)
         assertRightToLeft({ PlanCard(plan, actionable = true, onApprove = {}, onEdit = {}, onCancel = {}) }, "انقل", "انسخ")
-        assertRightToLeft({ TodoRow(TodoItem("شغّل الاختبارات (v2).", TodoStatus.IN_PROGRESS), running = false) }, "شغّل")
+        assertRightToLeft({ TodoRow(TodoItem("شغّل الاختبارات (v2).", TodoStatus.IN_PROGRESS)) }, "شغّل")
         val draft = ChatItem.TaskDraft("a", "a", TaskProposal("الطقس (صباحًا).", "أخبرني عن الطقس.", ScheduleIntervals.DAILY.minutes, null))
         assertRightToLeft({ TaskDraftCard(draft, state = TaskDraftState.Waiting) }, "الطقس (", "أخبرني")
     }

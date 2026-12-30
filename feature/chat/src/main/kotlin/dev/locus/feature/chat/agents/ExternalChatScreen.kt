@@ -499,6 +499,8 @@ private fun ChatBody(
             }
             val parts = TranscriptParts(
                 header.spec.name, actions.changes, body.extras, readAloud, links, body.live,
+                workingSince = (state.phase as? ExternalPhase.Working)?.since,
+                settled = state.phase == ExternalPhase.Ready && state.permissions.isEmpty() && state.questions.isEmpty() && state.unsent == null,
                 reportModel = externalModel(state, header.spec.name), rows = body.rows, queue = body.queue, quote = body.quote, onOpenChat = actions.onOpenChat,
             )
             Transcript(body.rows, body.list, parts, padding.calculateTopPadding(), padding.calculateBottomPadding(), body.flashKey, follower = body.follower)

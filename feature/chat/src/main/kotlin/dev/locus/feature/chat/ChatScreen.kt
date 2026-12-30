@@ -1,5 +1,8 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.designsystem.ShapedIcon
+import dev.locus.core.model.Verification
+import androidx.compose.ui.text.font.FontWeight
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.ui.text.style.TextDirection
 import dev.locus.core.designsystem.SheetFor
@@ -19,13 +22,9 @@ import dev.locus.core.ui.UsageTarget
 import dev.locus.core.ui.rememberOpenUsage
 import dev.locus.core.ui.largeFont
 import androidx.compose.runtime.getValue
-import dev.locus.core.designsystem.WorkingStatusLine
-import dev.locus.core.designsystem.WorkingMark
 import dev.locus.core.designsystem.SuggestionRow
 import dev.locus.core.designsystem.Motion
-import dev.locus.core.designsystem.LocusFeedbackHost
 import dev.locus.core.designsystem.LocusFeedbackState
-import dev.locus.core.designsystem.ProvideLocusFeedback
 import dev.locus.core.designsystem.rememberLocusFeedbackState
 import androidx.compose.runtime.setValue
 import androidx.compose.animation.AnimatedVisibility
@@ -42,40 +41,27 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.wrapContentHeight
-import dev.locus.core.designsystem.BottomDock
-import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.relocation.BringIntoViewRequester
 import android.content.res.Resources
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.semantics.semantics
-import dev.locus.core.designsystem.AccentTileStack
 import dev.locus.core.designsystem.ChatSizes
 import dev.locus.core.designsystem.CodeSurface
 import dev.locus.core.designsystem.CompactIconButton
 import dev.locus.core.designsystem.Emphasis
-import dev.locus.core.designsystem.FloatingIconButton
 import dev.locus.core.designsystem.IconSize
-import dev.locus.core.designsystem.SideOrBelow
 import dev.locus.core.designsystem.LocusChip
-import dev.locus.core.designsystem.LocusTopBar
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.SupportingText
-import dev.locus.core.designsystem.InlineCode
 import dev.locus.core.designsystem.codeSpans
 import dev.locus.core.designsystem.UserBubbleShape
 import dev.locus.core.designsystem.inTranscript
-import dev.locus.core.designsystem.container
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.onLongClick
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -87,8 +73,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -98,8 +82,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -108,8 +90,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -125,19 +105,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.locus.core.agent.ApprovalRequest
 import dev.locus.core.browser.HandOver
 import dev.locus.core.designsystem.rememberLocalNetworkGate
-import dev.locus.core.designsystem.AccentTile
 import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.CodeTextStyle
 import dev.locus.core.designsystem.GroupDivider
-import dev.locus.core.designsystem.FloatingLayer
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusIcons
@@ -159,7 +134,6 @@ import dev.locus.core.designsystem.ContextRing
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.SettingsActionFor
 import dev.locus.core.designsystem.hasSettingsAction
-import dev.locus.core.designsystem.compactCount
 import dev.locus.core.designsystem.levelColor
 import dev.locus.feature.chat.voice.hiddenUnderVoice
 import kotlinx.coroutines.launch
@@ -328,14 +302,9 @@ fun ChatRoute(
     val hiddenReplies by replyReports.hidden.collectAsStateWithLifecycle()
     val reportSheet by replyReports.sheet.collectAsStateWithLifecycle()
     val reporting = remember(replyReports, hiddenReplies, conversationId) { replyReports.reporting(conversationId, hiddenReplies) }
-    // Lock this chat from its top bar, where the phone has a screen lock to ask with (docs/design/app-lock.md).
+    // Lock this chat from its menu, where the phone has a screen lock to ask with (docs/design/app-lock.md).
     val chatLock: ChatLockViewModel = hiltViewModel()
-    val lockStatus by chatLock.status.collectAsStateWithLifecycle()
-    val locker = rememberChatLocker(chatLock)
-    val lockButton: (@Composable () -> Unit)? = lockStatus?.takeIf { it.available || it.isLockedChat(conversationId) }?.let { status ->
-        val locked = status.isLockedChat(conversationId)
-        ({ ChatLockButton(locked) { locker.toggle(conversationId, !locked, false) } })
-    }
+    val lock = rememberChatLockItem(conversationId, chatLock)
     // Other chats waiting for the user: a banner under the title that opens the one waiting longest.
     val waitingChats: WaitingChatsViewModel = hiltViewModel()
     val waitingEntries by waitingChats.entries.collectAsStateWithLifecycle()
@@ -366,7 +335,7 @@ fun ChatRoute(
     ChatScreen(
         waiting = waiting,
         onOpenWaiting = { id -> onOpenChat(id, null) },
-        lockButton = lockButton,
+        lock = lock,
         onContinueImported = { viewModel.continueImported { id -> onOpenChat(id, continueDraft) } },
         onVoiceMode = if (canVoice) ({ voiceOpen = true }) else null,
         state = withWebPages,
@@ -459,7 +428,7 @@ fun ChatRoute(
             onExit = { voiceOpen = false },
         )
     }
-    PublishSheetHost(publishing, chatLock, lockStatus, conversationId)
+    PublishSheetHost(publishing, chatLock, conversationId)
     }
     }
     }
@@ -596,7 +565,8 @@ private fun ChatViewModel.historyActions() = HistoryActions(
  * before the upload, every time ([PublishPolicy]).
  */
 @Composable
-private fun PublishSheetHost(publishing: PublishViewModel, chatLock: ChatLockViewModel, lockStatus: dev.locus.core.model.AppLockStatus?, conversationId: String) {
+private fun PublishSheetHost(publishing: PublishViewModel, chatLock: ChatLockViewModel, conversationId: String) {
+    val lockStatus by chatLock.status.collectAsStateWithLifecycle()
     val ui by publishing.ui.collectAsStateWithLifecycle()
     SheetFor(ui.takeIf { it.open }) { shown ->
         val pages by publishing.pages.collectAsStateWithLifecycle()
@@ -654,8 +624,8 @@ internal fun ChatScreen(
     state: ChatUiState,
     /** Under the title: the chat's project chip; null when there are no projects. */
     projectHeader: (@Composable () -> Unit)? = null,
-    /** Lock or unlock this chat ([ChatLockButton]); null where the phone has no screen lock. */
-    lockButton: (@Composable () -> Unit)? = null,
+    /** Lock or unlock this chat ([rememberChatLockItem]); null where the phone has no screen lock. */
+    lock: ChatMenuItem? = null,
     /** Where the chat's short messages show (above the composer); the route shares it with what it sets up. */
     feedbackState: LocusFeedbackState = rememberLocusFeedbackState(),
     onBack: () -> Unit,
@@ -826,7 +796,7 @@ internal fun ChatScreen(
     // The chat hosts its own messages, so they show above the composer rather than over it.
     ChatFrame(
             feedbackState, title = if (state.loading) "" else shownChatTitle(state.title),
-            topBar = { ChatTopBar(state, ui, ChatHeaderSlots(projectHeader, lockButton, waiting, onOpenWaiting), onBack, onSaveExport, chatId) },
+            topBar = { ChatTopBar(state, ui, ChatHeaderSlots(projectHeader, lock, waiting, onOpenWaiting), onBack, onSaveExport, chatId) },
             dock = {
                 val dock = DockActions(
                     onSend = onSend, onStop = status.stop, onResume = onResume, onDismissMessages = onDismissMessages, onCompact = onCompact,
@@ -1039,7 +1009,7 @@ private data class TranscriptActions(
 /** The header's slots from the route: the project chip, the lock, and other chats waiting. */
 private class ChatHeaderSlots(
     val projectHeader: (@Composable () -> Unit)?,
-    val lockButton: (@Composable () -> Unit)?,
+    val lock: ChatMenuItem?,
     val waiting: WaitingBannerState?,
     val onOpenWaiting: (String) -> Unit,
 )
@@ -1520,7 +1490,8 @@ private fun rememberReceiptActions(
 
 /**
  * The header. The model is shown (and changed) in the composer's bar, so it has just the title, and under
- * it the chat's project (and where its commands run); then the meters, the lock and Share.
+ * it the chat's project (and where its commands run); then what needs a look now (a nearly spent budget, a nearly full
+ * memory), Share, and the menu with the rest: the task's budget, the memory in use and the lock.
  */
 @Composable
 private fun ChatTopBar(
@@ -1531,13 +1502,17 @@ private fun ChatTopBar(
     onSaveExport: suspend (name: String, file: java.io.File) -> String,
     chatId: String?,
 ) {
-    // The task's spend toward its budget, while one is set and the task runs. Tap for its use
-    // and limits (changes there apply to the next task). Then the context in use.
-    val budgetMeter = state.run.budget?.takeIf { state.run.running }
-    val meters: (@Composable androidx.compose.foundation.layout.RowScope.() -> Unit)? = if (budgetMeter != null || state.tokens.context > 0) {
+    // The task's spend toward its budget, while one is set and the task runs, opens its use and limits (changes there
+    // apply to the next task). It and the memory in use are in the menu until they're nearly used up.
+    val budget = state.run.budget?.takeIf { state.run.running }
+    val openBudget = { ui.sheet = ControlSheet.Budget }
+    val nearBudget = budget?.takeIf { state.run.budgetPause != null || nearlyFull(budgetFraction(it)) }
+    val tokens = state.tokens
+    val openTokens = { ui.showTokens = true }
+    val meters: (@Composable androidx.compose.foundation.layout.RowScope.() -> Unit)? = if (nearBudget != null || nearlyFull(tokens.fraction)) {
         {
-            budgetMeter?.let { BudgetMeterChip(it, paused = state.run.budgetPause != null, onClick = { ui.sheet = ControlSheet.Budget }) }
-            if (state.tokens.context > 0) ContextMeter(state.tokens, onClick = { ui.showTokens = true })
+            nearBudget?.let { BudgetMeterChip(it, openBudget) }
+            if (nearlyFull(tokens.fraction)) ContextMeter(tokens.fraction, tokens.context.toLong(), openTokens)
         }
     } else {
         null
@@ -1554,9 +1529,9 @@ private fun ChatTopBar(
         status = titleHeader,
         meters = meters,
         actions = {
-            slots.lockButton?.invoke()
             // Nothing to share until the chat has a message.
             if (state.items.isNotEmpty()) ShareChatButton(state.title, state.createdAt, state.items, onSaveExport, chatId = chatId)
+            ChatMenu(listOfNotNull(budget?.let { budgetMenuItem(it, openBudget) }, tokens.takeIf { it.context > 0 }?.let { memoryMenuItem(it.fraction, it.context.toLong(), openTokens) }, slots.lock))
         },
         // Other chats waiting for the user sit under the title.
         below = { WaitingChatsSlot(slots.waiting, slots.onOpenWaiting, Modifier.padding(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.xs)) },
@@ -1693,6 +1668,8 @@ internal val LocalTranscriptRowProbe = androidx.compose.runtime.staticCompositio
 @androidx.compose.runtime.Immutable
 private class RowState(
     val running: Boolean,
+    /** Nothing runs, failed or asks for the user: the latest run's result may take its state's colour. */
+    val settled: Boolean,
     val importedFrom: dev.locus.core.model.ChatImportSource?,
     val editableCheckpoint: String?,
     val links: LinkContext,
@@ -1720,12 +1697,17 @@ private fun List<ChatItem>.holdsRunning(tool: String): Boolean = any { step ->
 private val ChatItem.showsSteps: Boolean
     get() = this is ChatItem.ToolCall || this is ChatItem.Note || this is ChatItem.Verification || (this is ChatItem.Thought && inSteps)
 
+/** Whether nothing above the composer says something in a state's colour: one filled surface per screen. */
+private val ChatUiState.settled: Boolean
+    get() = !run.running && run.error == null && run.parked == null && pendingApproval == null && pendingQuestion == null
+
 @Composable
 private fun rememberRowState(state: ChatUiState): RowState {
     val items = androidx.compose.runtime.rememberUpdatedState(state.items)
     val c = state.controls
-    return remember(state.run.running, state.importedFrom, state.editableCheckpoint, state.links, state.pendingApproval != null, c.model, c.planRun) {
-        RowState(state.run.running, state.importedFrom, state.editableCheckpoint, state.links, state.pendingApproval != null, c.model, c.planRun) { items.value }
+    val settled = state.settled
+    return remember(state.run.running, settled, state.importedFrom, state.editableCheckpoint, state.links, state.pendingApproval != null, c.model, c.planRun) {
+        RowState(state.run.running, settled, state.importedFrom, state.editableCheckpoint, state.links, state.pendingApproval != null, c.model, c.planRun) { items.value }
     }
 }
 
@@ -1749,7 +1731,7 @@ private fun TranscriptItem(
             onEdit = { ui.editingSummary = item.key }.takeIf { state.editableCheckpoint == item.key && !state.running },
         )
         is ChatItem.Plan -> PlanRow(item, state, ui, actions.controls, planChangePrefix)
-        else -> TranscriptCard(item, own.activeTool, actions)
+        else -> TranscriptCard(item, own.activeTool, state.settled, actions)
     }
 }
 
@@ -1800,6 +1782,7 @@ private fun AssistantRow(item: ChatItem.Assistant, state: RowState, own: RowOwn,
             compare = item.compare,
             onKeep = { item.compare?.let { c -> item.model?.let { m -> actions.controls.keepAnswer(c.userMessageId, m) } } },
             receipt = item.receipt,
+            resultBelow = item.resultBelow,
             receiptActions = actions.receipts,
             speed = item.speed,
             fallbackNote = item.fallbackNote,
@@ -1863,15 +1846,15 @@ private fun PlanRow(item: ChatItem.Plan, state: RowState, ui: ChatScreenState, c
 
 /** The rows that only show what happened: thoughts, steps, drafts, changes and receipts (sent files are [TranscriptRow.Files]). */
 @Composable
-private fun TranscriptCard(item: ChatItem, activeTool: String?, actions: TranscriptActions) {
+private fun TranscriptCard(item: ChatItem, activeTool: String?, settled: Boolean, actions: TranscriptActions) {
     when (item) {
         is ChatItem.Thought -> if (item.inSteps) StepsGroup(listOf(item), activeTool = activeTool) else ThoughtRow(item)
         is ChatItem.ToolCall, is ChatItem.Note, is ChatItem.Verification -> StepsGroup(listOf(item), activeTool = activeTool)
         is ChatItem.ProviderDraft -> ProviderDraftCard(item)
         is ChatItem.TaskDraft -> TaskDraftCard(item)
         is ChatItem.Noted -> NotedRows(item, actions.noted)
-        is ChatItem.Changes -> ChangesCard(item, actions.changes)
-        is ChatItem.Receipt -> if (!item.attached) ReceiptLine(item, actions.receipts)
+        is ChatItem.Changes -> RunResultItem(item.result, actions.receipts, settled, item, actions.changes)
+        is ChatItem.Receipt -> if (!item.attached) RunResultItem(item, actions.receipts, settled)
         else -> Unit
     }
 }
@@ -2121,7 +2104,7 @@ private fun ChatComposer(state: ChatUiState, ui: ChatScreenState, index: Transcr
         mentions = dock.composerTools.mentions,
         commands = commands,
         dock = state.todos?.takeIf { todos -> state.run.running || todos.any { it.status != dev.locus.core.model.TodoStatus.COMPLETED } }?.let { todos ->
-            { ChecklistStrip(todos, running = state.run.running) }
+            { ChecklistStrip(todos) }
         },
     )
 }
@@ -2226,15 +2209,14 @@ internal class ChatControlActions(
 )
 
 /**
- * A turn's work in one card: tool calls in order, with the model's narration between them as quiet
- * notes. Longer runs collapse to a summary (one tile per kind of tool, and the latest note). Build and
- * test runs sit at the bottom, one row per kind of check however often it ran ([CheckGroupRow]), and
- * stay in view when the steps are folded; memory the turn read is one row among the steps.
+ * A turn's work (docs/design/chat-steps.md): tool calls in order, with the model's narration between them as quiet
+ * notes. A longer run folds to one line saying what was done ([workLine]). Build and test runs are one row per kind of
+ * check however often it ran ([CheckGroupRow]), under the steps; folded, only one that needs a look stays in view.
  */
 @Composable
 private fun StepsGroup(steps: List<ChatItem>, activeTool: String?) {
     fun running(call: ChatItem.ToolCall) = activeTool == call.name && call.result == null
-    // Every call, a verification's included: for the count, the tiles and memory reads.
+    // Every call, a verification's included: for the line and memory reads.
     val allCalls = remember(steps) { steps.mapNotNull { (it as? ChatItem.ToolCall) ?: (it as? ChatItem.Verification)?.call } }
     val groups = remember(steps) { checkGroups(steps) }
     // What the step list shows: check runs are in their group's row instead.
@@ -2244,100 +2226,111 @@ private fun StepsGroup(steps: List<ChatItem>, activeTool: String?) {
     val reads = remember(allCalls) { memoryReads(allCalls) }
     LocalTranscriptRowProbe.current?.invoke("steps:" + steps.first().key)
 
-    @Composable
-    fun StepList(items: List<ChatItem>) {
-        items.forEach { step ->
-            when (step) {
-                // A helper (sub-agent) is a nested row with its own live state and transcript.
-                is ChatItem.ToolCall -> if (step.name == dev.locus.core.model.SubagentTools.SPAWN || step.name == dev.locus.core.model.SubagentTools.SEND) SubagentRow(step) else ToolCallRow(step, running = running(step))
-                is ChatItem.Note -> if (step.rule != null) RuleNoteRow(step) else StepNote(step.shown(LocalResources.current))
-                is ChatItem.Thought -> ThoughtRow(step, Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs))
-                else -> Unit
-            }
-        }
-        if (reads.isNotEmpty()) MemoryReadRow(reads)
-    }
-
     // A step that only thought (its tool calls were the checklist) needs no card around it.
     if (groups.isEmpty() && calls.isEmpty() && reads.isEmpty() && shown.all { it is ChatItem.Thought }) {
         Column { shown.forEach { ThoughtRow(it as ChatItem.Thought) } }
         return
     }
-    // Short runs are shown in full; a summary would hide as much as it saves.
     val failed = remember(calls) { calls.count { it.result?.isError == true && it.result.decision != ApprovalDecision.USER_DENIED } }
     val latestNote = remember(shown) { shown.lastOrNull { it is ChatItem.Note } as ChatItem.Note? }
-    val accents = remember(allCalls) { allCalls.map { accentFor(it.name) } }
+    val resources = LocalResources.current
+    val line = remember(allCalls, resources) { workLine(resources, workOf(allCalls), allCalls.size) }
+    // Folded, a check that passed is told by the run's result, and one that runs by the live line.
+    val open = groups.filter { g -> runState(g.latest, running(g.latest.call)).let { it != RunState.PASSED && !(it == RunState.RUNNING && g.runs.size == 1) } }
+
+    @Composable
+    fun Checks(of: List<CheckGroup>) = of.forEach { CheckGroupRow(it, running = ::running) }
     StepsCard(
         firstKey = steps.first().key,
-        count = allCalls.size,
-        accents = accents,
-        collapsible = calls.size > 2,
+        line = line,
+        // Short runs are shown in full; a line would hide as much as it saves.
+        collapsible = allCalls.size > SHOWN_IN_FULL,
         failed = failed,
-        anyRunning = calls.any(::running),
-        latestNote = latestNote?.shown(LocalResources.current),
-        list = { StepList(shown) },
-        footer = if (groups.isEmpty()) null else { divided ->
-            if (divided || shown.isNotEmpty() || reads.isNotEmpty()) GroupDivider(inset = Spacing.md)
-            groups.forEach { CheckGroupRow(it, running = ::running) }
+        anyRunning = allCalls.any(::running),
+        latestNote = latestNote?.shown(resources),
+        folded = if (open.isEmpty()) null else { { Checks(open) } },
+        list = {
+            shown.forEach { StepRow(it, running = it is ChatItem.ToolCall && running(it)) }
+            if (reads.isNotEmpty()) MemoryReadRow(reads)
+            if (groups.isNotEmpty() && (shown.isNotEmpty() || reads.isNotEmpty())) GroupDivider(inset = Spacing.md)
+            Checks(groups)
         },
     )
 }
 
+/** A turn with more calls than this folds to its [workLine]. */
+internal const val SHOWN_IN_FULL = 2
+
+@Composable
+private fun StepRow(step: ChatItem, running: Boolean) {
+    when (step) {
+        // A helper (sub-agent) is a nested row with its own live state and transcript.
+        is ChatItem.ToolCall -> if (step.name == dev.locus.core.model.SubagentTools.SPAWN || step.name == dev.locus.core.model.SubagentTools.SEND) SubagentRow(step) else ToolCallRow(step, running)
+        is ChatItem.Note -> if (step.rule != null) RuleNoteRow(step) else StepNote(step.shown(LocalResources.current))
+        is ChatItem.Thought -> ThoughtRow(step, Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs))
+        else -> Unit
+    }
+}
+
 /**
- * The card around a turn's work (docs/design/chat-steps.md): with more than two calls, a summary row
- * ("N steps", one tile per kind of tool, failures, a working mark) that opens the [list], and the latest
- * narration under it while closed. [footer] goes under the list (told whether the summary row is shown).
- * Locus's own steps and an external agent's tool calls both use it.
+ * A turn's work: [collapsible], one line that says what was done ("Read 1 file, changed 3 files, ran 2 commands") and
+ * how many steps failed, which opens the [list] in a card under it; folded, the latest narration and what needs a look
+ * ([folded]) stay under the line. Otherwise just the list. Nothing here moves: the live line does (docs/design/chat-steps.md).
+ * Locus's own steps and a coding agent's tool calls both use it.
  */
 @Composable
 internal fun StepsCard(
     firstKey: String,
-    count: Int,
-    accents: List<Pair<dev.locus.core.designsystem.Accent, androidx.compose.ui.graphics.vector.ImageVector>>,
+    line: String,
     collapsible: Boolean,
     failed: Int,
     anyRunning: Boolean,
     latestNote: String?,
     list: @Composable () -> Unit,
-    footer: (@Composable (divided: Boolean) -> Unit)? = null,
-    /** How the folded card shows [latestNote]; by default plain, without its emphasis and code marks. */
-    note: @Composable (String) -> Unit = { n -> SupportingText(n.asNote(), Modifier.padding(start = Spacing.md, end = Spacing.md, bottom = Spacing.sm), maxLines = 2) },
+    folded: (@Composable () -> Unit)? = null,
+    /** How the folded work shows [latestNote]; by default plain, without its emphasis and code marks. */
+    note: @Composable (String) -> Unit = { n -> SupportingText(n.asNote(), Modifier.padding(horizontal = Spacing.md), maxLines = 2) },
 ) {
     var expanded by rememberSaveable(firstKey) { mutableStateOf(false) }
-    LocusCard(contentPadding = PaddingValues(0.dp)) {
+    Column {
         if (collapsible) {
-            val label = pluralStringResource(R.plurals.chat_screen_steps, count, count)
-            val hideShowSteps = stringResource(if (expanded) R.string.chat_screen_hide_steps else R.string.chat_screen_show_steps)
-            val failedText = if (failed > 0) pluralStringResource(R.plurals.chat_screen_n_failed, failed, failed) else ""
-            val workingText = stringResource(R.string.chat_screen_working)
-            val expandedText = stringResource(if (expanded) R.string.chat_changes_expanded else R.string.chat_changes_collapsed)
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget)
-                    .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = hideShowSteps) { expanded = !expanded }
-                    .padding(horizontal = Spacing.md, vertical = Spacing.xs)
-                    .semantics {
-                        contentDescription = label + (if (failed > 0) ", $failedText" else "") + (if (anyRunning) ", $workingText" else "")
-                        stateDescription = expandedText
-                    },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // One tile per kind of tool used, so the summary shows what sort of work it was.
-                AccentTileStack(accents.distinctBy { it.first }.take(4))
-                Text(label, modifier = Modifier.padding(start = Spacing.sm).weight(1f), style = LocusType.rowSupporting)
-                if (anyRunning && !expanded) WorkingMark(Modifier.padding(end = Spacing.sm), compact = true)
-                if (failed > 0) Text(failedText, Modifier.padding(end = Spacing.sm), style = LocusType.chip, color = Locus.colors.onCriticalContainer)
-                Icon(
-                    LocusIcons.Disclosure,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.outline,
-                    modifier = Modifier.size(IconSize.small).rotate(if (expanded) 270f else 90f),
-                )
-            }
-            if (!expanded && latestNote != null) note(latestNote)
+            WorkLineRow(line, failed, anyRunning, expanded, onToggle = { expanded = !expanded })
+            if (!expanded && latestNote != null) Box(Modifier.padding(top = Spacing.sm)) { note(latestNote) }
+            if (!expanded && folded != null) LocusCard(Modifier.padding(top = Spacing.sm), contentPadding = PaddingValues(0.dp)) { folded() }
         }
         // One place for the list, open or folded, so its rows keep their state.
-        AnimatedVisibility(!collapsible || expanded) { Column { list() } }
-        footer?.invoke(collapsible)
+        AnimatedVisibility(!collapsible || expanded) {
+            LocusCard(Modifier.padding(top = if (collapsible) Spacing.sm else 0.dp), contentPadding = PaddingValues(0.dp)) { list() }
+        }
+    }
+}
+
+/** The work's line: as wide as its words, so it reads as a button and not as a card. */
+@Composable
+private fun WorkLineRow(line: String, failed: Int, anyRunning: Boolean, expanded: Boolean, onToggle: () -> Unit) {
+    val failedText = if (failed > 0) pluralStringResource(R.plurals.chat_screen_n_failed, failed, failed) else null
+    val spoken = listOfNotNull(line, failedText, stringResource(R.string.chat_screen_working).takeIf { anyRunning }).joinToString(", ")
+    val state = stringResource(if (expanded) R.string.chat_changes_expanded else R.string.chat_changes_collapsed)
+    val hideShow = stringResource(if (expanded) R.string.chat_screen_hide_steps else R.string.chat_screen_show_steps)
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
+        Row(
+            Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = hideShow, onClick = onToggle)
+                .heightIn(min = Sizes.touchTarget)
+                .padding(horizontal = Spacing.lg, vertical = Spacing.md)
+                .semantics {
+                    contentDescription = spoken
+                    stateDescription = state
+                },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(line, Modifier.weight(1f, fill = false), style = LocusType.rowSupporting, fontWeight = FontWeight.Medium)
+            if (failedText != null) Text(failedText, Modifier.padding(start = Spacing.sm), style = LocusType.chip, color = Locus.colors.onCriticalContainer)
+            Icon(
+                if (expanded) LocusIcons.Disclosure else LocusIcons.ChevronRight,
+                contentDescription = null,
+                modifier = Modifier.padding(start = Spacing.sm).size(IconSize.small).rotate(if (expanded) 270f else 0f),
+            )
+        }
     }
 }
 
@@ -2380,8 +2373,7 @@ private fun Suggestions(modifier: Modifier, onPick: (String) -> Unit, temporary:
             val text = stringResource(suggestion.text)
             LocusCard(Modifier.entrance(i + 2), onClick = { onPick(text) }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    val (accent, icon) = accentFor(suggestion.tool)
-                    AccentTile(accent, icon, size = IconSize.tileSmall)
+                    ShapedIcon(accentFor(suggestion.tool).second, size = IconSize.tileSmall)
                     Text(text, Modifier.padding(start = Spacing.md), style = LocusType.rowSupporting)
                 }
             }
@@ -2556,6 +2548,8 @@ internal fun AssistantText(
     usage: TurnUsage? = null,
     /** The task this reply finished: its time and cost join the meta line, which opens it. */
     receipt: dev.locus.core.model.TaskReceipt? = null,
+    /** Its time and cost stand in the result under it, so they aren't said here too. */
+    resultBelow: Boolean = false,
     receiptActions: ReceiptActions = ReceiptActions(),
     speed: dev.locus.core.ondevice.TurnSpeed? = null,
     /** A backup model wrote this reply: says which, under the reply. */
@@ -2636,7 +2630,7 @@ internal fun AssistantText(
     // One quiet fact (the task's cost when known, else its time; an on-device reply's speed; the turn's
     // tokens), which opens the details: the run's receipt, or this reply's own figures.
     val resources = LocalResources.current
-    val meta = replyFact(resources, usage, speed, receipt)
+    val meta = if (resultBelow) null else replyFact(resources, usage, speed, receipt)
     val details = remember(usage, speed, resources) { replyDetails(resources, usage, speed) }
     var showDetails by rememberSaveable { mutableStateOf(false) }
     val opensDetails = receipt != null || details.isNotEmpty()
@@ -2762,7 +2756,7 @@ private fun ToolCallRow(item: ChatItem.ToolCall, running: Boolean) {
     }
     ToolStepRow(
         key = item.key,
-        accent = accentFor(item.name),
+        icon = accentFor(item.name).second,
         label = localizedToolLabel(item.name, item.argumentsJson, done = done),
         muted = refused,
         status = status,
@@ -2793,7 +2787,7 @@ private fun ToolCallRow(item: ChatItem.ToolCall, running: Boolean) {
     )
 }
 
-/** How a step row ends: a working mark, a done check, or a word ("Declined", "Failed"). */
+/** How a step row ends: a still mark while it runs, a done check, or a word ("Declined", "Failed"). */
 internal sealed interface ToolRowStatus {
     data object Running : ToolRowStatus
     data object Done : ToolRowStatus
@@ -2801,14 +2795,14 @@ internal sealed interface ToolRowStatus {
 }
 
 /**
- * A step row inside [StepsCard]: the kind's tile, what it did, and its [status]; [extras] show under it
+ * A step row inside [StepsCard]: the kind's icon, what it did, and its [status]; [extras] show under it
  * always (told whether it's open), [details] when tapped open. Locus's tool calls and an external
  * agent's both use it.
  */
 @Composable
 internal fun ToolStepRow(
     key: String,
-    accent: Pair<dev.locus.core.designsystem.Accent, androidx.compose.ui.graphics.vector.ImageVector>,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     muted: Boolean,
     status: ToolRowStatus,
@@ -2831,7 +2825,7 @@ internal fun ToolStepRow(
         verticalArrangement = Arrangement.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            AccentTile(accent.first, accent.second, size = IconSize.large)
+            ShapedIcon(icon, size = IconSize.large)
             Text(
                 if (codeInLabel) codeSpans(label) else AnnotatedString(label),
                 modifier = Modifier.padding(start = Spacing.sm).weight(1f),
@@ -2841,7 +2835,7 @@ internal fun ToolStepRow(
                 overflow = TextOverflow.Ellipsis,
             )
             when (status) {
-                ToolRowStatus.Running -> WorkingMark(compact = true)
+                ToolRowStatus.Running -> CurrentMark(stringResource(R.string.chat_checks_running))
                 ToolRowStatus.Done -> Icon(LocusIcons.Check, contentDescription = stringResource(R.string.chat_helper_done), modifier = Modifier.size(IconSize.small), tint = Locus.colors.live)
                 is ToolRowStatus.Said -> Text(
                     status.text,
@@ -2885,8 +2879,8 @@ private fun LiveTurn(state: ChatUiState, shown: ShownStream) {
         LiveText(streamed)
         val hasText by remember { derivedStateOf { replyShows(streamed()) } }
         liveStatus(state, thinking, hasText, LocalResources.current)?.let { (text, tone) ->
-            // Live is Locus at work: the moving mark and the light across the line; anything else waits on the user.
-            if (tone == Tone.Live) WorkingStatusLine(text.asString(), maxLines = if (largeFont()) 2 else 1) else StatusLine(text.asString(), tone)
+            // Live is Locus at work: the one thing in the chat that moves. Anything else waits on the user, still.
+            if (tone == Tone.Live) RunningLine(text.asString(), state.run.startedAt, maxLines = if (largeFont()) 2 else 1) else StatusLine(text.asString(), tone)
         }
     }
 }
@@ -2899,13 +2893,24 @@ internal fun liveStatus(state: ChatUiState, thinking: Boolean, hasText: Boolean,
     // The approval card above the composer says it, with the buttons.
     state.pendingApproval != null -> null
     state.pendingQuestion != null -> UiText.Res(R.string.chat_screen_waiting_answer) to Tone.Caution
-    state.run.activeTool != null -> liveActivity(state.run.activeTool.orEmpty()) to Tone.Live
+    state.run.activeTool != null -> (runningCheck(state) ?: liveActivity(state.run.activeTool.orEmpty())) to Tone.Live
     // The agent's own progress line (core/agent text), in the user's language when the runner gave it as data.
     state.run.progress.isNotBlank() -> UiText.Plain((resources?.let { runProgress(it, state.run) } ?: state.run.progress).trim().lines().last()) to Tone.Live
     // The thinking block already says it's thinking.
     thinking -> null
     !hasText -> UiText.Res(R.string.chat_screen_thinking) to Tone.Live
     else -> null
+}
+
+/** "Running the tests" while the command that runs is a check Locus knows ([Verification.detect]); null for any other. */
+private fun runningCheck(state: ChatUiState): UiText? {
+    val call = state.items.lastOrNull { it is ChatItem.ToolCall && it.name == state.run.activeTool } as ChatItem.ToolCall? ?: return null
+    return when (call.takeIf { it.result == null }?.let(::commandOf)?.let(Verification::detect)?.kind) {
+        Verification.Kind.TEST -> UiText.Res(R.string.chat_live_tests)
+        Verification.Kind.BUILD -> UiText.Res(R.string.chat_live_build)
+        Verification.Kind.CHECK -> UiText.Res(R.string.chat_live_checks)
+        null -> null
+    }
 }
 
 @Composable
@@ -2993,16 +2998,15 @@ private val prettyPrinter = Json { prettyPrint = true }
 private fun prettyJson(json: String): String =
     runCatching { prettyPrinter.encodeToString(JsonObject.serializer(), Json.parseToJsonElement(json) as JsonObject) }.getOrDefault(json)
 
-/** "38k / 200k" in the header while a task runs with a budget; tap for this task's use and limits. */
+/** "170k / 200k" in the header when a task has nearly spent its budget or paused at it; tap for this task's use and limits. */
 @Composable
-private fun BudgetMeterChip(meter: dev.locus.core.agent.BudgetMeter, paused: Boolean, onClick: () -> Unit) {
+private fun BudgetMeterChip(meter: dev.locus.core.agent.BudgetMeter, onClick: () -> Unit) {
     val resources = LocalResources.current
     val text = budgetChip(resources, meter) ?: return
     val spoken = budgetSpokenChip(resources, meter) ?: text
-    val near = meter.tokenLimit?.let { meter.tokens >= it * 0.8 } == true
     LocusChip(
         text,
-        tone = if (paused || near) Tone.Caution else Tone.Neutral,
+        tone = Tone.Caution,
         onClick = onClick,
         contentDescription = stringResource(R.string.chat_screen_budget_description, spoken),
     )
@@ -3038,10 +3042,6 @@ internal fun budgetPauseText(resources: Resources, message: String, meter: dev.l
     return resources.joinSentences(listOfNotNull(sentence, used, resources.getString(R.string.chat_screen_budget_continue_note)))
 }
 
-/** Context use in the header: a ring and the count. Tap for the breakdown. */
-@Composable
-private fun ContextMeter(tokens: ChatTokens, onClick: () -> Unit) = ContextMeter(tokens.fraction, tokens.context.toLong(), onClick)
-
 /** The top bar's context meter: how full the context window is ([fraction]), or the token [count] when the window isn't known. */
 @Composable
 internal fun ContextMeter(fraction: Float?, count: Long, onClick: () -> Unit) {
@@ -3052,10 +3052,10 @@ internal fun ContextMeter(fraction: Float?, count: Long, onClick: () -> Unit) {
     ) {
         ContextRing(fraction, size = IconSize.small)
         Text(
-            fraction?.let { "${(it * 100).toInt()}%" } ?: compactCount(count),
+            memoryValue(fraction, count),
             Modifier.padding(start = Spacing.xs),
             style = LocusType.mono,
-            color = fraction?.takeIf { it >= 0.8f }?.let { levelColor(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant,
+            color = fraction?.takeIf(::nearlyFull)?.let { levelColor(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             softWrap = false,
         )
@@ -3123,7 +3123,7 @@ internal fun CheckpointCard(
 /** What a live panel beside the chat shows. */
 internal enum class LivePanelKind { Terminal, Browser }
 
-private fun String.isBrowserTool() = startsWith("browser_")
+internal fun String.isBrowserTool() = startsWith("browser_")
 
 /** The streamed text kept on screen after the runner clears it, until the saved message arrives; its thought too. */
 private class HeldStream {

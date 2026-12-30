@@ -2,6 +2,7 @@ package dev.locus.core.agent
 
 import dev.locus.core.agent.workflow.WorkflowRender
 import dev.locus.core.model.AuditEntry
+import dev.locus.core.model.CommandCalls
 import dev.locus.core.model.DiscoveryTools
 import dev.locus.core.model.Message
 import dev.locus.core.model.Part
@@ -11,10 +12,6 @@ import dev.locus.core.model.TaskRecord
 import dev.locus.core.model.ToolPairs
 import dev.locus.core.model.Verification
 import dev.locus.core.model.WorkflowCheck
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
 
 /**
  * A task receipt's checks with [StaleChecks] applied: each kind's last passing run marked out of date when files
@@ -29,7 +26,8 @@ internal object ReceiptStaleness {
      * (where a run's start is) and [log]: the chat's tracked changes, with the turns of the task that have none filled
      * in from their file tool calls ([TranscriptEdits]), so a turn whose rows were pruned still counts. Turns are read
      * from the whole [path]: a task that goes on after a parked approval or Continue starts inside one. A change or an
-     * undo after the [record] ended doesn't count: the receipt is about the task.
+     * undo after the [record] ended doesn't count: the receipt is about the task. [elsewhere]: what the task's helpers and
+     * project rules ran, for their own checks and for what they did after one of the chat's.
      */
     fun mark(
         checks: List<ReceiptCheck>,
@@ -38,6 +36,7 @@ internal object ReceiptStaleness {
         audit: List<AuditEntry>,
         record: TaskRecord,
         log: TaskReceipts.StaleInputs,
+        elsewhere: List<TaskChecks.Ran> = emptyList(),
     ): List<ReceiptCheck> {
         val last = checks.groupBy { it.kind }.values.map { it.last() }.filter { it.confirmed }
         if (last.isEmpty()) return checks
@@ -49,13 +48,23 @@ internal object ReceiptStaleness {
         val tracked = turns.flatMap { log.changes[it].orEmpty() }.filter { it.at <= end }.map { c -> if ((c.undoneAt ?: 0L) > end) c.copy(undoneAt = null) else c }
         val untracked = TranscriptEdits.of(path, log.scope.projectFolder).filter { it.messageId in own && it.turn !in log.trackedTurns }
         val ownAudit = audit.filter { it.conversationId == record.conversationId && it.startedAt in record.startedAt..end }
-        val runs = checks.map { StaleChecks.Run(it.callId, it.kind, it.confirmed, start(it, messages, results, ownAudit), it.messageId) }
-        val verdicts = StaleChecks.judge(runs, calls, tracked + untracked, log.scope.copy(ignored = log.scope.ignored + reports(messages)))
+        val scope = log.scope.copy(ignored = log.scope.ignored + reports(messages))
+        val changes = tracked + untracked
         return checks.map { c ->
-            val v = verdicts[StaleChecks.key(c.messageId, c.callId)]?.takeIf { last.any { l -> l === c } } ?: return@map c
+            if (last.none { it === c }) return@map c
+            val at = elsewhere.lastOrNull { it.messageId == c.messageId && it.callId == c.callId }?.startedAt ?: start(c, messages, results, ownAudit)
+            val run = StaleChecks.Run(c.callId, c.kind, c.confirmed, at, c.messageId)
+            // Its own chat's calls in order, then what the others did after it started.
+            val (its, others) = elsewhere.partition { it.messageId == c.messageId }
+            val later = others.filter { it.startedAt > at }.map { it.call() }
+            val mine = if (c.inChat) calls + later else its.map { it.call() } + calls.filter { startedAt(it, messages, ownAudit) > at } + later
+            val v = StaleChecks.judge(listOf(run), mine, changes, scope)[run.key] ?: return@map c
             c.copy(outdatedBy = v.changed.take(KEPT), outdatedCount = v.changed.size, mayBeOutdated = v.mayHaveChanged)
         }
     }
+
+    private fun startedAt(call: StaleChecks.Call, messages: List<Message>, audit: List<AuditEntry>): Long =
+        audit.firstOrNull { it.callId == call.id }?.startedAt ?: messages.firstOrNull { it.id == call.messageId }?.createdAt ?: 0
 
     /** The task's calls in order, through `call_tool` as what they ran (docs/design/tool-discovery.md). */
     private fun calls(messages: List<Message>, results: Map<String, Part.ToolResult>): List<StaleChecks.Call> =
@@ -63,8 +72,8 @@ internal object ReceiptStaleness {
             m.toolCalls.map { c ->
                 val (name, args) = DiscoveryTools.unwrap(c.name, c.argumentsJson)
                 val r = results[ToolPairs.key(m.id, c.id)]
-                val ran = r != null && if (name == "run_command") r.content.startsWith("Exit code") || r.content.startsWith("Stopped after") else !r.isError
-                StaleChecks.Call(c.id, name, arg(args, "command"), arg(args, "cwd"), ran, m.id)
+                val ran = r != null && if (name in CommandCalls.TOOLS) CommandCalls.ran(r.content) else !r.isError
+                StaleChecks.Call(c.id, name, CommandCalls.command(args), CommandCalls.argument(args, "cwd"), ran, m.id)
             }
         }
 
@@ -92,8 +101,4 @@ internal object ReceiptStaleness {
         messages.firstNotNullOfOrNull { WorkflowRender.planIn(it) }?.checks.orEmpty()
             .filter { it.kind == WorkflowCheck.CheckKind.RESEARCH_REPORT }
             .map { it.value.trim().trimStart('/').removePrefix("./") }.filter { it.isNotEmpty() }.toSet()
-
-    private fun arg(json: String, key: String): String? = runCatching {
-        ((Json.parseToJsonElement(json) as? JsonObject)?.get(key) as? JsonPrimitive)?.contentOrNull
-    }.getOrNull()
 }

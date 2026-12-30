@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import androidx.compose.ui.unit.dp
 import dev.locus.core.designsystem.directedBy
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -49,7 +50,6 @@ import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
-import dev.locus.core.designsystem.SupportingText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -95,9 +95,14 @@ internal fun FileListRow(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     nameStyle: TextStyle = LocusType.rowTitle,
-    leading: @Composable () -> Unit,
+    /** Shown in [subtitle]'s place when it fits on one line (the whole folder). */
+    roomySubtitle: AnnotatedString = subtitle,
+    /** At the row's end in place of the ⋮, whose menu then opens with a long press alone. */
+    trailing: (@Composable () -> Unit)? = null,
+    /** Whether its menu is open: given by a list whose rows move, so it stays with its file. */
+    menu: RowMenu = remember { RowMenu() },
+    leading: (@Composable () -> Unit)? = null,
 ) {
-    var menu by remember { mutableStateOf(false) }
     val lines = if (dev.locus.core.ui.largeFont()) 2 else 1
     val more = stringResource(R.string.chat_sentfile_more, name)
     Row(
@@ -106,33 +111,51 @@ internal fun FileListRow(
                 enabled = enabled,
                 onClickLabel = if (onClick != null) clickLabel else more,
                 onLongClickLabel = more,
-                onLongClick = { menu = true }.takeIf { items.isNotEmpty() },
-                onClick = { if (onClick != null) onClick() else if (items.isNotEmpty()) menu = true },
+                onLongClick = { menu.open = true }.takeIf { items.isNotEmpty() },
+                onClick = { if (onClick != null) onClick() else if (items.isNotEmpty()) menu.open = true },
             )
             // One stop for TalkBack: the row's label, the tap on a double tap, the menu's actions as custom actions.
             .clearAndSetSemantics {
                 contentDescription = label
                 customActions = items.map { item -> CustomAccessibilityAction(item.label) { item.run(); true } }
             }
-            .padding(start = Spacing.md, end = Spacing.xs, top = Spacing.sm, bottom = Spacing.sm),
+            .padding(start = if (leading == null) Spacing.lg else Spacing.md, end = if (trailing == null) Spacing.xs else Spacing.lg, top = Spacing.sm, bottom = Spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        leading()
-        Column(Modifier.weight(1f).padding(start = Spacing.md)) {
+        leading?.invoke()
+        Column(Modifier.weight(1f).padding(start = if (leading == null) 0.dp else Spacing.md)) {
             // On one line, cut in the middle, so the extension (what kind of file it is) always shows.
             Text(name, style = nameStyle.directedBy(name), maxLines = lines, overflow = if (lines == 1) TextOverflow.MiddleEllipsis else TextOverflow.Ellipsis)
-            SupportingText(subtitle, style = LocusType.rowSupporting, maxLines = lines)
+            RoomyOrShort(roomySubtitle, subtitle, lines)
         }
-        if (items.isNotEmpty()) {
-            Box {
-                IconButton(onClick = { menu = true }) {
-                    Icon(LocusIcons.More, contentDescription = more, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    items.forEach { item -> DropdownMenuItem(text = { Text(item.label) }, onClick = { menu = false; item.run() }) }
-                }
+        Box {
+            when {
+                trailing != null -> trailing()
+                items.isNotEmpty() -> MoreButton(more) { menu.open = true }
             }
+            FileMenu(menu.open, items, onDismiss = { menu.open = false })
         }
+    }
+}
+
+@Composable
+private fun MoreButton(description: String, onClick: () -> Unit) =
+    IconButton(onClick = onClick) { Icon(LocusIcons.More, contentDescription = description, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+
+@Composable
+private fun FileMenu(open: Boolean, items: List<FileMenuItem>, onDismiss: () -> Unit) {
+    DropdownMenu(expanded = open, onDismissRequest = onDismiss) {
+        items.forEach { item -> DropdownMenuItem(text = { Text(item.label) }, onClick = { onDismiss(); item.run() }) }
+    }
+}
+
+/** The ⋮ with [items] on its own, for a sheet about the file [name]. */
+@Composable
+internal fun FileMenuButton(name: String, items: List<FileMenuItem>) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        MoreButton(stringResource(R.string.chat_sentfile_more, name)) { open = true }
+        FileMenu(open, items, onDismiss = { open = false })
     }
 }
 

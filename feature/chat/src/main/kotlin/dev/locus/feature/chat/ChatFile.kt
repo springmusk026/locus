@@ -75,15 +75,20 @@ internal fun distinctFiles(files: List<ChatFile>): List<ChatFile> {
  * workspace's own `/workspace/` left off. Null for a file at the top. The full path stays a tap away
  * (Copy path) and in TalkBack's label.
  */
-internal fun shortFolder(path: String): String? {
+internal fun shortFolder(path: String): String? = folderOf(path, FOLDERS_SHOWN)
+
+/** The folder a file is in, whole ("garden-app/src/checkout"), for a line with room for it. */
+internal fun wholeFolder(path: String): String? = folderOf(path, Int.MAX_VALUE)
+
+private fun folderOf(path: String, most: Int): String? {
     val inWorkspace = path.startsWith(WORKSPACE)
     val rel = if (inWorkspace) path.removePrefix(WORKSPACE) else path
     val folders = rel.split('/').filter { it.isNotEmpty() }.dropLast(1)
     val absolute = !inWorkspace && path.startsWith("/")
     return when {
         folders.isEmpty() -> null
-        folders.size <= FOLDERS_SHOWN -> (if (absolute) "/" else "") + folders.joinToString("/")
-        else -> "…/" + folders.takeLast(FOLDERS_SHOWN).joinToString("/")
+        folders.size <= most -> (if (absolute) "/" else "") + folders.joinToString("/")
+        else -> "…/" + folders.takeLast(most).joinToString("/")
     }
 }
 

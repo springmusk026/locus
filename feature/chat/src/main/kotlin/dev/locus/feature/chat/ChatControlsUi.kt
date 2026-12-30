@@ -338,10 +338,9 @@ internal fun checklistLine(resources: Resources, todos: List<TodoItem>): String 
  * the item being worked on. A tap opens every item above the row, still inside the composer.
  */
 @Composable
-internal fun ChecklistStrip(todos: List<TodoItem>, running: Boolean, modifier: Modifier = Modifier) {
+internal fun ChecklistStrip(todos: List<TodoItem>, modifier: Modifier = Modifier) {
     var open by rememberSaveable { mutableStateOf(false) }
     val done = todos.count { it.status == TodoStatus.COMPLETED }
-    val current = todos.firstOrNull { it.status == TodoStatus.IN_PROGRESS } ?: todos.firstOrNull { it.status == TodoStatus.PENDING }
     val resources = LocalResources.current
     val checklistLine = checklistLine(resources, todos)
     val checklistDescription = stringResource(R.string.chat_checklist_description, checklistLine)
@@ -349,7 +348,7 @@ internal fun ChecklistStrip(todos: List<TodoItem>, running: Boolean, modifier: M
     Column(modifier.fillMaxWidth().animateContentSize()) {
         if (open) {
             Column(Modifier.heightIn(max = Sizes.inlineScroll).verticalScroll(rememberScrollState()).padding(start = Spacing.lg, end = Spacing.md, top = Spacing.sm)) {
-                todos.forEach { TodoRow(it, running) }
+                todos.forEach { TodoRow(it) }
             }
         }
         Row(
@@ -371,7 +370,6 @@ internal fun ChecklistStrip(todos: List<TodoItem>, running: Boolean, modifier: M
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (running && current?.status == TodoStatus.IN_PROGRESS && !open) WorkingMark(Modifier.padding(horizontal = Spacing.xs), compact = true)
             Icon(
                 LocusIcons.Disclosure,
                 contentDescription = null,
@@ -383,7 +381,7 @@ internal fun ChecklistStrip(todos: List<TodoItem>, running: Boolean, modifier: M
 }
 
 @Composable
-internal fun TodoRow(item: TodoItem, running: Boolean) {
+internal fun TodoRow(item: TodoItem) {
     val doneLabel = stringResource(R.string.chat_checklist_done)
     val inProgress = stringResource(R.string.chat_checklist_in_progress)
     val toDo = stringResource(R.string.chat_checklist_to_do)
@@ -391,11 +389,7 @@ internal fun TodoRow(item: TodoItem, running: Boolean) {
         Box(Modifier.size(IconSize.medium), contentAlignment = Alignment.Center) {
             when (item.status) {
                 TodoStatus.COMPLETED -> Icon(LocusIcons.Check, contentDescription = doneLabel, tint = Locus.colors.live, modifier = Modifier.size(IconSize.small))
-                TodoStatus.IN_PROGRESS -> if (running) {
-                    WorkingMark(Modifier.semantics { contentDescription = inProgress }, compact = true)
-                } else {
-                    Box(Modifier.size(TodoMark).border(Stroke.bold, MaterialTheme.colorScheme.primary, CircleShape).semantics { contentDescription = inProgress })
-                }
+                TodoStatus.IN_PROGRESS -> CurrentMark(inProgress)
                 TodoStatus.PENDING -> Box(
                     Modifier.size(TodoMark).border(Stroke.regular, MaterialTheme.colorScheme.onSurface.copy(alpha = Emphasis.disabled), CircleShape)
                         .semantics { contentDescription = toDo },
@@ -415,6 +409,18 @@ internal fun TodoRow(item: TodoItem, running: Boolean) {
 @Composable
 private fun ProgressRing(done: Int, total: Int) {
     ContextRing(if (total == 0) 0f else done.toFloat() / total, size = IconSize.medium, color = Locus.colors.live)
+}
+
+/**
+ * What is being worked on now, in a list of steps: a ring that stands still. Only the live line moves ([RunningLine]),
+ * so the eye has one place to look (docs/design/chat-steps.md).
+ */
+@Composable
+internal fun CurrentMark(description: String?, modifier: Modifier = Modifier) {
+    Box(
+        modifier.size(TodoMark).border(Stroke.bold, MaterialTheme.colorScheme.primary, CircleShape)
+            .then(if (description == null) Modifier else Modifier.semantics { contentDescription = description }),
+    )
 }
 
 /** A to-do's open ring: a little larger than a dot, so it reads as an empty box rather than a state. */
