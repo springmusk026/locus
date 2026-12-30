@@ -38,6 +38,21 @@ class McpToolPinsSealTest {
     }
 
     @Test
+    fun `what a restore held is sealed as such, and a broken seal says so instead`() {
+        val key = TestKey()
+        val held = pins.heldByRestore()
+        assertEquals(setOf("linear"), held.restored)
+        val rule = ProjectRule("r", "Format", RuleTrigger.AFTER_EDIT, command = "ktlint", suspended = true, restored = true)
+        val sealed = PolicySeal.sealed(AppSettings(mcpToolPins = held, projectRules = mapOf("p" to listOf(rule))), key)
+        assertEquals(SealCheck.VALID, PolicySeal.check(sealed, key))
+        assertEquals(SealCheck.TAMPERED, PolicySeal.check(sealed.copy(mcpToolPins = held.copy(restored = emptySet())), key))
+        assertEquals(SealCheck.TAMPERED, PolicySeal.check(sealed.copy(projectRules = mapOf("p" to listOf(rule.copy(restored = false)))), key))
+        val restricted = PolicySeal.restricted(sealed)
+        assertEquals(emptySet(), restricted.mcpToolPins.restored)
+        assertEquals(listOf(rule.copy(restored = false)), restricted.projectRules["p"])
+    }
+
+    @Test
     fun `settings without pins seal as before`() {
         val key = TestKey()
         val s = AppSettings(toolPolicies = mapOf("x" to ToolPolicy.ASK))

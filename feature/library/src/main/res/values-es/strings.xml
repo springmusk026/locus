@@ -401,11 +401,14 @@
     <string name="library_rules_extra_hint">Dominios, ID de entidades, acciones o nombres, separados por comas.</string>
     <string name="library_rules_sheet_subtitle">Para %1$s. Locus pregunta antes de cada cambio en tu hogar; estos tampoco se pueden recordar ni responder de forma remota.</string>
     <string name="library_toolchanges_badge_changed">Herramientas cambiadas</string>
+    <string name="library_toolchanges_badge_restored">Herramientas por revisar</string>
     <string name="library_toolchanges_badge_duplicate">Herramienta repetida</string>
     <string name="library_toolchanges_summary_both">%1$s desde que aprobaste este servidor, y %2$s. Los chats no las reciben hasta que las revises y apruebes.</string>
     <string name="library_toolchanges_review">Revisar cambios</string>
     <string name="library_toolchanges_sheet_title">Revisar cambios de herramientas</string>
     <string name="library_toolchanges_sheet_body">“%1$s” ofrece estas herramientas y no las aprobaste tal como son ahora: son nuevas para Locus o su descripción cambió desde que las aprobaste. La descripción es lo que lee la IA, así que puede orientarla. Aprueba solo lo que esperas; se aplica a los chats nuevos.</string>
+    <string name="library_toolchanges_sheet_title_restored">Revisar herramientas</string>
+    <string name="library_toolchanges_sheet_body_restored">“%1$s” vino con una copia de seguridad, así que sus herramientas esperan a que las apruebes. La descripción es lo que lee la IA, así que puede orientarla. Aprueba solo lo que esperas; se aplica a todos los chats.</string>
     <string name="library_toolchanges_until_approved">Hasta que apruebes, los chats no pueden llamar a estas herramientas. Quitar el servidor en Conectores lo detiene por completo.</string>
     <string name="library_toolchanges_chip_new">Nueva</string>
     <string name="library_toolchanges_chip_hints_changed">Indicaciones cambiadas</string>
@@ -414,6 +417,7 @@
     <string name="library_toolchanges_chip_duplicate">Repetida</string>
     <string name="library_toolchanges_duplicate">El servidor muestra más de una herramienta con este nombre, así que Locus no puede saber a cuál llegaría una llamada. Todas las copias quedan retenidas hasta que el servidor la muestre una sola vez; aprobar no cambia eso.</string>
     <string name="library_toolchanges_record_changed">El registro que Locus tiene de esta herramienta se cambió fuera de Locus, así que no puede garantizarla.</string>
+    <string name="library_toolchanges_restored">Esta herramienta vino con una copia de seguridad. Lee lo que dice antes de aprobarla.</string>
     <string name="library_toolchanges_only_hints">Solo cambiaron sus indicaciones: si dice que lee, escribe o elimina. Eso decide si las llamadas te preguntan antes.</string>
     <string name="library_toolchanges_diff_description">Descripción</string>
     <string name="library_toolchanges_diff_arguments">Argumentos</string>
@@ -426,6 +430,11 @@
         <item quantity="one">%1$d herramienta cambió desde que aprobaste este servidor. Los chats no la reciben hasta que la revises y apruebes.</item>
         <item quantity="many">%1$d herramientas cambiaron desde que aprobaste este servidor. Los chats no las reciben hasta que las revises y apruebes.</item>
         <item quantity="other">%1$d herramientas cambiaron desde que aprobaste este servidor. Los chats no las reciben hasta que las revises y apruebes.</item>
+    </plurals>
+    <plurals name="library_toolchanges_summary_restored">
+        <item quantity="one">%1$d herramienta espera tu revisión después de restaurar. Los chats no la reciben hasta que la apruebes.</item>
+        <item quantity="many">%1$d herramientas esperan tu revisión después de restaurar. Los chats no las reciben hasta que las apruebes.</item>
+        <item quantity="other">%1$d herramientas esperan tu revisión después de restaurar. Los chats no las reciben hasta que las apruebes.</item>
     </plurals>
     <plurals name="library_toolchanges_summary_duplicate">
         <item quantity="one">Este servidor muestra %1$d nombre de herramienta más de una vez, así que todas sus copias quedan retenidas. Los chats no pueden usarla hasta que el servidor la muestre una sola vez.</item>

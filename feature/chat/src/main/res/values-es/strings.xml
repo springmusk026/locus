@@ -1952,6 +1952,8 @@
     <string name="chat_rules_add">Añadir una regla</string>
     <string name="chat_rules_suspended_title">Reglas cambiadas fuera de Locus</string>
     <string name="chat_rules_suspended_banner">Las reglas suspendidas no hacen nada. Abre cada una, léela y reanúdala si es tuya.</string>
+    <string name="chat_rules_restored_title">Reglas de una copia de seguridad</string>
+    <string name="chat_rules_restored_banner">Las reglas que ejecutan un comando quedan suspendidas al restaurar. Abre cada una, léela y reanúdala si es tuya.</string>
     <string name="chat_rules_no_linux">Linux no está instalado, así que las reglas que ejecutan comandos están inactivas. Las reglas de bloqueo siguen aplicándose.</string>
     <string name="chat_rules_no_linux_short">Linux no está instalado: esta regla no se ejecutará hasta que lo esté.</string>
     <string name="chat_rules_open_linux">Abrir Espacio de trabajo</string>
@@ -1977,6 +1979,7 @@
     <string name="chat_rules_save">Guardar</string>
     <string name="chat_rules_resume">Reanudar</string>
     <string name="chat_rules_suspended_editor">Esta regla se cambió fuera de Locus. Léela entera antes de reanudarla; elimínala si no la escribiste tú.</string>
+    <string name="chat_rules_restored_editor">Esta regla vino con una copia de seguridad. Léela entera antes de reanudarla; elimínala si no la escribiste tú.</string>
     <string name="chat_rules_name">Nombre</string>
     <string name="chat_rules_name_hint">Lint tras editar</string>
     <string name="chat_rules_when">Cuándo</string>

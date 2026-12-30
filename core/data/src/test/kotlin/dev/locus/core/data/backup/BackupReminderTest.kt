@@ -69,7 +69,7 @@ class BackupReminderTest {
     private fun manager(): BackupManager {
         val g = TestGraph(scope)
         val integrity = PolicyIntegrity(g.settingsStore, g.home, IntegrityAlerts(), KeystoreIntegrityKey(), EndpointIntegrityKey(), InstructionIntegrityKey(), scope)
-        return BackupManager(context, databaseBackup(), g.secrets, { g.runner }, { g.tasks }, scope, integrity, g.database.projectDao, reminder)
+        return BackupManager(context, databaseBackup(), g.secrets, { g.runner }, { g.tasks }, scope, integrity, g.database.projectDao, reminder, dev.locus.core.data.network.NetworkSettingsRepository(context, g.settingsStore, g.secrets))
     }
 
     private fun password() = "a long backup password".toCharArray()

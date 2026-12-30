@@ -85,6 +85,26 @@ class BackupViewModelConfirmTest {
     }
 
     @Test
+    fun `the backup's permissions stay out unless the preview's switch is on, and the choice survives a failed try`() = test { vm ->
+        vm.setWithPermissions(true)
+        atPreview(vm)
+        assertFalse(assertIs<RestoreStep.Preview>(vm.state.value.restore).withPermissions, "off whenever a preview opens")
+        actions.restoreFailure = IOException("fake disk error")
+        vm.confirmRestore()
+        runCurrent()
+        vm.setWithPermissions(true)
+        vm.confirmRestore()
+        runCurrent()
+        assertTrue(assertIs<RestoreStep.Preview>(vm.state.value.restore).withPermissions)
+        vm.confirmRestore()
+        runCurrent()
+        vm.setWithPermissions(false)
+        vm.confirmRestore()
+        runCurrent()
+        assertEquals(listOf(false, true, true, false), actions.restoredWithPermissions)
+    }
+
+    @Test
     fun `a run in progress refuses the restore and keeps the preview`() = test { vm ->
         atPreview(vm)
         actions.restoreFailure = BackupException(BackupError.RunActive)

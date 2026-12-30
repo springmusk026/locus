@@ -2264,6 +2264,8 @@
     <string name="chat_rules_add">إضافة قاعدة</string>
     <string name="chat_rules_suspended_title">تم تغيير القواعد خارج Locus</string>
     <string name="chat_rules_suspended_banner">القواعد المعلّقة لا تفعل شيئًا. افتح كل واحدة واقرأها، واستأنفها إذا كانت لك.</string>
+    <string name="chat_rules_restored_title">قواعد من نسخة احتياطية</string>
+    <string name="chat_rules_restored_banner">تُعلَّق القواعد التي تشغّل أمرًا بعد الاستعادة. افتح كل واحدة واقرأها، واستأنفها إذا كانت لك.</string>
     <string name="chat_rules_no_linux">نظام Linux غير مثبّت، لذلك القواعد التي تشغّل أوامر غير نشطة. لا تزال قواعد الحظر سارية.</string>
     <string name="chat_rules_no_linux_short">نظام Linux غير مثبّت: لن تعمل هذه القاعدة حتى يتم تثبيته.</string>
     <string name="chat_rules_open_linux">فتح مساحة العمل</string>
@@ -2289,6 +2291,7 @@
     <string name="chat_rules_save">حفظ</string>
     <string name="chat_rules_resume">استئناف</string>
     <string name="chat_rules_suspended_editor">تم تغيير هذه القاعدة خارج Locus. اقرأها كاملة قبل استئنافها، واحذفها إذا لم تكن أنت من كتبها.</string>
+    <string name="chat_rules_restored_editor">جاءت هذه القاعدة من نسخة احتياطية. اقرأها كاملة قبل استئنافها، واحذفها إذا لم تكن أنت من كتبها.</string>
     <string name="chat_rules_name">الاسم</string>
     <string name="chat_rules_name_hint">فحص الكود بعد التعديل</string>
     <string name="chat_rules_when">متى</string>

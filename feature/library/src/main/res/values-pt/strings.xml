@@ -401,11 +401,14 @@
     <string name="library_rules_extra_hint">Domínios, IDs de entidades, ações ou nomes, separados por vírgulas.</string>
     <string name="library_rules_sheet_subtitle">Para %1$s. O Locus pergunta antes de cada alteração na sua casa; estas também não podem ser lembradas nem respondidas remotamente.</string>
     <string name="library_toolchanges_badge_changed">Ferramentas alteradas</string>
+    <string name="library_toolchanges_badge_restored">Ferramentas para revisar</string>
     <string name="library_toolchanges_badge_duplicate">Ferramenta repetida</string>
     <string name="library_toolchanges_summary_both">%1$s desde que você aprovou este servidor, e %2$s. Os chats não as recebem até você revisar e aprovar.</string>
     <string name="library_toolchanges_review">Revisar alterações</string>
     <string name="library_toolchanges_sheet_title">Revisar alterações de ferramentas</string>
     <string name="library_toolchanges_sheet_body">“%1$s” oferece estas ferramentas e você não as aprovou como estão agora: são novas para o Locus ou têm uma descrição diferente de quando você as aprovou. A descrição é o que a IA lê, então ela pode influenciá-la. Aprove só o que você espera; vale para novos chats.</string>
+    <string name="library_toolchanges_sheet_title_restored">Revisar ferramentas</string>
+    <string name="library_toolchanges_sheet_body_restored">“%1$s” veio de um backup, então as ferramentas dele aguardam sua aprovação. A descrição é o que a IA lê, então ela pode influenciá-la. Aprove só o que você espera; vale para todos os chats.</string>
     <string name="library_toolchanges_until_approved">Até você aprovar, os chats não podem chamar estas ferramentas. Remover o servidor em Conectores o interrompe por completo.</string>
     <string name="library_toolchanges_chip_new">Nova</string>
     <string name="library_toolchanges_chip_hints_changed">Dicas alteradas</string>
@@ -414,6 +417,7 @@
     <string name="library_toolchanges_chip_duplicate">Repetida</string>
     <string name="library_toolchanges_duplicate">O servidor lista mais de uma ferramenta com este nome, então o Locus não consegue saber qual delas uma chamada alcançaria. Todas as cópias ficam retidas até o servidor listá-la uma só vez; aprovar não muda isso.</string>
     <string name="library_toolchanges_record_changed">O registro que o Locus tem desta ferramenta foi alterado fora do Locus, então ele não pode garanti-la.</string>
+    <string name="library_toolchanges_restored">Esta ferramenta veio de um backup. Leia o que ela diz antes de aprovar.</string>
     <string name="library_toolchanges_only_hints">Só as dicas dela mudaram: se ela diz que lê, grava ou exclui. Isso decide se as chamadas perguntam a você antes.</string>
     <string name="library_toolchanges_diff_description">Descrição</string>
     <string name="library_toolchanges_diff_arguments">Argumentos</string>
@@ -426,6 +430,11 @@
         <item quantity="one">%1$d ferramenta mudou desde que você aprovou este servidor. Os chats não a recebem até você revisar e aprovar.</item>
         <item quantity="many">%1$d ferramentas mudaram desde que você aprovou este servidor. Os chats não as recebem até você revisar e aprovar.</item>
         <item quantity="other">%1$d ferramentas mudaram desde que você aprovou este servidor. Os chats não as recebem até você revisar e aprovar.</item>
+    </plurals>
+    <plurals name="library_toolchanges_summary_restored">
+        <item quantity="one">%1$d ferramenta aguarda sua revisão depois de uma restauração. Os chats não a recebem até você aprovar.</item>
+        <item quantity="many">%1$d ferramentas aguardam sua revisão depois de uma restauração. Os chats não as recebem até você aprovar.</item>
+        <item quantity="other">%1$d ferramentas aguardam sua revisão depois de uma restauração. Os chats não as recebem até você aprovar.</item>
     </plurals>
     <plurals name="library_toolchanges_summary_duplicate">
         <item quantity="one">Este servidor lista %1$d nome de ferramenta mais de uma vez, então todas as cópias ficam retidas. Os chats não podem usá-la até o servidor listá-la uma só vez.</item>

@@ -37,6 +37,10 @@ data class BackupManifest(
      * couldn't be read, so it wasn't checked for them.
      */
     @Transient val keysRead: Boolean = true,
+    /** Only for the restore preview, read from the backup's contents and never in the file: what it allows without asking. */
+    @Transient val permissions: BackupPermissions = BackupPermissions(),
+    /** Likewise: its proxies come back without their sign-in, since Locus can't open this phone's keys just now. */
+    @Transient val proxySignInsLeftOut: Boolean = false,
 ) {
     fun section(name: String) = sections.firstOrNull { it.name == name }
     val includesWorkspace get() = section(BackupArchive.WORKSPACE) != null

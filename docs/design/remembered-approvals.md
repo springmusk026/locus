@@ -228,4 +228,4 @@ A person denying a call could say no but not why; the AI reviewer could. Now the
 - Notification actions only allow once.
 - Helpers don't use their parent chat's rules yet.
 
-Backups carry the rules with the rest of the settings. A restore reseals them, as it does the tool policies (`PolicyIntegrity.sealRestored`).
+Backups carry the rules with the rest of the settings. A restore brings them back only when the user turns on "Also restore these permissions" in its preview ([backup.md](backup.md), "Permissions in a backup"), and then seals them with this phone's key (`PolicyIntegrity.sealRestored`).

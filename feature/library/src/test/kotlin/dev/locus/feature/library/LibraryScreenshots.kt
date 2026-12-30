@@ -732,6 +732,31 @@ class LibraryScreenshots : ScreenshotTest() {
         }
     }
 
+    /** After a restore: two tools the backup had a record of, and one it had none of. All of them whole. */
+    private val restoredTools by lazy {
+        val same = dev.locus.core.data.mcp.McpToolDef("list_teams", "List the workspace's teams.", schema("page" to "Which page"), null)
+        (listOf(toolChanges[0].copy(change = dev.locus.core.data.mcp.PendingTool.Change.REVIEW, before = null), dev.locus.core.data.mcp.PendingTool("linear", dev.locus.core.data.mcp.PendingTool.Change.REVIEW, null, same)) + toolChanges[1])
+            .map { it.copy(restored = true) }
+    }
+
+    @Test
+    fun mcpToolsRestored() = snap("library-mcp-tools-restored", heightDp = 1900) {
+        McpToolChangesSheet("Linear", restoredTools, onApprove = {}, onDismiss = {})
+    }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "+ar")
+    fun mcpToolsRestoredArabic() = snap("library-mcp-tools-restored-arabic", heightDp = 1900) {
+        McpToolChangesSheet("Linear", restoredTools, onApprove = {}, onDismiss = {})
+    }
+
+    @Test
+    fun mcpToolsRestoredBanner() = snap("library-mcp-tools-restored-banner", heightDp = 400) {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            androidx.compose.foundation.layout.Box(Modifier.padding(Spacing.lg)) { ToolChangesBanner(restoredTools, onReview = {}) }
+        }
+    }
+
     /** A server's tool list Locus read only part of: cut by the tool cap, and a later page that failed. */
     @Test
     fun mcpToolListPart() = snap("library-mcp-tool-list-part", heightDp = 800) {

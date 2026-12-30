@@ -248,10 +248,16 @@ class SecretStore @Inject constructor(
         const val REQUEST_FIELD_IDS = "request-field-ids"
 
         /**
-         * A proxy's username and password, as a JSON object {"username","password"}: [scope] is a
-         * provider id, or [DEFAULT_PROXY_SCOPE] for the global default proxy.
+         * The username and password of the proxy at [address] ([dev.locus.core.model.ProxyConfig.address]), as a JSON
+         * object {"username","password"}: [scope] is a provider id, or [DEFAULT_PROXY_SCOPE] for the global default
+         * proxy. The address is part of the name, so a proxy at another address finds nothing
+         * (docs/design/network.md, "A proxy's password belongs to its address").
          */
-        fun proxyCredentials(scope: String) = "proxy:$scope"
+        fun proxyCredentials(scope: String, address: String) = "${proxyCredentials(scope)}:$address"
+
+        /** The same without an address, as earlier versions saved it; tied to one once by core/data's `ProxyPasswords`. */
+        fun proxyCredentials(scope: String) = "$PROXY_PREFIX$scope"
+        const val PROXY_PREFIX = "proxy:"
         const val DEFAULT_PROXY_SCOPE = "*default"
 
         /**

@@ -62,7 +62,7 @@ class BackupPasswordRotationTest {
     fun `the restore password never goes into saved state`() {
         val step = RestoreStep.Password(android.net.Uri.parse("content://downloads/backup.locusbackup"))
         val (before, after) = recreateAfter(listOf(Step.Type(secret, 0))) {
-            PrivateComposable("dev.locus.feature.settings.BackupSettingsKt", "RestoreSheet", step, false, remember { BackupPasswordFields() }, { _: String -> }, {}, {}, {})
+            PrivateComposable("dev.locus.feature.settings.BackupSettingsKt", "RestoreSheet", step, false, remember { BackupPasswordFields() }, { _: String -> }, {}, {}, {}, { _: Boolean -> })
         }
         val dots = "•".repeat(secret.length)
         assertEquals(1, before.texts.count { it == dots }, before.texts.toString())
