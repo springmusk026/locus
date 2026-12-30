@@ -8,6 +8,7 @@ import dev.locus.core.model.AppSettings
 import dev.locus.core.model.ApprovalDecision
 import dev.locus.core.model.ProviderConfig
 import dev.locus.core.screenshot.ScreenshotTest
+import dev.locus.core.screenshot.Variant
 import dev.locus.core.screenshot.UtcRule
 import dev.locus.core.testing.MainDispatcherRule
 import dev.locus.core.testing.TestGraph
@@ -20,6 +21,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
+import org.robolectric.annotation.Config
 
 /** Activity over the real view model and repositories, seeded with a realistic audit log. */
 class ActivityScreenshots : ScreenshotTest() {
@@ -70,7 +72,7 @@ class ActivityScreenshots : ScreenshotTest() {
             audit("c1", "run_command", """{"command":"./gradlew test"}""", ApprovalDecision.REMEMBERED_ALLOWED, "BUILD SUCCESSFUL in 41s", now - 20 * minute, ms = 41_000)
             audit("c1", "git_commit", """{"message":"Stream invoices instead of loading them whole"}""", ApprovalDecision.REVIEWER_ALLOWED, "Committed 3 files", now - 12 * minute, ms = 600)
             audit("c1", "run_command", """{"command":"git push origin main"}""", ApprovalDecision.USER_DENIED, "You declined", now - 10 * minute, ms = 15_000)
-            audit("c1", "memory_save", """{"text":"The invoice parser lives in projects/invoice-parser and uses Gradle."}""", ApprovalDecision.AUTO_ALLOWED, "Saved", now - 6 * minute, ms = 40)
+            audit("c1", "memory_save", """{"topic":"Invoice parser","text":"The invoice parser lives in projects/invoice-parser and uses Gradle."}""", ApprovalDecision.AUTO_ALLOWED, "Saved", now - 6 * minute, ms = 40)
             // Earlier, in the trip chat.
             audit("c2", "web_search", """{"query":"Lisbon March weather average"}""", ApprovalDecision.AUTO_ALLOWED, "10 results", now - day - 60 * minute, ms = 1_900)
             audit("c2", "browser_open", """{"url":"https://www.booking.com/city/pt/lisbon.html"}""", ApprovalDecision.USER_APPROVED, "Opened", now - day - 55 * minute, ms = 6_000)
@@ -90,7 +92,26 @@ class ActivityScreenshots : ScreenshotTest() {
         val vm = viewModel(graph(seed = true))
         vm.start(null)
         vm.ready { it.days.size == 2 }
-        snap("activity", heightDp = 1400) { ActivityRoute(onBack = {}, viewModel = vm) }
+        snap("activity", heightDp = 1400, variants = Variant.look + Variant.wide) { ActivityRoute(onBack = {}, viewModel = vm) }
+    }
+
+    @Test
+    @Config(qualifiers = "+ar")
+    fun arabic() {
+        val vm = viewModel(graph(seed = true))
+        vm.start(null)
+        val state = vm.ready { it.days.size == 2 }
+        vm.toggle(state.days.last().runs.first().key)
+        vm.ready { it.expanded.isNotEmpty() }
+        snap("activity-ar", heightDp = 1400, variants = listOf(Variant.Light360, Variant.Font200)) { ActivityRoute(onBack = {}, viewModel = vm) }
+    }
+
+    @Test
+    fun landscape() {
+        val vm = viewModel(graph(seed = true))
+        vm.start(null)
+        vm.ready { it.days.size == 2 }
+        snap("activity-landscape", heightDp = 360, variants = listOf(Variant.Light700)) { ActivityRoute(onBack = {}, viewModel = vm) }
     }
 
     @Test
@@ -100,7 +121,7 @@ class ActivityScreenshots : ScreenshotTest() {
         val state = vm.ready { it.days.size == 2 }
         vm.toggle(state.days.first().runs.first().key)
         vm.ready { it.expanded.isNotEmpty() }
-        snap("activity-run-expanded", heightDp = 1600) { ActivityRoute(onBack = {}, viewModel = vm) }
+        snap("activity-run-expanded", heightDp = 1600, variants = Variant.look) { ActivityRoute(onBack = {}, viewModel = vm) }
     }
 
     @Test
@@ -108,7 +129,7 @@ class ActivityScreenshots : ScreenshotTest() {
         val vm = viewModel(graph(seed = true))
         vm.start("c1")
         vm.ready { it.days.isNotEmpty() && it.scopeTitle != null }
-        snap("activity-chat", heightDp = 1200) { ActivityRoute(onBack = {}, conversationId = "c1", viewModel = vm) }
+        snap("activity-chat", heightDp = 1200, variants = Variant.look) { ActivityRoute(onBack = {}, conversationId = "c1", viewModel = vm) }
     }
 
     @Test
@@ -118,7 +139,7 @@ class ActivityScreenshots : ScreenshotTest() {
         vm.ready { it.days.isNotEmpty() }
         vm.setStatus(StatusFilter.Failed)
         vm.ready { it.filters.status == StatusFilter.Failed && it.days.sumOf { d -> d.runs.size } == 1 }
-        snap("activity-filter-failed") { ActivityRoute(onBack = {}, viewModel = vm) }
+        snap("activity-filter-failed", variants = Variant.look) { ActivityRoute(onBack = {}, viewModel = vm) }
     }
 
     @Test

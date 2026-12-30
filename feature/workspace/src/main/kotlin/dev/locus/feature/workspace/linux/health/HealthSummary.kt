@@ -3,6 +3,7 @@ package dev.locus.feature.workspace.linux.health
 import android.content.res.Resources
 import dev.locus.core.linux.HealthCheck
 import dev.locus.core.linux.HealthLevel
+import dev.locus.core.linux.LinuxEnvironment
 import dev.locus.core.linux.LinuxHealth
 import dev.locus.core.linux.LinuxInventory
 import dev.locus.core.linux.LinuxReport
@@ -21,6 +22,10 @@ internal object HealthSummary {
     /** Checks that aren't OK, worst first. Memory is left out: its own section warns about it. */
     fun problems(checks: List<HealthCheck>): List<HealthCheck> =
         checks.filter { it.level != HealthLevel.Ok && it.id != MEMORY }.sortedByDescending { it.level }
+
+    /** The crashed service [check] is about, which "Fix with …" can look into; null for any other check. */
+    fun crashed(report: LinuxReport, check: HealthCheck): LinuxEnvironment.ServiceStatus? =
+        report.services.firstOrNull { it.id == check.target && it.state == LinuxEnvironment.ServiceState.Crashed }
 
     /** Checks that passed, folded into one row on the page. */
     fun passed(checks: List<HealthCheck>): List<HealthCheck> = checks.filter { it.level == HealthLevel.Ok && it.id != MEMORY }

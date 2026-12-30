@@ -1,6 +1,5 @@
 package dev.locus.feature.workspace.linux
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -12,7 +11,6 @@ import dev.locus.core.data.linux.LinuxUpdatePreview
 import dev.locus.core.data.linux.LinuxUpdateReport
 import dev.locus.core.data.linux.ReinstallFailure
 import dev.locus.core.data.linux.ReinstallProblem
-import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.screenshot.ScreenshotTest
 import org.junit.Test
@@ -44,17 +42,15 @@ class LinuxUpdateViewsScreenshots : ScreenshotTest() {
     )
 
     @Composable
-    private fun InCard(content: @Composable () -> Unit) {
+    private fun OnPage(content: @Composable () -> Unit) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            LocusCard(Modifier.padding(Spacing.lg)) {
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) { content() }
-            }
+            Column(Modifier.padding(Spacing.lg)) { content() }
         }
     }
 
     @Test
     fun available() = snap("linux-update-available", heightDp = 600) {
-        InCard { UpdateAvailableBanner("3.24.3", "3.25.0", onUpdate = {}) }
+        OnPage { UpdateOffer("3.24.3", "3.25.0", onUpdate = {}) }
     }
 
     @Test
@@ -79,13 +75,13 @@ class LinuxUpdateViewsScreenshots : ScreenshotTest() {
 
     @Test
     fun reportDone() = snap("linux-update-report", heightDp = 700) {
-        InCard { UpdateReportBanner(report, busy = false, onFinish = {}, onDismiss = {}) }
+        OnPage { UpdateReport(report, busy = false, onFinish = {}, onDismiss = {}) }
     }
 
     @Test
     fun reportSomeMissing() = snap("linux-update-report-missing", heightDp = 1000) {
-        InCard {
-            UpdateReportBanner(
+        OnPage {
+            UpdateReport(
                 report.copy(
                     failed = listOf(
                         ReinstallFailure("postgresql15", ReinstallProblem.Missing),
@@ -101,8 +97,8 @@ class LinuxUpdateViewsScreenshots : ScreenshotTest() {
 
     @Test
     fun reportPending() = snap("linux-update-report-pending", heightDp = 700) {
-        InCard {
-            UpdateReportBanner(
+        OnPage {
+            UpdateReport(
                 report.copy(reinstalled = emptyList(), pending = listOf("git", "python3", "Claude"), finished = false),
                 busy = false,
                 onFinish = {},
@@ -113,6 +109,6 @@ class LinuxUpdateViewsScreenshots : ScreenshotTest() {
 
     @Test
     fun reinstalled() = snap("linux-reinstall-report", heightDp = 700) {
-        InCard { UpdateReportBanner(report.copy(to = "3.24.3"), busy = false, onFinish = {}, onDismiss = {}) }
+        OnPage { UpdateReport(report.copy(to = "3.24.3"), busy = false, onFinish = {}, onDismiss = {}) }
     }
 }

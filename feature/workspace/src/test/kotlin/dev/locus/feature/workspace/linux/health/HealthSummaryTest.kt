@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.locus.core.linux.EngineText
 import dev.locus.core.linux.HealthCheck
 import dev.locus.core.linux.HealthLevel
+import dev.locus.core.linux.LinuxEnvironment
 import dev.locus.core.linux.LinuxFix
 import dev.locus.core.linux.LinuxHealth
 import dev.locus.core.linux.LinuxInventory
@@ -54,6 +55,16 @@ class HealthSummaryTest {
             HealthCheck("c", EngineText.Plain("C"), HealthLevel.Problem, EngineText.Plain(""), LinuxFix.Repair),
         )
         assertEquals(listOf("c", "a"), HealthSummary.problems(checks).map { it.id })
+    }
+
+    @Test
+    fun `only a crash has the agent beside its fix`() {
+        fun service(killed: Boolean) = LinuxEnvironment.ServiceStatus("bot", "run", running = false, lostOnRestart = false, startedAt = 0, killedByAndroid = killed, exitCode = 1)
+        val check = HealthCheck("service", EngineText.Plain("bot"), HealthLevel.Problem, EngineText.Plain(""), LinuxFix.RestartService, target = "bot")
+        val crashed = LinuxReport(takenAt = 0, services = listOf(service(killed = false)))
+        assertEquals("bot", HealthSummary.crashed(crashed, check)?.id)
+        assertNull(HealthSummary.crashed(crashed, check.copy(target = null)), "storage has no service to look into")
+        assertNull(HealthSummary.crashed(crashed.copy(services = listOf(service(killed = true))), check))
     }
 
     @Test

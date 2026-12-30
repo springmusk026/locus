@@ -82,7 +82,7 @@ internal fun MarkdownViewer(text: String, modifier: Modifier = Modifier, notices
         ))
     }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        if (notices.isNotEmpty()) NoticeBanner(notices)
+        if (notices.isNotEmpty()) PreviewNote(notices)
         SelectionContainer {
             Markdown(
                 state,

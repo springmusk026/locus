@@ -9,8 +9,8 @@ import dev.locus.core.llm.LimitCounter
 import dev.locus.core.llm.RateLimitReading
 import dev.locus.feature.analytics.R
 
-/** One line of a provider's balance: its [label] ("Balance", "Weekly key limit") and [value], with a meter when it's a cap. */
-data class BalanceLine(val label: String, val value: String, val fraction: Float? = null, val critical: Boolean = false)
+/** One line of a provider's balance: its [label] ("Balance", "Weekly key limit") and [value], with a meter when it's a cap, and when it [resets]. */
+data class BalanceLine(val label: String, val value: String, val fraction: Float? = null, val critical: Boolean = false, val resets: String? = null)
 
 /** Usage & limits' words for a provider's own balance and rate limits (docs/design/usage-limits.md). */
 internal object BalanceWords {
@@ -22,12 +22,9 @@ internal object BalanceWords {
         val left = b.left.firstOrNull()
         if (cap != null && left != null) {
             val label = res.getString(capLabel(b))
-            val value = listOfNotNull(
-                res.getString(R.string.limits_cap_left, LimitWords.money(context, left), LimitWords.money(context, cap)),
-                b.capResetsAt?.takeIf { it > now }?.let { res.getString(R.string.limits_resets, LimitWords.resetTime(context, it, now)) },
-            ).joinToString(" · ")
+            val value = res.getString(R.string.limits_cap_left, LimitWords.money(context, left), LimitWords.money(context, cap))
             val used = if (cap.amount > 0) (1 - left.amount / cap.amount).toFloat().coerceIn(0f, 1f) else null
-            out += BalanceLine(label, value, used, critical = b.exhausted)
+            out += BalanceLine(label, value, used, critical = b.exhausted, resets = resetLine(context, b.capResetsAt, now))
         } else {
             b.left.forEach { m -> out += BalanceLine(res.getString(R.string.limits_balance_label), LimitWords.money(context, m), critical = b.exhausted) }
         }
@@ -61,7 +58,7 @@ internal object BalanceWords {
         name,
     )
 
-    /** Each rate limit the last response stated: "Requests" → "59 of 60 left · resets 9:39". */
+    /** Each rate limit the last response stated: "Requests" → "59 of 60 left", "Resets 9:39". */
     fun rateLines(context: Context, r: RateLimitReading, now: Long): List<BalanceLine> = r.counters.map { (kind, c) ->
         val label = context.getString(
             when (kind) {
@@ -72,17 +69,19 @@ internal object BalanceWords {
             },
         )
         // Once its reset has passed, the old share is no longer true: no meter.
-        BalanceLine(label, counter(context, c, now), c.leftShare?.takeIf { c.resetsAt?.let { at -> at > now } ?: true }?.let { (1 - it).toFloat() })
+        val passed = c.resetsAt?.let { it <= now } == true
+        BalanceLine(
+            label, counter(context, c), c.leftShare?.takeIf { !passed }?.let { (1 - it).toFloat() },
+            resets = if (passed) context.getString(R.string.limits_has_reset) else resetLine(context, c.resetsAt, now),
+        )
     }
 
-    private fun counter(context: Context, c: LimitCounter, now: Long): String {
+    private fun counter(context: Context, c: LimitCounter): String {
         val res = context.resources
-        val left = when {
+        return when {
             c.remaining != null && c.limit != null -> res.getString(R.string.limits_rate_left_of, compactCount(res, c.remaining ?: 0), compactCount(res, c.limit ?: 0))
             c.remaining != null -> res.getString(R.string.limits_rate_left, compactCount(res, c.remaining ?: 0))
             else -> res.getString(R.string.limits_rate_limit, compactCount(res, c.limit ?: 0))
         }
-        val resets = c.resetsAt?.let { at -> if (at <= now) res.getString(R.string.limits_has_reset) else res.getString(R.string.limits_resets, LimitWords.resetTime(context, at, now)) }
-        return listOfNotNull(left, resets).joinToString(" · ")
     }
 }

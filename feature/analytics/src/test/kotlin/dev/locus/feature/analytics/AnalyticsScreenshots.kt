@@ -14,11 +14,14 @@ import dev.locus.core.data.repository.TokenTotals
 import dev.locus.core.data.repository.ToolStats
 import dev.locus.core.data.repository.ToolTiming
 import dev.locus.core.data.repository.UsageBucket
+import dev.locus.core.llm.ModelCatalogIndex
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.UsageSource
 import dev.locus.core.screenshot.ScreenshotTest
 import dev.locus.core.screenshot.UtcRule
+import dev.locus.core.screenshot.Variant
 import org.junit.Test
+import org.robolectric.annotation.Config
 
 /** Insights: loading, empty, populated with and without prices (docs/design/design-system.md, "Review gate"). */
 class AnalyticsScreenshots : ScreenshotTest() {
@@ -99,11 +102,24 @@ class AnalyticsScreenshots : ScreenshotTest() {
     private val empty = report.copy(buckets = report.buckets.map { UsageBucket(it.start) }, tokens = TokenTotals(), requests = 0, replyMedianMs = null, replyP95Ms = null,
         models = emptyList(), sources = emptyList(), tools = ToolStats(), chats = emptyList(), tasks = emptyList(), taskRuns = 0, cost = CostReport())
 
-    private fun screen(state: AnalyticsUiState) = @androidx.compose.runtime.Composable {
-        AnalyticsScreen(state, onBack = {}, onPeriod = {}, onOpenConversation = {})
+    /** With the price list there, unless the state is about it missing. */
+    private fun screen(state: AnalyticsUiState, listed: Boolean = true) = @androidx.compose.runtime.Composable {
+        val catalog = ModelCatalogIndex(emptyMap()).takeIf { listed && state.report?.cost?.pricesOn == true }
+        AnalyticsScreen(state.copy(catalog = catalog), onBack = {}, onPeriod = {}, onOpenConversation = {}, onOpenFailures = {})
     }
 
-    @Test fun populated() = snap("analytics", heightDp = 2600, content = screen(AnalyticsUiState(report = report)))
+    @Test fun populated() = snap("analytics", heightDp = 2600, variants = Variant.look + Variant.wide, content = screen(AnalyticsUiState(report = report)))
+
+    @Test
+    @Config(qualifiers = "+ar")
+    fun arabic() = snap(
+        "analytics-ar", heightDp = 2600,
+        variants = listOf(Variant.Light360, Variant.Font200),
+        content = screen(AnalyticsUiState(report = report, agents = agentLines)),
+    )
+
+    @Test
+    fun landscape() = snap("analytics-landscape", heightDp = 360, variants = listOf(Variant.Light700), content = screen(AnalyticsUiState(report = report)))
 
     /** Your picks from Compare models, at the end: one row per pair, how often each answer was kept. */
     @Test
@@ -159,6 +175,16 @@ class AnalyticsScreenshots : ScreenshotTest() {
         content = screen(AnalyticsUiState(report = report.copy(cost = CostReport(period = CostEstimate(unpriced = 148), week = CostEstimate(unpriced = 148)), models = report.models.take(1)))),
     )
 
+    /** Spanish words are longer: the figures beside a model stay whole. */
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "+es")
+    fun pricesOffSpanish() = snap(
+        "analytics-prices-off-es",
+        heightDp = 1400,
+        variants = listOf(Variant.Light360),
+        content = screen(AnalyticsUiState(report = report.copy(cost = CostReport(period = CostEstimate(unpriced = 148), week = CostEstimate(unpriced = 148))))),
+    )
+
     @Test
     fun pricesFetching() = snap(
         "analytics-prices-fetching",
@@ -166,11 +192,22 @@ class AnalyticsScreenshots : ScreenshotTest() {
         content = screen(AnalyticsUiState(report = report.copy(cost = CostReport()), prices = PricesSetup.Fetching)),
     )
 
+    /** Some requests have a price without the list (charged ones); the rest wait for it. */
+    @Test
+    fun pricesMissing() = snap(
+        "analytics-prices-missing",
+        heightDp = 900,
+        content = screen(
+            AnalyticsUiState(report = report.copy(cost = CostReport(pricesOn = true, month = CostEstimate(0.84, priced = 3, unpriced = 14, charged = 3), period = CostEstimate(0.84, priced = 3, unpriced = 14, charged = 3)))),
+            listed = false,
+        ),
+    )
+
     @Test
     fun pricesFailed() = snap(
         "analytics-prices-failed",
         heightDp = 1000,
-        content = screen(AnalyticsUiState(report = report.copy(cost = CostReport(pricesOn = true, period = CostEstimate(unpriced = 148))), prices = PricesSetup.Failed)),
+        content = screen(AnalyticsUiState(report = report.copy(cost = CostReport(pricesOn = true, period = CostEstimate(unpriced = 148))), prices = PricesSetup.Failed), listed = false),
     )
 
     @Test
@@ -187,7 +224,7 @@ class AnalyticsScreenshots : ScreenshotTest() {
     fun agents() = snap(
         "analytics-agents",
         heightDp = 3000,
-        variants = listOf(dev.locus.core.screenshot.Variant.Light360, dev.locus.core.screenshot.Variant.Dark360, dev.locus.core.screenshot.Variant.Font200),
+        variants = listOf(Variant.Light360, Variant.Dark360, Variant.Font200),
         content = screen(AnalyticsUiState(report = report, agents = agentLines)),
     )
 

@@ -1,33 +1,42 @@
 package dev.locus.feature.browser
 
-import dev.locus.core.agent.ApprovalFlag
-import dev.locus.core.agent.ApprovalRequest
-import dev.locus.core.agent.ApprovalScope
-import dev.locus.core.agent.RememberOffer
-import dev.locus.core.agent.tools.UserQuestion
-import dev.locus.core.model.ApprovalScopeKind
-import dev.locus.core.model.ApprovalLineText
-import dev.locus.core.model.ApprovalPhrase
-import dev.locus.core.model.ToolRisk
-import dev.locus.core.browser.BrowserState
-import dev.locus.core.browser.LoginOffer
-import dev.locus.core.browser.PendingDialog
-import dev.locus.core.browser.TabInfo
-import dev.locus.core.screenshot.ScreenshotTest
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import dev.locus.core.agent.ApprovalFlag
+import dev.locus.core.agent.ApprovalRequest
+import dev.locus.core.agent.ApprovalScope
+import dev.locus.core.agent.RememberOffer
+import dev.locus.core.agent.tools.UserQuestion
+import dev.locus.core.browser.BrowserState
+import dev.locus.core.browser.LoginOffer
+import dev.locus.core.browser.PendingDialog
+import dev.locus.core.browser.TabInfo
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
+import dev.locus.core.model.ApprovalLineText
+import dev.locus.core.model.ApprovalPhrase
+import dev.locus.core.model.ApprovalScopeKind
+import dev.locus.core.model.ToolRisk
+import dev.locus.core.screenshot.ScreenshotTest
+import dev.locus.core.screenshot.Variant
 import org.junit.Test
+import org.robolectric.annotation.Config
 
 /**
  * The full-screen browser's chrome and states. The page itself is a WebView, which can't be created
@@ -52,7 +61,9 @@ class BrowserScreenshots : ScreenshotTest() {
         startHandBack: String? = null,
         startDetails: String? = null,
         startClear: Boolean = false,
-    ) = snap(name) {
+        heightDp: Int = 780,
+        variants: List<Variant> = Variant.look,
+    ) = snap(name, heightDp, variants) {
         BrowserScreen(ui, BrowserActions(onBack = {}), startEditing = startEditing, startHandBack = startHandBack, startDetails = startDetails, startClear = startClear)
     }
 
@@ -61,7 +72,7 @@ class BrowserScreenshots : ScreenshotTest() {
      * on a menu-like surface rather than in its popup, which Robolectric doesn't finish drawing.
      */
     @Test
-    fun menu() = snap("browser-menu", heightDp = 480) {
+    fun menu() = snap("browser-menu", heightDp = 540, variants = Variant.look) {
         Box(Modifier.fillMaxSize().padding(Spacing.lg), contentAlignment = Alignment.TopEnd) {
             Surface(shape = MaterialTheme.shapes.extraSmall, color = MaterialTheme.colorScheme.surfaceContainer, shadowElevation = Spacing.xs) {
                 Column(Modifier.widthIn(max = Sizes.readable).width(IntrinsicSize.Max).padding(vertical = Spacing.sm)) {
@@ -76,6 +87,30 @@ class BrowserScreenshots : ScreenshotTest() {
     fun longHost() = shot(
         "browser-long-host",
         BrowserUi(page.copy(url = "https://secure.checkout.payments.account.booking.com/sign-in?op_token=EgVvYXV0aCJ9", title = "Sign in")),
+    )
+
+    /** A page of the web's own colours, which the browser's bars and cards have to stand apart from. */
+    @Composable
+    private fun SitePage(background: Color, ink: Color, picture: Brush?) = Column(Modifier.fillMaxSize().background(background).padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+        Text("Casa do Alfama", color = ink, style = MaterialTheme.typography.headlineSmall)
+        repeat(4) { i ->
+            if (picture != null) Box(Modifier.fillMaxWidth().weight(1f).background(picture))
+            Text("Room ${i + 1}: double bed, river view, breakfast from 7:30, free cancellation until 3 days before arrival.", color = ink)
+        }
+    }
+
+    private fun overSite(name: String, ui: BrowserUi, background: Color, ink: Color, picture: Brush? = null) =
+        snap(name, 780, listOf(Variant.Light360, Variant.Dark360)) { BrowserScreen(ui, BrowserActions(onBack = {}), page = { SitePage(background, ink, picture) }) }
+
+    @Test fun overWhitePage() = overSite("browser-over-white", BrowserUi(page.copy(url = "http://neverssl.com/"), agentRunning = true), Color.White, Color.Black)
+
+    @Test fun overBlackPage() = overSite("browser-over-black", BrowserUi(page.copy(userControl = true), agentRunning = true), Color.Black, Color.White)
+
+    @Test
+    fun overBusyPage() = overSite(
+        "browser-over-busy",
+        BrowserUi(page.copy(handoffReason = "Booking.com wants you to sign in before it shows the price. Sign in, then tap Done."), agentRunning = true),
+        Color.Yellow, Color.Black, Brush.linearGradient(listOf(Color.Magenta, Color.Cyan, Color.Red, Color.Green)),
     )
 
     /** Plain HTTP: the caution glyph in the pill. */
@@ -133,6 +168,16 @@ class BrowserScreenshots : ScreenshotTest() {
 
     /** Locus is acting on the page: watch-only, with Take over. */
     @Test fun agentBrowsing() = shot("browser-agent-browsing", BrowserUi(page, agentRunning = true))
+
+    @Test
+    @Config(qualifiers = "+ar")
+    fun arabic() = shot("browser-ar", BrowserUi(page.copy(userControl = true, agentWaiting = true), agentRunning = true), variants = listOf(Variant.Light360, Variant.Font200))
+
+    @Test
+    fun landscape() = shot("browser-landscape", BrowserUi(page, agentRunning = true), heightDp = 360, variants = listOf(Variant.Light700))
+
+    @Test
+    fun wide() = shot("browser-wide", BrowserUi(page.copy(handoffReason = "Sign in to Booking.com, then tap Done."), agentRunning = true), variants = Variant.wide)
 
     @Test fun userInControl() = shot("browser-takeover", BrowserUi(page.copy(userControl = true), agentRunning = true))
 

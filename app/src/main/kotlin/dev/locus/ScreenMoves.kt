@@ -32,20 +32,25 @@ internal object ScreenMoves {
         backStack.removeAll { it is ProjectEditRoute || (it as? ProjectRoute)?.projectId == projectId }
     }
 
-    /** Linux is installed from the Workspace's card, which the health and packages screens open from. */
-    fun backToLinuxCard(backStack: MutableList<NavKey>) {
-        // Any Workspace entry: one opened on a file shows its list once that file is closed or gone.
-        while (backStack.size > 1 && backStack.lastOrNull() !is WorkspaceRoute) backStack.removeLastOrNull()
-        if (backStack.lastOrNull() !is WorkspaceRoute) backStack.add(WorkspaceRoute())
+    /**
+     * To the Linux page (LINUX_INSTALL_PATH), where Linux is installed and looked after, over the screen the person came
+     * from: the screens about Linux they leave for it are closed, down to a Linux page they opened from.
+     */
+    fun toLinux(backStack: MutableList<NavKey>) {
+        while (backStack.size > 1 && backStack.last().needsLinux) backStack.removeAt(backStack.lastIndex)
+        if (backStack.lastOrNull() != LinuxRoute) backStack.add(LinuxRoute)
     }
 
-    /** The terminal's "Install Linux": the Linux card at the top of the Workspace, back to it when the terminal was opened from there. */
-    fun terminalToLinuxCard(backStack: MutableList<NavKey>, pop: () -> Unit) {
-        if (backStack.getOrNull(backStack.lastIndex - 1) is WorkspaceRoute) pop()
-        else { backStack.removeLastOrNull(); backStack.add(WorkspaceRoute()) }
-    }
+    /** A screen with nothing to show without Linux but the way to install it. */
+    private val NavKey.needsLinux: Boolean
+        get() = this == LinuxHealthRoute || this == LinuxPackagesRoute || this == TerminalRoute || this is TerminalCommandRoute
+
+    /** What failed, from Insights' figure for the last [days] (null: all time). Activity has no 30 days, so that opens all time. */
+    fun failures(days: Int?): ActivityRoute = ActivityRoute(failed = true, lastWeek = days == WEEK_DAYS)
 
     /** A task receipt's activity: its chat and helpers in its time span, with its decisions (by name, sorted). */
     fun taskActivity(filter: TaskActivityFilter): ActivityRoute =
         ActivityRoute(filter.conversationId, filter.since, filter.until, filter.decisions.map { it.name }.sorted(), filter.label)
+
+    private const val WEEK_DAYS = 7
 }

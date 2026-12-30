@@ -1,6 +1,5 @@
 package dev.locus.feature.workspace.linux
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -15,7 +14,6 @@ import dev.locus.core.data.linux.MissingPackage
 import dev.locus.core.data.linux.PackageReinstallRun
 import dev.locus.core.data.linux.ReinstallFailure
 import dev.locus.core.data.linux.ReinstallProblem
-import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.linux.EngineText
 import dev.locus.core.screenshot.ScreenshotTest
@@ -112,11 +110,7 @@ class LinuxMissingScreenshots : ScreenshotTest() {
             failedPackages = listOf("postgresql15", "texlive-full"),
         )
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            LocusCard(Modifier.padding(Spacing.lg)) {
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    UpdateReportBanner(report, busy = false, onFinish = {}, onDismiss = {}, onTryAgain = {})
-                }
-            }
+            Column(Modifier.padding(Spacing.lg)) { UpdateReport(report, busy = false, onFinish = {}, onDismiss = {}, onTryAgain = {}) }
         }
     }
 }

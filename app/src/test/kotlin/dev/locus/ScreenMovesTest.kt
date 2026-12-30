@@ -6,7 +6,7 @@ import dev.locus.core.model.TaskActivityFilter
 import org.junit.Test
 import kotlin.test.assertEquals
 
-/** The back-stack moves MainActivity's screens make: setup, projects, the Linux card and a task's activity. */
+/** The back-stack moves MainActivity's screens make: setup, projects, the Linux page and a task's activity. */
 class ScreenMovesTest {
     private fun stack(vararg keys: NavKey): MutableList<NavKey> = mutableListOf(*keys)
 
@@ -38,20 +38,27 @@ class ScreenMovesTest {
     }
 
     @Test
-    fun `setting up Linux goes back to the Workspace's Linux card`() {
-        val fromWorkspace = stack(ConversationsRoute, WorkspaceRoute(openPath = "a.md"), LinuxHealthRoute, LinuxPackagesRoute)
-        ScreenMoves.backToLinuxCard(fromWorkspace)
-        assertEquals(listOf(ConversationsRoute, WorkspaceRoute(openPath = "a.md")), fromWorkspace)
-        val fromSettings = stack(ConversationsRoute, SettingsRoute(), LinuxHealthRoute)
-        ScreenMoves.backToLinuxCard(fromSettings)
-        assertEquals(listOf(ConversationsRoute, WorkspaceRoute()), fromSettings)
-        // The terminal: back to the Workspace it was opened from, or replaced by one.
-        val terminal = stack(ConversationsRoute, WorkspaceRoute(), TerminalRoute)
-        ScreenMoves.terminalToLinuxCard(terminal) { AppNavigation.back(terminal) {} }
-        assertEquals(listOf(ConversationsRoute, WorkspaceRoute()), terminal)
-        val fromChat = stack(ConversationsRoute, ChatRoute("a"), TerminalRoute)
-        ScreenMoves.terminalToLinuxCard(fromChat) { AppNavigation.back(fromChat) {} }
-        assertEquals(listOf(ConversationsRoute, ChatRoute("a"), WorkspaceRoute()), fromChat)
+    fun `setting up Linux opens its page over where the person came from`() {
+        fun toLinux(vararg keys: NavKey) = stack(*keys).also(ScreenMoves::toLinux)
+        assertEquals(listOf(ConversationsRoute, ChatRoute("a"), LinuxRoute), toLinux(ConversationsRoute, ChatRoute("a")))
+        // From health and packages, which the Linux page opened: back to it, not a second one.
+        assertEquals(
+            listOf(ConversationsRoute, WorkspaceRoute(), LinuxRoute),
+            toLinux(ConversationsRoute, WorkspaceRoute(), LinuxRoute, LinuxHealthRoute, LinuxPackagesRoute),
+        )
+        // From health opened in Settings: in its place, so back is Settings.
+        assertEquals(listOf(ConversationsRoute, SettingsRoute(), LinuxRoute), toLinux(ConversationsRoute, SettingsRoute(), LinuxHealthRoute))
+        // The terminal is left too, wherever it was opened.
+        assertEquals(listOf(ConversationsRoute, WorkspaceRoute(), LinuxRoute), toLinux(ConversationsRoute, WorkspaceRoute(), TerminalRoute))
+        assertEquals(listOf(ConversationsRoute, AgentsRoute(), LinuxRoute), toLinux(ConversationsRoute, AgentsRoute(), TerminalCommandRoute("x")))
+        assertEquals(listOf(ConversationsRoute, LinuxRoute), toLinux(ConversationsRoute, LinuxRoute, TerminalRoute))
+    }
+
+    @Test
+    fun `Insights' failures open Activity on what failed, in the same week or in all time`() {
+        assertEquals(ActivityRoute(failed = true, lastWeek = true), ScreenMoves.failures(days = 7))
+        assertEquals(ActivityRoute(failed = true), ScreenMoves.failures(days = 30))
+        assertEquals(ActivityRoute(failed = true), ScreenMoves.failures(days = null))
     }
 
     @Test
