@@ -1,8 +1,6 @@
 package dev.locus.feature.activity
 
-import dev.locus.core.designsystem.Accent
 import dev.locus.core.designsystem.UiText
-import dev.locus.core.designsystem.accentFor
 import dev.locus.core.model.ApprovalDecision
 import dev.locus.core.model.AuditEntry
 import dev.locus.core.model.TASK_BUDGET_ENTRY
@@ -42,9 +40,6 @@ data class Run(
     val actions: Int = entries.count { !it.isBudget }
     /** Calls the user was asked about (a budget pause's Continue / Stop isn't an approval). */
     val asked: Int = entries.count { !it.isBudget && (it.decision == ApprovalDecision.USER_APPROVED || it.decision == ApprovalDecision.USER_DENIED) }
-    /** The kinds of tools used, most used first. */
-    val accents: List<Accent> = entries.groupingBy { accentFor(it.toolName).first }.eachCount().entries
-        .sortedByDescending { it.value }.map { it.key }
 }
 
 data class DaySection(val label: UiText, val runs: List<Run>)

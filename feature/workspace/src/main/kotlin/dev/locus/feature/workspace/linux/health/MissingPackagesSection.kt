@@ -1,11 +1,9 @@
 package dev.locus.feature.workspace.linux.health
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -17,18 +15,20 @@ import androidx.compose.ui.semantics.semantics
 import dev.locus.core.data.linux.MissingPackage
 import dev.locus.core.data.linux.ReinstallFailure
 import dev.locus.core.data.linux.ReinstallProblem
-import dev.locus.core.designsystem.Banner
-import dev.locus.core.designsystem.CardGroup
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.InlineSpinner
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.ListRow
+import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.Meter
 import dev.locus.core.designsystem.MeterSize
 import dev.locus.core.designsystem.SectionLabel
-import dev.locus.core.designsystem.SideOrBelow
+import dev.locus.core.designsystem.SectionNote
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
+import dev.locus.core.designsystem.StateHeader
+import dev.locus.core.designsystem.StateSurface
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
 import dev.locus.feature.workspace.R
@@ -44,44 +44,34 @@ import dev.locus.feature.workspace.linux.asString
 internal fun MissingPackagesSection(missing: MissingState, onReinstall: (String) -> Unit, onReinstallAll: () -> Unit, modifier: Modifier = Modifier) {
     if (missing.packages.isEmpty()) return
     val idle = !missing.running && !missing.blocked
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-        SectionLabel(pluralStringResource(R.plurals.workspace_packages_missing_title, missing.packages.size, missing.packages.size))
-        // As the update check's button beside its note: on the card's edge, under the note when it'd squeeze it.
-        SideOrBelow(Modifier.fillMaxWidth().padding(horizontal = Spacing.lg), main = {
-            SupportingText(stringResource(if (missing.blocked) R.string.workspace_packages_busy_note else R.string.workspace_packages_missing_note))
-        }) {
-            if (missing.packages.size > 1) {
-                OutlinedButton(onClick = onReinstallAll, enabled = idle, modifier = Modifier.heightIn(min = Sizes.touchTarget)) {
-                    Text(stringResource(R.string.workspace_packages_reinstall_all))
-                }
-            }
-        }
+    val offline = missing.run?.error?.takeIf { !missing.running }
+    Column(modifier.padding(horizontal = Spacing.lg)) {
+        SectionLabel(
+            pluralStringResource(R.plurals.workspace_packages_missing_title, missing.packages.size, missing.packages.size),
+            large = true,
+            // Not beside the offline notice, whose Try again is the same.
+            action = stringResource(R.string.workspace_packages_reinstall_all).takeIf { idle && offline == null && missing.packages.any(::canReinstall) && missing.packages.size > 1 },
+            onAction = onReinstallAll,
+        )
+        SectionNote(stringResource(if (missing.blocked) R.string.workspace_packages_busy_note else R.string.workspace_packages_missing_note), Modifier.padding(bottom = Spacing.md))
         missing.phase?.takeIf { missing.running }?.let { phase ->
             val text = phase.asString()
-            Column(Modifier.padding(horizontal = Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                SupportingText(text, style = LocusType.rowSupporting)
-                Meter(missing.progress, tone = Tone.Live, size = MeterSize.Small, contentDescription = text)
+            SupportingText(text, style = LocusType.rowSupporting)
+            Meter(missing.progress, Modifier.padding(top = Spacing.xs, bottom = Spacing.md), size = MeterSize.Medium, contentDescription = text)
+        }
+        offline?.let { error ->
+            StateSurface(Tone.Caution, Modifier.padding(bottom = Spacing.md)) {
+                StateHeader(stringResource(R.string.workspace_packages_missing_offline_title), Tone.Caution, icon = LocusIcons.Alert)
+                Text(stringResource(R.string.workspace_packages_missing_offline, error.asString()), Modifier.padding(top = Spacing.md), style = LocusType.rowSupporting)
+                MainButton(stringResource(R.string.workspace_packages_try_again), onReinstallAll, Modifier.fillMaxWidth().padding(top = Spacing.lg), enabled = idle)
             }
         }
-        missing.run?.error?.takeIf { !missing.running }?.let { error ->
-            Banner(
-                stringResource(R.string.workspace_packages_missing_offline, error.asString()),
-                Tone.Caution,
-                Modifier.padding(horizontal = Spacing.lg),
-                title = stringResource(R.string.workspace_packages_missing_offline_title),
-                actionsBelow = true,
-            ) {
-                TextButton(onClick = onReinstallAll, enabled = idle) { Text(stringResource(R.string.workspace_packages_try_again)) }
-            }
-        }
-        CardGroup(Modifier.padding(horizontal = Spacing.lg)) {
-            missing.packages.forEachIndexed { i, p ->
-                if (i > 0) GroupDivider()
-                MissingRow(p, missing, idle, onReinstall)
-            }
-        }
+        JoinedList { missing.packages.forEach { p -> piece { MissingRow(p, missing, idle, onReinstall) } } }
     }
 }
+
+/** False for a package this release of Alpine doesn't have: asking for it again fails the same way. */
+internal fun canReinstall(p: MissingPackage): Boolean = p.failure?.problem != ReinstallProblem.Missing
 
 @Composable
 private fun MissingRow(p: MissingPackage, missing: MissingState, idle: Boolean, onReinstall: (String) -> Unit) {
@@ -95,7 +85,8 @@ private fun MissingRow(p: MissingPackage, missing: MissingState, idle: Boolean, 
             else -> stringResource(R.string.workspace_packages_missing_not_installed)
         },
         subtitleMaxLines = MAX_REASON_LINES,
-        trailing = {
+        strong = true,
+        trailing = if (!busy && !canReinstall(p)) null else ({
             if (busy) {
                 InlineSpinner(contentDescription = stringResource(R.string.workspace_packages_missing_installing_description, p.name))
             } else {
@@ -106,7 +97,7 @@ private fun MissingRow(p: MissingPackage, missing: MissingState, idle: Boolean, 
                     modifier = Modifier.heightIn(min = Sizes.touchTarget).semantics { contentDescription = description },
                 ) { Text(stringResource(R.string.workspace_packages_reinstall)) }
             }
-        },
+        }),
     )
 }
 

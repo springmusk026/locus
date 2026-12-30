@@ -3,7 +3,6 @@ package dev.locus.feature.browser
 import android.text.format.Formatter
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import dev.locus.core.designsystem.ProseField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
@@ -13,16 +12,16 @@ import dev.locus.core.browser.LoginOffer
 import dev.locus.core.browser.PendingDialog
 import dev.locus.core.browser.RefusedDownload
 import dev.locus.core.browser.Transfers
-import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.ConfirmSheet
-import dev.locus.core.designsystem.GroupDivider
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.ListRow
-import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusFeedback
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
+import dev.locus.core.designsystem.ProseField
 import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.Tone
+import dev.locus.core.designsystem.fill
 import dev.locus.core.model.SiteOrigin
 import dev.locus.core.ui.ApprovalDetailsSheet
 import dev.locus.core.ui.SaveLoginSheet
@@ -80,20 +79,21 @@ internal fun ApprovalDetails(ui: BrowserUi, sheets: BrowserSheetState) {
 @Composable
 internal fun TabsSheet(state: BrowserState, actions: BrowserActions, onDismiss: () -> Unit) {
     LocusSheet(title = stringResource(R.string.browser_tabs_title), subtitle = stringResource(R.string.browser_tabs_subtitle), onDismiss = onDismiss) {
-        CardGroup {
+        JoinedList {
             state.tabs.forEachIndexed { i, tab ->
-                if (i > 0) GroupDivider()
-                ListRow(
-                    tab.title.ifBlank { stringResource(R.string.browser_tabs_untitled) },
-                    subtitle = displayAddress(tab.url),
-                    onClick = { actions.selectTab(i); onDismiss() },
-                    leading = if (i == state.activeTab) {
-                        { Icon(LocusIcons.Check, contentDescription = stringResource(R.string.browser_tabs_current), tint = Locus.colors.live) }
-                    } else {
-                        null
-                    },
-                    trailing = { IconButton(onClick = { actions.closeTab(i) }) { Icon(LocusIcons.Close, contentDescription = stringResource(R.string.browser_tabs_close)) } },
-                )
+                val current = i == state.activeTab
+                // The tab on show is the user's own choice, so it has the accent's colour, and a check says it.
+                piece(color = if (current) ({ Tone.Brand.fill() }) else null) {
+                    ListRow(
+                        tab.title.ifBlank { stringResource(R.string.browser_tabs_untitled) },
+                        titleMaxLines = 2,
+                        subtitle = displayAddress(tab.url),
+                        onClick = { actions.selectTab(i); onDismiss() },
+                        leading = { Icon(if (current) LocusIcons.Check else LocusIcons.Globe, contentDescription = if (current) stringResource(R.string.browser_tabs_current) else null) },
+                        trailing = { IconButton(onClick = { actions.closeTab(i) }) { Icon(LocusIcons.Close, contentDescription = stringResource(R.string.browser_tabs_close)) } },
+                        strong = true,
+                    )
+                }
             }
         }
     }

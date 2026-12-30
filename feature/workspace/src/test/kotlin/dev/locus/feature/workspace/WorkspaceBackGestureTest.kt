@@ -70,7 +70,7 @@ class WorkspaceBackGestureTest {
         scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity {
             it.setContent {
                 LocusTheme(darkTheme = false) {
-                    WithViewModels(linux) { Settled { WorkspaceRoute(onBack = onBack, onOpenHealth = {}, openPath = openPath, viewModel = vm) } }
+                    WithViewModels(linux) { Settled { WorkspaceRoute(onBack = onBack, openPath = openPath, viewModel = vm) } }
                 }
             }
         }

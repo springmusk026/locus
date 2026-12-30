@@ -19,7 +19,6 @@
     <ID>LambdaParameterInRestartableEffect:PdfViewer.kt:onPageCount: (Int) -&gt; Unit = {}</ID>
     <ID>LongMethod:CodeViewer.kt:@Composable internal fun CodeViewer</ID>
     <ID>LongMethod:ConnectedFolders.kt:@OptIn(ExperimentalLayoutApi::class) @Composable internal fun FolderSheet</ID>
-    <ID>LongMethod:LinuxCard.kt:@OptIn(ExperimentalLayoutApi::class) @Composable private fun Installed</ID>
     <ID>LongMethod:LinuxHealthScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun LinuxHealthRoute</ID>
     <ID>LongMethod:LinuxPackagesScreen.kt:@Composable fun LinuxPackagesRoute</ID>
     <ID>LongMethod:MediaViewers.kt:@Composable internal fun AudioPlayer</ID>
@@ -68,8 +67,6 @@
     <ID>TooManyFunctions:LinuxHealthViewModel.kt:LinuxHealthViewModel : ViewModel</ID>
     <ID>TooManyFunctions:TerminalViewClient.kt:LocusTerminalViewClient : TerminalViewClient</ID>
     <ID>TooManyFunctions:WorkspaceViewModel.kt:WorkspaceViewModel : ViewModel</ID>
-    <ID>ViewModelForwarding:LinuxCard.kt:Installed(panel, state, viewModel, onOpenTerminal, onOpenHealth)</ID>
-    <ID>ViewModelForwarding:LinuxCard.kt:NotInstalled(panel, state, viewModel)</ID>
     <ID>ViewModelForwarding:LinuxHealthScreen.kt:HealthContent(state, report, fixes, viewModel, onOpenPackages)</ID>
     <ID>ViewModelForwarding:TerminalScreen.kt:TerminalPane( viewModel = viewModel, sessionId = selected, fontSp = fontSp, client = client, onAsk = ask, modifier = Modifier.weight(1f).fillMaxWidth(), )</ID>
   </CurrentIssues>

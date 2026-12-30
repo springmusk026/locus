@@ -32,6 +32,7 @@
     <string name="activity_empty_message">تُسجَّل هنا كل أداة يستخدمها الوكيل: ما شغّله، وهل وافقت عليه، وما الذي حدث.</string>
     <string name="activity_no_results_period_title">لا شيء في هذه الفترة</string>
     <string name="activity_no_results_filtered_title">لا توجد إجراءات مطابقة</string>
+    <string name="activity_no_results_under">لا شيء ضمن «%1$s»</string>
     <string name="activity_no_results_message">جرّب نطاقًا زمنيًا أوسع أو عوامل تصفية أقل.</string>
     <string name="activity_no_results_clear">محو عوامل التصفية</string>
     <string name="activity_list_load_older">تحميل نشاط أقدم</string>
@@ -39,9 +40,10 @@
     <string name="activity_filters_search_chat">البحث في إجراءات هذه المحادثة</string>
     <string name="activity_filters_search_all">البحث في الإجراءات والمحادثات</string>
     <string name="activity_filters_task">هذه المهمة · %1$s</string>
+    <string name="activity_filters_range">الفترة</string>
     <string name="activity_filters_range_today">اليوم</string>
     <string name="activity_filters_range_week">7 أيام</string>
-    <string name="activity_filters_range_all">الكل</string>
+    <string name="activity_filters_range_all">كل الوقت</string>
     <string name="activity_filters_kind_files">الملفات</string>
     <string name="activity_filters_kind_web">الويب</string>
     <string name="activity_filters_kind_linux">Linux وSSH</string>
@@ -66,7 +68,7 @@
         <item quantity="many">عرض %1$d إجراءً سابقًا</item>
         <item quantity="other">عرض %1$d إجراء سابق</item>
     </plurals>
-    <string name="activity_run_view_all">عرض الكل في هذه المحادثة</string>
+    <string name="activity_run_view_all">الكل في هذه المحادثة</string>
     <string name="activity_run_open_chat">فتح المحادثة</string>
     <string name="activity_run_collapse">طي</string>
     <string name="activity_run_expand">توسيع</string>

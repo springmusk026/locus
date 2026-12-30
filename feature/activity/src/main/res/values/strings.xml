@@ -22,6 +22,7 @@
     <string name="activity_empty_message">Every tool the agent uses is recorded here: what it ran, whether you approved it, and what happened.</string>
     <string name="activity_no_results_period_title">Nothing in this period</string>
     <string name="activity_no_results_filtered_title">No matching actions</string>
+    <string name="activity_no_results_under">Nothing under “%1$s”</string>
     <string name="activity_no_results_message">Try a wider time range or fewer filters.</string>
     <string name="activity_no_results_clear">Clear filters</string>
     <string name="activity_list_load_older">Load older activity</string>
@@ -30,9 +31,10 @@
     <string name="activity_filters_search_chat">Search this chat\'s actions</string>
     <string name="activity_filters_search_all">Search actions and chats</string>
     <string name="activity_filters_task">This task · %1$s</string>
+    <string name="activity_filters_range">Period</string>
     <string name="activity_filters_range_today">Today</string>
     <string name="activity_filters_range_week">7 days</string>
-    <string name="activity_filters_range_all">All</string>
+    <string name="activity_filters_range_all">All time</string>
     <string name="activity_filters_kind_files">Files</string>
     <string name="activity_filters_kind_web">Web</string>
     <string name="activity_filters_kind_linux">Linux &amp; SSH</string>
@@ -55,7 +57,7 @@
         <item quantity="one">Show %1$d earlier action</item>
         <item quantity="other">Show %1$d earlier actions</item>
     </plurals>
-    <string name="activity_run_view_all">View all in this chat</string>
+    <string name="activity_run_view_all">All in this chat</string>
     <string name="activity_run_open_chat">Open chat</string>
     <string name="activity_run_collapse">Collapse</string>
     <string name="activity_run_expand">Expand</string>

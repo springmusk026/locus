@@ -605,7 +605,7 @@ doesn't open; `ScreensOpenTest` opens them in the debug build:
 | Not opened | Why |
 |---|---|
 | `ExternalChatRoute`, `TerminalCommandRoute` | need a coding agent, which runs in Linux or on another computer |
-| `LinuxHealthRoute`, `LinuxPackagesRoute` | need Linux installed (a large download); the terminal is opened without it |
+| `TerminalRoute`, `LinuxHealthRoute`, `LinuxPackagesRoute` | need Linux installed (a large download); the page to install it is opened |
 | `OnDeviceModelRoute` | its page asks Hugging Face, so the network would decide the result |
 | `ProjectsRoute`, `ProjectRoute`, `ProjectRulesRoute` | need a project; the editor for a new one is opened |
 | `ImportChats` in Settings | home and setup link to it; Backup and restore, which has the same import, is opened |

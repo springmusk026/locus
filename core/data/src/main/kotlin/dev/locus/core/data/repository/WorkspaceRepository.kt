@@ -341,6 +341,9 @@ class WorkspaceRepository @Inject constructor(
 
     suspend fun restore(id: String): String = withContext(io) { workspace.restore(id) }
 
+    /** Deletes everything in the trash for good; returns how many went ([Workspace.emptyTrash]). */
+    suspend fun emptyTrash(): Int = withContext(io) { workspace.emptyTrash() }
+
     suspend fun purge(id: String) = withContext(io) { workspace.purgeTrash(id) }
 
     /** A link is listed by its own path, so an action on it is on the link; opening it still leads to its target. */

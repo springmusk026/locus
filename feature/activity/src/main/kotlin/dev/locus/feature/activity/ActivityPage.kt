@@ -2,7 +2,7 @@ package dev.locus.feature.activity
 
 /**
  * Which scope Activity is showing, for its page motion and predictive back (docs/design/design-system.md,
- * "Page motion"): [Everything] (the scope the screen opened on), or the one [chat] "View all in this chat"
+ * "Page motion"): [Everything] (the scope the screen opened on), or the one [chat] "All in this chat"
  * opened over it, which back widens again.
  */
 data class ActivityPage(val chat: String?) {

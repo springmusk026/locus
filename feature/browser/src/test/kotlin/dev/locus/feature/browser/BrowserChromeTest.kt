@@ -47,4 +47,10 @@ class BrowserChromeTest {
         assertEquals(SiteSecurity.Unknown, siteSecurityOf("about:blank"))
         assertEquals(SiteSecurity.Unknown, siteSecurityOf(""))
     }
+
+    @Test
+    fun `no padlock over a page that never loaded`() {
+        assertEquals(SiteSecurity.Secure, siteSecurity(BrowserState(url = "https://booking.com")))
+        assertEquals(SiteSecurity.Unknown, siteSecurity(BrowserState(url = "https://bookng.com", error = "The address could not be found")))
+    }
 }

@@ -847,12 +847,26 @@ interface AuditDao {
      */
     @Query(
         "SELECT COUNT(*) AS total, " +
-            "COALESCE(SUM(CASE WHEN isError = 1 AND decision NOT IN ('USER_DENIED', 'POLICY_DENIED', 'REVIEWER_DENIED') THEN 1 ELSE 0 END), 0) AS failed " +
+            AUDIT_FAILED +
             "FROM audit_log WHERE startedAt >= :since AND (:conversationId IS NULL OR conversationId = :conversationId) " +
             "AND toolName != '$TASK_BUDGET_ENTRY'",
     )
     fun observeCounts(since: Long, conversationId: String?): Flow<AuditCountRow>
+
+    /** [observeCounts] of each chat with calls since [since], in one query: for totals that leave some chats out. Read-only. */
+    @Query(AUDIT_COUNTS_BY_CHAT)
+    fun observeCountsByChat(since: Long): Flow<List<AuditChatCountRow>>
 }
+
+/** What counts as a failed call: declined and blocked ones didn't run. */
+private const val AUDIT_FAILED = "COALESCE(SUM(CASE WHEN isError = 1 AND decision NOT IN ('USER_DENIED', 'POLICY_DENIED', 'REVIEWER_DENIED') THEN 1 ELSE 0 END), 0) AS failed "
+
+/** [AuditDao.observeCountsByChat]'s query. */
+const val AUDIT_COUNTS_BY_CHAT = "SELECT conversationId, COUNT(*) AS total, $AUDIT_FAILED" +
+    "FROM audit_log WHERE startedAt >= :since AND toolName != '$TASK_BUDGET_ENTRY' GROUP BY conversationId"
+
+/** One chat's totals in a slice of the audit log. Read-only projection. */
+data class AuditChatCountRow(val conversationId: String, val total: Int, val failed: Int)
 
 /** Totals for a slice of the audit log. Read-only projection. */
 data class AuditCountRow(val total: Int, val failed: Int)

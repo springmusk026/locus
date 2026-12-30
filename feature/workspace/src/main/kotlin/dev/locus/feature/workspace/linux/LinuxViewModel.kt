@@ -77,6 +77,8 @@ class LinuxViewModel(
     private val io: CoroutineDispatcher = Dispatchers.IO,
     /** Whether the network costs per byte, asked before packages are downloaded again. */
     metering: NetworkMetering = NetworkMetering.Unmetered,
+    /** At critical heat, running services to suggest stopping; null in tests that don't need it. */
+    val heat: dev.locus.core.data.device.LinuxHeatAdvice? = null,
     /** Closes every terminal tab, before Linux is removed or reinstalled from under them. */
     private val closeTerminals: () -> Unit,
 ) : ViewModel() {
@@ -88,7 +90,8 @@ class LinuxViewModel(
         terminals: TerminalSessions,
         @IoDispatcher io: CoroutineDispatcher,
         metering: NetworkMetering,
-    ) : this(setup, linux, settings, io, metering, { terminals.closeAll() })
+        heat: dev.locus.core.data.device.LinuxHeatAdvice,
+    ) : this(setup, linux, settings, io, metering, heat, { terminals.closeAll() })
 
     /** The Linux install notice: every download of Linux asks through it first (docs/design/linux-setup.md, "Consent"). */
     val consent = dev.locus.core.data.linux.LinuxConsentGate<dev.locus.core.data.linux.InstallEstimate>(settings, viewModelScope)
