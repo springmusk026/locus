@@ -1,23 +1,45 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="tasks_list_title">定时任务</string>
-    <plurals name="tasks_list_status_running">
-        <item quantity="other">%1$d 个正在运行</item>
-    </plurals>
     <string name="tasks_list_status_paused">全部已暂停</string>
     <string name="tasks_list_status_on">%2$d 个中 %1$d 个已开启</string>
     <string name="tasks_list_error_title">无法加载任务</string>
     <string name="tasks_list_empty_title">暂无任务</string>
     <string name="tasks_list_empty_message">任务会自动运行，可按计划或在某事发生时触发（日历事件临近、收到 ntfy 消息、有新邮件）。它以只读方式查找信息（绝不更改或发送任何内容），并用简短摘要通知你。</string>
     <string name="tasks_list_new">新建任务</string>
-    <string name="tasks_list_start_digest">从晨间摘要开始</string>
-    <string name="tasks_list_section_tasks">任务</string>
     <string name="tasks_list_morning_title">晨间摘要</string>
-    <string name="tasks_list_morning_subtitle">每天 7:00：今天的日历和需要准备的事项</string>
+    <string name="tasks_list_morning_subtitle">今天的日历，每天 7:00</string>
     <string name="tasks_list_news_title">新闻摘要</string>
-    <string name="tasks_list_news_subtitle">每天 7:00：你的 Miniflux 中未读的文章</string>
+    <string name="tasks_list_news_subtitle">Miniflux 中未读的文章，每天 7:00</string>
     <string name="tasks_list_battery_hint">任务以只读方式运行，需要网络连接。Android 可能会推迟运行和事件检查以节省电量，手机过热或电量低时 Locus 会暂缓运行。等待中的内容可在以下位置设置：</string>
     <string name="tasks_feedback_open_chat">打开对话</string>
+    <string name="tasks_section_running">正在运行</string>
+    <string name="tasks_section_queued">等待运行</string>
+    <string name="tasks_section_coming_up">即将运行</string>
+    <string name="tasks_section_waiting">等待事件</string>
+    <string name="tasks_section_paused">已暂停</string>
+    <string name="tasks_section_ideas">灵感</string>
+    <string name="tasks_next_due">已到时间，Android 允许时开始</string>
+    <plurals name="tasks_next_minutes">
+        <item quantity="other">约 %1$d 分钟后</item>
+    </plurals>
+    <plurals name="tasks_next_hours">
+        <item quantity="other">约 %1$d 小时后</item>
+    </plurals>
+    <string name="tasks_next_today">今天约 %1$s</string>
+    <string name="tasks_next_tomorrow">明天约 %1$s</string>
+    <string name="tasks_next_day">%1$s约 %2$s</string>
+    <string name="tasks_next_after">%1$s · 下次：%2$s</string>
+    <string name="tasks_next_after_due">%1$s · %2$s</string>
+    <string name="tasks_failed_at">%1$s运行失败</string>
+    <string name="tasks_failed">运行失败</string>
+    <string name="tasks_failed_stopped_at">%1$s已停止</string>
+    <string name="tasks_failed_stopped">已停止</string>
+    <string name="tasks_failed_check_at">%1$s检查失败</string>
+    <string name="tasks_failed_check">检查失败</string>
+    <string name="tasks_failed_open_run">打开这次运行</string>
+    <string name="tasks_failed_run_again">重新运行</string>
+    <string name="tasks_failed_check_again">重新检查</string>
     <string name="tasks_row_delete_title">删除“%1$s”？</string>
     <string name="tasks_row_delete_message_event">它将停止监听事件，其历史记录也会删除。之前运行产生的对话会保留。</string>
     <string name="tasks_row_delete_message_schedule">它将停止运行。之前运行产生的对话会保留。</string>

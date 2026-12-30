@@ -58,14 +58,14 @@ internal fun stateFill(tone: Tone, scheme: ColorScheme, status: StatusColors): C
         .first { fill -> texts.all { ratio(it, fill) >= READABLE } || fill == away }
 }
 
-/** What is written on [tone]'s fill. */
+/** What is written on [tone]'s fill: text, and on a state's own colour also links and text buttons, in the accent. */
 internal fun fillTexts(tone: Tone, scheme: ColorScheme, status: StatusColors): List<Color> = listOf(scheme.onSurface, scheme.onSurfaceVariant) + when (tone) {
-    Tone.Live -> status.onLiveContainer
-    Tone.Caution -> status.onCautionContainer
-    Tone.Critical -> status.onCriticalContainer
-    Tone.Info -> status.onInfoContainer
-    Tone.Brand -> scheme.onPrimaryContainer
-    Tone.Neutral -> scheme.onSurface
+    Tone.Live -> listOf(status.onLiveContainer, scheme.primary)
+    Tone.Caution -> listOf(status.onCautionContainer, scheme.primary)
+    Tone.Critical -> listOf(status.onCriticalContainer, scheme.primary)
+    Tone.Info -> listOf(status.onInfoContainer)
+    Tone.Brand -> listOf(scheme.onPrimaryContainer)
+    Tone.Neutral -> listOf(scheme.onSurface)
 }
 
 private fun ratio(a: Color, b: Color): Float {

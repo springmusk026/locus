@@ -85,7 +85,7 @@ class TaskLinesTest {
         val at: (Long) -> String = { "today" }
         assertEquals("Calendar · not checked yet", taskStatusLine(task, at))
         assertEquals("Calendar · no access", taskStatusLine(task.copy(triggerHealth = TriggerHealth.NO_PERMISSION), at))
-        assertTrue(triggerHasProblem(task.copy(triggerHealth = TriggerHealth.OFFLINE)))
+        assertEquals("Calendar · offline", taskStatusLine(task.copy(triggerHealth = TriggerHealth.OFFLINE), at))
         assertEquals("Calendar · checked today", taskStatusLine(task.copy(triggerHealth = TriggerHealth.OK, triggerCheckedAt = 1), at))
         assertEquals("Calendar · paused", taskStatusLine(task.copy(enabled = false), at))
         assertEquals("Calendar · last run failed", taskStatusLine(task.copy(lastRunAt = 1, lastOutcome = TaskRunOutcome.FAILED), at))

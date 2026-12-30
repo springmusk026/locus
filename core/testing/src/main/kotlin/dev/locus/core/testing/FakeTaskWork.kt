@@ -4,6 +4,7 @@ import dev.locus.core.data.tasks.RunNowRequest
 import dev.locus.core.data.tasks.RunNowState
 import dev.locus.core.data.tasks.RunNowStatus
 import dev.locus.core.data.tasks.RunReport
+import dev.locus.core.data.tasks.ScheduleState
 import dev.locus.core.data.tasks.TaskSchedule
 import dev.locus.core.data.tasks.TaskWork
 import dev.locus.core.model.TaskConditions
@@ -93,6 +94,15 @@ class FakeTaskWork : TaskWork {
     var enqueueFails = false
 
     override fun runNowState(taskId: String): Flow<RunNowState?> = runNow.map { it[taskId] }.distinctUntilChanged()
+
+    private val schedules = MutableStateFlow<Map<String, ScheduleState>>(emptyMap())
+
+    /** Moves [taskId]'s schedule to [state], as WorkManager would report it (null: nothing scheduled). */
+    fun setSchedule(taskId: String, state: ScheduleState?) {
+        schedules.value = if (state == null) schedules.value - taskId else schedules.value + (taskId to state)
+    }
+
+    override fun scheduleState(taskId: String): Flow<ScheduleState?> = schedules.map { it[taskId] }.distinctUntilChanged()
 
     /** Tasks whose trigger source is checked periodically, with whether the check needs a network. */
     val watched = mutableMapOf<String, Boolean>()
