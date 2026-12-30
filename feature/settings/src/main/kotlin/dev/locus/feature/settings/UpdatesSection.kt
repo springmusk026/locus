@@ -69,7 +69,7 @@ internal fun LazyListScope.updatesSection(ui: UpdatesUiState, actions: UpdateAct
                     )
                 }
             }
-            if (info.availability.canCheck) {
+            if (ui.offersBetas) {
                 piece {
                     SwitchRow(
                         title = stringResource(R.string.settings_updates_beta_title),

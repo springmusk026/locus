@@ -53,6 +53,7 @@ fun SettingsRoute(
     /** Settings → Models → a provider → Test connection. */
     connectionTestModel: ConnectionTestViewModel = hiltViewModel(),
     appearanceModel: AppearanceViewModel = hiltViewModel(),
+    updatesModel: UpdatesViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val feedback = dev.locus.core.designsystem.Locus.feedback
@@ -66,11 +67,13 @@ fun SettingsRoute(
         viewModel.failedRemovals.collect { feedback.show(it.asString(resources), dev.locus.core.designsystem.Tone.Critical) }
     }
     val appearance by appearanceModel.appearance.collectAsStateWithLifecycle()
+    val updates by updatesModel.uiState.collectAsStateWithLifecycle()
     val requestedDraft by viewModel.requestedDraft.collectAsStateWithLifecycle()
     val pickerModels by viewModel.pickerModels.collectAsStateWithLifecycle()
     val connectionTests by connectionTestModel.state.collectAsStateWithLifecycle()
     SettingsScreen(
         state = state,
+        updates = updates,
         appearance = appearance,
         onAppearance = { appearanceModel.update(it) },
         onSetDefaultModel = { id, model, window, done -> viewModel.useForNewChats(id, model, window, done) },
@@ -153,6 +156,8 @@ internal fun SettingsScreen(
     privacyUrl: String = "",
     onBack: () -> Unit,
     initialPage: SettingsDestination? = null,
+    /** Where this copy's updates come from, for what the search finds. */
+    updates: UpdatesUiState = UpdatesUiState(),
     /** The look, for the hub's theme choice; null until it's read. */
     appearance: AppearanceSettings? = null,
     onAppearance: (transform: (AppearanceSettings) -> AppearanceSettings) -> Unit = {},
@@ -221,21 +226,25 @@ internal fun SettingsScreen(
     var saved by rememberSaveable { mutableStateOf(SettingsTrail.save(listOf(start))) }
     val trail = SettingsTrail.restore(saved).ifEmpty { listOf(start) }
     val page = trail.last()
-    // The setting a link or a search hit is about. It's shown once, when its page opens; going anywhere else ends it.
-    var target by remember { mutableStateOf(settingFor(initialPage)?.let { SettingTarget(it.anchor) }) }
+    // The setting a link or a search hit is about, until it was shown: once, when its page opens. Saved, so a rotation doesn't
+    // show it again, nor lose it while its page loads. Going anywhere else ends it.
+    var wanted by rememberSaveable { mutableStateOf(settingFor(initialPage)?.anchor) }
+    fun targetOf(anchor: String?) = anchor?.let { SettingTarget(it) { wanted = null } }
+    var target by remember { mutableStateOf(targetOf(wanted)) }
+    fun aim(anchor: String?) { wanted = anchor; target = targetOf(anchor) }
     // A provider whose form opens with Models and network, from the hub's "has no key"; empty for the list of new ones.
     var openProvider by remember { mutableStateOf<String?>(null) }
     // In memory only: a search isn't kept anywhere, not even in saved state.
     var query by rememberTypedSecret("settings-search")
     fun show(to: SettingsPage, anchor: String? = null) {
-        target = anchor?.let(::SettingTarget)
+        aim(anchor)
         openProvider = null
         saved = SettingsTrail.save(SettingsTrail.open(trail, to))
     }
     val open = { to: SettingsPage -> show(to) }
     val under = SettingsTrail.back(trail, start)
     val back = { // a page's own back arrow, and the gesture
-        target = null
+        aim(null)
         if (under == null) onBack() else saved = SettingsTrail.save(under)
     }
 
@@ -257,7 +266,7 @@ internal fun SettingsScreen(
                 query = query,
                 onQuery = { query = it },
                 appearance = appearance,
-                notHere = settingsNotHere(state, privacyUrl),
+                notHere = settingsNotHere(state, privacyUrl, updates),
             )
             SettingsPage.Models -> ModelsSettings(
                 state, onBack = back,

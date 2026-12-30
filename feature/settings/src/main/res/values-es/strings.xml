@@ -103,6 +103,10 @@
     <string name="settings_find_backup_models">alternativo, segundo modelo, si uno falla, caída</string>
     <string name="settings_find_model_details">precio, catálogo, models.dev, visión</string>
     <string name="settings_find_on_device">sin conexión, local, descargar, GGUF, Gemma, llama, privado</string>
+    <string name="settings_find_model">qué modelo, nombre del modelo, cambiar de modelo</string>
+    <string name="settings_find_search_models">descargar un modelo, GGUF, buscar modelos, HF</string>
+    <string name="settings_find_model_url">enlace de descarga, dirección del modelo, enlace GGUF</string>
+    <string name="settings_find_import_model">archivo GGUF, archivo de modelo, añadir un modelo, LiteRT</string>
     <string name="settings_find_helper_model">modelo pequeño, modelo barato, segundo plano, resúmenes, ahorrar</string>
     <string name="settings_find_chat_names">título, renombrar, nombre automático</string>
     <string name="settings_find_follow_ups">sugerencias, siguiente pregunta, ideas</string>

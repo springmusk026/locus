@@ -41,6 +41,7 @@ internal enum class Setting(
     ApiKey(SettingsPage.Models, R.string.settings_models_api_key, R.string.settings_find_api_key, at = Providers),
     BackupKeys(SettingsPage.Models, R.string.settings_models_backup_keys, R.string.settings_find_backup_keys, R.string.settings_models_backup_keys_hint, Providers),
     BaseUrl(SettingsPage.Models, R.string.settings_models_base_url, R.string.settings_find_base_url, at = Providers),
+    ProviderModel(SettingsPage.Models, R.string.settings_models_model, R.string.settings_find_model, at = Providers),
     Effort(SettingsPage.Models, R.string.settings_models_effort, R.string.settings_find_effort, R.string.settings_models_effort_note, Providers),
     ContextWindow(SettingsPage.Models, R.string.settings_models_context_window, R.string.settings_find_context, R.string.settings_models_context_window_hint, Providers),
     LongestReply(SettingsPage.Models, R.string.settings_models_longest_reply, R.string.settings_find_longest_reply, R.string.settings_models_longest_reply_hint, Providers),
@@ -54,6 +55,9 @@ internal enum class Setting(
     BackupModels(SettingsPage.Models, R.string.settings_models_backup_section, R.string.settings_find_backup_models, R.string.settings_models_backup_note),
     ModelDetails(SettingsPage.Models, R.string.settings_models_catalog_title, R.string.settings_find_model_details, R.string.settings_models_catalog_subtitle),
     OnDeviceModels(SettingsPage.Models, R.string.settings_models_on_device_title, R.string.settings_find_on_device, R.string.settings_models_on_device_note),
+    SearchModels(SettingsPage.Models, R.string.settings_ondevice_add_search, R.string.settings_find_search_models, R.string.settings_ondevice_add_search_subtitle, OnDeviceModels),
+    ModelFromUrl(SettingsPage.Models, R.string.settings_ondevice_add_url, R.string.settings_find_model_url, R.string.settings_ondevice_add_url_subtitle, OnDeviceModels),
+    ImportModel(SettingsPage.Models, R.string.settings_ondevice_add_file, R.string.settings_find_import_model, R.string.settings_ondevice_add_file_subtitle, OnDeviceModels),
 
     HelperModel(SettingsPage.Extras, R.string.settings_extras_helper_title, R.string.settings_find_helper_model, R.string.settings_extras_helper_note),
     ChatNames(SettingsPage.Extras, R.string.settings_extras_auto_title_title, R.string.settings_find_chat_names, R.string.settings_extras_auto_title_subtitle),
@@ -147,6 +151,9 @@ internal enum class Setting(
     val anchor: String get() = (at ?: this).name
 
     companion object {
+        /** Those whose title alone doesn't say what they are among other hits: "From a URL", "Telegram channel". */
+        val EXPLAINED = setOf(TelegramChannel, SearchModels, ModelFromUrl, ImportModel)
+
         /** Rows made from a list of the app's own or the user's: each is found by its name, and has its own place. */
         fun integration(id: String) = "integration:$id"
         fun prompt(prompt: HelperPrompt) = "prompt:${prompt.name}"
@@ -157,7 +164,8 @@ internal enum class Setting(
 }
 
 /** What isn't in this build or on this phone, and so isn't found: its row isn't there either. */
-internal fun settingsNotHere(state: SettingsUiState, privacyUrl: String): Set<Setting> = buildSet {
+internal fun settingsNotHere(state: SettingsUiState, privacyUrl: String, updates: UpdatesUiState): Set<Setting> = buildSet {
+    if (!updates.offersBetas) add(Setting.BetaVersions)
     if (!AppLocale.supported) add(Setting.Language)
     if (privacyPolicyLink(privacyUrl) == null) add(Setting.PrivacyPolicy)
     if (state.providers.none { it.config.format != ApiFormat.ON_DEVICE }) add(Setting.BackupModels)
@@ -175,7 +183,7 @@ internal fun settingEntries(res: Resources, state: SettingsUiState, notHere: Set
             add(SettingEntry(res.getString(page.title), page.parent?.takeIf { it != SettingsPage.Hub }?.path(res).orEmpty(), page))
         }
         Setting.entries.filter { it !in notHere }.forEach { s ->
-            add(on(s.page, res.getString(s.title), s.anchor, s.about?.let(res::getString).orEmpty(), res.getString(s.words), explained = s == Setting.TelegramChannel))
+            add(on(s.page, res.getString(s.title), s.anchor, s.about?.let(res::getString).orEmpty(), res.getString(s.words), explained = s in Setting.EXPLAINED))
         }
         Integrations.all.forEach { add(on(SettingsPage.Integrations, it.displayName(res), Setting.integration(it.id), it.summaryText(res), explained = true)) }
         HelperPrompt.entries.forEach { add(on(SettingsPage.Extras, res.getString(it.labelRes), Setting.prompt(it), words = res.getString(R.string.settings_find_prompts))) }

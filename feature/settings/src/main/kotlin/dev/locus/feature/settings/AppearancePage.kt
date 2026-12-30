@@ -35,7 +35,7 @@ internal fun AppearancePage(
     onChange: (transform: (AppearanceSettings) -> AppearanceSettings) -> Unit,
 ) {
     if (appearance == null) {
-        SettingsPageScaffold(stringResource(R.string.settings_appearance_title), onBack) { item { LoadingState(Modifier.fillParentMaxSize()) } }
+        SettingsPageScaffold(stringResource(R.string.settings_appearance_title), onBack, ready = false) { item { LoadingState(Modifier.fillParentMaxSize()) } }
     } else {
         AppearanceSettingsPage(appearance, onBack, onChange)
     }

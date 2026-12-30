@@ -124,6 +124,10 @@
     <string name="settings_find_backup_models">بديل، نموذج ثانٍ، عند الفشل، انقطاع</string>
     <string name="settings_find_model_details">السعر، الفهرس، models.dev، الرؤية</string>
     <string name="settings_find_on_device">بدون إنترنت، محلي، تنزيل، GGUF، Gemma، llama، خاص</string>
+    <string name="settings_find_model">أي نموذج، اسم النموذج، تبديل النموذج، تغيير النموذج</string>
+    <string name="settings_find_search_models">تنزيل نموذج، GGUF، البحث عن نماذج، HF</string>
+    <string name="settings_find_model_url">رابط التنزيل، عنوان النموذج، رابط GGUF</string>
+    <string name="settings_find_import_model">ملف GGUF، ملف نموذج، إضافة نموذج، LiteRT</string>
     <string name="settings_find_helper_model">نموذج صغير، نموذج رخيص، في الخلفية، ملخّصات، توفير</string>
     <string name="settings_find_chat_names">عنوان، إعادة تسمية، اسم تلقائي</string>
     <string name="settings_find_follow_ups">اقتراحات، السؤال التالي، أفكار</string>

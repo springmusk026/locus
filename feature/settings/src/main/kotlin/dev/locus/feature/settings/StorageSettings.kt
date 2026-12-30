@@ -210,10 +210,10 @@ internal fun StorageSettings(
     val report = state.report
     val error = state.error
     when {
-        report == null && error != null -> SettingsPageScaffold(stringResource(R.string.settings_storage_title), onBack) {
+        report == null && error != null -> SettingsPageScaffold(stringResource(R.string.settings_storage_title), onBack, ready = false) {
             item { ErrorState(stringResource(R.string.settings_storage_error_title), storageErrorMessage(error), onRetry = onRefresh, modifier = Modifier.padding(top = Spacing.xxl)) }
         }
-        report == null -> SettingsPageScaffold(stringResource(R.string.settings_storage_title), onBack) {
+        report == null -> SettingsPageScaffold(stringResource(R.string.settings_storage_title), onBack, ready = false) {
             item {
                 Column(
                     Modifier.fillMaxWidth().padding(top = Spacing.xxl),

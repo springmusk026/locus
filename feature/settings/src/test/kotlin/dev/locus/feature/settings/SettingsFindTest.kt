@@ -5,7 +5,14 @@ import android.content.Context
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -17,14 +24,25 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import dev.locus.core.agent.integrations.Integrations
+import dev.locus.core.data.diagnostics.StorageArea
+import dev.locus.core.data.diagnostics.StorageItem
+import dev.locus.core.data.diagnostics.StorageReport
+import dev.locus.core.data.updates.StoreUpdateState
+import dev.locus.core.data.updates.UpdateAvailability
+import dev.locus.core.data.updates.UpdateInfo
 import dev.locus.core.designsystem.LocusTheme
+import dev.locus.core.designsystem.UiText
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.AppearanceSettings
 import dev.locus.core.model.ProviderConfig
@@ -72,20 +90,43 @@ class SettingsFindTest {
 
     private fun animations(scale: Float) = Settings.Global.putFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, scale)
 
-    private fun show(state: SettingsUiState = ready, page: SettingsDestination? = null, onTheme: (ThemeMode) -> Unit = {}, onModel: SetDefaultModel = { _, _, _, _ -> }) {
-        scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity {
-            it.setContent {
-                LocusTheme(darkTheme = false) {
-                    SettingsScreen(
-                        state = state, initialPage = page, onBack = {}, onOpenConnectors = {},
-                        appearance = AppearanceSettings(), onAppearance = { change -> onTheme(change(AppearanceSettings()).theme) }, onSetDefaultModel = onModel,
-                        onSaveProvider = { _, _, _, _, _ -> }, onDeleteProvider = {}, onSetDefault = {}, onSetPolicy = { _, _ -> }, onSaveInstructions = {},
-                        onProbe = { _, _, _ -> }, onSaveSsh = { _, _, _, _, _ -> }, onDeleteSsh = {}, onModelAction = { _, _ -> }, onSetIntegrationKey = { _, _, _ -> },
-                    )
-                }
-            }
-        }
-        compose.waitForIdle()
+    private fun show(
+        state: SettingsUiState = ready,
+        page: SettingsDestination? = null,
+        updates: UpdatesUiState = UpdatesUiState(),
+        onTheme: (ThemeMode) -> Unit = {},
+        onModel: SetDefaultModel = { _, _, _, _ -> },
+    ) = show(settings(state, page, updates, onTheme, onModel))
+
+    private fun settings(
+        state: SettingsUiState,
+        page: SettingsDestination?,
+        updates: UpdatesUiState = UpdatesUiState(),
+        onTheme: (ThemeMode) -> Unit = {},
+        onModel: SetDefaultModel = { _, _, _, _ -> },
+    ): @Composable () -> Unit = {
+        SettingsScreen(
+            state = state, initialPage = page, updates = updates, onBack = {}, onOpenConnectors = {},
+            appearance = AppearanceSettings(), onAppearance = { change -> onTheme(change(AppearanceSettings()).theme) }, onSetDefaultModel = onModel,
+            onSaveProvider = { _, _, _, _, _ -> }, onDeleteProvider = {}, onSetDefault = {}, onSetPolicy = { _, _ -> }, onSaveInstructions = {},
+            onProbe = { _, _, _ -> }, onSaveSsh = { _, _, _, _, _ -> }, onDeleteSsh = {}, onModelAction = { _, _ -> }, onSetIntegrationKey = { _, _, _ -> },
+        )
+    }
+
+    private fun show(content: @Composable () -> Unit) {
+        scenario = ActivityScenario.launch(ComponentActivity::class.java)
+        draw(content)
+    }
+
+    private fun draw(content: @Composable () -> Unit) {
+        scenario!!.onActivity { it.setContent { LocusTheme(darkTheme = false, content = content) } }
+        if (compose.mainClock.autoAdvance) compose.waitForIdle()
+    }
+
+    /** What a rotation, or a return after the system ended Locus, does to [content]. */
+    private fun recreate(content: @Composable () -> Unit) {
+        scenario!!.recreate()
+        draw(content)
     }
 
     private fun back() {
@@ -205,7 +246,7 @@ class SettingsFindTest {
         val state = ready.copy(tools = listOf(ToolRow("run_command", "", dev.locus.core.model.ToolRisk.EXECUTE, dev.locus.core.model.ToolPolicy.ASK, true, dev.locus.core.model.ToolPolicy.ASK)))
         pages.forEach { page ->
             show(state, SettingsDestination.entries.firstOrNull { it.name == page.name })
-            val places = Setting.entries.filter { it.page == page && it !in settingsNotHere(state, "") + elsewhere }.map { it.anchor }.toSet()
+            val places = Setting.entries.filter { it.page == page && it !in settingsNotHere(state, "", UpdatesUiState()) + elsewhere }.map { it.anchor }.toSet()
             val absent = places.filter { anchor -> runCatching { compose.onNode(hasScrollToNodeAction()).performScrollToNode(androidx.compose.ui.test.hasAnyDescendant(anchored(anchor)).or(anchored(anchor))) }.isFailure }
             assertEquals(emptyList(), absent, "$page")
             scenario!!.close()
@@ -216,6 +257,94 @@ class SettingsFindTest {
     fun `a setting looked for by a link is in view though its page is long`() {
         show(page = SettingsDestination.OnDeviceModels)
         compose.onNode(anchored(Setting.OnDeviceModels.name), useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `a link's setting is shown once, also when the phone is turned afterwards`() {
+        val page = settings(ready, SettingsDestination.OnDeviceModels)
+        show(page)
+        compose.onNode(hasScrollToNodeAction()).performScrollToIndex(0)
+        compose.waitForIdle()
+        compose.onNode(anchored(Setting.Providers.name), useUnmergedTree = true).assertIsDisplayed()
+
+        compose.mainClock.autoAdvance = false
+        recreate(page)
+        repeat(20) {
+            compose.mainClock.advanceTimeBy(100)
+            if (compose.onAllNodes(anchored(Setting.OnDeviceModels.name), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()) assertNull(said(Setting.OnDeviceModels.name), "marked again")
+        }
+        compose.onNode(anchored(Setting.Providers.name), useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `a link's setting isn't lost when the phone is turned while its page loads`() {
+        show(settings(SettingsUiState(loading = true), SettingsDestination.OnDeviceModels))
+        recreate(settings(ready, SettingsDestination.OnDeviceModels))
+        compose.onNode(anchored(Setting.OnDeviceModels.name), useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `a list the user scrolls while its page still looks for the setting stays theirs`() {
+        var late by mutableStateOf(false)
+        val target = SettingTarget("late")
+        show {
+            CompositionLocalProvider(LocalSettingTarget provides target) {
+                SettingsPageScaffold("Page", onBack = {}) {
+                    items(400) { Text("Row $it") }
+                    if (late) item { Text("Late", Modifier.settingAnchor("late")) }
+                }
+            }
+        }
+        compose.onNode(hasScrollToNodeAction()).performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        late = true
+        compose.waitForIdle()
+        compose.onNodeWithText("Late").assertDoesNotExist()
+    }
+
+    /** Each page that has nothing to show at first, opened by a hit: however long it takes, the setting is marked once it's there. */
+    @Test
+    fun `a setting is marked however long its page takes to load`() {
+        fun marks(setting: Setting, page: @Composable (loading: Boolean) -> Unit) {
+            var loading by mutableStateOf(true)
+            compose.mainClock.autoAdvance = false
+            val target = SettingTarget(setting.anchor)
+            show { CompositionLocalProvider(LocalSettingTarget provides target) { page(loading) } }
+            compose.waitForIdle()
+            compose.mainClock.advanceTimeBy(20_000)
+            loading = false
+            Snapshot.sendApplyNotifications()
+            repeat(10) {
+                compose.mainClock.advanceTimeBy(100)
+                compose.waitForIdle() // what came is measured before the next step
+            }
+            assertTrue(said(setting.anchor) != null, "$setting isn't marked")
+            compose.mainClock.autoAdvance = true
+            scenario!!.close()
+        }
+        val measured = StorageReport(listOf(StorageItem(StorageArea.Database, 1)), freeBytes = 1, totalBytes = 2, takenAt = 0)
+        marks(Setting.StorageUse) { StorageSettings(StorageUiState(report = measured.takeIf { _ -> !it }, measuring = it), {}, {}, {}, {}, {}) }
+        marks(Setting.StorageUse) { StorageSettings(if (it) StorageUiState(error = UiText.Plain("No")) else StorageUiState(measured), {}, {}, {}, {}, {}) }
+        marks(Setting.StartInLastChat) { AppearancePage(AppearanceSettings().takeIf { _ -> !it }, onBack = {}, onChange = {}) }
+        marks(Setting.AddLogin) { SavedLoginsSettings(SavedLoginsState(loading = it), onBack = {}, onSave = { _, _ -> }, onDelete = { _, _ -> }) }
+        marks(Setting.OnDeviceModels) { settings(ready.copy(loading = it), SettingsDestination.OnDeviceModels)() }
+    }
+
+    @Test
+    fun `beta versions are found only where they can be chosen`() {
+        fun from(source: UpdateAvailability, store: StoreUpdatesUi? = null) = UpdatesUiState(UpdateInfo(source, enabled = false, checkedAt = 0, installedVersion = "1"), store = store)
+        val beta = context.getString(R.string.settings_updates_beta_title)
+        listOf(
+            from(UpdateAvailability.Available) to true,
+            from(UpdateAvailability.Available, StoreUpdatesUi(StoreUpdateState.Idle)) to false,
+            from(UpdateAvailability.FromStore("Google Play")) to false,
+            from(UpdateAvailability.DisabledInBuild) to false,
+        ).forEach { (updates, there) ->
+            show(updates = updates)
+            search("beta")
+            assertEquals(there, compose.onAllNodesWithText(beta).fetchSemanticsNodes().isNotEmpty(), "$updates")
+            scenario!!.close()
+        }
     }
 
     @Test

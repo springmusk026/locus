@@ -130,7 +130,7 @@ internal fun SavedLoginsSettings(
         newLogin = login?.id?.takeIf { id -> state.logins.none { it.id == id } }
     }
 
-    SettingsPageScaffold(stringResource(R.string.settings_logins_title), onBack) {
+    SettingsPageScaffold(stringResource(R.string.settings_logins_title), onBack, ready = !state.loading && state.problem == null) {
         state.problem?.let { problem ->
             item {
                 Banner(problem.asString(), Tone.Critical, NotePadding) {

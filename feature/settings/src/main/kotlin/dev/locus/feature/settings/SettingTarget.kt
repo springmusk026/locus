@@ -35,16 +35,20 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.unit.toSize
 import dev.locus.core.designsystem.Radius
 import dev.locus.core.designsystem.Spacing
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The place on a page a search hit or a link leads to ([anchor], a row's [settingAnchor]). The page scrolls there and marks
- * the row for a moment, so the eye lands on it ([SettingsPageScaffold]).
+ * the row for a moment, so the eye lands on it ([SettingsPageScaffold]). [onUsed] is told the moment that starts, or is given
+ * up: from then on the page is the user's, also after a rotation.
  */
 @Stable
-internal class SettingTarget(val anchor: String) {
+internal class SettingTarget(val anchor: String, private val onUsed: () -> Unit = {}) {
     /** The row itself, while its page shows it. */
     internal var row by mutableStateOf<SettingAnchorNode?>(null)
 
@@ -56,24 +60,36 @@ internal class SettingTarget(val anchor: String) {
         private set
 
     /** Shown once: coming back to the page later neither scrolls nor marks. */
-    private var shown = false
+    private var used = false
 
     /**
-     * Scrolls [list] until the row is on the page, then marks it. A lazy list knows nothing of rows it hasn't shown, so it
-     * goes through it a screenful at a time; a page still loading gets [LOADING] to bring its rows. A finger on the list
-     * wins: it ends this as any scroll.
+     * Scrolls [list] until the row is on the page, then marks it. Called once the page has what it shows; a row that still
+     * comes a little later is waited for, [LATE] at most. A page that goes away before that leaves the target for the next one.
      */
     suspend fun show(list: LazyListState, still: Boolean) {
-        if (shown) return
-        shown = true
-        withTimeoutOrNull(LOADING) {
-            while (true) {
-                val rows = list.layoutInfo.totalItemsCount
-                if (lookThrough(list)) break
-                snapshotFlow { list.layoutInfo.totalItemsCount != rows }.first { it }
-            }
+        if (used) return
+        val found = try {
+            withTimeoutOrNull(LATE) { find(list) }
+        } catch (_: CancellationException) {
+            currentCoroutineContext().ensureActive() // the page is gone
+            null // a finger took the list
         }
-        val found = row ?: return
+        used = true
+        onUsed()
+        found?.let { mark(it, still) }
+    }
+
+    /** The row, once it is on the page; null when the user scrolls meanwhile. */
+    private suspend fun find(list: LazyListState): SettingAnchorNode? {
+        while (true) {
+            val rows = list.layoutInfo.totalItemsCount
+            if (lookThrough(list)) return row
+            snapshotFlow { list.isScrollInProgress || row != null || list.layoutInfo.totalItemsCount != rows }.first { it }
+            if (list.isScrollInProgress) return null
+        }
+    }
+
+    private suspend fun mark(found: SettingAnchorNode, still: Boolean) {
         found.bringIntoView()
         marked = true
         if (still) mark.snapTo(1f) else mark.animateTo(1f)
@@ -82,6 +98,7 @@ internal class SettingTarget(val anchor: String) {
         marked = false
     }
 
+    /** A lazy list knows nothing of rows it hasn't shown, so this goes through it a screenful at a time. */
     private suspend fun lookThrough(list: LazyListState): Boolean {
         var at = 0
         while (at < list.layoutInfo.totalItemsCount) {
@@ -98,8 +115,8 @@ internal class SettingTarget(val anchor: String) {
     }
 
     private companion object {
-        /** How long a page may take to load the row, in ms. Past it the page is simply open. */
-        const val LOADING = 5_000L
+        /** How much later than its page a row may come, in ms. Past it the page is simply open. */
+        const val LATE = 5_000L
 
         /** Long enough to find it after the page's own motion, in ms. */
         const val MARKED = 2_000L

@@ -89,6 +89,10 @@
     <string name="settings_find_backup_models">备用，第二个模型，出错时，故障</string>
     <string name="settings_find_model_details">价格，目录，models.dev，视觉</string>
     <string name="settings_find_on_device">离线，本地，下载，GGUF，Gemma，llama，隐私</string>
+    <string name="settings_find_model">哪个模型，模型名称，切换模型，更换模型</string>
+    <string name="settings_find_search_models">下载模型，GGUF，查找模型，HF</string>
+    <string name="settings_find_model_url">下载链接，模型地址，GGUF 链接</string>
+    <string name="settings_find_import_model">GGUF 文件，模型文件，添加模型，LiteRT</string>
     <string name="settings_find_helper_model">小模型，便宜，后台，摘要，省钱</string>
     <string name="settings_find_chat_names">标题，重命名，自动命名</string>
     <string name="settings_find_follow_ups">建议，下一个问题，提示</string>

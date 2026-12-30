@@ -152,7 +152,7 @@ internal fun ModelsSettings(
         }
     }
 
-    SettingsPageScaffold(stringResource(R.string.settings_models_title), onBack) {
+    SettingsPageScaffold(stringResource(R.string.settings_models_title), onBack, ready = !state.loading) {
         // Until the providers are read, a spinner rather than an empty "Add a provider" that jumps when they arrive.
         if (state.loading) {
             item { LoadingState(Modifier.fillParentMaxSize()) }

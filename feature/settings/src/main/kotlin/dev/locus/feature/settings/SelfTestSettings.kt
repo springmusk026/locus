@@ -234,7 +234,7 @@ internal fun SelfTestSettings(
 ) {
     val error = state.error
     if (error != null && state.rows.isEmpty()) {
-        SettingsPageScaffold(stringResource(R.string.settings_selftest_title), onBack) {
+        SettingsPageScaffold(stringResource(R.string.settings_selftest_title), onBack, ready = false) {
             item { ErrorState(stringResource(R.string.settings_selftest_error_title), error, onRetry = onRun, modifier = Modifier.padding(top = Spacing.xxl)) }
         }
         return

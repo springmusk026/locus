@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.res.Configuration
 import android.content.res.Resources
 import androidx.test.core.app.ApplicationProvider
+import dev.locus.core.designsystem.pathRes
+import dev.locus.core.model.SettingsDestination
 import java.io.File
 import java.util.Locale
 import kotlin.test.assertEquals
@@ -25,7 +27,7 @@ class SettingsIndexTest {
         return context.createConfigurationContext(Configuration(context.resources.configuration).apply { setLocale(Locale.forLanguageTag(language)) }).resources
     }
 
-    private val sources = File("src/main/kotlin/dev/locus/feature/settings").listFiles { f -> f.extension == "kt" }!!
+    private val sources = File("src/main/kotlin/dev/locus/feature/settings").walk().filter { it.extension == "kt" }
         .filter { it.name !in setOf("Setting.kt", "SettingsPages.kt") }.associate { it.name to it.readText() }
 
     private val titles = (Setting.entries.map { it.title } + SettingsPage.entries.map { it.title }).map(res::getResourceEntryName).toSet()
@@ -34,8 +36,8 @@ class SettingsIndexTest {
     fun `every row of a page can be found, or says here why not`() {
         val found = HashSet<String>()
         val missing = sources.filterKeys { it !in NOT_SETTINGS }.flatMap { (file, text) ->
-            ROW.findAll(text).map { it.groupValues[1] }.filter { it !in titles }.onEach(found::add)
-                .filter { it !in ELSEWHERE }.map { "$file: ${res.getString(id(it))} ($it)" }.toList()
+            RowTitles.of(text).filter { it !in titles }.onEach(found::add)
+                .filter { it !in ELSEWHERE }.map { "$file: ${res.getString(id(it))} ($it)" }
         }
         assertTrue(
             missing.isEmpty(),
@@ -86,6 +88,23 @@ class SettingsIndexTest {
         assertTrue(problems.isEmpty(), problems.joinToString("\n"))
     }
 
+    /** What a link or a message calls a page ("Settings → Models and network → Network") is what the page and its row are titled. */
+    @Test
+    fun `a link names its page as Settings does, in each language`() {
+        LANGUAGES.forEach { language ->
+            val here = res(language)
+            SettingsDestination.entries.forEach { link ->
+                val pages = generateSequence(settingsPageFor(link)) { it.parent }.filter { it != SettingsPage.Hub }.map { it.title }.toList().reversed()
+                val titles = pages + when (link) {
+                    SettingsDestination.Automation -> listOf(R.string.settings_automation_title)
+                    SettingsDestination.OnDeviceModels -> listOf(R.string.settings_models_on_device_title)
+                    else -> emptyList()
+                }
+                assertEquals(titles.map(here::getString), link.pathRes().map(here::getString), "$language: $link")
+            }
+        }
+    }
+
     @Test
     fun `everyday words, slips and missing accents lead to the setting`() {
         listOf(
@@ -106,9 +125,6 @@ class SettingsIndexTest {
     private fun id(name: String) = res.getIdentifier(name, "string", ApplicationProvider.getApplicationContext<Context>().packageName).takeIf { it != 0 } ?: R.string::class.java.getField(name).getInt(null)
 
     private companion object {
-        /** A row, a switch or a heading with its title. */
-        val ROW = Regex("""\b(?:SectionLabel|ChoiceRow|HelperOption|(?:List|Switch|Radio|Check|Add|Expandable)Row)\(\s*(?:(?:title|label) = )?stringResource\(R\.string\.(\w+)""")
-
         /** How far a row's title may be from its `Modifier.setting`, in characters. */
         const val NEAR = 260
         const val FIRST_HITS = 5
@@ -130,6 +146,9 @@ class SettingsIndexTest {
         private const val STATE = "what a row says in one state; the row's section is found"
         private const val FACT = "a fact to read, in a section that is found"
         private const val STEP = "in a form or a section that is found"
+        private const val CHOICE = "one of the values of a setting that is found"
+        private const val FIELD = "a field of a form that is found by its row"
+        private const val MODEL = "about one model on the phone: On-device models is found, and lists them"
 
         val ELSEWHERE = mapOf(
             "settings_about_leaves_section" to HEADING, "settings_about_reliability_section" to HEADING, "settings_about_setup_section" to HEADING, "settings_about_app_title" to FACT,
@@ -155,6 +174,29 @@ class SettingsIndexTest {
             "settings_pnet_proxy_section" to STEP, "settings_pnet_certs_section" to STEP, "settings_pnet_connection_section" to HEADING,
             "settings_logins_section" to HEADING, "settings_selftest_checks_section" to STATE, "settings_selftest_getting_ready" to STATE, "settings_selftest_providers_section" to HEADING,
             "settings_updates_by_store" to FACT, "settings_updates_store_check" to STEP, "settings_updates_check_title" to STEP, "settings_updates_check_now" to STEP, "settings_updates_whats_new" to STEP,
-        )
+            "settings_agent_disclosure_name" to FIELD, "settings_auto_backup_daily" to CHOICE, "settings_auto_backup_weekly" to CHOICE,
+            "settings_automation_developers_permission" to FACT, "settings_automation_developers_intents" to FACT,
+            "settings_backup_password_label" to FIELD, "settings_backup_password_again" to FIELD, "settings_backup_open_password" to FIELD,
+            "settings_chatgpt_account" to FIELD, "settings_integrations_key_saved" to FIELD,
+            "settings_models_name" to FIELD, "settings_models_api_key_saved" to FIELD, "settings_models_backup_keys_saved" to FIELD,
+            "settings_models_effort_default" to CHOICE, "settings_models_effort_low" to CHOICE, "settings_models_effort_medium" to CHOICE,
+            "settings_models_effort_high" to CHOICE, "settings_models_effort_xhigh" to CHOICE,
+            "settings_network_proxy_address" to STATE, "settings_network_no_proxy" to STATE, "settings_network_use_proxy" to CHOICE,
+            "settings_fields_json" to FIELD, "settings_pnet_proxy_default" to CHOICE, "settings_pnet_proxy_default_none" to CHOICE,
+            "settings_pnet_proxy_none" to CHOICE, "settings_pnet_proxy_custom" to CHOICE, "settings_pnet_add_name" to FIELD, "settings_pnet_add_value" to FIELD,
+            "settings_pnet_host" to FIELD, "settings_pnet_port" to FIELD, "settings_pnet_auth" to FIELD, "settings_pnet_username" to FIELD,
+            "settings_pnet_username_saved" to FIELD, "settings_pnet_password" to FIELD, "settings_pnet_password_saved" to FIELD,
+            "settings_logins_site" to FIELD, "settings_logins_username" to FIELD, "settings_logins_name" to FIELD,
+            "settings_ssh_drop_off" to CHOICE, "settings_ssh_name" to FIELD, "settings_ssh_user" to FIELD, "settings_ssh_host_key" to FACT,
+            "settings_ondevice_url_label" to FIELD, "settings_ondevice_search_order" to STEP,
+        ) + listOf(
+            "offer_reading", "offer_download", "offer_memory", "offer_parameters", "offer_quantisation", "offer_licence", "offer_file", "offer_sha256",
+            "detail_on_phone", "detail_engine", "detail_files", "detail_details", "detail_listing", "detail_listing_failed", "detail_no_file",
+            "detail_estimating", "detail_estimate_rough", "detail_new_chat", "detail_is_default", "detail_set_default", "detail_unload",
+            "detail_benchmark_running", "detail_benchmark", "detail_delete", "detail_loaded", "detail_last_reply", "detail_benchmark_label",
+            "detail_publisher", "detail_context", "tools", "detail_size", "detail_sha_verified", "detail_sha_unverified", "detail_source", "detail_model_card",
+            "library_importing", "library_downloads", "library_get_started", "library_installed", "library_discover", "library_all_title", "library_none_title",
+            "library_reading", "library_copying", "search_searching", "search_empty_title",
+        ).associate { "settings_ondevice_$it" to MODEL }
     }
 }
