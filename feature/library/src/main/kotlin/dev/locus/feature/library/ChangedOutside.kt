@@ -2,7 +2,6 @@ package dev.locus.feature.library
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
-import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.Tone
 
@@ -13,7 +12,7 @@ import dev.locus.core.designsystem.Tone
  */
 @Composable
 internal fun ChangedOutsideBanner(kind: String, approvedActive: Boolean) {
-    Banner(
+    Notice(
         stringResource(
             if (approvedActive) R.string.library_changed_outside_banner_active else R.string.library_changed_outside_banner_lost,
             kind,

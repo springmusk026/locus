@@ -7,10 +7,10 @@ import dev.locus.core.model.ToolReach
 import dev.locus.core.model.ToolRisk
 
 /** A starting point for the approval policies; every tool can still be changed in Settings. */
-enum class PermissionProfile(@StringRes val titleRes: Int, @StringRes val summaryRes: Int) {
-    Careful(R.string.onboarding_profile_careful_title, R.string.onboarding_profile_careful_summary),
-    Balanced(R.string.onboarding_profile_balanced_title, R.string.onboarding_profile_balanced_summary),
-    Autonomous(R.string.onboarding_profile_autonomous_title, R.string.onboarding_profile_autonomous_summary);
+enum class PermissionProfile(@StringRes val titleRes: Int, @StringRes val summaryRes: Int, @StringRes val shortRes: Int) {
+    Careful(R.string.onboarding_profile_careful_title, R.string.onboarding_profile_careful_summary, R.string.onboarding_profile_careful_short),
+    Balanced(R.string.onboarding_profile_balanced_title, R.string.onboarding_profile_balanced_summary, R.string.onboarding_profile_balanced_short),
+    Autonomous(R.string.onboarding_profile_autonomous_title, R.string.onboarding_profile_autonomous_summary, R.string.onboarding_profile_autonomous_short);
 
     /**
      * The per-tool overrides this profile needs. Only differences from each tool's own default are

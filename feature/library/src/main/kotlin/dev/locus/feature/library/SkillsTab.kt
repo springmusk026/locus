@@ -1,68 +1,45 @@
 package dev.locus.feature.library
 
+import androidx.compose.runtime.rememberUpdatedState
+import dev.locus.core.designsystem.joinedItems
+import dev.locus.core.designsystem.ButtonSpec
+import dev.locus.core.designsystem.ChoiceRow
+import dev.locus.core.designsystem.JoinedButtons
+import androidx.compose.runtime.LaunchedEffect
+import dev.locus.core.designsystem.CheckRow
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.SheetWhen
-import dev.locus.core.designsystem.directedBy
 import dev.locus.core.designsystem.asString
-import dev.locus.core.designsystem.RowChevron
-import dev.locus.core.designsystem.LocusChip
-import dev.locus.core.designsystem.Sizes
-import dev.locus.core.designsystem.IconSize
-import dev.locus.core.designsystem.FileTypeIcon
 import dev.locus.core.designsystem.SectionLabel
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.locus.core.agent.home.AgentHome
-import dev.locus.core.agent.home.SkillImport
 import dev.locus.core.agent.home.SkillManifestDiff
 import dev.locus.core.agent.home.SkillNote
 import dev.locus.core.agent.home.SkillReview
 import dev.locus.core.data.repository.Library
 import dev.locus.core.data.repository.SkillClash
-import dev.locus.core.designsystem.AddRow
-import dev.locus.core.designsystem.Banner
-import dev.locus.core.designsystem.CardGroup
-import dev.locus.core.designsystem.ConnectorIcon
-import dev.locus.core.designsystem.EmptyState
-import dev.locus.core.designsystem.ExpandableRow
-import dev.locus.core.designsystem.GroupDivider
-import dev.locus.core.designsystem.IconTile
-import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
@@ -71,11 +48,9 @@ import dev.locus.core.designsystem.SectionNote
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
-import dev.locus.core.designsystem.checkChoice
-import dev.locus.core.designsystem.RowCheckbox
 
 /**
- * Library → Skills: active skills, drafts waiting for review, and Import (a GitHub link or a zip).
+ * Library → Skills: drafts waiting for review, the skills in use, saved workflows, and Import (a GitHub link or a zip).
  * Imports always become drafts: the user reads SKILL.md and every file before approving.
  */
 @Composable
@@ -85,282 +60,109 @@ internal fun SkillsTab(
     modifier: Modifier,
     workflows: LibraryWorkflowsViewModel = androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel(),
     onOpenChat: (String) -> Unit = {},
-    prompts: LibraryPromptsViewModel = androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel(),
 ) {
     var importing by rememberSaveable { mutableStateOf(false) }
+    // "draft:name" or "active:name": a draft of a skill in use has the same name.
+    var open by rememberSaveable { mutableStateOf<String?>(null) }
     val status by viewModel.importStatus.collectAsStateWithLifecycle()
     val openFile by viewModel.openFile.collectAsStateWithLifecycle()
     val savedWorkflows by workflows.all.collectAsStateWithLifecycle()
-    val savedPrompts by prompts.all.collectAsStateWithLifecycle()
-    val promptSheet by prompts.sheet.collectAsStateWithLifecycle()
     val pickZip = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(viewModel::importSkillZip) }
+    val (drafts, active) = library.skills.partition { it.draft }
+    val waiting = drafts.map { skill -> draftWaiting(skill.name, skill.description, skill.changedOutside, LibraryKind.SKILLS.icon) { open = "draft:${skill.name}" } }
+    ImportedNews(status, onShow = viewModel::cancelImport)
 
-    if (library.skills.isEmpty() && status == null && savedWorkflows.isEmpty() && savedPrompts.isEmpty()) {
-        EmptyState(
-            stringResource(R.string.library_skills_empty_title),
-            stringResource(R.string.library_skills_empty_body),
-            modifier,
-            icon = LocusIcons.Library,
-            action = {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    Button(onClick = { importing = true }) { Text(stringResource(R.string.library_skills_import)) }
-                    OutlinedButton(onClick = { prompts.open(LibraryPromptSheet.Edit(null)) }) { Text(stringResource(R.string.library_prompts_new)) }
-                    // Ready-made prompts by role, for someone who doesn't know yet what to save.
-                    TextButton(onClick = { prompts.open(LibraryPromptSheet.Starters()) }) { Text(stringResource(dev.locus.core.ui.R.string.ui_prompt_starters)) }
-                }
-            },
-        )
-        // The card isn't on screen here, but its editor is how the first prompt is made.
-        if (promptSheet != null) PromptsCard(prompts, sheetsOnly = true)
-    } else {
-        LazyColumn(modifier.fillMaxSize(), contentPadding = listPadding) {
-            status?.let { item { ImportBanner(it, viewModel) } }
-            if (savedWorkflows.isNotEmpty()) {
-                item {
-                    SectionLabel(stringResource(R.string.library_skills_workflows_label))
-                    SectionNote(stringResource(R.string.library_skills_workflows_note))
-                }
-                item { WorkflowsCard(workflows, onOpenChat) }
+    KindPage(modifier, add = ButtonSpec(stringResource(R.string.library_skills_import), { importing = true }, icon = LocusIcons.Import)) {
+        status?.let { item(key = "import") { ImportNote(it, viewModel::cancelImport, onRetry = { viewModel.cancelImport(); importing = true }) } }
+        waiting(waiting)
+        if (active.isNotEmpty()) item(key = "own-label") { SectionLabel(stringResource(R.string.library_skills_own_label), large = true) }
+        joinedItems(active, key = { "active:${it.name}" }) { SkillRow(it, onOpen = { open = "active:${it.name}" }) }
+        if (library.skills.isEmpty()) {
+            item(key = "none") {
+                NothingYet(stringResource(R.string.library_skills_empty_title), stringResource(R.string.library_skills_empty_body))
             }
-            item {
-                SectionLabel(stringResource(R.string.library_prompts_label))
-                SectionNote(stringResource(R.string.library_prompts_note))
-            }
-            item { PromptsCard(prompts) }
-            item {
-                SectionLabel(stringResource(R.string.library_skills_label))
-                SectionNote(stringResource(R.string.library_skills_note))
-            }
-            item { CardGroup {
-                library.skills.forEachIndexed { i, skill ->
-                    if (i > 0) GroupDivider(inset = Insets.iconRow)
-                    val replacesActive = skill.draft && library.skills.any { !it.draft && it.name == skill.name }
-                    SkillRow(skill, replacesActive, if (replacesActive) library.skillUpdates[skill.name] else null, viewModel)
-                }
-                if (library.skills.isNotEmpty()) GroupDivider(inset = Insets.iconRow)
-                AddRow(stringResource(R.string.library_skills_import), LocusIcons.Import) { importing = true }
-            } }
+        } else {
+            item(key = "note") { SectionNote(stringResource(R.string.library_skills_note), Modifier.padding(top = Spacing.sm)) }
         }
+        if (savedWorkflows.isNotEmpty()) item(key = "workflows-label") { SectionLabel(stringResource(R.string.library_skills_workflows_label), large = true) }
+        item(key = "workflows") { WorkflowsCard(workflows, onOpenChat) }
+        if (savedWorkflows.isNotEmpty()) item(key = "workflows-note") { SectionNote(stringResource(R.string.library_skills_workflows_note), Modifier.padding(top = Spacing.sm)) }
     }
 
+    SheetFor(library.skills.firstOrNull { open == (if (it.draft) "draft:" else "active:") + it.name }) { skill ->
+        val replacesActive = skill.draft && active.any { it.name == skill.name }
+        SkillSheet(skill, replacesActive, if (replacesActive) library.skillUpdates[skill.name] else null, viewModel, onDismiss = { open = null })
+    }
+    // The form stays with its link until there is something to review; a file that failed says so on the page.
+    LaunchedEffect(status) { if (status is SkillImportStatus.Review) importing = false }
     SheetWhen(importing) {
         ImportSheet(
-            onDismiss = { importing = false },
-            onGitHub = { importing = false; viewModel.importSkillFromGitHub(it) },
+            status,
+            onDismiss = { importing = false; if (status is SkillImportStatus.Failed) viewModel.cancelImport() },
+            onGitHub = viewModel::importSkillFromGitHub,
             onZip = { importing = false; pickZip.launch(ZIP_TYPES) },
         )
     }
     SheetFor((status as? SkillImportStatus.Review)) { ImportReviewSheet(it, viewModel) }
-    SheetFor(openFile) { file ->
-        LocusSheet(
-            title = file.path,
-            subtitle = stringResource(R.string.library_skills_file_subtitle, file.skill, SkillImport.mb(file.size.toLong())),
-            onDismiss = viewModel::closeSkillFile,
-        ) {
-            if (file.text == null) {
-                SupportingText(stringResource(R.string.library_skills_binary_file), style = LocusType.rowSupporting)
-            } else {
-                CodeBox(file.text, maxHeight = 480)
-            }
-        }
-    }
+    SheetFor(openFile) { SkillFileSheet(it, onDismiss = viewModel::closeSkillFile) }
 }
 
 private val ZIP_TYPES = arrayOf("application/zip", "application/x-zip-compressed", "application/x-zip")
 
+/** A skill in use, and its version; one that declares nothing says so. */
 @Composable
-private fun SkillRow(skill: AgentHome.Skill, replacesActive: Boolean, update: SkillManifestDiff?, viewModel: LibraryViewModel) {
-    val source = skill.source
-    var confirmRemove by remember { mutableStateOf(false) }
-    var confirmGrown by remember { mutableStateOf(false) }
-    var confirmChanged by remember { mutableStateOf(false) }
-    SheetWhen(confirmChanged) {
-        ConfirmApproveChanged(
-            skill.name,
-            stringResource(R.string.library_kind_skill),
-            onDismiss = { confirmChanged = false },
-            onConfirm = { confirmChanged = false; if (update?.grown == true) confirmGrown = true else viewModel.approveSkill(skill.name) },
-        )
-    }
-    SheetFor(update?.takeIf { confirmGrown }) { grown ->
-        LocusSheet(
-            title = stringResource(R.string.library_skills_grown_title),
-            subtitle = stringResource(R.string.library_skills_grown_body, skill.name, grown.added().map { changeText(LocalResources.current, it) }.joinToString("\n") { "• $it" }),
-            onDismiss = { confirmGrown = false },
-            action = stringResource(R.string.library_action_approve),
-            actionTone = Tone.Caution,
-            onAction = { confirmGrown = false; viewModel.approveSkill(skill.name) },
-        ) {}
-    }
-    SheetWhen(confirmRemove) {
-        ConfirmRemove(
-            title = stringResource(R.string.library_skills_remove_title, skill.name),
-            body = stringResource(R.string.library_skills_remove_body),
-            action = stringResource(R.string.library_action_remove),
-            onDismiss = { confirmRemove = false },
-            onConfirm = { confirmRemove = false; viewModel.removeSkill(skill.name) },
-        )
-    }
-    ExpandableRow(
-        title = skill.name,
-        subtitle = skill.description,
-        leading = { SkillTile(skill) },
-        badge = when {
-            skill.changedOutside -> stringResource(R.string.library_changed_outside_badge)
-            skill.draft -> stringResource(R.string.library_badge_needs_review)
-            !skill.manifest.declared -> stringResource(R.string.library_skills_undeclared)
-            else -> null
-        },
-        badgeTone = when {
-            skill.changedOutside -> Tone.Critical
-            skill.draft -> Tone.Caution
-            else -> Tone.Neutral
-        },
-        meta = skill.manifest.version?.let { "v${it.removePrefix("v")}" },
-        startExpanded = skill.draft,
-    ) {
-        if (skill.changedOutside) ChangedOutsideBanner(stringResource(R.string.library_kind_skill), approvedActive = replacesActive)
-        SupportingText(manifestLine(skill))
-        if (source != null) {
-            SupportingText(stringResource(R.string.library_skills_imported_from, source.describe()))
-        }
-        skill.manifestProblem?.let {
-            Banner(stringResource(R.string.library_skills_manifest_problem, it), Tone.Critical, title = stringResource(R.string.library_skills_manifest_problem_title))
-        }
-        if (skill.draft && skill.manifestInferred && skill.manifest.declared) {
-            Banner(
-                stringResource(R.string.library_skills_inferred_body),
-                Tone.Caution,
-                title = stringResource(R.string.library_skills_inferred_title),
-            )
-        }
-        update?.let { UpdateDiff(it, current = stringResource(R.string.library_skills_current_active)) }
-        ManifestSummary(SkillReview.of(skill))
-        if (skill.draft && source != null) {
-            Banner(
-                stringResource(R.string.library_skills_review_before_body),
-                Tone.Caution,
-                title = stringResource(R.string.library_skills_review_before_title),
-            )
-        }
-        if (replacesActive && !skill.changedOutside) {
-            Text(
-                stringResource(R.string.library_skills_replaces_active, skill.name),
-                style = LocusType.supporting,
-                color = Locus.colors.onCautionContainer,
-            )
-        }
-        if ((source != null || skill.draft) && skill.raw.isNotEmpty()) {
-            // An import or a draft is shown as written, so nothing (like an HTML comment) is hidden by rendering.
-            Text("SKILL.md", style = LocusType.label)
-            CodeBox(skill.raw, maxHeight = 360)
-        } else {
-            SourceMarkdown(skill.body, Modifier.fillMaxWidth().codeWell())
-        }
-        if (skill.files.isNotEmpty()) {
-            val scripts = skill.files.count(::isScript)
-            Text(
-                if (scripts > 0) pluralStringResource(R.plurals.library_skills_files_with_scripts, scripts, skill.files.size, scripts)
-                else stringResource(R.string.library_skills_files, skill.files.size),
-                style = LocusType.label,
-            )
-            Column {
-                skill.files.forEach { path ->
-                    // A file opens to read: its type icon, the path, a Script chip for code that runs, and a chevron.
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget).clickable(onClickLabel = stringResource(R.string.library_skills_read_file)) { viewModel.openSkillFile(skill, path) },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                    ) {
-                        FileTypeIcon(path, isDirectory = false, size = IconSize.tileSmall)
-                        Text(path, Modifier.weight(1f), style = LocusType.code.directedBy(path))
-                        if (isScript(path)) LocusChip(stringResource(R.string.library_skills_script_chip), tone = Tone.Caution)
-                        RowChevron()
-                    }
-                }
-            }
-        }
-        // Actions wrap to a second line at a large font instead of running off the card.
-        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-        androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.End), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            if (skill.draft) {
-                OutlinedButton(onClick = { viewModel.rejectSkill(skill.name) }) { Text(stringResource(if (skill.changedOutside) R.string.library_helpers_discard_change else R.string.library_action_reject)) }
-                Button(
-                    onClick = {
-                        when {
-                            skill.changedOutside -> confirmChanged = true
-                            update?.grown == true -> confirmGrown = true
-                            else -> viewModel.approveSkill(skill.name)
-                        }
-                    },
-                ) { Text(stringResource(R.string.library_action_approve)) }
-            } else {
-                TextButton(onClick = { confirmRemove = true }) { Text(stringResource(R.string.library_action_remove), color = Locus.colors.onCriticalContainer) }
-            }
-        }
+private fun SkillRow(skill: AgentHome.Skill, onOpen: () -> Unit) = LibraryRow(
+    title = skill.name,
+    subtitle = skill.description,
+    onClick = onOpen,
+    leading = { SkillTile(skill) },
+    fact = listOfNotNull(
+        skill.manifest.version?.let { "v${it.removePrefix("v")}" },
+        stringResource(R.string.library_skills_undeclared).takeIf { !skill.manifest.declared },
+    ).joinToString(" · ").ifEmpty { null },
+)
+
+/** What a skill's sheet asks before it acts. */
+internal enum class SkillQuestion { CHANGED, GROWN, REMOVE }
+
+internal val SCRIPT_EXTENSIONS = setOf("sh", "bash", "zsh", "py", "js", "mjs", "cjs", "ts", "rb", "pl", "php", "lua", "ps1", "bat", "cmd", "exe", "bin", "jar")
+
+/** Says once that an import was saved: it is then the first thing waiting on the page. */
+@Composable
+private fun ImportedNews(status: SkillImportStatus?, onShow: () -> Unit) {
+    val name = (status as? SkillImportStatus.Imported)?.name ?: return
+    val feedback = Locus.feedback
+    val message = stringResource(R.string.library_skills_imported_body, name)
+    val shown by rememberUpdatedState(onShow)
+    LaunchedEffect(name) {
+        feedback.show(message, Tone.Live)
+        shown()
     }
 }
 
-/**
- * A skill's leading tile: GitHub's logo for one imported from GitHub (the same tile connectors use),
- * an import mark for one from a zip, the skills mark for one Locus or the user wrote.
- */
+/** An import under way, or one that failed. The review and the saved draft speak for themselves. */
 @Composable
-private fun SkillTile(skill: AgentHome.Skill) {
-    when (skill.source?.kind) {
-        "github" -> ConnectorIcon("github", contentDescription = stringResource(R.string.library_skills_icon_github))
-        null -> IconTile(LocusIcons.Library, contentDescription = stringResource(R.string.library_skills_icon_skill))
-        else -> IconTile(LocusIcons.Import, contentDescription = stringResource(R.string.library_skills_icon_zip))
-    }
-}
-
-private val SCRIPT_EXTENSIONS = setOf("sh", "bash", "zsh", "py", "js", "mjs", "cjs", "ts", "rb", "pl", "php", "lua", "ps1", "bat", "cmd", "exe", "bin", "jar")
-
-private fun isScript(path: String) = path.startsWith("scripts/") || path.substringAfterLast('.', "").lowercase() in SCRIPT_EXTENSIONS
-
-@Composable
-internal fun CodeBox(text: String, maxHeight: Int) {
-    Box(
-        Modifier.fillMaxWidth().heightIn(max = maxHeight.dp)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.medium)
-            .verticalScroll(rememberScrollState())
-            .padding(Spacing.md),
-    ) {
-        SelectionContainer { Text(text, style = LocusType.source) }
-    }
-}
-
-@Composable
-private fun ImportBanner(status: SkillImportStatus, viewModel: LibraryViewModel) {
+private fun ImportNote(status: SkillImportStatus, onCancel: () -> Unit, onRetry: () -> Unit) {
     val modifier = Modifier.padding(bottom = Spacing.md)
     when (status) {
-        is SkillImportStatus.Working -> Banner(stringResource(R.string.library_skills_importing_body, status.label.asString()), Tone.Live, modifier, title = stringResource(R.string.library_skills_importing_title)) {
-            TextButton(onClick = viewModel::cancelImport) { Text(stringResource(R.string.library_action_cancel)) }
-        }
-        is SkillImportStatus.Failed -> Banner(status.message.asString(), Tone.Critical, modifier, title = stringResource(R.string.library_skills_import_failed_title)) {
-            TextButton(onClick = viewModel::cancelImport) { Text(stringResource(R.string.library_action_ok)) }
-        }
-        is SkillImportStatus.Imported -> Banner(
-            stringResource(R.string.library_skills_imported_body, status.name),
-            Tone.Brand,
-            modifier,
-            title = stringResource(R.string.library_skills_imported_title),
-        ) { TextButton(onClick = viewModel::cancelImport) { Text(stringResource(R.string.library_action_ok)) } }
-        is SkillImportStatus.Review -> Banner(stringResource(R.string.library_skills_review_waiting_body, status.bundle.name), Tone.Caution, modifier, title = stringResource(R.string.library_skills_review_waiting_title)) {
-            TextButton(onClick = viewModel::cancelImport) { Text(stringResource(R.string.library_action_cancel)) }
-        }
+        is SkillImportStatus.Working -> ProgressRow(
+            stringResource(R.string.library_skills_importing_title), stringResource(R.string.library_skills_importing_body, status.label.asString()), LocusIcons.Import, onCancel, modifier,
+        )
+        is SkillImportStatus.Failed -> ProblemSurface(stringResource(R.string.library_skills_import_failed_title), status.message.asString(), onCancel, modifier, onRetry = onRetry)
+        is SkillImportStatus.Imported, is SkillImportStatus.Review -> Unit
     }
 }
 
 @Composable
-private fun ImportSheet(onDismiss: () -> Unit, onGitHub: (String) -> Unit, onZip: () -> Unit) {
+private fun ImportSheet(status: SkillImportStatus?, onDismiss: () -> Unit, onGitHub: (String) -> Unit, onZip: () -> Unit) {
     var url by rememberSaveable { mutableStateOf("https://github.com/") }
     LocusSheet(
         title = stringResource(R.string.library_skills_import),
         subtitle = stringResource(R.string.library_skills_import_sheet_subtitle),
         onDismiss = onDismiss,
-        action = stringResource(R.string.library_skills_import_action),
-        actionEnabled = url.trim().let { it.contains("github.com/") && it.substringAfter("github.com/").count { c -> c == '/' } >= 1 },
+        action = stringResource(if (status is SkillImportStatus.Working) R.string.library_skills_importing_title else R.string.library_skills_import_action),
+        problem = (status as? SkillImportStatus.Failed)?.message?.asString(),
+        actionEnabled = status !is SkillImportStatus.Working && url.trim().let { it.contains("github.com/") && it.substringAfter("github.com/").count { c -> c == '/' } >= 1 },
         onAction = { onGitHub(url.trim()) },
     ) {
         OutlinedTextField(
@@ -377,9 +179,9 @@ private fun ImportSheet(onDismiss: () -> Unit, onGitHub: (String) -> Unit, onZip
 }
 
 /**
- * The import review: what the skill declares it needs, where it came from, its version and hash, and,
- * when its name is taken, how it changes the skill there. A replacement that asks for more must be
- * accepted first (like Chrome's permission prompt on an extension update).
+ * The import review: what the skill declares it needs, where it came from, its version and hash, and, when its name is taken,
+ * how it changes the skill there and whether to keep both or replace it. A replacement that asks for more must be accepted
+ * first (like Chrome's permission prompt on an extension update).
  */
 @Composable
 private fun ImportReviewSheet(status: SkillImportStatus.Review, viewModel: LibraryViewModel) {
@@ -389,6 +191,7 @@ private fun ImportReviewSheet(status: SkillImportStatus.Review, viewModel: Libra
     val diff = review.diff
     // Kept through a rotation, a fold or a window resize: the review is the view model's.
     var name by rememberSaveable(original) { mutableStateOf(suggestName(original, status)) }
+    var replacing by rememberSaveable(original) { mutableStateOf(false) }
     var accepted by rememberSaveable(original) { mutableStateOf(false) }
     val problem = status.renameProblem(name)
     LocusSheet(
@@ -401,39 +204,44 @@ private fun ImportReviewSheet(status: SkillImportStatus.Review, viewModel: Libra
             },
         ),
         onDismiss = viewModel::cancelImport,
-        action = stringResource(if (clash == SkillClash.None) R.string.library_skills_review_save_draft else R.string.library_skills_review_save_new_name),
-        actionEnabled = clash == SkillClash.None || problem == null,
-        onAction = { if (clash == SkillClash.None) viewModel.saveImport() else viewModel.renameImport(name) },
     ) {
         // A name in another script: the skill is kept under a latin id made from it (docs/design/skill-manifests.md).
         if (status.bundle.declaredName != null) SupportingText(stringResource(R.string.library_skills_review_saved_as, original))
         if (diff != null) UpdateDiff(diff, current = stringResource(if (clash == SkillClash.Active) R.string.library_skills_current_yours else R.string.library_skills_current_draft))
         ManifestSummary(review)
+        val grown = diff?.grown == true
         if (clash != SkillClash.None) {
-            OutlinedTextField(
-                name,
-                { name = it.trim().lowercase() },
-                label = { Text(stringResource(R.string.library_skills_review_new_name)) },
-                isError = problem != null,
-                supportingText = problem?.let { { Text(it.asString()) } },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
+            ChoiceRow(
+                stringResource(R.string.library_skills_review_choice),
+                listOf(stringResource(R.string.library_skills_review_keep_both), stringResource(if (clash == SkillClash.Active) R.string.library_skills_review_replace_yours else R.string.library_skills_review_replace_draft)),
+                selected = if (replacing) 1 else 0, onSelect = { replacing = it == 1 },
             )
-            val grown = diff?.grown == true
-            if (grown) {
-                Row(Modifier.fillMaxWidth().checkChoice(accepted) { accepted = it }, verticalAlignment = Alignment.CenterVertically) {
-                    RowCheckbox(accepted)
-                    Text(stringResource(R.string.library_skills_review_accept), style = LocusType.rowSupporting)
-                }
-            }
-            // Actions wrap to a second line at a large font instead of running off the card.
-            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-            androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.End), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                TextButton(onClick = { viewModel.saveImport(acceptedNewPermissions = accepted) }, enabled = !grown || accepted) {
-                    Text(stringResource(if (clash == SkillClash.Active) R.string.library_skills_review_replace_yours else R.string.library_skills_review_replace_draft), color = if (!grown || accepted) Locus.colors.onCautionContainer else MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+            if (!replacing) {
+                OutlinedTextField(
+                    name,
+                    { name = it.trim().lowercase() },
+                    label = { Text(stringResource(R.string.library_skills_review_new_name)) },
+                    isError = problem != null,
+                    supportingText = problem?.let { { Text(it.asString()) } },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else if (grown) {
+                JoinedList { piece { CheckRow(stringResource(R.string.library_skills_review_accept), accepted, { accepted = it }, titleMaxLines = 2) } }
             }
         }
+        JoinedButtons(
+            quiet = ButtonSpec(stringResource(R.string.library_action_cancel), viewModel::cancelImport),
+            main = when {
+                clash == SkillClash.None -> ButtonSpec(stringResource(R.string.library_skills_review_save_draft), { viewModel.saveImport() })
+                replacing -> ButtonSpec(
+                    stringResource(if (clash == SkillClash.Active) R.string.library_skills_review_replace_yours else R.string.library_skills_review_replace_draft),
+                    { viewModel.saveImport(acceptedNewPermissions = accepted) }, enabled = !grown || accepted,
+                )
+                else -> ButtonSpec(stringResource(R.string.library_skills_review_save_new_name), { viewModel.renameImport(name) }, enabled = problem == null)
+            },
+            modifier = Modifier.padding(top = Spacing.sm),
+        )
     }
 }
 
@@ -443,12 +251,12 @@ internal fun UpdateDiff(diff: SkillManifestDiff, current: String) {
     val res = LocalResources.current
     val lines = { diff.changes().joinToString("\n") { changeText(res, it) } }
     when {
-        diff.grown -> Banner(lines(), Tone.Critical, title = stringResource(R.string.library_skills_diff_more, current))
-        diff.shrunk -> Banner(lines(), Tone.Brand, title = stringResource(R.string.library_skills_diff_less, current))
-        diff.same -> Banner(stringResource(R.string.library_skills_diff_same, current), Tone.Neutral, title = stringResource(R.string.library_skills_diff_no_changes))
+        diff.grown -> Notice(lines(), Tone.Critical, title = stringResource(R.string.library_skills_diff_more, current))
+        diff.shrunk -> Notice(lines(), Tone.Brand, title = stringResource(R.string.library_skills_diff_less, current))
+        diff.same -> Notice(stringResource(R.string.library_skills_diff_same, current), Tone.Neutral, title = stringResource(R.string.library_skills_diff_no_changes))
     }
     if (diff.changedWithoutVersionBump) {
-        Banner(
+        Notice(
             stringResource(R.string.library_skills_diff_no_bump_body, current, diff.versionAfter ?: stringResource(R.string.library_skills_version_none)),
             Tone.Caution,
             title = stringResource(R.string.library_skills_diff_no_bump_title),
@@ -463,25 +271,25 @@ internal fun UpdateDiff(diff: SkillManifestDiff, current: String) {
 
 /** A manifest in plain words: what it can do, which hosts, what it installs, and where it's from. */
 @Composable
-private fun ManifestSummary(review: SkillReview) {
+internal fun ManifestSummary(review: SkillReview) {
     val res = LocalResources.current
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         if (!review.declared) {
-            Banner(noteText(res, SkillNote.Undeclared), Tone.Caution, title = stringResource(R.string.library_skills_undeclared))
+            Notice(noteText(res, SkillNote.Undeclared), Tone.Caution, title = stringResource(R.string.library_skills_undeclared))
         } else {
-            Text(stringResource(R.string.library_skills_can_do), style = LocusType.label)
+            Text(stringResource(R.string.library_skills_can_do), style = LocusType.cardTitle)
             val can = review.capabilityIds.map { capabilityText(res, it) } + review.hosts.map { hostText(res, it) }
             if (can.isEmpty()) Bullet(stringResource(R.string.library_skills_nothing_beyond)) else can.forEach { Bullet(it) }
             SupportingText(stringResource(R.string.library_skills_else_asks))
         }
         if (review.dependencyIds.isNotEmpty()) {
-            Text(stringResource(R.string.library_skills_installs), style = LocusType.label)
+            Text(stringResource(R.string.library_skills_installs), style = LocusType.cardTitle)
             review.dependencyIds.forEach { Bullet(dependencyText(res, it, unpinned = it in review.unpinned)) }
         }
         review.noteData.filter { it != SkillNote.Undeclared }.forEach {
             Text(noteText(res, it), style = LocusType.supporting, color = Locus.colors.onCautionContainer)
         }
-        Text(stringResource(R.string.library_skills_from), style = LocusType.label)
+        Text(stringResource(R.string.library_skills_from), style = LocusType.cardTitle)
         review.source?.let { Detail(stringResource(R.string.library_skills_detail_imported_from), it) }
         review.declaredSource?.let { Detail(stringResource(R.string.library_skills_detail_published_at), it) }
         Detail(stringResource(R.string.library_skills_detail_version), review.version ?: stringResource(R.string.library_skills_version_none_given))
@@ -503,19 +311,6 @@ private fun Detail(label: String, value: String) {
         SupportingText(label)
         SelectionContainer { Text(value, style = if (value.startsWith("sha256:")) LocusType.code else LocusType.rowSupporting) }
     }
-}
-
-/** A skill's manifest in one line for Library's list, e.g. "Declares: files.read, linux · 2 hosts". */
-@Composable
-private fun manifestLine(skill: AgentHome.Skill): String {
-    val m = skill.manifest
-    if (!m.declared) return stringResource(R.string.library_skills_manifest_undeclared)
-    val parts = buildList {
-        add(if (m.capabilities.isEmpty()) stringResource(R.string.library_skills_manifest_no_tools) else m.capabilities.joinToString())
-        if (m.network.isNotEmpty()) add(if (m.network.size == 1) m.network.single() else pluralStringResource(R.plurals.library_skills_manifest_hosts, m.network.size, m.network.size))
-        if (!m.dependencies.isEmpty) add(pluralStringResource(R.plurals.library_skills_manifest_dependencies, m.dependencies.all().size, m.dependencies.all().size))
-    }
-    return stringResource(R.string.library_skills_manifest_declares, parts.joinToString(" · "))
 }
 
 /** "pdf-tools" → the first free of "pdf-tools-2", "pdf-tools-3", … */

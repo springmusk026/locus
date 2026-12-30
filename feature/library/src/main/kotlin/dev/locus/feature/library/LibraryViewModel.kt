@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.locus.core.data.mcp.McpTemplate
+import dev.locus.core.data.mcp.PendingTool
 import dev.locus.core.agent.home.Connector
 import dev.locus.core.data.connectors.ConnectionCheck
 import dev.locus.core.data.connectors.ConnectorTemplate
@@ -41,7 +42,7 @@ import javax.inject.Inject
 sealed interface SignInStatus {
     /** [label] is the server's name. */
     data class Working(val label: String) : SignInStatus
-    data class Failed(val message: UiText, val title: UiText = UiText.Res(R.string.library_connectors_sign_in_failed_title)) : SignInStatus
+    data class Failed(val message: UiText, val retry: () -> Unit) : SignInStatus
 }
 
 /** Where a skill import is: fetching, failed, waiting for the user's review, or saved as a draft. */
@@ -65,7 +66,7 @@ sealed interface SkillImportStatus {
 }
 
 /**
- * A service setup sheet's network state: a test running or its [result], an add running ([adding]),
+ * An add sheet's state, a service's or an MCP server's: a test running or its [result], an add running ([adding]),
  * failed ([error]) or done ([added], which closes the sheet).
  */
 data class ServiceSetup(
@@ -169,8 +170,17 @@ class LibraryViewModel @Inject constructor(private val repository: LibraryReposi
     /** MCP servers whose last tool listing stopped before the end, and why: said on the server's row. */
     val partToolLists: StateFlow<Map<String, dev.locus.core.data.mcp.McpListing.Partial>> get() = repository.partToolLists
 
-    /** Approves every waiting tool of connector [id]: new chats can use them. */
-    fun approveTools(id: String) = act(UiText.Res(R.string.library_error_approve_tools)) { repository.approveTools(id) }
+    /**
+     * Approves connector [id]'s waiting tools as they were [shown]: new chats can use them. When the server has listed
+     * others since, nothing is approved and the answer is what waits now, to be shown first.
+     */
+    fun approveTools(id: String, shown: List<PendingTool>): List<PendingTool>? {
+        fun newer() = pendingTools.value[id].orEmpty().takeIf { it.toSet() != shown.toSet() }
+        newer()?.let { return it }
+        // Asked again for each try: Try again after an error comes later.
+        act(UiText.Res(R.string.library_error_approve_tools)) { if (newer() == null) repository.approveTools(id, shown.map { it.name }.toSet()) }
+        return null
+    }
 
     private var toolsChecked = false
 
@@ -183,6 +193,15 @@ class LibraryViewModel @Inject constructor(private val repository: LibraryReposi
         toolsChecked = true
         viewModelScope.launch { ids.forEach { id -> runCatching { repository.checkTools(id) } } }
     }
+
+    /** Lists connector [id]'s tools once more, then [onDone]: the list itself says whether it's whole now. */
+    fun checkToolsAgain(id: String, onDone: () -> Unit) {
+        viewModelScope.launch {
+            runCatching { repository.checkTools(id) }
+            onDone()
+        }
+    }
+
     fun approveAgent(name: String) = act(UiText.Res(R.string.library_error_approve, name)) { repository.approveAgent(name) }
     fun rejectAgent(name: String) = act(UiText.Res(R.string.library_error_reject, name)) { repository.rejectAgent(name) }
     fun removeAgent(name: String) = act(UiText.Res(R.string.library_error_remove, name)) { repository.removeAgent(name) }
@@ -193,37 +212,24 @@ class LibraryViewModel @Inject constructor(private val repository: LibraryReposi
     fun confirmKey(id: String) = act(UiText.Res(R.string.library_error_confirm_key)) { repository.confirmConnectorKey(id) }
     /** [sentAs]: how [token] goes to the server, a bearer token or a named header or address parameter. */
     fun addMcpServer(name: String, url: String, token: String?, sentAs: Connector.Auth = Connector.Auth("bearer")) =
-        signingIn(name) { repository.addMcpServer(name, url, token, consent, sentAs) }
-    /** Adds a server from the catalogue; signing in, when it needs to, shows in the same banner. */
-    /** [useSavedKey]: copy the built-in integration's saved key (inside the vault; it never comes here). */
+        signingIn(name, inForm = true) { repository.addMcpServer(name, url, token, consent, sentAs) }
+
+    /** Adds a server from the catalogue, signing in when it needs to. [useSavedKey]: copy the built-in integration's saved key (inside the vault; it never comes here). */
     fun addMcpTemplate(template: McpTemplate, url: String, key: String?, env: List<Pair<String, String>>, useSavedKey: Boolean = false) {
         if (template.local == null && template.signIn && key.isNullOrBlank() && !useSavedKey) {
-            signingIn(template.name) { repository.addMcpTemplate(template, url, key, env, consent = consent) }
-            return
-        }
-        viewModelScope.launch {
-            try {
-                repository.addMcpTemplate(template, url, key, env, useSavedKey)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _signIn.value = SignInStatus.Failed(e.userText(UiText.Res(R.string.library_error_add_server_body)), title = UiText.Res(R.string.library_error_add_named, template.name))
-            }
+            signingIn(template.name, inForm = true) { repository.addMcpTemplate(template, url, key, env, consent = consent) }
+        } else {
+            adding(UiText.Res(R.string.library_error_add_server_body)) { repository.addMcpTemplate(template, url, key, env, useSavedKey) }
         }
     }
+
     /** Signs in to connector [id]; [name] is what the banner calls it. */
     fun signIn(id: String, name: String) = signingIn(name) { repository.signIn(id, consent) }
 
     /** Saves a local (Linux) MCP server; [env] pairs are variable name and secret value. Nothing starts yet. */
-    fun addLocalMcpServer(name: String, command: String, args: List<String>, env: List<Pair<String, String>>) = viewModelScope.launch {
-        try {
-            repository.addLocalMcpServer(name, command, args, env)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            _signIn.value = SignInStatus.Failed(e.userText(UiText.Res(R.string.library_error_add_server_body)), title = UiText.Res(R.string.library_error_add_server))
-        }
-    }
+    fun addLocalMcpServer(name: String, command: String, args: List<String>, env: List<Pair<String, String>>) =
+        adding(UiText.Res(R.string.library_error_add_server_body)) { repository.addLocalMcpServer(name, command, args, env) }
+
     /** Starts begun here, so Stop can cancel one that is still starting (the process is stopped too). */
     private val starts = mutableMapOf<String, kotlinx.coroutines.Job>()
 
@@ -286,7 +292,7 @@ class LibraryViewModel @Inject constructor(private val repository: LibraryReposi
         }
     }
 
-    private fun adding(block: suspend () -> Unit) {
+    private fun adding(unexplained: UiText = UiText.Res(R.string.library_service_add_failed_body), block: suspend () -> Unit) {
         setupJob?.cancel()
         setupJob = viewModelScope.launch {
             _setup.value = _setup.value.copy(adding = true, error = null)
@@ -296,7 +302,7 @@ class LibraryViewModel @Inject constructor(private val repository: LibraryReposi
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val error = e.userText(UiText.Res(R.string.library_service_add_failed_body))
+                val error = e.userText(unexplained)
                 _setup.value = _setup.value.copy(adding = false, error = error)
             }
         }
@@ -316,16 +322,22 @@ class LibraryViewModel @Inject constructor(private val repository: LibraryReposi
     fun cancelSignIn() {
         signInJob?.cancel()
         _signIn.value = null
+        if (_setup.value.adding) resetServiceSetup()
     }
 
-    private fun signingIn(label: String, block: suspend () -> Unit) {
+    /** [inForm]: an add sheet waits for this one, and is told how it ended ([serviceSetup]); once it's closed the page is. */
+    private fun signingIn(label: String, inForm: Boolean = false, block: suspend () -> Unit) {
         signInJob?.cancel()
         signInJob = viewModelScope.launch {
             _signIn.value = SignInStatus.Working(label)
+            if (inForm) _setup.value = ServiceSetup(adding = true)
             val result = runCatching { block() }
             // Cancelled, or another sign-in took its place: the banner is no longer this one's, whatever it ended with.
             if (!isActive || result.exceptionOrNull() is CancellationException) return@launch
-            _signIn.value = result.fold(onSuccess = { null }, onFailure = { SignInStatus.Failed(it.userText(UiText.Res(R.string.library_connectors_sign_in_failed))) })
+            val problem = result.exceptionOrNull()?.userText(UiText.Res(R.string.library_connectors_sign_in_failed))
+            val formOpen = inForm && _setup.value.adding
+            if (formOpen) _setup.value = ServiceSetup(error = problem, added = problem == null)
+            _signIn.value = problem?.takeUnless { formOpen }?.let { SignInStatus.Failed(it, retry = { signingIn(label, block = block) }) }
         }
     }
 

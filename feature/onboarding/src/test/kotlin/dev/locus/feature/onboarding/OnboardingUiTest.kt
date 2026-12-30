@@ -7,6 +7,10 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -132,9 +136,47 @@ class OnboardingUiTest {
         scenario!!.onActivity { model.go(Step.Connectors) }
         compose.waitForIdle()
         compose.onNodeWithText(warning, substring = true).assertDoesNotExist()
+        // The server's form opens from its row, so the step isn't a page of fields.
+        compose.onNodeWithText("MCP server").performScrollTo().performClick()
         compose.onNodeWithText("Server URL", substring = true).performScrollTo().performTextInput("http://mcp.example.com/mcp")
         compose.waitForIdle()
         compose.onNodeWithText(warning, substring = true).assertExists()
+    }
+
+    @Test
+    fun `the consent is never ticked for the person, and Continue waits for it`() {
+        val privacy = vm(Step.Privacy)
+        show(privacy) { OnboardingRoute(onFinish = {}, onExit = {}, viewModel = privacy) }
+        compose.onNodeWithText("Continue").assertIsNotEnabled()
+        compose.onNodeWithText("I understand", substring = true).assertIsOff().performClick().assertIsOn()
+        compose.onNodeWithText("Continue").assertIsEnabled().performClick()
+        compose.waitForIdle()
+        assertEquals(Step.Provider, privacy.step)
+    }
+
+    @Test
+    fun `the profile in effect stays on the privacy page with what it means, and Change shows them all with the legend`() {
+        val privacy = vm(Step.Privacy)
+        show(privacy) { OnboardingRoute(onFinish = {}, onExit = {}, viewModel = privacy) }
+        compose.onNodeWithText("Balanced").assertExists()
+        compose.onNodeWithText("Asks before it writes files, runs commands or sends anything").assertExists()
+        compose.onNodeWithText("Change").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("sending anything ask first", substring = true).assertExists()
+        listOf("Careful", "Autonomous", "Never runs.").forEach { compose.onNodeWithText(it).assertExists() }
+        compose.onNodeWithText("Careful").performScrollTo().performClick()
+        assertEquals(PermissionProfile.Careful, privacy.profile)
+    }
+
+    @Test
+    fun `without a model setup ends with the one thing left, not with ready`() {
+        val done = vm(Step.Done)
+        show(done) { OnboardingRoute(onFinish = {}, onExit = {}, viewModel = done) }
+        compose.onNodeWithText("is ready", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("One thing left: a model").assertExists()
+        compose.onNodeWithText("Choose a model").performClick()
+        compose.waitForIdle()
+        assertEquals(Step.Provider, done.step)
     }
 
     @Test

@@ -576,7 +576,7 @@
     <string name="ui_prompt_starters">浏览入门提示词</string>
     <string name="ui_starter_title">入门提示词</string>
     <string name="ui_starter_subtitle">按你的需求准备好的提示词。可以添加一条，也可以添加整组。</string>
-    <string name="ui_starter_note">添加的提示词归你所有：在消息框中输入 / 即可使用，也可以在“资料库 → 技能 → 提示词”中编辑或删除。</string>
+    <string name="ui_starter_note">添加的提示词归你所有：在消息框中输入 / 即可使用，也可以在“资料库 → 提示词”中编辑或删除。</string>
     <string name="ui_starter_add">添加</string>
     <string name="ui_starter_added">已添加“%1$s”</string>
     <plurals name="ui_starter_add_all">

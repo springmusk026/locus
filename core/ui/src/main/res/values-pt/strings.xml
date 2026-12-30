@@ -594,7 +594,7 @@
     <string name="ui_prompt_starters">Ver prompts iniciais</string>
     <string name="ui_starter_title">Prompts iniciais</string>
     <string name="ui_starter_subtitle">Prompts prontos para o que você faz. Adicione um ou um grupo inteiro.</string>
-    <string name="ui_starter_note">Os prompts adicionados são seus: aparecem quando você digita / na caixa de mensagem, e você pode editá-los ou removê-los em Biblioteca → Habilidades → Prompts.</string>
+    <string name="ui_starter_note">Os prompts adicionados são seus: aparecem quando você digita / na caixa de mensagem, e você pode editá-los ou removê-los em Biblioteca → Prompts.</string>
     <string name="ui_starter_add">Adicionar</string>
     <string name="ui_starter_added">%1$s foi adicionado</string>
     <plurals name="ui_starter_add_all">

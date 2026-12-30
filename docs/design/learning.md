@@ -97,7 +97,7 @@ This line is part of the base prompt, so it reaches only new chats.
 - Helpers never get the snapshot, so they never see the profile.
 - The snapshot is built once, when a chat is created, and stored with the chat. **A save never changes an existing chat's system prompt.** That is the prompt-cache invariant, and a test pins it.
 
-**Library → Memory → About you.** The section sits at the top of the Memory tab and has:
+**Library → Memory → About you.** The section sits at the top of the Memory tab. In the joined look (chosen by the owner from pictures, 2026-12-30) it is one joined list; a line, a note and a lesson each open their own sheet instead of unfolding in the list, and a waiting lesson is the filled surface above it. It has:
 - the lines, each with who saved it. Opening a line shows:
   - the date;
   - a link to its chat;

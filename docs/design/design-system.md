@@ -230,7 +230,7 @@ The joined look, chosen by the owner from pictures, 2026-12-30. Screens move to 
 | `JoinedButtons` | Two answers to one question | An outlined and a filled button side by side, `LocusSplitButton` | `JoinedButtons(quiet = ButtonSpec("Deny", …), main = ButtonSpec("Allow", …))`; `stack = false` keeps both in one row at 200% |
 | `MainButton` | The main action, 56dp | A stretched `Button` | `MainButton(label, onClick, Modifier.fillMaxWidth())`; `tonal = true` when it's always there |
 | `ChoiceRow` | One of two to four short choices | `Segmented` | `ChoiceRow("Theme", choices, selected, onSelect)`; `tone = Tone.Caution` on a request |
-| `JoinedBar` | Home's doors | Home's five tiles | `JoinedBar(listOf(JoinedDoor(label, icon, description, attention) { … }))` |
+| `JoinedBar` | Home's doors; with `selected`, the tabs of one page (Library's kinds) | Home's five tiles, a row of tabs | `JoinedBar(listOf(JoinedDoor(label, icon, description, attention) { … }))`; tabs add `selected = 1, label = "Show"` |
 | Large page title | An app page's name, which folds into the bar on scroll | `LocusTopBar` on the app's own pages | `LocusScreen(…, largeTitle = true)`, `LocusListScreen(…, largeTitle = true)` |
 | `rememberSteadyListState` | A list whose rows change places by themselves (a task that starts to run) stays at its top, or keeps the other rows where they are | `rememberLazyListState` there, which follows the first row | `LocusListScreen(…, listState = rememberSteadyListState(keys))`, `keys` being the items' keys from the top |
 | Large heading | The name of a joined list | The small `SectionLabel` | `SectionLabel(text, large = true)`, `LocusSection(…, large = true)`, `locusSection(…, large = true)` |

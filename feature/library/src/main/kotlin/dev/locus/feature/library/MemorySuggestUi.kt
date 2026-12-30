@@ -1,5 +1,6 @@
 package dev.locus.feature.library
 
+import dev.locus.core.designsystem.ChoiceRow
 import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.shownChatTitle
 import androidx.compose.foundation.layout.Arrangement
@@ -8,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -33,13 +33,9 @@ import dev.locus.core.data.repository.SuggestPeriod
 import dev.locus.core.data.repository.SuggestScope
 import dev.locus.core.data.repository.TidyAvailability
 import dev.locus.core.data.repository.TidyFailure
-import dev.locus.core.designsystem.Banner
-import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.ChipRow
 import dev.locus.core.designsystem.ChipVariant
-import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.InlineSpinner
-import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusIcons
@@ -47,13 +43,10 @@ import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
-import dev.locus.core.designsystem.Segmented
-import dev.locus.core.designsystem.SettingsLink
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.model.ChatImportSource
-import dev.locus.core.model.SettingsDestination
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -219,18 +212,8 @@ class MemorySuggestViewModel @Inject constructor(private val suggest: MemorySugg
     }
 }
 
-/** The entry in Library → Memory, shown only when there are imported chats. */
-@Composable
-internal fun MemorySuggestEntry(modifier: Modifier = Modifier, viewModel: MemorySuggestViewModel = hiltViewModel()) {
-    val availability by viewModel.availability.collectAsStateWithLifecycle()
-    val counts by viewModel.counts.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { viewModel.refresh() }
-    val total = counts?.values?.sum() ?: 0
-    if (total > 0) MemorySuggestRow(total, availability, onStart = viewModel::open, modifier = modifier)
-}
-
 /**
- * The sheet [MemorySuggestEntry] opens, and what saving said. Outside the list, which changes when the first note is
+ * The sheet [MemoryOffers] opens, and what saving said. Outside the list, which changes when the first note is
  * saved. [openNow] opens the sheet once (after an import, from its outcome), when the helper model can run.
  */
 @Composable
@@ -276,33 +259,10 @@ private fun suggestSavedMessage(result: MemoryTidy.Applied): String {
     return stringResource(R.string.library_tidy_applied_skipped, saved, pluralStringResource(R.plurals.library_suggest_skipped, result.skipped.size, result.skipped.size))
 }
 
-/** "Suggest memories from imported chats": on tap; without a usable helper model it says why and links to the fix. */
+/** "Suggest memories from imported chats": on tap, a few helper-model requests and the same review (docs/design/import-chats.md). */
 @Composable
-internal fun MemorySuggestRow(chats: Int, availability: TidyAvailability?, onStart: () -> Unit, modifier: Modifier = Modifier) {
-    val n = count(chats)
-    Column(modifier.fillMaxWidth().padding(bottom = Spacing.sm)) {
-        CardGroup {
-            ListRow(
-                title = stringResource(R.string.library_suggest_title),
-                subtitle = when (availability) {
-                    TidyAvailability.NO_MODEL -> stringResource(R.string.library_tidy_no_model)
-                    TidyAvailability.HELPER_UNAVAILABLE -> stringResource(R.string.library_tidy_helper_unavailable)
-                    else -> pluralStringResource(R.plurals.library_suggest_subtitle, chats, n)
-                },
-                titleMaxLines = 3,
-                subtitleMaxLines = 4,
-                onClick = onStart,
-                enabled = availability == TidyAvailability.READY,
-                leading = { IconTile(LocusIcons.Chats) },
-            )
-        }
-        when (availability) {
-            TidyAvailability.NO_MODEL -> SettingsLink(SettingsDestination.Models, Modifier.padding(start = Spacing.lg, top = Spacing.xs))
-            TidyAvailability.HELPER_UNAVAILABLE -> SettingsLink(SettingsDestination.Extras, Modifier.padding(start = Spacing.lg, top = Spacing.xs))
-            else -> Unit
-        }
-    }
-}
+internal fun MemorySuggestRow(chats: Int, availability: TidyAvailability?, onStart: () -> Unit) =
+    MemoryOffer(stringResource(R.string.library_suggest_title), pluralStringResource(R.plurals.library_suggest_subtitle, chats, count(chats)), LocusIcons.Chats, availability, onStart)
 
 /** The whole flow in one sheet: choose the chats and see the estimate, the requests, the review. */
 @Composable
@@ -345,7 +305,8 @@ internal fun MemorySuggestSheet(
                     modifier = Modifier.padding(start = Spacing.md),
                 )
             }
-            is SuggestUiState.Failed -> Banner(
+            is SuggestUiState.Failed -> SheetFailure(
+                stringResource(R.string.library_suggest_failed_title),
                 stringResource(
                     when (state.reason) {
                         TidyFailure.UNAVAILABLE -> R.string.library_tidy_failed_unavailable
@@ -355,11 +316,8 @@ internal fun MemorySuggestSheet(
                         TidyFailure.ERROR -> R.string.library_tidy_failed_error
                     },
                 ),
-                Tone.Critical,
-                title = stringResource(R.string.library_suggest_failed_title),
-            ) {
-                if (state.reason != TidyFailure.NOTHING) TextButton(onClick = onRetry) { Text(stringResource(R.string.library_action_try_again)) }
-            }
+                onRetry = onRetry.takeIf { state.reason != TidyFailure.NOTHING },
+            )
             is SuggestUiState.Review -> {
                 TidyReview(
                     state.review,
@@ -385,7 +343,7 @@ internal fun MemorySuggestSheet(
 private fun SuggestScopePicker(state: SuggestUiState.Choosing, onScope: (SuggestScope) -> Unit) {
     val scope = state.scope
     if (state.counts.size > 1) {
-        SectionLabel(stringResource(R.string.library_suggest_from_label))
+        SectionLabel(stringResource(R.string.library_suggest_from_label), large = true)
         ChipRow {
             LocusChip(
                 stringResource(R.string.library_suggest_source_chip, stringResource(R.string.library_suggest_source_all), count(state.counts.values.sum())),
@@ -403,9 +361,10 @@ private fun SuggestScopePicker(state: SuggestUiState.Choosing, onScope: (Suggest
             }
         }
     }
-    SectionLabel(stringResource(R.string.library_suggest_period_label))
+    SectionLabel(stringResource(R.string.library_suggest_period_label), large = true)
     val periods = SuggestPeriod.entries
-    Segmented(
+    ChoiceRow(
+        stringResource(R.string.library_suggest_period_label),
         periods.map { p ->
             stringResource(
                 when (p) {
@@ -417,9 +376,8 @@ private fun SuggestScopePicker(state: SuggestUiState.Choosing, onScope: (Suggest
         },
         selected = periods.indexOf(scope.period),
         onSelect = { onScope(scope.copy(period = periods[it])) },
-        modifier = Modifier.fillMaxWidth(),
     )
-    SectionLabel(stringResource(R.string.library_suggest_estimate_label))
+    SectionLabel(stringResource(R.string.library_suggest_estimate_label), large = true)
     SuggestEstimate(state.plan)
     SectionNote(stringResource(R.string.library_suggest_outside_note), Modifier.padding(top = Spacing.sm))
 }

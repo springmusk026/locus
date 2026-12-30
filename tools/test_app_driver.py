@@ -3,6 +3,7 @@ emulator. Run: python3 -m unittest discover -s tools -p 'test_*.py'"""
 
 import argparse
 import contextlib
+import inspect
 import io
 import json
 import os
@@ -202,6 +203,24 @@ class ScreensTest(unittest.TestCase):
         for screen in release_screens_test.every(release_screens_test.SCREENS):
             self.assertEqual(bool(screen.inside), bool(screen.title), screen.tap)
 
+    def test_library_and_setup_are_checked_with_the_same_labels_in_the_unit_tests(self):
+        """Those find each label on the real screens in the emulator's window, so a changed text fails there first."""
+        def unit_test(module, name):
+            return read("feature", module, "src", "test", "kotlin", "dev", "locus", "feature", module, f"{name}.kt")
+
+        library, setup = unit_test("library", "LibraryOnTheEmulatorTest"), unit_test("onboarding", "SetupOnTheEmulatorTest")
+        kinds = next(s for s in release_screens_test.SCREENS if s.route == "LibraryRoute")
+        self.assertIn(f'"{kinds.text}"', library)
+        for kind in kinds.inside:
+            self.assertIn(f'"{kind.tap}" to "{kind.text}"', library)
+        for label in (update_test.NOTE, update_test.NOTE_TEXT):
+            self.assertIn(label, library)
+        labels = re.findall(r'phone\.(?:tap|wait)\("([^"]+)"', inspect.getsource(app_driver.set_up))
+        self.assertGreater(len(labels), 6)
+        persona = next(s for s in release_screens_test.every(release_screens_test.SCREENS) if s.route == "PersonaRoute")
+        for label in (*labels, persona.text):
+            self.assertIn(f'"{label}"', setup)
+
     def test_the_list_asks_for_every_screen(self):
         screens = len(list(release_screens_test.every(release_screens_test.SCREENS)))
         self.assertEqual(screens, CHECKS["release-opens-every-screen"]["min_tests"])
@@ -282,9 +301,9 @@ class TourTest(unittest.TestCase):
 
 class ListTest(unittest.TestCase):
     def test_the_counts_are_read_from_what_the_scripts_print(self):
-        for check, line in (("update-lane", "The update kept everything: 8 things checked."), ("release-opens-every-screen", "40 screens opened.")):
-            self.assertEqual([line.split()[4] if check == "update-lane" else "40"], re.findall(CHECKS[check]["count"]["output"], f"x\n{line}\ny"))
-            self.assertEqual([], re.findall(CHECKS[check]["count"]["output"], "7 of 40 screens opened. Problems:"))
+        for check, line in (("update-lane", "The update kept everything: 8 things checked."), ("release-opens-every-screen", "41 screens opened.")):
+            self.assertEqual([line.split()[4] if check == "update-lane" else "41"], re.findall(CHECKS[check]["count"]["output"], f"x\n{line}\ny"))
+            self.assertEqual([], re.findall(CHECKS[check]["count"]["output"], "7 of 41 screens opened. Problems:"))
 
     def test_the_real_key_is_never_named(self):
         for path in ("tools/release_apks.sh", ".github/workflows/update-test.yml"):

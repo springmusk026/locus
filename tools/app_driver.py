@@ -26,6 +26,7 @@ ACTIVITY = f"{PACKAGE}/.MainActivity"
 KEY = "sk-fake-update-test-4821"
 MODEL = "update-test-model"
 HOME = "^Insights: "
+CHAT = "^Message Locus$"  # the empty message box
 OFFLINE = ("adb: device offline", "error: device offline")
 
 
@@ -271,6 +272,7 @@ def set_up(phone, model):
     phone.save_screen("model-filled-in")
     phone.tap("^Save and use$", 60, scroll=True)
     phone.tap("^Quick start$", 60)
+    phone.wait(f"{HOME}|{CHAT}", 60)  # home up to 0.6, a chat since: done, so what comes next doesn't meet setup's end
 
 
 def send(phone, message, new=True):

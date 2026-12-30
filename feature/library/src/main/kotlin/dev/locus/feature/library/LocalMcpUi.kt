@@ -1,5 +1,8 @@
 package dev.locus.feature.library
 
+import dev.locus.core.designsystem.CodeSurface
+import dev.locus.core.designsystem.JoinedList
+import dev.locus.core.designsystem.MainButton
 import android.content.res.Resources
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
@@ -10,11 +13,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,8 +34,6 @@ import dev.locus.core.data.backup.LeftOutOfBackup
 import dev.locus.core.data.mcp.LocalMcpHealth
 import dev.locus.core.data.repository.ConnectorEntry
 import dev.locus.core.designsystem.PasswordField
-import dev.locus.core.designsystem.Banner
-import dev.locus.core.designsystem.ExpandableRow
 import dev.locus.core.designsystem.FixWithAgentButton
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusIcons
@@ -48,7 +46,6 @@ import dev.locus.core.designsystem.Sizes
 import dev.locus.core.agent.home.Connector
 import dev.locus.core.data.mcp.LocalLaunch
 import dev.locus.core.model.FixRequest
-import dev.locus.core.ui.descriptionText
 import dev.locus.core.ui.displayName
 
 /**
@@ -148,9 +145,9 @@ internal fun rememberLocalMcpForm(): LocalMcpForm {
 @Composable
 internal fun ColumnScope.LocalMcpFields(form: LocalMcpForm, linuxInstalled: Boolean, onExample: (LocalMcpExample) -> Unit) {
     if (!linuxInstalled) {
-        Banner(
+        Notice(
             stringResource(R.string.library_localmcp_linux_missing_body, stringResource(dev.locus.core.linux.R.string.linux_install_path)),
-            Tone.Caution,
+            Tone.Neutral,
             title = stringResource(R.string.library_localmcp_linux_missing_title),
         )
     }
@@ -196,84 +193,42 @@ internal fun ColumnScope.LocalMcpFields(form: LocalMcpForm, linuxInstalled: Bool
     }
 }
 
-/** A local MCP server in Library → Connectors: what it runs, its secrets, and its health. */
+/** A local MCP server's details: how it is, what it runs, its keys, then Start, Stop, Try again and Remove. */
 @Composable
-internal fun LocalMcpRow(
-    entry: ConnectorEntry,
-    onAddSecret: (String) -> Unit,
-    onStart: () -> Unit,
-    onStop: () -> Unit,
-    onApprove: () -> Unit,
-    onReject: () -> Unit,
-    onRemove: () -> Unit,
-    /** Tools waiting for the user's approval: new to Locus, or changed since approved (docs/design/mcp-connectors.md, "Tool pinning"). */
-    toolChanges: List<dev.locus.core.data.mcp.PendingTool> = emptyList(),
-    onReviewTools: () -> Unit = {},
-    /** How the server's last tool listing stopped before the end of the list; null when it didn't. */
-    partList: dev.locus.core.data.mcp.McpListing.Partial? = null,
-) {
+internal fun ColumnScope.LocalServerDetails(entry: ConnectorEntry, onAddSecret: (String) -> Unit, onStart: () -> Unit, onStop: () -> Unit, onRemove: () -> Unit, onAddAgain: () -> Unit = {}) {
     val c = entry.connector
     val local = c.local ?: return
     val health = entry.health
-    val (badge, tone) = when {
-        entry.draft -> stringResource(R.string.library_badge_needs_review) to Tone.Caution
-        toolChanges.isNotEmpty() -> toolChangesBadge(toolChanges) to Tone.Caution
-        !entry.hasSecret -> stringResource(R.string.library_connectors_badge_needs_key) to Tone.Caution
-        health is LocalMcpHealth.Running -> stringResource(R.string.library_localmcp_badge_running) to Tone.Live
-        health is LocalMcpHealth.Starting -> stringResource(R.string.library_localmcp_badge_starting) to Tone.Brand
-        health is LocalMcpHealth.Failed -> stringResource(R.string.library_localmcp_badge_failed) to Tone.Critical
-        else -> stringResource(R.string.library_localmcp_badge_stopped) to Tone.Neutral
+    if (!entry.draft) HealthNote(health, onRetry = onStart.takeIf { entry.hasSecret })
+    SupportingText(stringResource(if (entry.draft) R.string.library_localmcp_command_draft else R.string.library_localmcp_command_active))
+    CodeSurface(Modifier.fillMaxWidth()) {
+        Text((listOf(local.command) + local.args.map { "'$it'" }).joinToString(" "), Modifier.padding(Spacing.md), style = LocusType.code)
     }
-    ExpandableRow(
-        title = c.displayName(LocalResources.current),
-        subtitle = stringResource(R.string.library_localmcp_subtitle),
-        leading = { ConnectorTile(c) },
-        badge = badge,
-        badgeTone = tone,
-        startExpanded = entry.draft || toolChanges.isNotEmpty(),
-        expandKey = if (entry.draft) "draft" else if (toolChanges.isNotEmpty()) "tools" else "active",
-    ) {
-        if (toolChanges.isNotEmpty()) ToolChangesBanner(toolChanges, onReview = onReviewTools)
-        partList?.let { PartToolListBanner(it) }
-        Text(c.descriptionText(LocalResources.current), style = LocusType.rowSupporting)
-        SupportingText(
-            stringResource(if (entry.draft) R.string.library_localmcp_command_draft else R.string.library_localmcp_command_active),
-        )
-        Text((listOf(local.command) + local.args.map { "'$it'" }).joinToString(" "), style = LocusType.code)
-        // A backup without keys left part of it out (docs/design/backup.md): said the way a missing key is.
-        if (LeftOutOfBackup.inCommand(local)) Text(stringResource(R.string.library_localmcp_backup_missing), style = LocusType.supporting, color = Locus.colors.onCautionContainer)
-        local.env.forEach { e ->
-            val missing = e.secret in entry.missingSecrets
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // The variable the server reads, and whether its key is saved; the vault's own id stays out of sight.
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
-                    Text(e.name, style = LocusType.code)
-                    if (missing) Text(stringResource(R.string.library_localmcp_key_missing), style = LocusType.supporting, color = Locus.colors.onCautionContainer)
-                    else SupportingText(stringResource(R.string.library_localmcp_key_saved))
-                }
-                TextButton(onClick = { onAddSecret(e.secret) }) { Text(stringResource(if (missing) R.string.library_action_add else R.string.library_action_replace)) }
-            }
-        }
-        if (!entry.draft) HealthNote(health)
-        // Actions wrap to a second line at a large font instead of running off the card.
-        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-        androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.End), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            if (entry.draft) {
-                OutlinedButton(onClick = onReject) { Text(stringResource(R.string.library_action_reject)) }
-                Button(onClick = onApprove) { Text(stringResource(R.string.library_action_approve)) }
-            } else {
-                when (health) {
-                    // Stopping while it starts cancels the start (or stops it as soon as a chat's start finishes).
-                    is LocalMcpHealth.Running, LocalMcpHealth.Starting -> TextButton(onClick = onStop) { Text(stringResource(R.string.library_localmcp_stop)) }
-                    else -> {
-                        if (health is LocalMcpHealth.Failed) McpFixButton(c, local, health)
-                        TextButton(onClick = onStart, enabled = entry.hasSecret) { Text(stringResource(if (health is LocalMcpHealth.Failed) R.string.library_action_try_again else R.string.library_localmcp_start)) }
-                    }
-                }
-                TextButton(onClick = onRemove) { Text(stringResource(R.string.library_action_remove), color = Locus.colors.critical) }
-            }
-        }
+    // A backup without keys left part of it out (docs/design/backup.md): said the way a missing key is.
+    if (LeftOutOfBackup.inCommand(local)) Notice(stringResource(R.string.library_localmcp_backup_missing), Tone.Caution) {
+        MainButton(stringResource(R.string.library_connectors_add_mcp), onAddAgain, Modifier.fillMaxWidth().padding(top = Spacing.sm))
     }
+    if (local.env.isNotEmpty()) JoinedList { local.env.forEach { e -> piece { VariableRow(e, missing = e.secret in entry.missingSecrets, onAddSecret) } } }
+    if (entry.draft) return
+    // Stopping while it starts cancels the start (or stops it as soon as a chat's start finishes).
+    val stoppable = health is LocalMcpHealth.Running || health == LocalMcpHealth.Starting
+    SheetActions(onRemove) {
+        if (health is LocalMcpHealth.Failed) McpFixButton(c, local, health)
+        else TextButton(onClick = if (stoppable) onStop else onStart, enabled = stoppable || entry.hasSecret) { Text(stringResource(if (stoppable) R.string.library_localmcp_stop else R.string.library_localmcp_start)) }
+    }
+}
+
+/** A variable the server reads, and whether its key is saved; the vault's own id stays out of sight. */
+@Composable
+private fun VariableRow(variable: Connector.EnvVar, missing: Boolean, onAddSecret: (String) -> Unit) = Row(
+    Modifier.fillMaxWidth().padding(start = Spacing.lg, end = Spacing.sm, top = Spacing.sm, bottom = Spacing.sm), verticalAlignment = Alignment.CenterVertically,
+) {
+    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
+        Text(variable.name, style = LocusType.code)
+        if (missing) Text(stringResource(R.string.library_localmcp_key_missing), style = LocusType.supporting, color = Locus.colors.onCautionContainer)
+        else SupportingText(stringResource(R.string.library_localmcp_key_saved))
+    }
+    TextButton(onClick = { onAddSecret(variable.secret) }) { Text(stringResource(if (missing) R.string.library_action_add else R.string.library_action_replace)) }
 }
 
 /**
@@ -298,27 +253,25 @@ private fun McpFixButton(c: Connector, local: Connector.Local, health: LocalMcpH
     FixWithAgentButton(FixRequest.Kind.MCP_SERVER, { mcpFixRequest(name, what, local, health) })
 }
 
+/** How the server is; for one that didn't start, why and the end of what it printed. */
 @Composable
-private fun HealthNote(health: LocalMcpHealth?) {
+private fun HealthNote(health: LocalMcpHealth?, onRetry: (() -> Unit)?) {
     when (health) {
-        is LocalMcpHealth.Running -> Text(
-            stringResource(R.string.library_localmcp_health_running),
-            style = LocusType.supporting,
-        )
-        LocalMcpHealth.Starting -> Text(stringResource(R.string.library_localmcp_health_starting), style = LocusType.supporting)
-        is LocalMcpHealth.Failed -> {
-            Text(stringResource(R.string.library_localmcp_health_failed, health.reason), style = LocusType.supporting, color = Locus.colors.critical)
+        is LocalMcpHealth.Running -> SupportingText(stringResource(R.string.library_localmcp_health_running))
+        LocalMcpHealth.Starting -> SupportingText(stringResource(R.string.library_localmcp_health_starting))
+        is LocalMcpHealth.Failed -> Notice(health.reason.replaceFirstChar { it.uppercase() }, Tone.Critical, title = stringResource(R.string.library_localmcp_failed_label)) {
             if (health.stderrTail.isNotBlank()) {
-                SupportingText(stringResource(R.string.library_localmcp_health_stderr))
-                Text(health.stderrTail.takeLast(1_200), style = LocusType.code, modifier = Modifier.padding(start = Spacing.xs))
+                SupportingText(stringResource(R.string.library_localmcp_health_stderr), modifier = Modifier.padding(top = Spacing.sm))
+                Text(health.stderrTail.takeLast(STDERR_SHOWN), style = LocusType.code)
             }
+            if (onRetry != null) MainButton(stringResource(R.string.library_action_try_again), onRetry, Modifier.fillMaxWidth().padding(top = Spacing.sm))
         }
         is LocalMcpHealth.Stopped, null -> {
             val reason = (health as? LocalMcpHealth.Stopped)?.reason
-            SupportingText(
-                if (reason != null) stringResource(R.string.library_localmcp_health_stopped_reason, reason)
-                else stringResource(R.string.library_localmcp_health_stopped),
-            )
+            SupportingText(if (reason != null) stringResource(R.string.library_localmcp_health_stopped_reason, reason) else stringResource(R.string.library_localmcp_health_stopped))
         }
     }
 }
+
+/** Of the server's last output, enough for its error; "Fix with …" gets all Locus kept. */
+private const val STDERR_SHOWN = 1_200
