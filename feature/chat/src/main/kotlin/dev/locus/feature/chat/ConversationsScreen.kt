@@ -1,8 +1,5 @@
 package dev.locus.feature.chat
 
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.runtime.SideEffect
 import dev.locus.core.designsystem.LocusScreen
 import dev.locus.core.designsystem.PredictivePages
 import dev.locus.core.designsystem.SheetFor
@@ -75,7 +72,6 @@ import dev.locus.core.designsystem.ChipVariant
 import dev.locus.core.designsystem.EmptyState
 import dev.locus.core.designsystem.FileTypeIcon
 import dev.locus.core.designsystem.IconSize
-import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.BottomDock
 import dev.locus.core.designsystem.FloatingLayer
@@ -103,6 +99,7 @@ import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.color
 import dev.locus.core.designsystem.entrance
 import dev.locus.core.designsystem.relativeTime
+import dev.locus.core.designsystem.rememberSteadyListState
 import dev.locus.core.model.Role
 import dev.locus.core.ui.providerName
 import java.time.Instant
@@ -380,7 +377,7 @@ internal fun ConversationRow.shownTitle(): String = if (redacted) stringResource
 private fun ChatLeading(row: ConversationRow) {
     val agent = row.agent
     when {
-        row.locked -> IconTile(LocusIcons.Lock, size = IconSize.tile, contentDescription = stringResource(R.string.chat_lock_locked_description))
+        row.locked -> ShapedIcon(LocusIcons.Lock, size = IconSize.tile, contentDescription = stringResource(R.string.chat_lock_locked_description))
         // A coding agent's chat: its logo where a Locus chat shows its provider (docs/design/unified-agent-chats.md).
         agent != null -> dev.locus.feature.chat.agents.AgentLogo(agent.id, size = IconSize.tile)
         else -> ProviderBadge(row.providerName, row.providerUrl, row.onDevice, size = IconSize.tile, model = row.model)
@@ -599,7 +596,11 @@ private fun HomeList(
     val offer = homeOffer(state, offerBackup, waiting = needsYou.asksUser() || waitingChats.isNotEmpty())
     LazyColumn(
         Modifier.fillMaxSize(),
-        state = rememberHomeListState(above = listOf(!state.hasProvider, remoteModeUntil != null, waitingChats.isNotEmpty(), asks, tiles.isNotEmpty())),
+        // A card that comes in at the top while the user is there isn't out of sight, and nothing moves for someone reading further down.
+        state = rememberSteadyListState(
+            listOfNotNull("connect".takeIf { !state.hasProvider }, "remote-mode".takeIf { remoteModeUntil != null }, "needs-you-label".takeIf { needsYou.asks > 1 }) +
+                asks + listOfNotNull("needs-you-end".takeIf { asks.isNotEmpty() }, "waiting".takeIf { waitingChats.isNotEmpty() }, "tiles".takeIf { tiles.isNotEmpty() }, "launcher"),
+        ),
         contentPadding = PaddingValues(
             start = Spacing.lg,
             end = Spacing.lg,
@@ -650,23 +651,6 @@ private fun HomeList(
         // With no model yet, the connect card is the whole first-run page: starters and "ask anything" need one.
         if (state.rows.isEmpty() && state.hasProvider) emptyHomeItems(state.offerImport, actions, onStarters)
     }
-}
-
-/**
- * Home's scroll place. A list keeps to the item it shows first, so at the top a card that comes in [above] the launcher would
- * be out of sight, and the list one item down once it's gone. When what is [above] changes, a list at its top stays there.
- */
-@Composable
-private fun rememberHomeListState(above: List<Any>): LazyListState {
-    val list = rememberLazyListState()
-    val seen = remember { arrayOf(above) }
-    // After composing and before the list is laid out, so the change never shows out of place.
-    SideEffect {
-        val atTop = list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0
-        if (seen[0] != above && atTop && !list.isScrollInProgress) list.requestScrollToItem(0)
-        seen[0] = above
-    }
-    return list
 }
 
 /** "Connect a model": straight to Settings → Models, where providers are added; back returns here. Stays until one is. */

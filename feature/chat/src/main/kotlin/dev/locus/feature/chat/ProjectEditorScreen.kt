@@ -226,7 +226,7 @@ fun ProjectEditorRoute(
                                 title = accent.name.replace('_', ' '),
                                 // What applies here in words; each tool is named when the group opens.
                                 subtitle = toolGroupSummary(rows),
-                                icon = accentFor(rows.first().name).second,
+                                leading = { ShapedIcon(accentFor(rows.first().name).second) },
                                 badge = if (changed > 0) pluralStringResource(R.plurals.chat_projecteditor_set, changed, changed) else null,
                                 badgeTone = Tone.Brand,
                             ) {
