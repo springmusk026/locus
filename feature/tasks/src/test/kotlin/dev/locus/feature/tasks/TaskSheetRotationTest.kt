@@ -60,4 +60,14 @@ class TaskSheetRotationTest {
         assertTrue(before.shows(event), before.texts.toString())
         assertTrue(after.shows(event), after.texts.toString())
     }
+
+    @Test
+    fun `an opened task and the question before deleting it survive a rotation`() {
+        val g = TestGraph(scope)
+        runBlocking { g.tasks.create("Weather", "Will it rain?", 360) }
+        val vm = main.own(TasksViewModel(g.tasks, g.settingsRepository, g.secretResolver, FakeCalendarReader(), g.reminders, g.io))
+        runBlocking { withTimeout(10_000) { vm.uiState.first { it is TasksUiState.Ready && it.tasks.isNotEmpty() } } }
+        val (before, after) = recreateAfter(listOf(Step.Tap("Weather"), Step.Tap("Delete"))) { TasksRoute(onBack = {}, onOpenChat = {}, viewModel = vm) }
+        listOf(before, after).forEach { screen -> listOf("Will it rain?", "Delete “Weather”?").forEach { assertTrue(screen.shows(it), screen.texts.toString()) } }
+    }
 }

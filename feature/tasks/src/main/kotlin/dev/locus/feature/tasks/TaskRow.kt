@@ -8,11 +8,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -23,14 +18,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import dev.locus.core.data.widget.WidgetText
-import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.InlineSpinner
 import dev.locus.core.designsystem.InlineSwitch
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.ShapedIcon
-import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
@@ -43,7 +36,10 @@ import dev.locus.core.model.TriggerHealth
 
 /** What the list asks the screen and its view model to do with a task. */
 internal class TaskListActions(
-    val clock: () -> RunClock,
+    val clock: RunClock,
+    /** The opened tasks' ids: above the groups, so a task that goes to another one stays open. */
+    val open: Collection<String>,
+    val onToggle: (ScheduledTask) -> Unit,
     val onOpenChat: (String) -> Unit,
     val onHistory: (ScheduledTask) -> Unit,
     val onTest: (ScheduledTask) -> Unit,
@@ -51,6 +47,7 @@ internal class TaskListActions(
     val onCheckNow: (ScheduledTask) -> Unit,
     val onEdit: (ScheduledTask) -> Unit,
     val onDuplicate: (ScheduledTask) -> Unit,
+    /** Asks first. */
     val onDelete: (ScheduledTask) -> Unit,
     val onRetryDelivery: (ScheduledTask) -> Unit,
     val onEnabled: (ScheduledTask, Boolean) -> Unit,
@@ -74,23 +71,11 @@ internal class TaskRowState(
 @Composable
 internal fun rememberTaskRow(item: TaskItem, list: TaskListActions): TaskRowState {
     val task = item.task
-    var open by rememberSaveable(task.id) { mutableStateOf(false) }
-    var confirmDelete by remember { mutableStateOf(false) }
-    SheetWhen(confirmDelete) {
-        ConfirmSheet(
-            title = stringResource(R.string.tasks_row_delete_title, task.title),
-            message = stringResource(if (task.trigger != null) R.string.tasks_row_delete_message_event else R.string.tasks_row_delete_message_schedule),
-            confirmLabel = stringResource(R.string.tasks_row_delete_confirm),
-            tone = Tone.Critical,
-            onConfirm = { list.onDelete(task); confirmDelete = false },
-            onDismiss = { confirmDelete = false },
-        )
-    }
     val actions = TaskRowActions(
         onOpenChat = list.onOpenChat, onHistory = { list.onHistory(task) }, onTest = { list.onTest(task) }, onRunNow = { list.onRunNow(task) },
-        onEdit = { list.onEdit(task) }, onDuplicate = { list.onDuplicate(task) }, onDelete = { confirmDelete = true }, onRetryDelivery = { list.onRetryDelivery(task) },
+        onEdit = { list.onEdit(task) }, onDuplicate = { list.onDuplicate(task) }, onDelete = { list.onDelete(task) }, onRetryDelivery = { list.onRetryDelivery(task) },
     )
-    return TaskRowState(item, open, { open = !open }, actions, list, list.calendarAccess(task))
+    return TaskRowState(item, task.id in list.open, { list.onToggle(task) }, actions, list, list.calendarAccess(task))
 }
 
 /** What TalkBack adds to a task's row or header: whether it's open, and the actions that otherwise wait inside it. */
@@ -145,8 +130,8 @@ private fun TaskWhen(row: TaskRowState) {
     val offline = item.task.enabled && item.task.triggerHealth == TriggerHealth.OFFLINE && item.task.trigger != null
     val text = when {
         !item.task.enabled -> item.scheduleLine()
-        item.saysNextRun && item.nextAt != null -> nextRunLine(LocalResources.current, item.nextAt, item.timeOfDay != null, row.list.clock())
-        else -> item.statusLine()
+        item.saysNextRun && item.nextAt != null -> nextRunLine(LocalResources.current, item.nextAt, item.timeOfDay != null, row.list.clock)
+        else -> item.statusLine(row.list.clock)
     }
     Text(
         text,
@@ -170,14 +155,14 @@ private fun LastFound(row: TaskRowState) {
 }
 
 @Composable
-internal fun retryText(at: Long, row: TaskRowState): String = row.list.clock().let { retryTimeText(LocalContext.current, at, it.now, it.zone) }
+internal fun retryText(at: Long, row: TaskRowState): String = row.list.clock.let { retryTimeText(LocalContext.current, at, it.now, it.zone) }
 
 /** "Daily at 7:00 AM · ran 2 hours ago" ([taskStatusLine]). */
 @Composable
-internal fun TaskItem.statusLine(): String {
+internal fun TaskItem.statusLine(clock: RunClock): String {
     val context = LocalContext.current
     val resources = LocalResources.current
-    return taskStatusLine(task, timeOfDay?.let { clockText(context, it) }) { relativeTimeInSentence(resources, it) }.asString()
+    return taskStatusLine(task, timeOfDay?.let { clockText(context, it) }) { relativeTimeInSentence(resources, it, clock.now) }.asString()
 }
 
 /** "Daily at 7:00 AM", or what an event task waits for ("Calendar"). */
@@ -189,6 +174,9 @@ internal fun TaskItem.scheduleLine(): String {
 
 /** A button an opened task has that the surface it's on may show already. */
 internal enum class TaskButton { OPEN_RUN, HISTORY, RUN }
+
+/** What the surface an opened task is on says of it already: nothing, what's wrong with its source, or how its last run failed. */
+internal enum class TaskSays { NOTHING, SOURCE, LAST_RUN }
 
 /** Whether its row says when it runs next, not what it waits for or how the last run went. */
 internal val TaskItem.saysNextRun: Boolean get() = task.enabled && task.trigger == null && nextAt != null
