@@ -281,6 +281,8 @@
     <string name="onboarding_provider_saved_unchecked">Salvo como seu modelo padrão. O Locus não conseguiu contatar %1$s para verificá-lo; confira sua conexão.</string>
     <string name="onboarding_provider_saved_unclear">Salvo como seu modelo padrão, sem verificação: %1$s deu uma resposta que o Locus não conseguiu ler. A etapa Teste o verifica.</string>
     <string name="onboarding_provider_saved_not_checked">Salvo como seu modelo padrão, sem verificação: o Locus não consegue verificar %1$s sem uma solicitação paga. A etapa Teste o verifica.</string>
+    <string name="onboarding_provider_saved_key_works">Salvo como seu modelo padrão. A chave funciona, mas %1$s não tem na lista um modelo chamado %2$s. Confira o nome ou teste-o na etapa Teste.</string>
+    <string name="onboarding_provider_saved_not_listed">Salvo como seu modelo padrão. %1$s respondeu, mas não tem na lista um modelo chamado %2$s. Confira o nome ou teste-o na etapa Teste.</string>
     <string name="onboarding_identity_change_kept">%1$s mantido. Os novos chats o usam.</string>
     <string name="onboarding_identity_change_discarded">A alteração em %1$s foi descartada. Os novos chats continuam usando a versão que você salvou.</string>
     <string name="onboarding_identity_polish_no_model">Configure um modelo primeiro.</string>

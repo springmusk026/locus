@@ -281,6 +281,8 @@
     <string name="onboarding_provider_saved_unchecked">Guardado como tu modelo predeterminado. Locus no pudo contactar con %1$s para comprobarlo; revisa tu conexión.</string>
     <string name="onboarding_provider_saved_unclear">Guardado como tu modelo predeterminado, sin comprobar: %1$s dio una respuesta que Locus no pudo leer. El paso Prueba lo comprueba.</string>
     <string name="onboarding_provider_saved_not_checked">Guardado como tu modelo predeterminado, sin comprobar: Locus no puede comprobar %1$s sin una solicitud de pago. El paso Prueba lo comprueba.</string>
+    <string name="onboarding_provider_saved_key_works">Guardado como tu modelo predeterminado. La clave funciona, pero %1$s no tiene en su lista un modelo llamado %2$s. Revisa el nombre o pruébalo en el paso Prueba.</string>
+    <string name="onboarding_provider_saved_not_listed">Guardado como tu modelo predeterminado. %1$s respondió, pero no tiene en su lista un modelo llamado %2$s. Revisa el nombre o pruébalo en el paso Prueba.</string>
     <string name="onboarding_identity_change_kept">Se conservó %1$s. Los chats nuevos lo usan.</string>
     <string name="onboarding_identity_change_discarded">Se descartó el cambio en %1$s. Los chats nuevos siguen usando la versión que guardaste.</string>
     <string name="onboarding_identity_polish_no_model">Primero configura un modelo.</string>

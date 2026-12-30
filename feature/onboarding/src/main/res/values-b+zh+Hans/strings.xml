@@ -273,6 +273,8 @@
     <string name="onboarding_provider_saved_unchecked">已保存为你的默认模型。Locus 无法连接 %1$s 进行检查，请检查网络连接。</string>
     <string name="onboarding_provider_saved_unclear">已保存为默认模型，但未检查：%1$s 的答复 Locus 无法读取。“检查”步骤会测试它。</string>
     <string name="onboarding_provider_saved_not_checked">已保存为你的默认模型，但未检查：Locus 无法在不发送付费请求的情况下检查 %1$s。“检查”步骤会测试它。</string>
+    <string name="onboarding_provider_saved_key_works">已保存为你的默认模型。密钥有效，但 %1$s 的列表中没有名为 %2$s 的模型。请检查名称，或在“检查”步骤中测试。</string>
+    <string name="onboarding_provider_saved_not_listed">已保存为你的默认模型。%1$s 有响应，但其列表中没有名为 %2$s 的模型。请检查名称，或在“检查”步骤中测试。</string>
     <string name="onboarding_identity_change_kept">已保留 %1$s。新对话会使用它。</string>
     <string name="onboarding_identity_change_discarded">已舍弃对 %1$s 的更改。新对话继续使用你保存的版本。</string>
     <string name="onboarding_identity_polish_no_model">请先设置一个模型。</string>

@@ -11,6 +11,7 @@ import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.ShapedIcon
 import dev.locus.core.designsystem.asString
 import dev.locus.core.linux.LinuxStatus
+import dev.locus.core.ondevice.ModelState
 
 @Composable
 internal fun TestStep(state: OnboardingUiState, viewModel: OnboardingViewModel) {
@@ -18,6 +19,11 @@ internal fun TestStep(state: OnboardingUiState, viewModel: OnboardingViewModel) 
     val provider = state.defaultProvider
     LaunchedEffect(provider?.id) {
         if (provider != null && viewModel.modelTest == Job()) viewModel.testModel()
+    }
+    // The phone's own model, still downloading when it was tested, is tested again once it's there.
+    val downloaded = state.onDeviceModels.any { (model, download) -> model.id == provider?.model && download == ModelState.Ready }
+    LaunchedEffect(downloaded) {
+        if (downloaded && modelOutcome(state, viewModel) == ModelOutcome.Waiting) viewModel.testModel()
     }
     LaunchedEffect(state.linux) {
         if (state.linux == LinuxStatus.Ready && viewModel.linuxTest == Job()) viewModel.testLinux()

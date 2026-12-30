@@ -82,7 +82,8 @@ private fun ColumnScope.ModelAction(outcome: ModelOutcome, provider: ProviderCon
         ModelOutcome.Failed -> JoinedButtons(quiet = ButtonSpec(again, onTest), main = ButtonSpec(changeLabel(provider), onChange), main)
         ModelOutcome.Connected -> TextButton(onClick = onTest, Modifier.align(Alignment.End)) { Text(again) }
         ModelOutcome.NotChecked -> MainButton(stringResource(R.string.onboarding_test_now), onTest, main, tonal = true)
-        ModelOutcome.Checking, ModelOutcome.Waiting -> Unit
+        ModelOutcome.Waiting -> MainButton(again, onTest, main, tonal = true)
+        ModelOutcome.Checking -> Unit
     }
 }
 

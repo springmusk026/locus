@@ -291,6 +291,8 @@
     <string name="onboarding_provider_saved_unchecked">تم الحفظ كنموذجك الافتراضي. تعذّر على Locus الوصول إلى %1$s للتحقق منه؛ تحقق من اتصالك.</string>
     <string name="onboarding_provider_saved_unclear">تم الحفظ كنموذجك الافتراضي، دون التحقق منه: لم يتمكن Locus من قراءة رد %1$s. تختبره خطوة «الفحص».</string>
     <string name="onboarding_provider_saved_not_checked">تم الحفظ كنموذجك الافتراضي، دون التحقق منه: لا يمكن لتطبيق Locus التحقق من %1$s دون طلب مدفوع. تختبره خطوة «الفحص».</string>
+    <string name="onboarding_provider_saved_key_works">تم الحفظ كنموذجك الافتراضي. المفتاح يعمل، لكن %1$s لا يدرج نموذجًا باسم %2$s. تحقق من الاسم أو اختبره في خطوة «الفحص».</string>
+    <string name="onboarding_provider_saved_not_listed">تم الحفظ كنموذجك الافتراضي. رد %1$s، لكنه لا يدرج نموذجًا باسم %2$s. تحقق من الاسم أو اختبره في خطوة «الفحص».</string>
     <string name="onboarding_identity_change_kept">تم الإبقاء على الملف %1$s. ستستخدمه المحادثات الجديدة.</string>
     <string name="onboarding_identity_change_discarded">تم تجاهل التغيير في الملف %1$s. ستواصل المحادثات الجديدة استخدام الإصدار الذي حفظته.</string>
     <string name="onboarding_identity_polish_no_model">يلزم إعداد نموذج أولًا.</string>

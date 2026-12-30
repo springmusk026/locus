@@ -4,6 +4,7 @@ import dev.locus.core.ui.McpSignInConsent
 import dev.locus.core.ui.userText
 import dev.locus.core.data.di.IoDispatcher
 import androidx.annotation.StringRes
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -46,6 +47,7 @@ import dev.locus.core.model.CloudForm
 import dev.locus.core.model.Role
 import dev.locus.core.model.SshAuth
 import dev.locus.core.model.SshHost
+import dev.locus.core.model.ToolPolicy
 import dev.locus.core.model.SetupItem
 import dev.locus.core.data.integrations.TelegramSetup
 import dev.locus.core.ui.TelegramActions
@@ -65,6 +67,7 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -279,18 +282,24 @@ class OnboardingViewModel @Inject constructor(
 
     var consent by mutableStateOf(saved[CONSENT] ?: false)
         private set
-    var profile by mutableStateOf<PermissionProfile?>(null)
-        private set
 
-    /**
-     * The profile the saved per-tool permissions match, or null when they match none (tuned by hand in Settings),
-     * read once when setup opens; a first run has no overrides, which is Balanced (#552).
-     */
-    private var matched by mutableStateOf<PermissionProfile?>(null)
+    /** A profile picked on the page. Each pick is one of its own, so writing one never ends a newer one. */
+    private class Pick(val profile: PermissionProfile)
+
+    /** The pick that isn't written yet; it survives process death with the step. */
+    private var pick by mutableStateOf(saved.get<String>(PROFILE)?.let { name -> PermissionProfile.entries.firstOrNull { it.name == name } }?.let(::Pick))
+
+    /** The profile picked and not written yet: null once it is, and the page then shows what is stored. */
+    val profile: PermissionProfile? get() = pick?.profile
+
+    /** The per-tool permissions as they are stored, null until they have been read. */
+    private var stored by mutableStateOf<Map<String, ToolPolicy>?>(null)
+
+    /** The profile the stored permissions match, or null when they match none (tuned by hand in Settings); a first run has none, which is Balanced (#552). */
+    private val matched: PermissionProfile? by derivedStateOf { PermissionProfile.entries.firstOrNull { it.overrides(catalog.registry.all) == stored } }
 
     /** The saved permissions have been read: until then the step shows Balanced, as a first run would. */
-    var permissionsLoaded by mutableStateOf(false)
-        private set
+    val permissionsLoaded: Boolean get() = stored != null
 
     /** The saved permissions match no profile: the step offers "Keep my current permissions", selected. */
     val customPermissions: Boolean get() = permissionsLoaded && matched == null
@@ -302,11 +311,9 @@ class OnboardingViewModel @Inject constructor(
     val replacesCustom: Boolean get() = customPermissions && profile != null
 
     init {
-        viewModelScope.launch {
-            val current = settings.current().toolPolicies
-            matched = PermissionProfile.entries.firstOrNull { it.overrides(catalog.registry.all) == current }
-            permissionsLoaded = true
-        }
+        viewModelScope.launch { settings.settings.map { it.toolPolicies }.distinctUntilChanged().collect { stored = it } }
+        // The model can be changed in Settings meanwhile, too.
+        viewModelScope.launch { settings.settings.collect { if (checked != null && checked != asked()) startOver() } }
     }
 
     fun agree(value: Boolean) {
@@ -314,23 +321,27 @@ class OnboardingViewModel @Inject constructor(
         saved[CONSENT] = value
     }
 
-    fun pickProfile(value: PermissionProfile) {
-        profile = value
-    }
+    fun pickProfile(value: PermissionProfile) = keepPick(Pick(value))
 
     /** "Keep my current permissions": no profile is applied. */
-    fun keepCurrentPermissions() {
-        profile = null
+    fun keepCurrentPermissions() = keepPick(null)
+
+    private fun keepPick(value: Pick?) {
+        pick = value
+        saved[PROFILE] = value?.profile?.name
     }
 
     /**
-     * Applies the chosen profile when the user moves on from the privacy step. Nothing is written when none was
-     * picked, or the one picked is already in effect, so running setup again never resets permissions by itself.
+     * Stores the picked profile when the user moves on from the privacy step. Every pick is written; without one
+     * nothing is, so running setup again never resets permissions by itself.
      */
     fun applyProfile() {
-        val chosen = profile ?: return
-        if (permissionsLoaded && chosen == matched) return
-        viewModelScope.launch { settings.setToolPolicies(chosen.overrides(catalog.registry.all)) }
+        val chosen = pick ?: return
+        viewModelScope.launch {
+            // The settings' own stream may say so a moment later: the page never shows the old ones in between.
+            stored = settings.setToolPolicies(chosen.profile.overrides(catalog.registry.all)).toolPolicies
+            if (pick === chosen) keepPick(null)
+        }
     }
 
     // ---- Model provider -------------------------------------------------------------------------
@@ -432,17 +443,34 @@ class OnboardingViewModel @Inject constructor(
     var modelCheck by mutableStateOf<ModelCheck?>(null)
         private set
 
+    /** The check under way or done last; an answer to an earlier one is dropped. */
+    private var lastCheck: Any? = null
+
+    /** What [lastCheck] asks, or asked. */
+    private var checked: Asked? = null
+
+    /** The save whose outcome is shown; one another model has taken the place of says nothing more. */
+    private var lastSave: Any? = null
+
+    /** What is known about the default model is over: another one was chosen or saved. Returns the check that may speak from now on. */
+    private fun startOver(): Any {
+        modelTest = Job()
+        modelCheck = null
+        checked = null
+        return Any().also { lastCheck = it }
+    }
+
     /** Saves the draft and makes it the default for new chats. The form closes, unless the key was turned down: then it's there to fix. */
     fun saveProvider() {
         val draft = provider?.takeIf { it.canSave } ?: return
-        runJob(providerSave, { providerSave = it }, onSuccess = { if (provider?.id == draft.id) provider = null }) {
+        val save = Any().also { lastSave = it }
+        runJob(providerSave, { if (lastSave === save) providerSave = it }, onSuccess = { if (provider?.id == draft.id) provider = null }) {
             settings.saveProvider(draft.config(), draft.key.trim().takeIf { it.isNotBlank() })
             settings.setDefaultProvider(draft.id)
-            // A new default model deserves a fresh check.
-            modelTest = Job()
-            modelCheck = null
+            val check = startOver()
+            checked = asked()
             // Quick start can skip the Test step, so the key is checked here, with nothing spent (#553).
-            if (draft.onDevice) UiText.Res(R.string.onboarding_provider_saved_default) else keyCheck(draft)
+            if (draft.onDevice) UiText.Res(R.string.onboarding_provider_saved_default) else keyCheck(draft, check)
         }
     }
 
@@ -450,26 +478,27 @@ class OnboardingViewModel @Inject constructor(
      * The saved draft's key, checked the way Settings → Models checks it (its model list; OpenRouter's key
      * endpoint): a key turned down is an error to fix now; no connection only says it wasn't checked, and so does any
      * other answer, which leaves it to the Test step or the first chat. Claude on Bedrock or Vertex can't be checked for
-     * free, and says so rather than look checked (#676).
+     * free, and says so rather than look checked (#676). A list without the model proves the key only, so that isn't
+     * connected either. [check]: what it learns counts only while no other check has begun.
      */
-    private suspend fun keyCheck(draft: ProviderDraft): UiText {
+    private suspend fun keyCheck(draft: ProviderDraft, check: Any): UiText {
+        fun learned(what: ModelCheck) { if (lastCheck === check) modelCheck = what }
         val saved = settings.current().providers.firstOrNull { it.id == draft.id }
         val name = saved?.name.orEmpty()
         val unclear = UiText.Res(R.string.onboarding_provider_saved_unclear, name)
         // Null: it couldn't be reached, or didn't answer in time (a host that takes the connection and hangs).
         val answered = withTimeoutOrNull(KEY_CHECK_TIMEOUT_MS) {
             try {
-                if (saved != null && access.checkKey(saved) is KeyCheck.Listed) {
-                    modelCheck = ModelCheck.Connected
-                    UiText.Res(R.string.onboarding_provider_saved_default)
-                } else {
-                    UiText.Res(R.string.onboarding_provider_saved_not_checked, name)
+                when {
+                    saved == null || access.checkKey(saved) !is KeyCheck.Listed -> UiText.Res(R.string.onboarding_provider_saved_not_checked, name)
+                    lists(saved) -> UiText.Res(R.string.onboarding_provider_saved_default).also { learned(ModelCheck.Connected) }
+                    else -> UiText.Res(if (draft.key.isBlank()) R.string.onboarding_provider_saved_not_listed else R.string.onboarding_provider_saved_key_works, name, saved.model)
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: dev.locus.core.llm.LlmException) {
                 if (e.httpStatus == HTTP_UNAUTHORIZED || e.httpStatus == HTTP_FORBIDDEN) {
-                    modelCheck = ModelCheck.Rejected
+                    learned(ModelCheck.Rejected)
                     fail(R.string.onboarding_provider_saved_rejected, name)
                 }
                 unclear
@@ -480,14 +509,17 @@ class OnboardingViewModel @Inject constructor(
                 unclear
             }
         }
-        if (modelCheck == null) modelCheck = ModelCheck.NotChecked
+        if (modelCheck == null) learned(ModelCheck.NotChecked)
         return answered ?: UiText.Res(R.string.onboarding_provider_saved_unchecked, name)
     }
 
+    /** Whether [saved]'s provider lists its model: the list loaded for the form when the model came from it, else a new one, which is free. */
+    private suspend fun lists(saved: ProviderConfig) = (remoteModels.any { it.id == saved.model } || access.listModels(saved, null).any { it.id == saved.model })
+
     fun useExisting(id: String) = viewModelScope.launch {
         settings.setDefaultProvider(id)
-        modelTest = Job()
-        modelCheck = null
+        startOver()
+        lastSave = null
         providerSave = Job()
     }
 
@@ -784,36 +816,57 @@ class OnboardingViewModel @Inject constructor(
     var linuxTest by mutableStateOf(Job())
         private set
 
-    /** One tiny request to the default model, without tools, to prove the key and model work. */
+    /** What a check asks, and with what: an answer says something only about this. */
+    private data class Asked(val id: String, val address: String, val model: String, val key: String?)
+
+    private suspend fun asked(): Asked? = settings.current().run { provider(defaultProviderId) }?.let { Asked(it.id, it.baseUrl, it.model, access.apiKey(it.id)) }
+
+    /**
+     * One tiny request to the default model, without tools, to prove the key and model work. The answer counts only
+     * while that model, its address and its key are still the ones in use.
+     */
     fun testModel() {
+        if (modelTest.running) return
         val started = System.currentTimeMillis()
-        runJob(modelTest, { modelTest = it }, onSuccess = { modelCheck = ModelCheck.Connected }) {
-            val s = settings.current()
-            val provider = s.provider(s.defaultProviderId) ?: fail(R.string.onboarding_test_no_model)
-            val model = if (provider.format == ApiFormat.ON_DEVICE) {
-                if (!models.isReady(provider.model)) fail(R.string.onboarding_test_model_downloading)
-                engines.chatModel(provider.model)
-            } else {
-                access.problem(provider)?.let { throw Failure(it.text.toUiText()) }
-                access.chatModel(provider.copy(maxOutputTokens = 1_000, effort = "low"))
+        val check = startOver()
+        var current = true
+        val show = { job: Job -> if (lastCheck === check) modelTest = if (current) job else Job() }
+        runJob(modelTest, show, onSuccess = { if (current && lastCheck === check) modelCheck = ModelCheck.Connected }) {
+            val asked = asked().also { checked = it }
+            try {
+                askModel(started)
+            } finally {
+                current = asked == asked()
             }
-            val message = Message(UUID.randomUUID().toString(), "onboarding", Role.USER, listOf(Part.Text(TEST_PROMPT)), started)
-            // On-device models load into memory on first use, which takes a while.
-            val reply = withTimeout(if (provider.format == ApiFormat.ON_DEVICE) 180_000 else 60_000) {
-                var text = ""
-                model.stream(ChatRequest(system = "", messages = listOf(message), tools = emptyList(), oneOff = true)).collect { e ->
-                    if (e is ChatEvent.Completed) text = e.turn.text
-                }
-                text.trim().take(200)
-            }
-            // The reply is shown as the model wrote it, in quotes; "(empty reply)" is ours.
-            UiText.Res(
-                R.string.onboarding_test_model_reply,
-                dev.locus.core.model.ModelNames.display(provider.model),
-                if (reply.isBlank()) UiText.Res(R.string.onboarding_test_empty_reply) else UiText.Plain(reply),
-                (System.currentTimeMillis() - started) / 100 / 10.0,
-            )
         }
+    }
+
+    private suspend fun askModel(started: Long): UiText {
+        val s = settings.current()
+        val provider = s.provider(s.defaultProviderId) ?: fail(R.string.onboarding_test_no_model)
+        val model = if (provider.format == ApiFormat.ON_DEVICE) {
+            if (!models.isReady(provider.model)) fail(R.string.onboarding_test_model_downloading)
+            engines.chatModel(provider.model)
+        } else {
+            access.problem(provider)?.let { throw Failure(it.text.toUiText()) }
+            access.chatModel(provider.copy(maxOutputTokens = 1_000, effort = "low"))
+        }
+        val message = Message(UUID.randomUUID().toString(), "onboarding", Role.USER, listOf(Part.Text(TEST_PROMPT)), started)
+        // On-device models load into memory on first use, which takes a while.
+        val reply = withTimeout(if (provider.format == ApiFormat.ON_DEVICE) 180_000 else 60_000) {
+            var text = ""
+            model.stream(ChatRequest(system = "", messages = listOf(message), tools = emptyList(), oneOff = true)).collect { e ->
+                if (e is ChatEvent.Completed) text = e.turn.text
+            }
+            text.trim().take(200)
+        }
+        // The reply is shown as the model wrote it, in quotes; "(empty reply)" is ours.
+        return UiText.Res(
+            R.string.onboarding_test_model_reply,
+            dev.locus.core.model.ModelNames.display(provider.model),
+            if (reply.isBlank()) UiText.Res(R.string.onboarding_test_empty_reply) else UiText.Plain(reply),
+            (System.currentTimeMillis() - started) / 100 / 10.0,
+        )
     }
 
     fun testLinux() {
@@ -885,6 +938,7 @@ class OnboardingViewModel @Inject constructor(
 
         const val STEP = "step"
         const val CONSENT = "consent"
+        const val PROFILE = "profile"
         const val ANSWERS_FILE = "persona-answers.properties"
         const val TEST_PROMPT = "This is a connection test from the Locus app. Reply with one short friendly sentence saying you're ready."
     }
