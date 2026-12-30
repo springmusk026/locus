@@ -36,7 +36,6 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -51,7 +50,6 @@ import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
-import dev.locus.core.designsystem.SupportingText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -136,22 +134,6 @@ internal fun FileListRow(
             }
             FileMenu(menu, items, onDismiss = { menu = false })
         }
-    }
-}
-
-/** [roomy] when it fits on one line, else [short] on up to [lines]. Chosen while measuring, so a row never changes after it's drawn. */
-@Composable
-internal fun RoomyOrShort(roomy: AnnotatedString, short: AnnotatedString, lines: Int) {
-    if (roomy == short) return SupportingText(short, style = LocusType.rowSupporting, maxLines = lines)
-    Layout(
-        content = {
-            SupportingText(roomy, style = LocusType.rowSupporting, maxLines = 1)
-            SupportingText(short, style = LocusType.rowSupporting, maxLines = lines)
-        },
-    ) { (whole, cut), constraints ->
-        val fits = whole.maxIntrinsicWidth(constraints.maxHeight) <= constraints.maxWidth
-        val shown = (if (fits) whole else cut).measure(constraints)
-        layout(shown.width, shown.height) { shown.placeRelative(0, 0) }
     }
 }
 

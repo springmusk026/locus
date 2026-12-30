@@ -34,6 +34,7 @@ import dev.locus.core.data.repository.FileEdit
 import dev.locus.core.data.repository.TrackedChange
 import dev.locus.core.designsystem.LocusTheme
 import dev.locus.core.designsystem.Sizes
+import dev.locus.core.designsystem.Spacing
 import dev.locus.core.model.ReceiptApprovals
 import dev.locus.core.model.ReceiptCheck
 import dev.locus.core.model.ReceiptTokens
@@ -122,7 +123,7 @@ class RunResultUiTest {
         show { Box(Modifier.width(width)) { RoomyOrShort(AnnotatedString("garden-app/src/checkout"), AnnotatedString("…/src/checkout"), 1) } }
         compose.onNodeWithText("garden-app/src/checkout").assertIsDisplayed()
         compose.onNodeWithText("…/src/checkout").assertIsNotDisplayed()
-        width = Sizes.touchTarget * 2
+        width = Spacing.xs
         compose.waitForIdle()
         compose.onNodeWithText("garden-app/src/checkout").assertIsNotDisplayed()
         compose.onNodeWithText("…/src/checkout").assertIsDisplayed()
