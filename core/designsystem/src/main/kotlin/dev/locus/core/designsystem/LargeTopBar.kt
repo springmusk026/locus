@@ -3,6 +3,7 @@ package dev.locus.core.designsystem
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -60,11 +61,11 @@ internal fun LargeTopBar(
         } else {
             TwoRowsTopAppBar(
                 title = { expanded -> if (expanded) PageTitle(title, large, PAGE_TITLE_LINES) else PageTitle(title, LocusType.screenTitle, 1) },
-                subtitle = { expanded -> if (expanded) Column { UnderTitle(subtitle, status) } },
+                subtitle = { expanded -> if (expanded) Column(Modifier.padding(bottom = Spacing.sm)) { UnderTitle(subtitle, status) } },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(LocusIcons.Back, contentDescription = stringResource(R.string.common_back)) } },
                 actions = actions,
                 collapsedHeight = bar,
-                expandedHeight = bar + titleHeight + under + Spacing.lg,
+                expandedHeight = bar + titleHeight + under + Spacing.sm,
                 colors = colors,
                 scrollBehavior = scroll,
             )

@@ -251,5 +251,13 @@ class LookPartsTest {
         LocusListScreen("Tasks", onBack = {}, largeTitle = true) { joinedItems((1..40).toList(), key = { it }) { ListRow("Row $it") } }
     }
 
-
+    @Test
+    fun `the large title stands right under the bar`() {
+        show { LocusListScreen("Scheduled tasks", onBack = {}, largeTitle = true) { joinedItems((1..4).toList(), key = { it }) { ListRow("Task $it") } } }
+        val title = compose.onNode(isHeading()).getUnclippedBoundsInRoot()
+        val bar = backArrow().bottom + Spacing.sm
+        assertTrue(title.top - bar in 0.dp..4.dp, "the bar ends at $bar, the title starts at ${title.top}")
+        val gap = bounds("Task 1").top - title.bottom // To the row's text, which starts 12 dp inside its piece.
+        assertTrue(gap in 24.dp..32.dp, "$gap under the title")
+    }
 }
