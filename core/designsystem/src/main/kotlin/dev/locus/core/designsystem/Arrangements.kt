@@ -18,6 +18,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -53,7 +54,8 @@ fun ChipRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> U
  * header action and a dense [KeyValueRow]'s label stack instead of squeezing the text beside them.
  */
 @Composable
-internal fun isLargeFont(): Boolean = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
+@ReadOnlyComposable
+fun isLargeFont(): Boolean = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
 
 private const val LARGE_FONT_SCALE = 1.5f
 

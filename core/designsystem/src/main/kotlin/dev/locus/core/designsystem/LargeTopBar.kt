@@ -45,8 +45,7 @@ internal fun LargeTopBar(
 ) {
     val page = MaterialTheme.colorScheme.background
     val colors = TopAppBarDefaults.topAppBarColors(containerColor = page, scrolledContainerColor = page)
-    // A doubled page title would fill the screen; the bar's own size, doubled, is large enough there.
-    val large = if (isLargeFont()) LocusType.barTitle else LocusType.pageTitle
+    val large = LocusType.pageTitle
     val bar = TopAppBarDefaults.TopAppBarExpandedHeight
     val under = if (subtitle != null || status != null) Spacing.xl else 0.dp
     BoxWithConstraints {
