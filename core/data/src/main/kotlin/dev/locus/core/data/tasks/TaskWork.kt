@@ -61,7 +61,7 @@ internal fun runNowStatus(state: WorkInfo.State?, result: String?): RunNowStatus
  * built on it) run in JVM tests without WorkManager. What keeps the work in step with each task's slot
  * when a run ends and at start-up is [ScheduleUpkeep].
  */
-interface TaskWork : ScheduleUpkeep {
+interface TaskWork : ScheduleUpkeep, ScheduleWatch {
     /**
      * Schedules [taskId] every [intervalMinutes] under [conditions], replacing its current schedule. The
      * first run waits [initialDelayMillis] (a template's "every morning at 7").
@@ -337,6 +337,9 @@ internal class WorkManagerTaskWork(
         work.getWorkInfosForUniqueWorkFlow(runNowName(taskId))
             .map { infos -> infos.lastOrNull()?.let { runNowState(it.state, it.outputData) } }
             .distinctUntilChanged()
+
+    override fun scheduleState(taskId: String): Flow<ScheduleState?> =
+        work.getWorkInfosForUniqueWorkFlow(workName(taskId)).map(::scheduleState).distinctUntilChanged()
 
     private fun workName(id: String) = taskWorkName(id)
 

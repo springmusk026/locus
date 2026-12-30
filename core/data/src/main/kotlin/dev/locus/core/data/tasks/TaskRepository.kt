@@ -334,6 +334,9 @@ class TaskRepository(
     /** Where [id]'s latest Run now stands (queued, running, how it ended); null when it has none. */
     fun runNowStatus(id: String): Flow<RunNowStatus?> = work.runNowState(id).map { it?.status }.distinctUntilChanged()
 
+    /** Whether [id]'s schedule has a run going, or when its next one is due (null: nothing is scheduled). */
+    fun scheduleState(id: String): Flow<ScheduleState?> = work.scheduleState(id)
+
     /** Whether a run an event started for [id] is waiting or running (null: none). */
     fun eventRuns(id: String): Flow<RunNowStatus?> = work.eventRuns(id)
 
