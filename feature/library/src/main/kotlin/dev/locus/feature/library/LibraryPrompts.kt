@@ -1,6 +1,20 @@
 package dev.locus.feature.library
 
-import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.setValue
+import dev.locus.core.designsystem.joinedItems
+import dev.locus.core.designsystem.ButtonSpec
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import dev.locus.core.designsystem.JoinedList
+import dev.locus.core.designsystem.ListRow
+import dev.locus.core.designsystem.LocusSheet
+import dev.locus.core.designsystem.RowChevron
+import dev.locus.core.designsystem.SectionNote
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
@@ -18,20 +32,10 @@ import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.ui.promptPreview
 import dev.locus.core.agent.prompt.PromptTemplate
 import dev.locus.core.data.repository.PromptRepository
-import dev.locus.core.designsystem.ActionRow
-import dev.locus.core.designsystem.AddRow
-import dev.locus.core.designsystem.Banner
-import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.CodeSurface
-import dev.locus.core.designsystem.ExpandableRow
-import dev.locus.core.designsystem.GroupDivider
-import dev.locus.core.designsystem.Insets
-import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Spacing
-import dev.locus.core.designsystem.SupportingText
-import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.designsystem.asString
 import dev.locus.core.model.SavedPrompt
@@ -127,75 +131,74 @@ class LibraryPromptsViewModel @Inject constructor(private val repository: Prompt
 }
 
 /**
- * The prompts card in Library → Skills, with its sheets. Always shown once the tab has anything, so the
- * first prompt can be made here; [sheetsOnly] shows just the sheets (from the empty tab's New prompt).
+ * Library → Prompts: the user's saved prompts, each opening to its text and actions, then the starter prompts for someone
+ * who doesn't know yet what to save. New prompt is always in reach.
  */
 @Composable
-internal fun PromptsCard(viewModel: LibraryPromptsViewModel, sheetsOnly: Boolean = false) {
+internal fun PromptsTab(viewModel: LibraryPromptsViewModel = hiltViewModel()) {
     val all by viewModel.all.collectAsStateWithLifecycle()
     val sheet by viewModel.sheet.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
-    SheetFor(sheet?.let { it to all }) { (s, all) ->
-        when (s) {
-            is LibraryPromptSheet.Edit -> PromptEditorSheet(
-                prompt = s.prompt,
-                error = s.error?.asString(),
-                onSave = viewModel::save,
-                onDismiss = { viewModel.open(null) },
-            )
-            is LibraryPromptSheet.Remove -> ConfirmRemove(
-                title = stringResource(R.string.library_prompts_remove_title, s.prompt.name),
-                body = stringResource(R.string.library_prompts_remove_body),
-                action = stringResource(R.string.library_action_remove),
-                onDismiss = { viewModel.open(null) },
-                onConfirm = { viewModel.remove(s.prompt) },
-            )
-            is LibraryPromptSheet.Starters -> StarterPromptsSheet(
-                saved = all,
-                onAdd = viewModel::addStarters,
-                onDismiss = { viewModel.open(null) },
-                error = s.error?.asString(),
-            )
+    var open by rememberSaveable { mutableStateOf<String?>(null) }
+    KindPage(add = ButtonSpec(stringResource(R.string.library_prompts_new), { viewModel.open(LibraryPromptSheet.Edit(null)) })) {
+        error?.let { item(key = "error") { ProblemSurface(stringResource(R.string.library_error_save_change), it.asString(), viewModel::dismissError, Modifier.padding(bottom = Spacing.md)) } }
+        joinedItems(all, key = { it.id }) { prompt ->
+            LibraryRow(prompt.name, promptPreview(prompt.text), onClick = { open = prompt.id }, leading = { KindIcon(LibraryKind.PROMPTS, stringResource(R.string.library_prompts_icon)) })
         }
+        item(key = "starters") {
+            JoinedList(Modifier.padding(top = if (all.isEmpty()) 0.dp else Spacing.xl), color = MaterialTheme.colorScheme.secondaryContainer) {
+                piece {
+                    ListRow(
+                        stringResource(dev.locus.core.ui.R.string.ui_prompt_starters), subtitle = stringResource(R.string.library_prompts_starters_body), subtitleMaxLines = Int.MAX_VALUE,
+                        onClick = { viewModel.open(LibraryPromptSheet.Starters()) }, leading = { Icon(LocusIcons.Sparkle, contentDescription = null) }, trailing = { RowChevron() },
+                    )
+                }
+            }
+        }
+        item(key = "note") { SectionNote(stringResource(R.string.library_prompts_note), Modifier.padding(top = Spacing.lg)) }
     }
-    if (sheetsOnly) return
-    Column {
-        error?.let { message ->
-            Banner(message.asString(), Tone.Critical, Modifier.padding(bottom = Spacing.sm)) {
-                TextButton(onClick = viewModel::dismissError) { Text(stringResource(R.string.library_action_dismiss)) }
-            }
+    SheetFor(all.firstOrNull { it.id == open }) { prompt -> PromptSheet(prompt, all, viewModel, onDismiss = { open = null }) }
+    PromptSheets(sheet, all, viewModel)
+}
+
+/** One saved prompt whole, what it fills in, its place in the list and its actions. */
+@Composable
+private fun PromptSheet(prompt: SavedPrompt, all: List<SavedPrompt>, viewModel: LibraryPromptsViewModel, onDismiss: () -> Unit) {
+    val template = remember(prompt.text) { PromptTemplate.parse(prompt.text) }
+    LocusSheet(prompt.name, onDismiss, subtitle = promptUses(template).takeIf { !template.isPlain }) {
+        CodeSurface(Modifier.fillMaxWidth()) {
+            SelectionContainer { Text(prompt.text, Modifier.padding(Spacing.md), style = LocusType.source) }
         }
-        CardGroup {
-            all.forEachIndexed { i, prompt ->
-                if (i > 0) GroupDivider(inset = Insets.iconRow)
-                PromptLibraryRow(prompt, first = i == 0, last = i == all.lastIndex, viewModel)
-            }
-            if (all.isNotEmpty()) GroupDivider(inset = Insets.iconRow)
-            AddRow(stringResource(R.string.library_prompts_new)) { viewModel.open(LibraryPromptSheet.Edit(null)) }
-            GroupDivider(inset = Insets.iconRow)
-            AddRow(stringResource(dev.locus.core.ui.R.string.ui_prompt_starters), icon = LocusIcons.Sparkle) { viewModel.open(LibraryPromptSheet.Starters()) }
+        SheetActions(onRemove = { viewModel.open(LibraryPromptSheet.Remove(prompt)) }) {
+            if (prompt.id != all.first().id) TextButton(onClick = { viewModel.move(prompt, -1) }) { Text(stringResource(R.string.library_prompts_move_up)) }
+            if (prompt.id != all.last().id) TextButton(onClick = { viewModel.move(prompt, 1) }) { Text(stringResource(R.string.library_prompts_move_down)) }
+            TextButton(onClick = { viewModel.open(LibraryPromptSheet.Edit(prompt)) }) { Text(stringResource(R.string.library_action_edit)) }
         }
     }
 }
 
+/** The editor, the confirmation and the starter prompts. */
 @Composable
-private fun PromptLibraryRow(prompt: SavedPrompt, first: Boolean, last: Boolean, viewModel: LibraryPromptsViewModel) {
-    val template = remember(prompt.text) { PromptTemplate.parse(prompt.text) }
-    ExpandableRow(
-        title = prompt.name,
-        subtitle = promptPreview(prompt.text),
-        icon = LocusIcons.Prompt,
-        iconDescription = stringResource(R.string.library_prompts_icon),
-    ) {
-        CodeSurface(Modifier.fillMaxWidth().padding(top = Spacing.xs)) {
-            Text(prompt.text, Modifier.padding(Spacing.md), style = LocusType.source)
-        }
-        if (!template.isPlain) SupportingText(promptUses(template), Modifier.padding(top = Spacing.xs))
-        ActionRow(contentPadding = androidx.compose.foundation.layout.PaddingValues()) {
-            if (!first) TextButton(onClick = { viewModel.move(prompt, -1) }) { Text(stringResource(R.string.library_prompts_move_up)) }
-            if (!last) TextButton(onClick = { viewModel.move(prompt, 1) }) { Text(stringResource(R.string.library_prompts_move_down)) }
-            TextButton(onClick = { viewModel.open(LibraryPromptSheet.Remove(prompt)) }) { Text(stringResource(R.string.library_action_remove), color = Locus.colors.critical) }
-            TextButton(onClick = { viewModel.open(LibraryPromptSheet.Edit(prompt)) }) { Text(stringResource(R.string.library_action_edit)) }
-        }
+private fun PromptSheets(sheet: LibraryPromptSheet?, all: List<SavedPrompt>, viewModel: LibraryPromptsViewModel) = SheetFor(sheet?.let { it to all }) { (s, all) ->
+    when (s) {
+        is LibraryPromptSheet.Edit -> PromptEditorSheet(
+            prompt = s.prompt,
+            error = s.error?.asString(),
+            onSave = viewModel::save,
+            onDismiss = { viewModel.open(null) },
+        )
+        is LibraryPromptSheet.Remove -> ConfirmRemove(
+            title = stringResource(R.string.library_prompts_remove_title, s.prompt.name),
+            body = stringResource(R.string.library_prompts_remove_body),
+            action = stringResource(R.string.library_action_remove),
+            onDismiss = { viewModel.open(null) },
+            onConfirm = { viewModel.remove(s.prompt) },
+        )
+        is LibraryPromptSheet.Starters -> StarterPromptsSheet(
+            saved = all,
+            onAdd = viewModel::addStarters,
+            onDismiss = { viewModel.open(null) },
+            error = s.error?.asString(),
+        )
     }
 }

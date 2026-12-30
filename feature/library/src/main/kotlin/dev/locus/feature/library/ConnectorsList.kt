@@ -1,16 +1,17 @@
 package dev.locus.feature.library
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.fillMaxWidth
+import dev.locus.core.designsystem.joinedItems
+import dev.locus.core.designsystem.ButtonSpec
+import androidx.compose.runtime.Immutable
+import dev.locus.core.data.mcp.LocalMcpHealth
+import dev.locus.core.data.mcp.McpListing
+import dev.locus.core.data.mcp.PendingTool
+import dev.locus.core.designsystem.SectionLabel
+import dev.locus.core.designsystem.SectionNote
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
@@ -18,26 +19,15 @@ import androidx.compose.ui.res.stringResource
 import dev.locus.core.agent.home.Connector
 import dev.locus.core.data.repository.ConnectorEntry
 import dev.locus.core.data.repository.KeyState
-import dev.locus.core.designsystem.AddRow
-import dev.locus.core.designsystem.Banner
-import dev.locus.core.designsystem.CardGroup
-import dev.locus.core.designsystem.CodeTextStyle
-import dev.locus.core.designsystem.ExpandableRow
-import dev.locus.core.designsystem.GroupDivider
-import dev.locus.core.designsystem.Insets
-import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusIcons
-import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Spacing
-import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.asString
-import dev.locus.core.designsystem.directedBy
 import dev.locus.core.ui.descriptionText
 import dev.locus.core.ui.displayName
 
-// Library → Connectors: the tab's state and view-model actions, its sign-in banner and its rows
-// (ConnectorsTab in LibraryScreen.kt puts them together; ConnectorSheets.kt has what the rows open).
+// Library → Connectors: the tab's state and view-model actions, what waits and the rows (ConnectorsTab in
+// LibraryScreen.kt puts them together; ConnectorDetails.kt and ConnectorSheets.kt have what they open).
 
 /**
  * [ConnectorsTab]'s own state: which connector's key, removal, tool review or Home Assistant rules is
@@ -50,11 +40,15 @@ internal data class ConnectorsTabState(
     private val removingState: androidx.compose.runtime.MutableState<ConnectorEntry?>,
     private val reviewingToolsState: androidx.compose.runtime.MutableState<String?>,
     private val editingRulesState: androidx.compose.runtime.MutableState<String?>,
+    private val openState: androidx.compose.runtime.MutableState<String?>,
 ) {
     var secretFor by secretForState
     var removing by removingState
     var reviewingTools by reviewingToolsState
     var editingRules by editingRulesState
+
+    /** The connector whose details are open, by id. */
+    var open by openState
 }
 
 /** What the Connectors tab asks of [LibraryViewModel]: its parts get these, not the view model. */
@@ -109,143 +103,109 @@ internal fun remoteMcpInUse(connectors: List<ConnectorEntry>): List<String> =
     connectors.filter { it.connector.kind == "mcp" && it.connector.local == null && !it.draft && (it.hasSecret || it.connector.auth.type == "none") }
         .map { it.connector.id }
 
-/** An MCP sign-in in progress (Cancel) or one that failed (OK). */
-@Composable
-internal fun SignInBanner(status: SignInStatus, actions: ConnectorActions) {
-    when (status) {
-        is SignInStatus.Working -> Banner(
-            stringResource(R.string.library_connectors_signing_in_body, status.label),
-            Tone.Live,
-            Modifier.padding(bottom = Spacing.md),
-            title = stringResource(R.string.library_connectors_signing_in_title),
-        ) { TextButton(onClick = actions.cancelSignIn) { Text(stringResource(R.string.library_action_cancel)) } }
-        is SignInStatus.Failed -> Banner(status.message.asString(), Tone.Critical, Modifier.padding(bottom = Spacing.md), title = status.title.asString()) {
-            TextButton(onClick = actions.dismissSignIn) { Text(stringResource(R.string.library_action_ok)) }
-        }
-    }
-}
-
-/** Every connector, local MCP servers and the rest, then Add a service and Add an MCP server. */
-@Composable
-internal fun ConnectorGroup(
-    connectors: List<ConnectorEntry>,
-    toolChanges: Map<String, List<dev.locus.core.data.mcp.PendingTool>>,
-    ui: ConnectorsTabState,
-    onAddingMcp: (String?) -> Unit,
-    actions: ConnectorActions,
+/** What the Connectors page draws: the connectors, and what their servers have said since. */
+@Immutable
+internal class ConnectorsView(
+    val connectors: List<ConnectorEntry>,
+    val toolChanges: Map<String, List<PendingTool>>,
     /** Servers whose last tool listing stopped before the end of the list ([dev.locus.core.data.mcp.McpToolPages]). */
-    partLists: Map<String, dev.locus.core.data.mcp.McpListing.Partial> = emptyMap(),
-) {
-    CardGroup {
-        connectors.forEachIndexed { i, entry ->
-            if (i > 0) GroupDivider(inset = Insets.iconRow)
-            val c = entry.connector
-            if (c.local != null) {
-                LocalMcpRow(
-                    entry,
-                    onAddSecret = { name -> ui.secretFor = entry to name },
-                    onStart = { actions.startLocalMcp(c.id) },
-                    onStop = { actions.stopLocalMcp(c.id) },
-                    onApprove = { actions.approveConnector(c.id) },
-                    onReject = { actions.rejectConnector(c.id) },
-                    onRemove = { ui.removing = entry },
-                    toolChanges = toolChanges[c.id].orEmpty(),
-                    onReviewTools = { ui.reviewingTools = c.id },
-                    partList = partLists[c.id],
-                )
-            } else {
-                ConnectorRow(entry, toolChanges[c.id].orEmpty(), ui, onAddingMcp, actions, partLists[c.id])
-            }
+    val partLists: Map<String, McpListing.Partial> = emptyMap(),
+    val signIn: SignInStatus? = null,
+)
+
+/** Whether a connector waits for the user: a draft, a server that didn't start, or tools not approved as they are now. */
+internal fun ConnectorEntry.needsUser(pending: List<PendingTool>): Boolean =
+    draft || health is LocalMcpHealth.Failed || pending.isNotEmpty()
+
+/** Connectors: what waits first, then the ones in use, and Add a connector under the list. */
+@Composable
+internal fun ConnectorsPage(view: ConnectorsView, ui: ConnectorsTabState, onAddingMcp: (String?) -> Unit, actions: ConnectorActions, modifier: Modifier = Modifier) {
+    val (needing, others) = view.connectors.partition { it.needsUser(view.toolChanges[it.connector.id].orEmpty()) }
+    val waiting = needing.map { connectorWaiting(it, view.toolChanges[it.connector.id].orEmpty(), ui, actions) }
+    KindPage(modifier, add = ButtonSpec(stringResource(R.string.library_connectors_add), { onAddingMcp(McpStep.SERVICES) })) {
+        view.signIn?.let { item(key = "sign-in") { SignInNote(it, actions) } }
+        waiting(waiting)
+        if (others.isNotEmpty()) {
+            if (waiting.isNotEmpty()) item(key = "in-use") { SectionLabel(stringResource(R.string.library_connectors_in_use), large = true) }
+            joinedItems(others, key = { it.connector.id }) { ConnectorListRow(it, view.partLists[it.connector.id], onOpen = { ui.open = it.connector.id }) }
         }
-        if (connectors.isNotEmpty()) GroupDivider(inset = Insets.iconRow)
-        AddRow(stringResource(R.string.library_connectors_add_service), LocusIcons.Add) { onAddingMcp(McpStep.SERVICES) }
-        GroupDivider(inset = Insets.iconRow)
-        AddRow(stringResource(R.string.library_connectors_add_mcp), LocusIcons.Add) { onAddingMcp(McpStep.PICK) }
+        if (view.connectors.isEmpty()) item(key = "none") { NothingYet(stringResource(R.string.library_connectors_empty_title), stringResource(R.string.library_connectors_intro)) }
+        else item(key = "intro") { SectionNote(stringResource(R.string.library_connectors_intro), Modifier.padding(top = Spacing.lg)) }
     }
 }
 
-/** A connector or remote MCP server: what it is, where it talks to, its operations and its actions. */
+/** An MCP sign-in in progress (Cancel), which waits for the browser, or one that failed. */
 @Composable
-private fun ConnectorRow(
-    entry: ConnectorEntry,
-    pending: List<dev.locus.core.data.mcp.PendingTool>,
-    ui: ConnectorsTabState,
-    onAddingMcp: (String?) -> Unit,
-    actions: ConnectorActions,
-    partList: dev.locus.core.data.mcp.McpListing.Partial?,
-) {
+private fun SignInNote(status: SignInStatus, actions: ConnectorActions) {
+    val modifier = Modifier.padding(bottom = Spacing.md)
+    when (status) {
+        is SignInStatus.Working -> ProgressRow(
+            stringResource(R.string.library_connectors_signing_in_title), stringResource(R.string.library_connectors_signing_in_body, status.label), LocusIcons.Globe, actions.cancelSignIn, modifier,
+        )
+        is SignInStatus.Failed -> ProblemSurface(stringResource(R.string.library_connectors_sign_in_failed_title), status.message.asString(), actions.dismissSignIn, modifier)
+    }
+}
+
+/** What a connector waits for, most pressing first. The button starts it, or opens the review: nothing is approved from here. */
+@Composable
+private fun connectorWaiting(entry: ConnectorEntry, pending: List<PendingTool>, ui: ConnectorsTabState, actions: ConnectorActions): Waiting {
     val c = entry.connector
-    ExpandableRow(
+    val title = c.displayName(LocalResources.current)
+    val health = entry.health
+    val open = { ui.open = c.id }
+    return when {
+        entry.draft -> Waiting(
+            c.id, title, stringResource(R.string.library_badge_needs_review), c.descriptionText(LocalResources.current).ifBlank { connectorSubtitle(c) }, LibraryKind.CONNECTORS.icon,
+            stringResource(R.string.library_action_review), open,
+        )
+        health is LocalMcpHealth.Failed -> Waiting(
+            c.id, title, stringResource(R.string.library_localmcp_failed_label), health.reason.replaceFirstChar { it.uppercase() }, LocusIcons.Alert,
+            stringResource(R.string.library_action_try_again), open, Tone.Critical,
+            // Without its key it can't start; the details have where to add it.
+            onAction = { if (entry.hasSecret) actions.startLocalMcp(c.id) else open() },
+        )
+        else -> Waiting(
+            c.id, title, toolChangesBadge(pending).orEmpty(), toolChangesSummary(pending), LocusIcons.Tool,
+            stringResource(toolReviewAction(pending)), open, onAction = { ui.reviewingTools = c.id },
+        )
+    }
+}
+
+/** A connector in use: where it is, and what it still needs from the user, if anything. */
+@Composable
+private fun ConnectorListRow(entry: ConnectorEntry, partList: McpListing.Partial?, onOpen: () -> Unit) {
+    val c = entry.connector
+    LibraryRow(
         title = c.displayName(LocalResources.current),
         subtitle = connectorSubtitle(c),
+        onClick = onOpen,
         leading = { ConnectorTile(c) },
-        badge = connectorBadge(entry, pending),
-        startExpanded = entry.draft || pending.isNotEmpty(),
-    ) {
-        if (pending.isNotEmpty()) ToolChangesBanner(pending, onReview = { ui.reviewingTools = c.id })
-        partList?.let { PartToolListBanner(it) }
-        c.descriptionText(LocalResources.current).let { Text(it, style = LocusType.rowSupporting.directedBy(it)) }
-        SupportingText(stringResource(R.string.library_connectors_only_talks_to, c.host))
-        c.operations.forEach { op ->
-            Text(
-                stringResource(operationLabel(op.sideEffect), op.method.uppercase(), op.path, op.name),
-                style = CodeTextStyle,
-            )
-        }
-        connectorKeyNote(LocalResources.current, entry)?.let { Text(it, style = LocusType.supporting) }
-        ConnectorRowActions(entry, ui, onAddingMcp, actions)
-    }
+        note = connectorNeeds(entry),
+        fact = if (partList != null) stringResource(R.string.library_toollist_title) else localState(entry),
+    )
 }
 
-/** An MCP server's host, or a connector's host and how many operations it has. */
+/** What a local server is doing. */
 @Composable
-private fun connectorSubtitle(c: Connector): String =
-    if (c.kind == "mcp") stringResource(R.string.library_connectors_subtitle_mcp, c.host)
-    else pluralStringResource(R.plurals.library_connectors_subtitle_operations, c.operations.size, c.host, c.operations.size)
-
-/** What a connector row waits for, most pressing first; null when nothing. */
-@Composable
-private fun connectorBadge(entry: ConnectorEntry, pending: List<dev.locus.core.data.mcp.PendingTool>): String? = when {
-    entry.draft -> stringResource(R.string.library_badge_needs_review)
-    pending.isNotEmpty() -> toolChangesBadge(pending)
-    !entry.hasSecret && entry.connector.auth.type == "oauth" -> stringResource(R.string.library_connectors_badge_sign_in)
-    entry.key == KeyState.Unconfirmed -> stringResource(R.string.library_connectors_badge_confirm_key)
-    !entry.hasSecret -> stringResource(R.string.library_connectors_badge_needs_key)
+private fun localState(entry: ConnectorEntry): String? = when (entry.health) {
+    is LocalMcpHealth.Running -> stringResource(R.string.library_localmcp_badge_running)
+    LocalMcpHealth.Starting -> stringResource(R.string.library_localmcp_badge_starting)
     else -> null
 }
 
-/** How an operation's line reads for its side effect. */
-private fun operationLabel(sideEffect: String): Int = when (sideEffect) {
-    "read" -> R.string.library_connectors_op_read
-    "destructive" -> R.string.library_connectors_op_destructive
-    "outward" -> R.string.library_connectors_op_outward
-    else -> R.string.library_connectors_op_writes
+/** Where a connector runs or talks to, and how many operations one that isn't an MCP server has. */
+@Composable
+internal fun connectorSubtitle(c: Connector): String = when {
+    c.local != null -> stringResource(R.string.library_localmcp_subtitle)
+    c.kind == "mcp" -> stringResource(R.string.library_connectors_subtitle_mcp, c.host)
+    else -> pluralStringResource(R.plurals.library_connectors_subtitle_operations, c.operations.size, c.host, c.operations.size)
 }
 
-/** A connector row's buttons: sign in or its key, Home Assistant's rules, then review or Remove. */
+/** The key or sign-in a connector lacks; null when it has what it needs. */
 @Composable
-private fun ConnectorRowActions(entry: ConnectorEntry, ui: ConnectorsTabState, onAddingMcp: (String?) -> Unit, actions: ConnectorActions) {
-    val c = entry.connector
-    // Actions wrap to a second line at a large font instead of running off the card.
-    @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-    androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.End), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-        if (c.auth.type == "oauth") {
-            if (!entry.draft) TextButton(onClick = { actions.signIn(c.id, c.name) }) { Text(stringResource(if (entry.hasSecret) R.string.library_connectors_sign_in_again else R.string.library_connectors_sign_in)) }
-        } else if (c.auth.type != "none") {
-            if (entry.key == KeyState.Unconfirmed) TextButton(onClick = { actions.confirmKey(c.id) }) { Text(stringResource(R.string.library_connectors_use_for_host, c.host)) }
-            val fromTemplate = dev.locus.core.data.connectors.ConnectorTemplates.byId(c.template)?.takeIf { c.kind == "http" && !entry.draft }
-            TextButton(onClick = { if (fromTemplate != null) onAddingMcp(McpStep.service(fromTemplate.id, fromTemplate.addressOf(c.baseUrl))) else ui.secretFor = entry to c.auth.secret }) {
-                Text(stringResource(if (entry.hasSecret || entry.key == KeyState.Unconfirmed) R.string.library_connectors_replace_key else R.string.library_connectors_add_key))
-            }
-        }
-        if (!entry.draft && dev.locus.core.data.mcp.HomeAssistantSafety.applies(c)) {
-            TextButton(onClick = { ui.editingRules = c.id }) { Text(stringResource(R.string.library_connectors_what_always_asks)) }
-        }
-        if (entry.draft) {
-            OutlinedButton(onClick = { actions.rejectConnector(c.id) }) { Text(stringResource(R.string.library_action_reject)) }
-            Button(onClick = { actions.approveConnector(c.id) }) { Text(stringResource(R.string.library_action_approve)) }
-        } else {
-            TextButton(onClick = { ui.removing = entry }) { Text(stringResource(R.string.library_action_remove), color = Locus.colors.critical) }
-        }
-    }
+private fun connectorNeeds(entry: ConnectorEntry): String? = when {
+    entry.key == KeyState.Unconfirmed -> stringResource(R.string.library_connectors_badge_confirm_key)
+    entry.hasSecret -> null
+    entry.connector.auth.type == "oauth" -> stringResource(R.string.library_connectors_badge_sign_in)
+    else -> stringResource(R.string.library_connectors_badge_needs_key)
 }

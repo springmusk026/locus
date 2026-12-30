@@ -3,6 +3,7 @@ package dev.locus.feature.library
 import android.content.ComponentName
 import android.content.Context
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Column
 import androidx.activity.compose.setContent
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -62,12 +63,11 @@ class LocalMcpFixTest {
             it.setContent {
                 LocusTheme(darkTheme = false) {
                     ProvideFixWithAgent(links) {
-                        LocalMcpRow(ConnectorEntry(files, draft = false, hasSecret = true, health = health), onAddSecret = {}, onStart = {}, onStop = {}, onApprove = {}, onReject = {}, onRemove = {})
+                        Column { LocalServerDetails(ConnectorEntry(files, draft = false, hasSecret = true, health = health), onAddSecret = {}, onStart = {}, onStop = {}, onRemove = {}) }
                     }
                 }
             }
         }
-        compose.onNodeWithText("Files").performClick()
     }
 
     @Test

@@ -1,5 +1,7 @@
 package dev.locus.feature.library
 
+import dev.locus.core.designsystem.asString
+import dev.locus.core.designsystem.ChoiceRow
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
@@ -31,7 +33,6 @@ import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.ui.CleartextNote
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.PasswordField
-import dev.locus.core.designsystem.Segmented
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.ui.asString
 import dev.locus.core.ui.displayName
@@ -39,7 +40,7 @@ import dev.locus.core.ui.displayName
 // Library → Connectors: the sheets the tab's buttons open, in the order ConnectorsTab (LibraryScreen.kt)
 // composes them.
 
-/** Add an MCP server's catalogue and Add a service's picker. */
+/** Add a connector's picker, and the MCP servers' catalogue behind its first row. */
 @Composable
 internal fun AddPickerSheets(addingMcp: String?, onAddingMcp: (String?) -> Unit, actions: ConnectorActions) {
     SheetWhen(addingMcp == McpStep.PICK) {
@@ -53,12 +54,13 @@ internal fun AddPickerSheets(addingMcp: String?, onAddingMcp: (String?) -> Unit,
         ServicePicker(
             onPickService = { actions.resetServiceSetup(); onAddingMcp(McpStep.service(it.id)) },
             onPickMcp = { actions.resetServiceSetup(); onAddingMcp(McpStep.template(it.id)) },
+            onMcpServers = { onAddingMcp(McpStep.PICK) },
             onDismiss = { onAddingMcp(null) },
         )
     }
 }
 
-/** What the service and Home Assistant setup sheets share: the setup's progress and the local-network question. */
+/** What the add sheets share: the add's progress and the local-network question. */
 internal class ServiceSetupHost(val setup: ServiceSetup, val localNetwork: dev.locus.core.designsystem.LocalNetworkGate)
 
 /** A service template's setup sheet, or Home Assistant's (a self-hosted MCP template). */
@@ -107,13 +109,14 @@ internal fun HomeRulesHost(library: Library, ui: ConnectorsTabState, actions: Co
 internal fun McpTemplateHost(
     addingMcp: String?,
     library: Library,
-    localNetwork: dev.locus.core.designsystem.LocalNetworkGate,
+    host: ServiceSetupHost,
     onAddingMcp: (String?) -> Unit,
     actions: ConnectorActions,
 ) {
-    SheetFor(McpStep.templateId(addingMcp)?.let(McpTemplates::byId)?.takeIf { it.selfHosted == null }) { template ->
+    SheetFor(McpStep.templateId(addingMcp)?.let(McpTemplates::byId)?.takeIf { it.selfHosted == null }?.let { it to host.setup }) { (template, setup) ->
         McpTemplateSheet(
             template,
+            setup = setup,
             linuxInstalled = library.linuxInstalled,
             // Only the name of a built-in whose saved key fits this server; the key itself stays in the vault.
             savedKeyFrom = SavedKeys.source(template)?.takeIf { it.id in library.savedIntegrationKeys },
@@ -122,10 +125,9 @@ internal fun McpTemplateHost(
                 val saved = form.useSavedKey
                 // Adding connects right away (to sign in), so a local-network address asks first.
                 if (template.local != null) actions.addMcpTemplate(template, url, key, env, false)
-                else localNetwork.run(url) { actions.addMcpTemplate(template, url, key.takeUnless { saved }, env, saved) }
-                onAddingMcp(null)
+                else host.localNetwork.run(url) { actions.addMcpTemplate(template, url, key.takeUnless { saved }, env, saved) }
             },
-            onDismiss = { onAddingMcp(null) },
+            onDismiss = { actions.resetServiceSetup(); onAddingMcp(null) },
         )
     }
 }
@@ -182,36 +184,42 @@ internal class CustomMcpForm(
 internal fun CustomMcpSheet(
     custom: CustomMcpForm,
     linuxInstalled: Boolean,
-    localNetwork: dev.locus.core.designsystem.LocalNetworkGate,
+    host: ServiceSetupHost,
     onAddingMcp: (String?) -> Unit,
     actions: ConnectorActions,
 ) {
     val form = custom.local
     val res = LocalResources.current
+    val setup = host.setup
+    val onClose = { actions.resetServiceSetup(); onAddingMcp(null) }
+    LaunchedEffect(setup.added) { if (setup.added) onClose() }
     LocusSheet(
         title = stringResource(R.string.library_connectors_add_mcp),
         subtitle = stringResource(if (custom.mode == 0) R.string.library_connectors_custom_subtitle_remote else R.string.library_connectors_custom_subtitle_local),
-        onDismiss = { onAddingMcp(null) },
+        onDismiss = onClose,
         // A half-filled server isn't lost to a stray tap outside (#554).
         unsavedChanges = custom.touched,
-        action = stringResource(R.string.library_action_add),
-        actionEnabled = custom.isValid,
+        action = stringResource(if (setup.adding) R.string.library_service_adding else R.string.library_action_add),
+        actionEnabled = custom.isValid && !setup.adding,
+        problem = setup.error?.asString(),
         onAction = {
             if (custom.mode == 0) {
                 val (n, u, t) = Triple(custom.name, custom.url, custom.token.ifBlank { null })
                 // Adding connects right away (to ask whether the server needs a sign-in).
                 val sentAs = custom.sentAs
-                localNetwork.run(u) { actions.addMcpServer(n, u, t, sentAs) }
+                host.localNetwork.run(u) { actions.addMcpServer(n, u, t, sentAs) }
             } else {
                 actions.addLocalMcpServer(custom.name, form.command, form.argList(), form.envPairs())
             }
-            onAddingMcp(null)
         },
     ) {
-        Segmented(listOf(stringResource(R.string.library_connectors_custom_remote), stringResource(R.string.library_connectors_custom_local)), selected = custom.mode, onSelect = { custom.mode = it }, modifier = Modifier.fillMaxWidth())
+        ChoiceRow(
+            stringResource(R.string.library_connectors_custom_where), listOf(stringResource(R.string.library_connectors_custom_remote), stringResource(R.string.library_connectors_custom_local)),
+            selected = custom.mode, onSelect = { custom.mode = it },
+        )
         ProseField(custom.name, { custom.name = it }, label = stringResource(R.string.library_connectors_custom_name), singleLine = true)
         if (custom.mode == 0) {
-            RemoteMcpFields(custom, localNetwork)
+            RemoteMcpFields(custom, host.localNetwork)
         } else {
             LocalMcpFields(form, linuxInstalled = linuxInstalled, onExample = { ex -> form.command = ex.command; if (custom.name.isBlank()) custom.name = ex.nameIn(res) })
         }
@@ -226,7 +234,8 @@ private fun ColumnScope.RemoteMcpFields(custom: CustomMcpForm, localNetwork: dev
     CleartextNote(custom.url)
     LocalNetworkNote(custom.url, localNetwork)
     SupportingText(stringResource(R.string.library_connectors_custom_sent))
-    Segmented(
+    ChoiceRow(
+        stringResource(R.string.library_connectors_custom_sent),
         listOf(
             stringResource(R.string.library_connectors_custom_sent_bearer),
             stringResource(R.string.library_connectors_custom_sent_header),
@@ -234,8 +243,6 @@ private fun ColumnScope.RemoteMcpFields(custom: CustomMcpForm, localNetwork: dev
         ),
         selected = custom.sent,
         onSelect = { custom.sent = it },
-        modifier = Modifier.fillMaxWidth(),
-        compact = true,
     )
     if (custom.sent != CustomMcpForm.BEARER) KeyNameField(custom)
     if (custom.sent == CustomMcpForm.ADDRESS) {

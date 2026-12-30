@@ -1,12 +1,12 @@
 package dev.locus.feature.library
 
+import dev.locus.core.designsystem.JoinedList
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,14 +24,9 @@ import dev.locus.core.data.repository.MemoryTidyRepository
 import dev.locus.core.data.repository.TidyAvailability
 import dev.locus.core.data.repository.TidyFailure
 import dev.locus.core.data.repository.TidyOutcome
-import dev.locus.core.designsystem.Banner
-import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.CodeSurface
-import dev.locus.core.designsystem.GroupDivider
-import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.InlineSpinner
 import dev.locus.core.designsystem.KeyValueRow
-import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.RowCheckbox
 import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.checkChoice
@@ -40,12 +35,10 @@ import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.SectionNote
-import dev.locus.core.designsystem.SettingsLink
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
-import dev.locus.core.model.SettingsDestination
 import dev.locus.core.ui.NoteText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -193,15 +186,7 @@ class MemoryTidyViewModel @Inject constructor(private val tidy: MemoryTidyReposi
     }
 }
 
-/** The Tidy up row at the top of Library → Memory. */
-@Composable
-internal fun MemoryTidyEntry(viewModel: MemoryTidyViewModel = hiltViewModel()) {
-    val availability by viewModel.availability.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { viewModel.checkAvailability() }
-    MemoryTidyRow(availability, onStart = viewModel::start)
-}
-
-/** The sheet [MemoryTidyEntry] opens, and what applying said. Outside the list: applying may forget the last note, and the row goes with it. */
+/** The sheet Tidy up opens, and what applying said. Outside the list: applying may forget the last note, and the row goes with it. */
 @Composable
 internal fun MemoryTidyResults(viewModel: MemoryTidyViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -226,34 +211,10 @@ private fun appliedMessage(result: MemoryTidy.Applied): String {
     return stringResource(R.string.library_tidy_applied_skipped, applied, pluralStringResource(R.plurals.library_tidy_skipped, result.skipped.size, result.skipped.size))
 }
 
-/** "Tidy up": runs on tap; when the helper model can't be used, says why and links to the page that fixes it. */
+/** "Tidy up": one helper-model request when tapped, then a review. */
 @Composable
-internal fun MemoryTidyRow(availability: TidyAvailability?, onStart: () -> Unit) {
-    val ready = availability == TidyAvailability.READY
-    Column(Modifier.fillMaxWidth().padding(bottom = Spacing.sm)) {
-        CardGroup {
-            ListRow(
-                title = stringResource(R.string.library_tidy_title),
-                subtitle = stringResource(
-                    when (availability) {
-                        TidyAvailability.NO_MODEL -> R.string.library_tidy_no_model
-                        TidyAvailability.HELPER_UNAVAILABLE -> R.string.library_tidy_helper_unavailable
-                        else -> R.string.library_tidy_subtitle
-                    },
-                ),
-                subtitleMaxLines = 4,
-                onClick = onStart,
-                enabled = ready,
-                leading = { IconTile(LocusIcons.Sparkle) },
-            )
-        }
-        when (availability) {
-            TidyAvailability.NO_MODEL -> SettingsLink(SettingsDestination.Models, Modifier.padding(start = Spacing.lg, top = Spacing.xs))
-            TidyAvailability.HELPER_UNAVAILABLE -> SettingsLink(SettingsDestination.Extras, Modifier.padding(start = Spacing.lg, top = Spacing.xs))
-            else -> Unit
-        }
-    }
-}
+internal fun MemoryTidyRow(availability: TidyAvailability?, onStart: () -> Unit) =
+    MemoryOffer(stringResource(R.string.library_tidy_title), stringResource(R.string.library_tidy_subtitle), LocusIcons.Sparkle, availability, onStart)
 
 private fun failureText(reason: TidyFailure): Int = when (reason) {
     TidyFailure.UNAVAILABLE -> R.string.library_tidy_failed_unavailable
@@ -291,13 +252,10 @@ internal fun MemoryTidySheet(
                 InlineSpinner()
                 SupportingText(stringResource(R.string.library_tidy_working), modifier = Modifier.padding(start = Spacing.md))
             }
-            is TidyUiState.Failed -> Banner(
-                stringResource(failureText(state.reason)),
-                Tone.Critical,
-                title = stringResource(R.string.library_tidy_failed_title),
-            ) {
-                if (state.reason != TidyFailure.NOTHING) TextButton(onClick = onRetry) { Text(stringResource(R.string.library_action_try_again)) }
-            }
+            is TidyUiState.Failed -> SheetFailure(
+                stringResource(R.string.library_tidy_failed_title), stringResource(failureText(state.reason)),
+                onRetry = onRetry.takeIf { state.reason != TidyFailure.NOTHING },
+            )
             is TidyUiState.Review -> TidyReview(state, onToggle)
         }
     }
@@ -325,10 +283,9 @@ internal fun TidyReview(
         // Project names are said only when there is more than one memory (a new note always goes to general memory).
         val memories = review.proposals.map { it.sources.firstOrNull()?.projectId }
         val manyMemories = memories.distinct().size > 1 || memories.any { it != null }
-        CardGroup {
-            review.proposals.forEachIndexed { i, p ->
-                if (i > 0) GroupDivider(Spacing.sm + Sizes.touchTarget)
-                TidyProposalRow(p, p.id in review.accepted, enabled = !review.applying, showMemory = manyMemories, onToggle = { onToggle(p.id) })
+        JoinedList {
+            review.proposals.forEach { p ->
+                piece { TidyProposalRow(p, p.id in review.accepted, enabled = !review.applying, showMemory = manyMemories, onToggle = { onToggle(p.id) }) }
             }
         }
     }

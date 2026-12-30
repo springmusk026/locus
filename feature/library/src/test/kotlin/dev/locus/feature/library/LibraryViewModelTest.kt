@@ -15,15 +15,19 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.toList
 import java.io.IOException
 import kotlin.test.assertFailsWith
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -244,6 +248,44 @@ class LibraryViewModelTest {
             // The look runs on a real thread; its end comes back to this one.
             withContext(Dispatchers.Default) { delay(300) }
             testScheduler.advanceUntilIdle()
+            assertNull(vm.signInStatus.value)
+        } finally {
+            host.clear()
+        }
+    }
+
+    @Test
+    fun `a server that can't be added says why in its form, and one that can closes it`() = runTest {
+        try {
+            val g = TestGraph(backgroundScope, dispatcher = StandardTestDispatcher(testScheduler))
+            val vm = host.add(LibraryViewModel(g.library))
+            vm.addLocalMcpServer("Broken", "", emptyList(), emptyList())
+            val failed = withContext(Dispatchers.Default) { withTimeout(10_000) { merge(vm.serviceSetup.map { it.error }, vm.signInStatus).first { it != null } } }
+            assertIs<UiText>(failed, "the form says it, not the page under it")
+            assertFalse(vm.serviceSetup.value.adding)
+            vm.addLocalMcpServer("Fetch", "uvx mcp-server-fetch", emptyList(), emptyList())
+            withContext(Dispatchers.Default) { withTimeout(10_000) { vm.serviceSetup.first { it.added } } }
+        } finally {
+            host.clear()
+        }
+    }
+
+    @Test
+    fun `a remote server that can't be reached says why in its form, or on the page once the form is closed`() = runTest {
+        try {
+            val g = TestGraph(backgroundScope, dispatcher = StandardTestDispatcher(testScheduler))
+            val answer = CompletableDeferred<Unit>()
+            g.http = { answer.await(); throw IOException("No route to host") }
+            val vm = host.add(LibraryViewModel(g.library))
+            vm.addMcpServer("Notes", "https://notes.example/mcp", null)
+            withContext(Dispatchers.Default) { withTimeout(10_000) { vm.serviceSetup.first { it.adding } } }
+            vm.resetServiceSetup()
+            answer.complete(Unit)
+            withContext(Dispatchers.Default) { withTimeout(10_000) { vm.signInStatus.first { it is SignInStatus.Failed } } }
+            assertNull(vm.serviceSetup.value.error)
+
+            vm.addMcpServer("Notes", "https://notes.example/mcp", null)
+            withContext(Dispatchers.Default) { withTimeout(10_000) { vm.serviceSetup.first { it.error != null } } }
             assertNull(vm.signInStatus.value)
         } finally {
             host.clear()

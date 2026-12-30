@@ -1,8 +1,10 @@
 package dev.locus.feature.library
 
+import dev.locus.core.designsystem.asString
+import androidx.compose.runtime.LaunchedEffect
+import dev.locus.core.designsystem.JoinedList
 import android.content.res.Resources
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -22,17 +24,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import dev.locus.core.agent.integrations.Integration
 import dev.locus.core.data.mcp.McpTemplate
 import dev.locus.core.data.mcp.McpTemplates
 import dev.locus.core.data.mcp.SavedKeys
 import dev.locus.core.designsystem.PasswordField
-import dev.locus.core.designsystem.Banner
-import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.ConnectorIcon
-import dev.locus.core.designsystem.GroupDivider
-import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
@@ -46,17 +43,12 @@ import dev.locus.core.ui.bylineText
 import dev.locus.core.ui.descriptionText
 import dev.locus.core.ui.displayName
 import dev.locus.core.ui.fieldLabel
-import dev.locus.core.ui.fullWarningText
-import dev.locus.core.ui.hostHintText
 import dev.locus.core.ui.labelText
 import dev.locus.core.ui.needsText
 import dev.locus.core.ui.noteText
 import dev.locus.core.ui.pasteText
 import dev.locus.core.ui.scopesText
 import dev.locus.core.ui.sentAsText
-import dev.locus.core.ui.sentenceLabel
-import dev.locus.core.ui.usernameLabelText
-import dev.locus.core.ui.whereText
 import dev.locus.core.designsystem.CheckRow
 
 /** Templates grouped for the picker, in [McpTemplate.Category] order. */
@@ -71,35 +63,27 @@ internal fun McpTemplatePicker(onPick: (McpTemplate) -> Unit, onCustom: () -> Un
         subtitle = stringResource(R.string.library_mcp_picker_subtitle),
         onDismiss = onDismiss,
     ) {
-        CardGroup {
-            TemplateRow(stringResource(R.string.library_mcp_picker_custom_title), stringResource(R.string.library_mcp_picker_custom_subtitle), leading = { ConnectorIcon("custom") }, onClick = onCustom)
+        JoinedList {
+            piece { PickerRow(stringResource(R.string.library_mcp_picker_custom_title), stringResource(R.string.library_mcp_picker_custom_subtitle), needs = null, leading = { ConnectorIcon("custom") }, onClick = onCustom) }
         }
         val res = LocalResources.current
         templateGroups().forEach { (category, templates) ->
-            SectionLabel(category.labelText(res), Modifier.padding(top = Spacing.xs))
-            CardGroup {
-                templates.forEachIndexed { i, t ->
-                    if (i > 0) GroupDivider(inset = Insets.iconRow)
-                    TemplateRow(t.displayName(res), stringResource(R.string.library_mcp_picker_template_subtitle, t.descriptionText(res), t.authSummaryText(res)), leading = { ConnectorIcon(t.id) }) { onPick(t) }
+            Column {
+                SectionLabel(category.labelText(res), large = true)
+                JoinedList {
+                    templates.forEach { t -> piece { PickerRow(t.displayName(res), t.descriptionText(res), t.authSummaryText(res), leading = { ConnectorIcon(t.id) }) { onPick(t) } } }
                 }
             }
         }
     }
 }
 
+/** A picker's row: what the service is, then what it needs on its own line, so the requirement is never the part an ellipsis cuts. */
 @Composable
-private fun TemplateRow(title: String, subtitle: String, leading: @Composable () -> Unit, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = Spacing.lg, vertical = Spacing.md),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        leading()
-        Column(Modifier.weight(1f).padding(start = Spacing.md)) {
-            Text(title, style = LocusType.rowTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            SupportingText(subtitle, maxLines = 3)
-        }
-    }
-}
+internal fun PickerRow(title: String, description: String, needs: String?, leading: @Composable () -> Unit, onClick: () -> Unit) = ListRow(
+    title, subtitle = description, onClick = onClick, leading = leading, titleMaxLines = 2, subtitleMaxLines = Int.MAX_VALUE, strong = true,
+    meta = needs?.let { { SupportingText(it) } },
+)
 
 /** What the user fills in for a template: the URL (with options), a key, or a local server's variables. */
 internal class TemplateForm(
@@ -154,7 +138,10 @@ internal fun McpTemplateSheet(
     onDismiss: () -> Unit,
     /** The built-in integration whose saved key this server can take ([SavedKeys.source]), when one is saved. */
     savedKeyFrom: Integration? = null,
+    /** How the add is going: the sheet stays open until it's [ServiceSetup.added]. */
+    setup: ServiceSetup = ServiceSetup(),
 ) {
+    LaunchedEffect(setup.added) { if (setup.added) onDismiss() }
     // The key and the variables stay in memory only (#595); the saved state keeps the URL and the saved-key choice.
     val keyState = rememberTypedSecret("mcp-template-key:${template.id}")
     val envStates = template.local?.env.orEmpty().associateWith { name -> rememberTypedSecret("mcp-template-env:${template.id}:$name") }
@@ -163,6 +150,7 @@ internal fun McpTemplateSheet(
     val uriHandler = LocalUriHandler.current
     val res = LocalResources.current
     val action = when {
+        setup.adding -> stringResource(R.string.library_service_adding)
         template.local != null -> stringResource(R.string.library_action_add)
         form.useSavedKey -> stringResource(R.string.library_action_add)
         template.signIn && form.key.isBlank() -> stringResource(R.string.library_connectors_sign_in)
@@ -173,7 +161,8 @@ internal fun McpTemplateSheet(
         subtitle = template.descriptionText(res),
         onDismiss = onDismiss,
         action = action,
-        actionEnabled = form.isValid,
+        actionEnabled = form.isValid && !setup.adding,
+        problem = setup.error?.asString(),
         onAction = { onAdd(form) },
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -220,18 +209,20 @@ internal fun McpTemplateSheet(
  */
 @Composable
 private fun SavedKeyChoice(integration: Integration, template: McpTemplate, form: TemplateForm) {
-    CardGroup {
-        CheckRow(
-            title = stringResource(R.string.library_mcp_saved_key_title, integration.displayName(LocalResources.current)),
-            checked = form.useSavedKey,
-            onCheckedChange = { form.useSavedKey = it },
-            subtitle = stringResource(R.string.library_mcp_saved_key_subtitle),
-            subtitleMaxLines = 2,
-        )
+    JoinedList {
+        piece {
+            CheckRow(
+                title = stringResource(R.string.library_mcp_saved_key_title, integration.displayName(LocalResources.current)),
+                checked = form.useSavedKey,
+                onCheckedChange = { form.useSavedKey = it },
+                subtitle = stringResource(R.string.library_mcp_saved_key_subtitle),
+                subtitleMaxLines = 2,
+            )
+        }
     }
     if (form.useSavedKey) {
         if (form.savedKeyBlocked) {
-            Banner(
+            Notice(
                 stringResource(R.string.library_mcp_saved_key_blocked, integration.displayName(LocalResources.current), template.host),
                 Tone.Caution,
             )
@@ -248,7 +239,7 @@ internal fun savedKeyNote(resources: Resources, integration: Integration, templa
 @Composable
 private fun ColumnScope.LocalTemplateFields(local: McpTemplate.Local, form: TemplateForm, linuxInstalled: Boolean) {
     if (!linuxInstalled) {
-        Banner(
+        Notice(
             stringResource(R.string.library_localmcp_linux_missing_body, stringResource(dev.locus.core.linux.R.string.linux_install_path)),
             Tone.Caution,
             title = stringResource(R.string.library_localmcp_linux_missing_title),

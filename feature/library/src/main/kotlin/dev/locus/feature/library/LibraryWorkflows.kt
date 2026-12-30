@@ -1,14 +1,20 @@
 package dev.locus.feature.library
 
+import dev.locus.core.designsystem.ButtonSpec
+import dev.locus.core.designsystem.IconShape
+import dev.locus.core.designsystem.JoinedButtons
+import dev.locus.core.designsystem.ShapedIcon
+import androidx.compose.foundation.layout.PaddingValues
+import dev.locus.core.designsystem.ActionRow
+import dev.locus.core.designsystem.JoinedList
+import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.joinSentences
 import androidx.compose.runtime.mutableLongStateOf
 import dev.locus.core.designsystem.shortRes
 import dev.locus.core.ui.NoteText
 import dev.locus.core.ui.workflowToolName
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -31,11 +37,6 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.locus.core.agent.workflow.WorkflowInputException
 import dev.locus.core.data.repository.ProjectRepository
 import dev.locus.core.data.repository.WorkflowRepository
-import dev.locus.core.designsystem.Banner
-import dev.locus.core.designsystem.CardGroup
-import dev.locus.core.designsystem.ExpandableRow
-import dev.locus.core.designsystem.GroupDivider
-import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
@@ -197,14 +198,29 @@ class LibraryWorkflowsViewModel @Inject constructor(
     }
 }
 
-/** The workflows card in Library → Skills, with its sheets. */
+/** The workflows in Library → Skills, each opening to its steps and actions; nothing while there are none. */
 @Composable
 internal fun WorkflowsCard(viewModel: LibraryWorkflowsViewModel, onOpenChat: (String) -> Unit) {
     val stored by viewModel.all.collectAsStateWithLifecycle()
     val all = remember(stored) { stored.inDisplayOrder() }
     val names by viewModel.projectNames.collectAsStateWithLifecycle()
-    val sheet by viewModel.sheet.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
+    var open by rememberSaveable { mutableStateOf<String?>(null) }
+    val aProject = stringResource(R.string.library_workflows_a_project)
+    if (all.isNotEmpty() || error != null) Column {
+        error?.let { ProblemSurface(stringResource(R.string.library_workflows_something_wrong), it.asString(), viewModel::dismissError, Modifier.padding(bottom = Spacing.sm)) }
+        JoinedList {
+            all.forEach { saved -> piece { WorkflowRow(saved, saved.projectId?.let { names[it] ?: aProject }, onOpen = { open = saved.workflow.id }) } }
+        }
+    }
+    SheetFor(all.firstOrNull { it.workflow.id == open }) { saved -> WorkflowDetails(saved, viewModel, onDismiss = { open = null }) }
+    WorkflowSheets(viewModel, names, onOpenChat)
+}
+
+/** What a workflow's actions open: run it, copy or edit it, schedule it, and the question before removing it. */
+@Composable
+private fun WorkflowSheets(viewModel: LibraryWorkflowsViewModel, names: Map<String, String>, onOpenChat: (String) -> Unit) {
+    val sheet by viewModel.sheet.collectAsStateWithLifecycle()
     SheetFor(sheet) { s ->
         when (s) {
             is LibraryWorkflowSheet.Run -> RunWorkflowSheet(
@@ -241,59 +257,58 @@ internal fun WorkflowsCard(viewModel: LibraryWorkflowsViewModel, onOpenChat: (St
             )
         }
     }
-    if (all.isEmpty() && error == null) return
-    Column {
-        error?.let { message ->
-            Banner(message.asString(), Tone.Critical, Modifier.padding(bottom = Spacing.sm)) {
-                TextButton(onClick = viewModel::dismissError) { Text(stringResource(R.string.library_action_dismiss)) }
-            }
-        }
-        if (all.isNotEmpty()) CardGroup {
-            all.forEachIndexed { i, saved ->
-                if (i > 0) GroupDivider(inset = Insets.iconRow)
-                WorkflowRow(saved, saved.projectId?.let { names[it] ?: stringResource(R.string.library_workflows_a_project) }, viewModel)
-            }
-        }
-    }
 }
 
 @Composable
-private fun WorkflowRow(saved: SavedWorkflow, project: String?, viewModel: LibraryWorkflowsViewModel) {
+private fun WorkflowRow(saved: SavedWorkflow, project: String?, onOpen: () -> Unit) {
     // A built-in workflow shows its translated name, inputs and phases; a saved one, the user's own words.
     val w = shownWorkflow(saved)
-    ExpandableRow(
+    LibraryRow(
         title = w.name,
         subtitle = w.description.ifBlank { w.goal },
-        icon = if (saved.builtIn) LocusIcons.Search else LocusIcons.Play,
-        iconDescription = stringResource(if (saved.builtIn) R.string.library_workflows_icon_built_in else if (project != null) R.string.library_workflows_icon_project else R.string.library_workflows_icon),
-        meta = listOfNotNull(
+        onClick = onOpen,
+        leading = {
+            ShapedIcon(
+                if (saved.builtIn) LocusIcons.Search else LocusIcons.Play, shape = IconShape.Burst,
+                contentDescription = stringResource(if (saved.builtIn) R.string.library_workflows_icon_built_in else if (project != null) R.string.library_workflows_icon_project else R.string.library_workflows_icon),
+            )
+        },
+        fact = listOfNotNull(
             if (saved.builtIn) stringResource(R.string.library_workflows_built_in) else null,
             project,
             w.updatedAt.takeIf { it > 0 }?.let { relativeTime(it) },
         ).joinToString(" · ").ifEmpty { null },
-    ) {
+    )
+}
+
+/** One workflow: its goal, inputs, steps, what it asks before and its checks, then Run and the rest. */
+@Composable
+private fun WorkflowDetails(saved: SavedWorkflow, viewModel: LibraryWorkflowsViewModel, onDismiss: () -> Unit) {
+    val w = shownWorkflow(saved)
+    LocusSheet(w.name, onDismiss, subtitle = w.description.ifBlank { null }) {
         if (!saved.builtIn) NoteText(w.goal)
         if (w.parameters.isNotEmpty()) {
-            Text(stringResource(R.string.library_workflows_inputs, w.parameters.joinToString { "${it.title} (${it.type.name.lowercase()})" }), style = LocusType.supporting)
+            Text(stringResource(R.string.library_workflows_inputs, w.parameters.joinToString { "${it.title} (${it.type.name.lowercase()})" }), style = LocusType.rowSupporting)
         }
         // Each step on the side it starts from, as the goal, so its number is at the edge.
-        w.steps.forEachIndexed { i, step -> Text("${i + 1}. $step", Modifier.fillMaxWidth(), style = LocusType.supporting.copy(textDirection = TextDirection.Content)) }
+        w.steps.forEachIndexed { i, step -> Text("${i + 1}. $step", Modifier.fillMaxWidth(), style = LocusType.rowSupporting.copy(textDirection = TextDirection.Content)) }
         if (w.approvals.isNotEmpty()) {
             Text(stringResource(R.string.library_workflows_asks_before, w.approvals.map { workflowToolName(it) }.distinct().joinToString()), style = LocusType.supporting, color = Locus.colors.onCautionContainer)
         }
         w.checks.forEach { c -> SupportingText(stringResource(R.string.library_workflows_check, c.label, checkHow(c))) }
-        // Four actions: they wrap on a narrow phone instead of squeezing.
-        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-        androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            if (saved.builtIn) {
-                // Built in: it can't be removed or changed, only copied into a workflow of the user's own.
+        JoinedButtons(
+            quiet = ButtonSpec(stringResource(R.string.library_workflows_schedule), { viewModel.open(LibraryWorkflowSheet.Schedule(saved)) }),
+            main = ButtonSpec(stringResource(R.string.library_workflows_run), { viewModel.open(LibraryWorkflowSheet.Run(saved)) }),
+        )
+        if (saved.builtIn) {
+            // Built in: it can't be removed or changed, only copied into a workflow of the user's own.
+            ActionRow(contentPadding = PaddingValues()) {
                 TextButton(onClick = { viewModel.open(LibraryWorkflowSheet.Duplicate(saved)) }) { Text(stringResource(R.string.library_workflows_duplicate)) }
-            } else {
-                TextButton(onClick = { viewModel.open(LibraryWorkflowSheet.Remove(saved)) }) { Text(stringResource(R.string.library_action_remove), color = Locus.colors.critical) }
+            }
+        } else {
+            SheetActions(onRemove = { viewModel.open(LibraryWorkflowSheet.Remove(saved)) }) {
                 TextButton(onClick = { viewModel.open(LibraryWorkflowSheet.Edit(saved)) }) { Text(stringResource(R.string.library_action_edit)) }
             }
-            TextButton(onClick = { viewModel.open(LibraryWorkflowSheet.Schedule(saved)) }) { Text(stringResource(R.string.library_workflows_schedule)) }
-            TextButton(onClick = { viewModel.open(LibraryWorkflowSheet.Run(saved)) }) { Text(stringResource(R.string.library_workflows_run)) }
         }
     }
 }

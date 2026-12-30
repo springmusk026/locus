@@ -1,39 +1,28 @@
 package dev.locus.feature.library
 
+import dev.locus.core.designsystem.joinedItems
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.vector.ImageVector
+import dev.locus.core.designsystem.CodeSurface
+import dev.locus.core.designsystem.LocusSheet
+import dev.locus.core.designsystem.SheetFor
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import dev.locus.core.agent.home.AgentHome
 import dev.locus.core.agent.tools.AgentProfile
 import dev.locus.core.data.repository.Library
-import dev.locus.core.designsystem.Banner
-import dev.locus.core.designsystem.CardGroup
-import dev.locus.core.designsystem.ExpandableRow
-import dev.locus.core.designsystem.GroupDivider
-import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusIcons
-import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
 import dev.locus.core.designsystem.SheetWhen
@@ -42,120 +31,118 @@ import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
 
 /**
- * Library → Helpers: the helper (sub-agent) types the agent can start. Built-in ones are listed for
- * reference; ones the agent drafts with agent_create wait here for review, like skills.
+ * Library → Helpers: the helper (sub-agent) types the agent can start. Ones the agent drafts with agent_create wait here for
+ * review, like skills; then the user's own, and the built-in ones for reference.
  */
 @Composable
 internal fun AgentsTab(library: Library, viewModel: LibraryViewModel, modifier: Modifier) {
-    val padding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = Spacing.sm, bottom = Spacing.xxl)
-    LazyColumn(modifier.fillMaxSize(), contentPadding = padding, verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-        item {
-            SectionNote(stringResource(R.string.library_helpers_intro))
+    // "own:name", "draft:name" or "built-in:type".
+    var open by rememberSaveable { mutableStateOf<String?>(null) }
+    val (drafts, own) = library.agents.partition { it.draft }
+    val waiting = drafts.map { agent ->
+        draftWaiting(agent.name, agent.description, agent.changedOutside, LibraryKind.HELPERS.icon) { open = "draft:${agent.name}" }
+    }
+    KindPage(modifier) {
+        waiting(waiting)
+        item(key = "own-label") { SectionLabel(stringResource(R.string.library_helpers_own_label), large = true) }
+        if (own.isEmpty()) item(key = "none") { NothingYet(stringResource(R.string.library_helpers_empty), stringResource(R.string.library_helpers_empty_body)) }
+        joinedItems(own, key = { "own:${it.name}" }) { agent ->
+            LibraryRow(agent.name, agent.description, onClick = { open = "own:${agent.name}" }, leading = { KindIcon(LibraryKind.HELPERS, stringResource(R.string.library_helpers_own_icon)) })
         }
-        if (library.agents.isNotEmpty()) {
-            item {
-                CardGroup {
-                    library.agents.forEachIndexed { i, agent ->
-                        if (i > 0) GroupDivider(inset = Insets.iconRow)
-                        DefinitionRow(agent, viewModel, approvedActive = library.agents.any { !it.draft && it.name == agent.name })
-                    }
-                }
-            }
-        } else {
-            item {
-                SectionNote(stringResource(R.string.library_helpers_empty))
-            }
+        item(key = "built-in-label") { SectionLabel(stringResource(R.string.library_helpers_built_in_label), large = true) }
+        joinedItems(AgentProfile.BUILT_IN, key = { "built-in:${it.type}" }) { profile ->
+            LibraryRow(
+                profile.label, profile.description, onClick = { open = "built-in:${profile.type}" },
+                leading = { KindIcon(LibraryKind.HELPERS, stringResource(R.string.library_helpers_built_in_icon), helperIcon(profile.type)) }, lines = Int.MAX_VALUE,
+            )
         }
-        item { SectionLabel(stringResource(R.string.library_helpers_built_in_label), Modifier.padding(start = 0.dp)) }
-        item {
-            CardGroup {
-                AgentProfile.BUILT_IN.forEachIndexed { i, profile ->
-                    if (i > 0) GroupDivider(inset = Insets.iconRow)
-                    val modelLabel = stringResource(if (profile.model == AgentProfile.MODEL_HELPER) R.string.library_helpers_model_helper else R.string.library_helpers_model_chat)
-                    val effortLabel = profile.effort?.let { stringResource(R.string.library_helpers_effort, it.label) }
-                    val stepsLabel = pluralStringResource(R.plurals.library_helpers_max_steps, profile.maxSteps, profile.maxSteps)
-                    ExpandableRow(profile.label, profile.description, helperIcon(profile.type), iconDescription = stringResource(R.string.library_helpers_built_in_icon)) {
-                        ToolsLine(profile.tools)
-                        SupportingText(
-                            listOfNotNull(modelLabel, effortLabel, stepsLabel).joinToString(" · "),
-                            style = LocusType.mono,
-                        )
-                    }
-                }
-            }
+        item(key = "intro") { SectionNote(stringResource(R.string.library_helpers_intro), Modifier.padding(top = Spacing.lg)) }
+    }
+    SheetFor(library.agents.firstOrNull { open == (if (it.draft) "draft:" else "own:") + it.name }) { agent ->
+        HelperSheet(agent, viewModel, approvedActive = own.any { it.name == agent.name }, onDismiss = { open = null })
+    }
+    SheetFor(AgentProfile.BUILT_IN.firstOrNull { open == "built-in:${it.type}" }) { profile ->
+        LocusSheet(profile.label, onDismiss = { open = null }, subtitle = profile.description) {
+            ToolsLine(profile.tools)
+            HelperRuns(
+                stringResource(if (profile.model == AgentProfile.MODEL_HELPER) R.string.library_helpers_model_helper else R.string.library_helpers_model_chat),
+                profile.effort?.label, profile.maxSteps, background = false,
+            )
         }
     }
 }
 
+/** A skill or helper that isn't in use until it's reviewed; one changed outside Locus is the more pressing. */
 @Composable
-private fun DefinitionRow(agent: AgentHome.AgentDefinition, viewModel: LibraryViewModel, approvedActive: Boolean) {
-    var confirmRemove by remember { mutableStateOf(false) }
-    var confirmChanged by remember { mutableStateOf(false) }
-    SheetWhen(confirmChanged) {
+internal fun draftWaiting(name: String, description: String, changedOutside: Boolean, icon: ImageVector, onOpen: () -> Unit) = Waiting(
+    key = name,
+    title = name,
+    label = stringResource(if (changedOutside) R.string.library_changed_outside_badge else R.string.library_badge_needs_review),
+    body = description,
+    icon = if (changedOutside) LocusIcons.Alert else icon,
+    action = stringResource(R.string.library_action_review),
+    onOpen = onOpen,
+    tone = if (changedOutside) Tone.Critical else Tone.Caution,
+)
+
+/** Everything about one of the user's helpers, and for a draft its review: its tools and instructions, then the answer. */
+@Composable
+private fun HelperSheet(agent: AgentHome.AgentDefinition, viewModel: LibraryViewModel, approvedActive: Boolean, onDismiss: () -> Unit) {
+    var confirming by remember { mutableStateOf(false) }
+    LocusSheet(agent.name, onDismiss, subtitle = agent.description) {
+        if (agent.changedOutside) ChangedOutsideBanner(stringResource(R.string.library_kind_helper), approvedActive)
+        if (agent.draft && agent.taintSources.isNotEmpty()) TaintedDraftBanner(agent.taintSources)
+        ToolsLine(agent.tools)
+        HelperRuns(
+            when (agent.model.lowercase()) {
+                "inherit", "same" -> stringResource(R.string.library_helpers_model_chat)
+                "helper" -> stringResource(R.string.library_helpers_model_helper)
+                else -> agent.model
+            },
+            agent.effort, agent.maxSteps, agent.background,
+        )
+        if (agent.draft) {
+            // These become the helper's instructions: shown as written, so rendering hides nothing.
+            CodeBox(agent.body)
+            ReviewButtons(
+                onReject = { viewModel.rejectAgent(agent.name) },
+                onApprove = { if (agent.changedOutside) confirming = true else viewModel.approveAgent(agent.name) },
+                reject = stringResource(if (agent.changedOutside) R.string.library_helpers_discard_change else R.string.library_action_reject),
+            )
+        } else {
+            CodeSurface(Modifier.fillMaxWidth()) { SourceMarkdown(agent.body, Modifier.padding(Spacing.md)) }
+            SheetActions(onRemove = { confirming = true })
+        }
+    }
+    SheetWhen(confirming && agent.draft) {
         ConfirmApproveChanged(
             agent.name,
             stringResource(R.string.library_kind_helper),
-            onDismiss = { confirmChanged = false },
-            onConfirm = { confirmChanged = false; viewModel.approveAgent(agent.name) },
+            onDismiss = { confirming = false },
+            onConfirm = { confirming = false; viewModel.approveAgent(agent.name) },
         )
     }
-    SheetWhen(confirmRemove) {
+    SheetWhen(confirming && !agent.draft) {
         ConfirmRemove(
             title = stringResource(R.string.library_helpers_remove_title, agent.name),
             body = stringResource(R.string.library_helpers_remove_body),
             action = stringResource(R.string.library_action_remove),
-            onDismiss = { confirmRemove = false },
-            onConfirm = { confirmRemove = false; viewModel.removeAgent(agent.name) },
+            onDismiss = { confirming = false },
+            onConfirm = { confirming = false; viewModel.removeAgent(agent.name) },
         )
-    }
-    val modelChat = stringResource(R.string.library_helpers_model_chat)
-    val modelHelper = stringResource(R.string.library_helpers_model_helper)
-    ExpandableRow(
-        agent.name,
-        agent.description,
-        LocusIcons.Sparkle,
-        badge = when {
-            agent.changedOutside -> stringResource(R.string.library_changed_outside_badge)
-            agent.draft -> stringResource(R.string.library_badge_needs_review)
-            else -> null
-        },
-        badgeTone = if (agent.changedOutside) Tone.Critical else Tone.Caution,
-        startExpanded = agent.draft,
-        iconDescription = stringResource(R.string.library_helpers_own_icon),
-    ) {
-        if (agent.changedOutside) ChangedOutsideBanner(stringResource(R.string.library_kind_helper), approvedActive)
-        if (agent.draft && agent.taintSources.isNotEmpty()) TaintedDraftBanner(agent.taintSources)
-        ToolsLine(agent.tools)
-        val modelLabel = when (agent.model.lowercase()) {
-            "inherit", "same" -> modelChat
-            "helper" -> modelHelper
-            else -> agent.model
-        }
-        val effortLabel = agent.effort?.let { stringResource(R.string.library_helpers_effort, it) }
-        val stepsLabel = agent.maxSteps?.let { pluralStringResource(R.plurals.library_helpers_max_steps, it, it) }
-        val backgroundLabel = if (agent.background) stringResource(R.string.library_helpers_background) else null
-        SupportingText(
-            listOfNotNull(modelLabel, effortLabel, stepsLabel, backgroundLabel).joinToString(" · "),
-            style = LocusType.mono,
-        )
-        if (agent.draft) {
-            // These become the helper's instructions: shown as written, so rendering hides nothing.
-            CodeBox(agent.body, maxHeight = 360)
-        } else {
-            SourceMarkdown(agent.body, Modifier.fillMaxWidth().codeWell())
-        }
-        // Actions wrap to a second line at a large font instead of running off the card.
-        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-        androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.End), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            if (agent.draft) {
-                OutlinedButton(onClick = { viewModel.rejectAgent(agent.name) }) { Text(stringResource(if (agent.changedOutside) R.string.library_helpers_discard_change else R.string.library_action_reject)) }
-                Button(onClick = { if (agent.changedOutside) confirmChanged = true else viewModel.approveAgent(agent.name) }) { Text(stringResource(R.string.library_action_approve)) }
-            } else {
-                TextButton(onClick = { confirmRemove = true }) { Text(stringResource(R.string.library_action_remove), color = Locus.colors.critical) }
-            }
-        }
     }
 }
+
+/** What a helper runs on: "Chat's model · up to 20 steps · runs in the background". */
+@Composable
+private fun HelperRuns(model: String, effort: String?, maxSteps: Int?, background: Boolean) = SupportingText(
+    listOfNotNull(
+        model,
+        effort?.let { stringResource(R.string.library_helpers_effort, it) },
+        maxSteps?.let { pluralStringResource(R.plurals.library_helpers_max_steps, it, it) },
+        if (background) stringResource(R.string.library_helpers_background) else null,
+    ).joinToString(" · "),
+)
 
 /**
  * On a draft agent_create made after the chat read outside content ([AgentHome.AgentDefinition.taintSources]), as the
@@ -163,7 +150,7 @@ private fun DefinitionRow(agent: AgentHome.AgentDefinition, viewModel: LibraryVi
  */
 @Composable
 private fun TaintedDraftBanner(sources: List<String>) {
-    Banner(
+    Notice(
         stringResource(R.string.library_helpers_tainted_text, taintSources(LocalResources.current, sources)),
         Tone.Caution,
         title = stringResource(R.string.library_helpers_tainted_title),

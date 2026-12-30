@@ -1,28 +1,26 @@
 package dev.locus.feature.library
 
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import dev.locus.core.designsystem.JoinedList
+import dev.locus.core.designsystem.LocusSheet
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.joinSentences
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.data.mcp.McpListing
 import dev.locus.core.data.mcp.McpToolPages
 import dev.locus.core.data.mcp.PendingTool
-import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.CodeSurface
 import dev.locus.core.designsystem.DiffLine
 import dev.locus.core.designsystem.Locus
-import dev.locus.core.designsystem.LocusChip
-import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
@@ -65,12 +63,14 @@ private fun approvableSummary(pending: List<PendingTool>): String {
     }
 }
 
-/** The connector row's banner with Review changes, or Review tools after a restore. */
+/** What the button that opens the review says: a restore's tools are looked at whole, not for what changed. */
+internal fun toolReviewAction(pending: List<PendingTool>): Int =
+    if (pending.any { it.restored }) R.string.library_toolchanges_sheet_title_restored else R.string.library_toolchanges_review
+
+/** What waits in a server's tools, first in its details, with the way to the review. */
 @Composable
-internal fun ToolChangesBanner(pending: List<PendingTool>, onReview: () -> Unit) {
-    Banner(toolChangesSummary(pending), Tone.Caution, title = toolChangesBadge(pending)) {
-        TextButton(onClick = onReview) { Text(stringResource(if (pending.any { it.restored }) R.string.library_toolchanges_sheet_title_restored else R.string.library_toolchanges_review)) }
-    }
+internal fun ToolChangesBanner(pending: List<PendingTool>, onReview: () -> Unit) = Notice(toolChangesSummary(pending), Tone.Caution, title = toolChangesBadge(pending)) {
+    MainButton(stringResource(toolReviewAction(pending)), onReview, Modifier.fillMaxWidth().padding(top = Spacing.sm))
 }
 
 /**
@@ -93,101 +93,72 @@ internal fun PartToolListBanner(part: McpListing.Partial) {
         McpListing.Why.REPEATED_CURSOR -> stringResource(R.string.library_toollist_repeated)
         McpListing.Why.PAGE_FAILED -> stringResource(R.string.library_toollist_failed, part.error.orEmpty())
     }
-    Banner(text, if (part.why == McpListing.Why.PAGE_FAILED) Tone.Caution else Tone.Info, title = stringResource(R.string.library_toollist_title))
+    Notice(text, if (part.why == McpListing.Why.PAGE_FAILED) Tone.Caution else Tone.Neutral, title = stringResource(R.string.library_toollist_title))
 }
 
 /**
- * What changed in [server]'s tools since the user approved them, as diffs: each tool's description and
- * arguments, the old lines red, the new green. Approve lets new chats use them, and chats
- * already open keep what they had; after a restore it lets every chat use them (docs/design/mcp-connectors.md, "Tool pinning").
+ * What changed in [server]'s tools since the user approved them: each tool's description and arguments whole, the old lines
+ * red, the new green, and nothing left out however long it is. Approve sits after the last of them. It lets new chats use the
+ * tools, and chats already open keep what they had; after a restore it lets every chat use them (docs/design/mcp-connectors.md, "Tool pinning").
  */
 @Composable
 internal fun McpToolChangesSheet(server: String, pending: List<PendingTool>, onApprove: () -> Unit, onDismiss: () -> Unit) {
-    // Approve sits under the diffs, not beside the title: it's read first, then decided.
     // A name listed twice is shown but can't be approved (McpToolPinStore.approve skips it).
     val approvable = pending.count { it.change != PendingTool.Change.DUPLICATE }
     val restored = pending.any { it.restored }
-    ConfirmSheet(
+    LocusSheet(
         title = stringResource(if (restored) R.string.library_toolchanges_sheet_title_restored else R.string.library_toolchanges_sheet_title),
-        message = stringResource(if (restored) R.string.library_toolchanges_sheet_body_restored else R.string.library_toolchanges_sheet_body, server),
-        confirmLabel = pluralStringResource(R.plurals.library_toolchanges_approve, approvable.coerceAtLeast(1)),
-        dismissLabel = stringResource(R.string.library_action_not_now),
-        tone = Tone.Caution,
-        confirmEnabled = approvable > 0,
-        onConfirm = onApprove,
+        subtitle = stringResource(if (restored) R.string.library_toolchanges_sheet_body_restored else R.string.library_toolchanges_sheet_body, server),
         onDismiss = onDismiss,
     ) {
-        pending.forEach { tool -> ToolChange(tool) }
+        JoinedList { pending.forEach { tool -> piece { ToolChange(tool) } } }
         SupportingText(stringResource(R.string.library_toolchanges_until_approved))
+        ReviewButtons(
+            onReject = onDismiss, onApprove = onApprove, reject = stringResource(R.string.library_action_not_now),
+            approve = pluralStringResource(R.plurals.library_toolchanges_approve, approvable.coerceAtLeast(1)), approveEnabled = approvable > 0,
+        )
     }
 }
 
+/** One tool: its name, what happened to it, what to know about that, then its texts in full. */
 @Composable
-private fun ToolChange(tool: PendingTool) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            Text(tool.name, Modifier.weight(1f, fill = false), style = LocusType.code)
-            LocusChip(
-                when (tool.change) {
-                    PendingTool.Change.NEW -> stringResource(R.string.library_toolchanges_chip_new)
-                    PendingTool.Change.CHANGED -> stringResource(if (tool.onlyHintsChanged) R.string.library_toolchanges_chip_hints_changed else R.string.library_toolchanges_chip_changed)
-                    PendingTool.Change.REVIEW -> stringResource(R.string.library_toolchanges_chip_check_again)
-                    PendingTool.Change.DUPLICATE -> stringResource(R.string.library_toolchanges_chip_duplicate)
-                },
-                tone = if (tool.change == PendingTool.Change.NEW) Tone.Brand else Tone.Caution,
-            )
-        }
-        if (tool.change == PendingTool.Change.REVIEW) {
-            SupportingText(stringResource(if (tool.restored) R.string.library_toolchanges_restored else R.string.library_toolchanges_record_changed))
-        }
-        if (tool.change == PendingTool.Change.DUPLICATE) {
-            SupportingText(stringResource(R.string.library_toolchanges_duplicate))
-        }
-        if (tool.onlyHintsChanged) {
-            SupportingText(stringResource(R.string.library_toolchanges_only_hints))
-        }
-        tool.hiddenInDescription.takeIf { it > 0 }?.let { n ->
-            Text(
-                pluralStringResource(R.plurals.library_toolchanges_hidden_characters, n, n),
-                style = LocusType.supporting,
-                color = Locus.colors.onCautionContainer,
-            )
-        }
-        val resources = LocalResources.current
-        val moreLines = { n: Int -> resources.getQuantityString(R.plurals.library_toolchanges_more_lines, n, n) }
-        val description = compactDiff(tool.descriptionDiff(), more = moreLines)
-        if (description.isNotEmpty()) DiffBlock(stringResource(R.string.library_toolchanges_diff_description), description)
-        val schema = compactDiff(tool.schemaDiff(), more = moreLines)
-        if (schema.isNotEmpty()) DiffBlock(stringResource(R.string.library_toolchanges_diff_arguments), schema)
+private fun ToolChange(tool: PendingTool) = Column(Modifier.fillMaxWidth().padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+    Column {
+        Text(stringResource(changeLabel(tool)), style = LocusType.label, color = Locus.colors.run { if (tool.change == PendingTool.Change.NEW) onLiveContainer else onCautionContainer })
+        Text(tool.name, Modifier.semantics { heading() }, style = LocusType.code)
     }
+    toolNotes(tool).forEach { SupportingText(it) }
+    tool.hiddenInDescription.takeIf { it > 0 }?.let { n ->
+        Text(pluralStringResource(R.plurals.library_toolchanges_hidden_characters, n, n), style = LocusType.supporting, color = Locus.colors.onCautionContainer)
+    }
+    DiffBlock(stringResource(R.string.library_toolchanges_diff_description), tool.descriptionDiff())
+    DiffBlock(stringResource(R.string.library_toolchanges_diff_arguments), tool.schemaDiff())
 }
 
+private fun changeLabel(tool: PendingTool): Int = when (tool.change) {
+    PendingTool.Change.NEW -> R.string.library_toolchanges_chip_new
+    PendingTool.Change.CHANGED -> if (tool.onlyHintsChanged) R.string.library_toolchanges_chip_hints_changed else R.string.library_toolchanges_chip_changed
+    PendingTool.Change.REVIEW -> R.string.library_toolchanges_chip_check_again
+    PendingTool.Change.DUPLICATE -> R.string.library_toolchanges_chip_duplicate
+}
+
+/** What to know about a tool's change before reading it. */
+@Composable
+private fun toolNotes(tool: PendingTool): List<String> = listOfNotNull(
+    R.string.library_toolchanges_restored.takeIf { tool.change == PendingTool.Change.REVIEW && tool.restored },
+    R.string.library_toolchanges_record_changed.takeIf { tool.change == PendingTool.Change.REVIEW && !tool.restored },
+    R.string.library_toolchanges_duplicate.takeIf { tool.change == PendingTool.Change.DUPLICATE },
+    R.string.library_toolchanges_only_hints.takeIf { tool.onlyHintsChanged },
+).map { stringResource(it) }
+
+/** Every line of a text, whether it changed or stayed: Approve covers all of it. */
 @Composable
 private fun DiffBlock(label: String, lines: List<String>) {
-    SupportingText(label)
-    CodeSurface(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(vertical = Spacing.xs)) {
-            lines.forEach { DiffLine(it) }
+    if (lines.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        SupportingText(label)
+        CodeSurface(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(vertical = Spacing.xs)) { lines.forEach { DiffLine(it) } }
         }
     }
-}
-
-/**
- * [lines] ("+ ", "- ", "  " diff lines) with unchanged runs cut to [context] lines around each change,
- * and at most [max] lines in all. A new tool (every line added) is shown whole up to [max]. [more] words
- * the "… N more lines" line for the N lines cut.
- */
-internal fun compactDiff(lines: List<String>, context: Int = 1, max: Int = 60, more: (Int) -> String): List<String> {
-    if (lines.none { it.startsWith("+") || it.startsWith("-") }) return emptyList()
-    val changed = lines.indices.filter { lines[it][0] == '+' || lines[it][0] == '-' }
-    val keep = changed.flatMap { (it - context)..(it + context) }.filter { it in lines.indices }.toSortedSet()
-    val out = mutableListOf<String>()
-    var last = -1
-    for (i in keep) {
-        if (last >= 0 && i > last + 1) out += "  …"
-        out += lines[i]
-        last = i
-    }
-    if (out.size <= max) return out
-    return out.take(max) + "  ${more(out.size - max)}"
 }
