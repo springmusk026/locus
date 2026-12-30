@@ -57,20 +57,25 @@ internal fun allowedText(res: Resources, items: Map<PermissionKind, Int>): Strin
     PermissionKind.entries.mapNotNull { kind -> items[kind]?.let { kindText(res, kind, it) } }.joinToString("\n")
 
 private fun kindText(res: Resources, kind: PermissionKind, n: Int): String = when (kind) {
-    PermissionKind.TOOLS -> res.getQuantityString(R.plurals.settings_backup_allows_tools, n, n)
-    PermissionKind.APPROVALS -> res.getQuantityString(R.plurals.settings_backup_allows_approvals, n, n)
-    PermissionKind.PROJECTS -> res.getQuantityString(R.plurals.settings_backup_allows_projects, n, n)
-    PermissionKind.TASKS -> res.getQuantityString(R.plurals.settings_backup_allows_tasks, n, n)
-    PermissionKind.RULES -> res.getQuantityString(R.plurals.settings_backup_allows_rules, n, n)
-    PermissionKind.REMOTES -> res.getQuantityString(R.plurals.settings_backup_allows_remotes, n, n)
-    PermissionKind.AGENTS -> res.getQuantityString(R.plurals.settings_backup_allows_agents, n, n)
-    PermissionKind.LOCAL_CONNECTORS -> res.getQuantityString(R.plurals.settings_backup_allows_local_connectors, n, n)
-    PermissionKind.AGENT_INSTRUCTIONS -> res.getQuantityString(R.plurals.settings_backup_allows_agent_instructions, n, n)
-    PermissionKind.CONNECTOR_TOOLS -> res.getQuantityString(R.plurals.settings_backup_allows_connector_tools, n, n)
-    PermissionKind.FOLDERS -> res.getQuantityString(R.plurals.settings_backup_allows_folders, n, n)
-    PermissionKind.CERTIFICATES -> res.getQuantityString(R.plurals.settings_backup_allows_certificates, n, n)
     PermissionKind.PROXY -> res.getString(R.string.settings_backup_allows_proxy)
     PermissionKind.REVIEWER -> res.getString(R.string.settings_backup_allows_reviewer)
     PermissionKind.AUTOMATION -> res.getString(R.string.settings_backup_allows_automation)
     PermissionKind.TELEGRAM -> res.getString(R.string.settings_backup_allows_telegram)
+    else -> res.getQuantityString(COUNTED.getValue(kind), n, n)
 }
+
+/** The kinds whose line says how many there are. */
+private val COUNTED = mapOf(
+    PermissionKind.TOOLS to R.plurals.settings_backup_allows_tools,
+    PermissionKind.APPROVALS to R.plurals.settings_backup_allows_approvals,
+    PermissionKind.PROJECTS to R.plurals.settings_backup_allows_projects,
+    PermissionKind.TASKS to R.plurals.settings_backup_allows_tasks,
+    PermissionKind.RULES to R.plurals.settings_backup_allows_rules,
+    PermissionKind.REMOTES to R.plurals.settings_backup_allows_remotes,
+    PermissionKind.AGENTS to R.plurals.settings_backup_allows_agents,
+    PermissionKind.LOCAL_CONNECTORS to R.plurals.settings_backup_allows_local_connectors,
+    PermissionKind.AGENT_INSTRUCTIONS to R.plurals.settings_backup_allows_agent_instructions,
+    PermissionKind.CONNECTOR_TOOLS to R.plurals.settings_backup_allows_connector_tools,
+    PermissionKind.FOLDERS to R.plurals.settings_backup_allows_folders,
+    PermissionKind.CERTIFICATES to R.plurals.settings_backup_allows_certificates,
+)

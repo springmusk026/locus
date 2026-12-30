@@ -41,7 +41,7 @@ class RestoredSchema(private val driver: BundledSQLiteDriver = BundledSQLiteDriv
 
     private fun SQLiteConnection.items(): List<Item> =
         prepare("SELECT type, name, tbl_name, sql FROM sqlite_master ORDER BY rowid").use { s ->
-            buildList { while (s.step()) add(Item(s.getText(0), s.getText(1), s.getText(2), if (s.isNull(3)) null else s.getText(3))) }
+            buildList { while (s.step()) add(Item(s.getText(0), s.getText(1), s.getText(2), if (s.isNull(SQL)) null else s.getText(SQL))) }
         }
 
     private fun SQLiteConnection.problems(): List<String> =
@@ -116,6 +116,9 @@ class RestoredSchema(private val driver: BundledSQLiteDriver = BundledSQLiteDriv
             put("sqlite_stat4", "CREATE TABLE sqlite_stat4(tbl,idx,neq,nlt,ndlt,sample)")
             put("android_metadata", "CREATE TABLE android_metadata (locale TEXT)")
         }
+
+        /** The statement's place in what [items] asks for. */
+        private const val SQL = 3
 
         /** Longer than any statement of Locus's, by far. */
         private const val MAX_SQL = 20_000
