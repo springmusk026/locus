@@ -165,7 +165,8 @@ object PolicySeal {
             "enabled" to JsonPrimitive(r.enabled),
             "suspended" to JsonPrimitive(r.suspended),
             "createdAt" to JsonPrimitive(r.createdAt),
-        ),
+            // Only when set, so seals made before restored rules were marked still match.
+        ) + if (r.restored) mapOf("restored" to JsonPrimitive(true)) else emptyMap(),
     )
 
     private fun rulePayload(r: RememberedApproval) = JsonObject(
@@ -208,7 +209,8 @@ object PolicySeal {
                     )
                 },
             ),
-        ),
+            // Only when there are any, so seals made before restored connectors were marked still match.
+        ) + if (p.restored.isEmpty()) emptyMap() else mapOf("restored" to JsonArray(p.restored.sorted().map(::JsonPrimitive))),
     )
 
     private fun projectPayload(p: ProjectPolicy) = JsonObject(
@@ -303,7 +305,7 @@ object PolicySeal {
         connectedFolders = s.connectedFolders.map { it.copy(readOnly = true, hiddenWritable = false, projectIds = emptyList()) },
         // A rule changed outside Locus could run a planted command or tell the agent anything: every rule is
         // suspended until the user looks at it and resumes it (docs/design/rules.md, "Sealing").
-        projectRules = s.projectRules.mapValues { (_, list) -> list.map { it.copy(suspended = true) } },
+        projectRules = s.projectRules.mapValues { (_, list) -> list.map { it.copy(suspended = true, restored = false) } },
         policySeal = "",
     )
 }

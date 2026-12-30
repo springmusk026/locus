@@ -87,7 +87,9 @@ class BackupRoundTripTest {
         val state = STATE.findAll(after.tables.getValue("scheduled_tasks").joinToString("\n")).map { it.groupValues[1] }.single { it != "NULL" }
         assertEquals("<time>", TriggerState.fromJson(state).cursor, "the trigger starts over from the restore")
 
-        assertEquals(before.settings.copy(policySeal = "", endpointSeal = ""), after.settings.copy(policySeal = "", endpointSeal = ""))
+        // A connector whose tools the user never approved waits for that.
+        val pins = before.settings.mcpToolPins.awaiting(setOf("weather"))
+        assertEquals(before.settings.copy(policySeal = "", endpointSeal = "", mcpToolPins = pins), after.settings.copy(policySeal = "", endpointSeal = ""))
         assertEquals(before.vault, after.vault)
         assertEquals(noSeals(before.agentHome), noSeals(after.agentHome))
         assertEquals(before.workspace, after.workspace)

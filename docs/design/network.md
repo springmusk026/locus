@@ -86,8 +86,9 @@ a new address removes the old address's password; one saved without changing the
 
 A password saved without an address (up to 0.6.1) is tied once to the proxy its provider, or the default, has at that moment
 (`ProxyPasswords.bind`); with no such proxy it is removed. That runs at start, before a proxy is saved or used, and
-before a restore is confirmed. If the vault is closed at the restore, it can't, and the backup's proxies come back
-without a sign-in.
+when a backup is opened for a restore. It waits, and removes nothing, while the vault is closed or the settings' seal
+can't be checked (`AppSettings.endpointsUnchecked`: the proxies set aren't known then). At a restore the backup's proxies
+then come back without a sign-in, and the preview says so.
 
 ### Custom CA certificates
 

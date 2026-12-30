@@ -938,10 +938,11 @@
     <string name="settings_backup_restore_confirm">الاستعادة وإعادة التشغيل</string>
     <string name="settings_backup_allows_title">تسمح هذه النسخة الاحتياطية بما يلي بدون سؤال</string>
     <string name="settings_backup_allows_switch">استعادة هذه الأذونات أيضًا</string>
-    <string name="settings_backup_allows_switch_text">عند الإيقاف: يسأل Locus كالمعتاد، وتبقى المهام متوقفة إلى أن تشغّلها. أما ما تحظره النسخة الاحتياطية أو تسأل عنه فيُستعاد دائمًا.</string>
+    <string name="settings_backup_allows_switch_text">عند الإيقاف: لا تُستعاد الإجابات المحفوظة ووكلاء البرمجة الذين أضفتهم وروابط SSH والخادم الوسيط الافتراضي. وتنتظر مراجعتك القواعد وأدوات الموصلات والموصلات التي تشغّل أمرًا، وتبقى المهام متوقفة إلى أن تشغّلها. أما ما تحظره النسخة الاحتياطية أو تسأل عنه فيُستعاد دائمًا.</string>
     <string name="settings_backup_allows_reviewer">يمكن لمراجع السلامة الإجابة نيابةً عنك</string>
     <string name="settings_backup_allows_automation">يمكن لتطبيقات أخرى بدء المهام</string>
     <string name="settings_backup_allows_telegram">يمكن عبر Telegram الموافقة على الإجراءات أو بدء المهام</string>
+    <string name="settings_backup_allows_proxy">خادم وسيط افتراضي لمزوّدي النماذج</string>
     <plurals name="settings_backup_allows_tools">
         <item quantity="zero">%1$d أداة مضبوطة على «سماح»</item>
         <item quantity="one">أداة واحدة مضبوطة على «سماح»</item>
@@ -1022,10 +1023,28 @@
         <item quantity="many">%1$d مجلدًا متصلًا</item>
         <item quantity="other">%1$d مجلد متصل</item>
     </plurals>
+    <plurals name="settings_backup_allows_local_connectors">
+        <item quantity="zero">%1$d موصل يشغّل أمرًا على هذا الهاتف</item>
+        <item quantity="one">موصل واحد يشغّل أمرًا على هذا الهاتف</item>
+        <item quantity="two">موصلان يشغّلان أمرًا على هذا الهاتف (%1$d)</item>
+        <item quantity="few">%1$d موصلات تشغّل أمرًا على هذا الهاتف</item>
+        <item quantity="many">%1$d موصلًا يشغّل أمرًا على هذا الهاتف</item>
+        <item quantity="other">%1$d موصلًا يشغّل أمرًا على هذا الهاتف</item>
+    </plurals>
+    <plurals name="settings_backup_allows_certificates">
+        <item quantity="zero">%1$d شهادة موثوقة لكل المزوّدين</item>
+        <item quantity="one">شهادة واحدة موثوقة لكل المزوّدين</item>
+        <item quantity="two">شهادتان موثوقتان لكل المزوّدين (%1$d)</item>
+        <item quantity="few">%1$d شهادات موثوقة لكل المزوّدين</item>
+        <item quantity="many">%1$d شهادة موثوقة لكل المزوّدين</item>
+        <item quantity="other">%1$d شهادة موثوقة لكل المزوّدين</item>
+    </plurals>
     <string name="settings_backup_unknown_title">لن تُستعاد بعض الإعدادات</string>
     <string name="settings_backup_unknown_text">لا يعرفها هذا الإصدار من Locus، لذلك تُترك.</string>
     <string name="settings_backup_unreadable_title">لن تُستعاد إعدادات النسخة الاحتياطية</string>
     <string name="settings_backup_unreadable_text">تعذّر على Locus قراءتها. تبقى إعدادات هذا الهاتف كما هي.</string>
+    <string name="settings_backup_signins_title">لن تُستعاد بيانات تسجيل الدخول إلى الخوادم الوسيطة</string>
+    <string name="settings_backup_signins_text">لا يستطيع Locus فتح المفاتيح المحفوظة على هذا الهاتف الآن. بعد الاستعادة، أدخل كلمة مرور كل خادم وسيط من جديد.</string>
     <string name="settings_backup_unlock">فتح القفل لنسخ المحادثات المقفلة احتياطيًا</string>
     <string name="settings_backup_restoring_title">جارٍ الاستعادة</string>
     <string name="settings_backup_restoring_subtitle">يُعاد تشغيل Locus بعد لحظات.</string>

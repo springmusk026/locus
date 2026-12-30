@@ -873,10 +873,11 @@
     <string name="settings_backup_restore_confirm">Restore and restart</string>
     <string name="settings_backup_allows_title">This backup allows without asking</string>
     <string name="settings_backup_allows_switch">Also restore these permissions</string>
-    <string name="settings_backup_allows_switch_text">When this is off, Locus asks as usual and tasks stay off until you turn them on. What the backup blocks or asks about is always restored.</string>
+    <string name="settings_backup_allows_switch_text">When this is off, remembered answers, added coding agents, SSH links and the default proxy are left out. Rules, connector tools and connectors that run a command wait for your review, and tasks stay off until you turn them on. What the backup blocks or asks about is always restored.</string>
     <string name="settings_backup_allows_reviewer">The safety reviewer may answer for you</string>
     <string name="settings_backup_allows_automation">Other apps may start tasks</string>
     <string name="settings_backup_allows_telegram">Telegram may approve actions or start tasks</string>
+    <string name="settings_backup_allows_proxy">A default proxy for model providers</string>
     <plurals name="settings_backup_allows_tools">
         <item quantity="one">%1$d tool set to Allow</item>
         <item quantity="other">%1$d tools set to Allow</item>
@@ -917,10 +918,20 @@
         <item quantity="one">%1$d connected folder</item>
         <item quantity="other">%1$d connected folders</item>
     </plurals>
+    <plurals name="settings_backup_allows_local_connectors">
+        <item quantity="one">%1$d connector that runs a command on this phone</item>
+        <item quantity="other">%1$d connectors that run a command on this phone</item>
+    </plurals>
+    <plurals name="settings_backup_allows_certificates">
+        <item quantity="one">%1$d certificate trusted for all providers</item>
+        <item quantity="other">%1$d certificates trusted for all providers</item>
+    </plurals>
     <string name="settings_backup_unknown_title">Some settings won\'t be restored</string>
     <string name="settings_backup_unknown_text">This version of Locus doesn\'t know them, so they are left out.</string>
     <string name="settings_backup_unreadable_title">The backup\'s settings won\'t be restored</string>
     <string name="settings_backup_unreadable_text">Locus couldn\'t read them. The settings on this phone stay.</string>
+    <string name="settings_backup_signins_title">Proxy sign-ins won\'t be restored</string>
+    <string name="settings_backup_signins_text">Locus can\'t open this phone\'s saved keys right now. After the restore, enter each proxy\'s password again.</string>
     <string name="settings_backup_unlock">Unlock to back up locked chats</string>
     <string name="settings_backup_restoring_title">Restoring</string>
     <string name="settings_backup_restoring_subtitle">Locus restarts in a moment.</string>

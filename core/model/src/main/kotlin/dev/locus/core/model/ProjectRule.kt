@@ -38,8 +38,10 @@ data class ProjectRule(
     val message: String = "",
     /** The user's own switch. */
     val enabled: Boolean = true,
-    /** Set when the settings' seal failed: the rule does nothing until the user looks at it and resumes it. */
+    /** Set when the settings' seal failed, or by a restore ([restored]): the rule does nothing until the user looks at it and resumes it. */
     val suspended: Boolean = false,
+    /** With [suspended]: it waits for the user because it came with a backup, not because something changed it. */
+    val restored: Boolean = false,
     val createdAt: Long = 0,
 ) {
     /** In force now: switched on and not suspended. */

@@ -110,6 +110,28 @@ class ProjectRulesViewModelTest {
     }
 
     @Test
+    fun `a restored rule says it came with a backup until it's resumed, and one changed outside Locus says that`() = runTest {
+        val g = graph()
+        val project = assertNotNull(g.projects.create("Garden"))
+        val rule = ProjectRule("r", "ruff", RuleTrigger.AFTER_EDIT, "*.py", "ruff check .", suspended = true, restored = true)
+        val vm = host.add(ProjectRulesViewModel(project.id, g.projects, g.linux))
+        suspend fun set(vararg rules: ProjectRule) {
+            g.settingsRepository.setProjectRules(project.id, rules.toList())
+            vm.state.first { !it.loading && it.rules == rules.toList() }
+        }
+        set(rule, rule.copy(id = "changed", restored = false))
+        assertFalse(vm.state.value.restored)
+        set(rule, rule.copy(id = "own", suspended = false, restored = false))
+        assertTrue(vm.state.value.restored)
+        vm.edit(rule)
+        assertTrue(vm.state.value.editing!!.restored)
+        vm.save().join()
+        assertEquals(rule.copy(suspended = false, restored = false), g.settingsRepository.current().projectRules.getValue(project.id).first().copy(createdAt = 0))
+        vm.state.first { it.suspended == 0 }
+        assertFalse(vm.state.value.restored)
+    }
+
+    @Test
     fun `deleting a project drops its rules`() = runTest {
         val g = graph()
         val project = assertNotNull(g.projects.create("Garden"))

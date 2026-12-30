@@ -1124,21 +1124,21 @@ class SettingsScreenshots : ScreenshotTest() {
         RestoreStep.Preview(manifest.copy(permissions = BackupPermissions(mapOf(PermissionKind.TOOLS to 4, PermissionKind.APPROVALS to 12, PermissionKind.TASKS to 1)))),
     )
     private val allPermissions = restore(
-        RestoreStep.Preview(manifest.copy(permissions = BackupPermissions(PermissionKind.entries.associateWith { it.ordinal + 1 }, unknown = true)), withPermissions = true),
+        RestoreStep.Preview(manifest.copy(sections = manifest.sections.dropLast(1), permissions = BackupPermissions(PermissionKind.entries.associateWith { it.ordinal + 1 }, unknown = true), proxySignInsLeftOut = true), withPermissions = true),
     )
 
     @Test fun restorePreviewPermissions() = snap("settings-restore-preview-permissions", heightDp = 1500, content = somePermissions)
-    @Test fun restorePreviewPermissionsAll() = snap("settings-restore-preview-permissions-all", heightDp = 1900, content = allPermissions)
+    @Test fun restorePreviewPermissionsAll() = snap("settings-restore-preview-permissions-all", heightDp = 2200, content = allPermissions)
 
     /** The card alone, which at 200% is below the sheet's fold. */
     @Test
-    fun restorePermissionsCard() = snap("settings-restore-permissions-card", heightDp = 1500, variants = listOf(Variant.Font200)) {
-        OnScreen { BackupPermissionsCard(BackupPermissions(mapOf(PermissionKind.TOOLS to 4, PermissionKind.TELEGRAM to 1), unknown = true), on = false, onChange = {}) }
+    fun restorePermissionsCard() = snap("settings-restore-permissions-card", heightDp = 1800, variants = listOf(Variant.Font200)) {
+        OnScreen { BackupPermissionsCard(BackupPermissions(mapOf(PermissionKind.TOOLS to 4, PermissionKind.LOCAL_CONNECTORS to 2, PermissionKind.PROXY to 1, PermissionKind.CERTIFICATES to 1), unknown = true), on = false, onChange = {}) }
     }
 
     @Test
     @Config(qualifiers = "+ar")
-    fun restorePreviewPermissionsArabic() = snap("settings-restore-preview-permissions-arabic", heightDp = 1900, content = allPermissions)
+    fun restorePreviewPermissionsArabic() = snap("settings-restore-preview-permissions-arabic", heightDp = 2200, content = allPermissions)
 
     @Test
     @Config(qualifiers = "+ar")

@@ -58,9 +58,11 @@ data class McpToolDef(val name: String, val description: String, val schema: Jso
 data class PendingTool(
     val server: String,
     val change: Change,
-    /** What the user approved before; null for a new tool. */
+    /** What the user approved before; null for a new tool, and for one a restore left for review, which is shown whole. */
     val before: McpToolPin?,
     val after: McpToolDef,
+    /** The connector came with a backup ([McpToolPins.restored]). */
+    val restored: Boolean = false,
 ) {
     /**
      * [DUPLICATE]: the server lists more than one tool with this name, so a call can't be tied to one
@@ -143,13 +145,16 @@ object McpPinning {
         val pending = mutableListOf<PendingTool>()
         val hashes = mutableMapOf<String, String>()
         val twice = duplicates(defs)
+        fun wait(change: PendingTool.Change, pin: McpToolPin?, def: McpToolDef) {
+            pending += PendingTool(server, change, pin, def, restored = server in pins.restored)
+        }
         defs.forEach { def ->
             val pin = approved[def.name]
             when {
-                def.name in twice -> pending += PendingTool(server, PendingTool.Change.DUPLICATE, pin, def)
-                pin == null -> pending += PendingTool(server, PendingTool.Change.NEW, null, def)
-                pin.hash.isEmpty() -> pending += PendingTool(server, PendingTool.Change.REVIEW, pin, def)
-                pin.hash != def.hash -> pending += PendingTool(server, PendingTool.Change.CHANGED, pin, def)
+                def.name in twice -> wait(PendingTool.Change.DUPLICATE, pin, def)
+                pin == null -> wait(PendingTool.Change.NEW, null, def)
+                pin.hash.isEmpty() -> wait(PendingTool.Change.REVIEW, pin.takeIf { server !in pins.restored }, def)
+                pin.hash != def.hash -> wait(PendingTool.Change.CHANGED, pin, def)
                 chatStartedAt != null && pin.approvedAt > chatStartedAt -> later += def.name
                 else -> {
                     usable += def.name
@@ -160,15 +165,18 @@ object McpPinning {
         return Check(usable, pending, later, hashes)
     }
 
-    /** [pins] with [defs] of [server] approved at [now]: for chats created after this. A name given twice isn't approved. */
-    fun approve(pins: McpToolPins, server: String, defs: List<McpToolDef>, now: Long): McpToolPins {
+    /**
+     * [pins] with [defs] of [server] approved at [now]: for chats created after this, or for every chat when the connector
+     * came with a backup, whose chats had these tools. A name given twice isn't approved. [last]: nothing else waits.
+     */
+    fun approve(pins: McpToolPins, server: String, defs: List<McpToolDef>, now: Long, last: Boolean = false): McpToolPins {
         val twice = duplicates(defs)
-        val tools = pins.servers[server].orEmpty() + defs.filter { it.name !in twice }.associate { it.name to pin(it, approvedAt = now) }
-        return pins.copy(servers = pins.servers + (server to tools))
+        val tools = pins.servers[server].orEmpty() + defs.filter { it.name !in twice }.associate { it.name to pin(it, approvedAt = if (server in pins.restored) 0L else now) }
+        return pins.copy(servers = pins.servers + (server to tools), restored = if (last) pins.restored - server else pins.restored)
     }
 
     /** [pins] without [server]'s, after the connector was removed: a connector added again is a first connect. */
-    fun forget(pins: McpToolPins, server: String): McpToolPins = pins.copy(servers = pins.servers - server)
+    fun forget(pins: McpToolPins, server: String): McpToolPins = pins.copy(servers = pins.servers - server, restored = pins.restored - server)
 
     private fun pin(def: McpToolDef, approvedAt: Long) = McpToolPin(def.hash, def.description, def.schemaText, approvedAt)
 
@@ -249,7 +257,7 @@ class McpToolPinStore @Inject constructor(
                 "“$server” lists more than one tool named “$name”, so Locus can't tell which one a call would reach. Every copy is held back until the server lists it once."
             name in check.newChatsOnly ->
                 "“$server” changed “$name” and you approved the new version after this chat started. Approvals apply to new chats, so start a new chat to use it."
-            check.pending.any { it.name == name && it.change == PendingTool.Change.NEW } ->
+            check.pending.any { it.name == name && (it.change == PendingTool.Change.NEW || it.restored && it.change == PendingTool.Change.REVIEW) } ->
                 "“$server” lists “$name”, which the user hasn't approved yet, so it's held back until the user approves it in Library → Connectors."
             else -> "“$server” changed “$name” since the user approved it (its description, arguments or hints), so it's held back until the user reviews the change in Library → Connectors."
         }
@@ -274,13 +282,14 @@ class McpToolPinStore @Inject constructor(
         return tools.filter { check.allows(McpToolDef.of(it)) }
     }
 
-    /** Approves [server]'s waiting tools named [names] (all of them when null), for chats created from now on. */
+    /** Approves [server]'s waiting tools named [names] (all of them when null): see [McpPinning.approve]. */
     suspend fun approve(server: String, names: Set<String>? = null, now: Long = System.currentTimeMillis()) {
         // A name the server lists twice can't be approved: neither copy is the one a call would reach.
         val waiting = _pending.value[server].orEmpty().filter { (names == null || it.name in names) && it.change != PendingTool.Change.DUPLICATE }
         if (waiting.isEmpty()) return
-        val updated = store.updateData { s -> s.copy(mcpToolPins = McpPinning.approve(s.mcpToolPins, server, waiting.map { it.after }, now)) }
-        last = updated.mcpToolPins
+        val last = _pending.value[server].orEmpty().none { it !in waiting && it.change != PendingTool.Change.DUPLICATE }
+        val updated = store.updateData { s -> s.copy(mcpToolPins = McpPinning.approve(s.mcpToolPins, server, waiting.map { it.after }, now, last)) }
+        this.last = updated.mcpToolPins
         _pending.update { map ->
             val left = map[server].orEmpty().filterNot { p -> waiting.any { it.name == p.name } }
             if (left.isEmpty()) map - server else map + (server to left)

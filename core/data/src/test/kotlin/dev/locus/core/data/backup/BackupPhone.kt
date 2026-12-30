@@ -137,7 +137,8 @@ internal class BackupPhone(
     @Volatile private var staging = false
 
     private var left: PhoneDisk? = null
-    private lateinit var room: RoomFile
+    lateinit var room: RoomFile
+        private set
     private val work = Schedules(FakeTaskWork(), disk.scheduled)
     private val autoData = InMemoryDataStore(disk.auto)
     val auto = AutoBackupStore(CountedSettings(autoData))
@@ -146,7 +147,8 @@ internal class BackupPhone(
         private set
     lateinit var vault: SecretStore
         private set
-    private lateinit var home: AgentHome
+    lateinit var home: AgentHome
+        private set
     lateinit var tasks: TaskRepository
         private set
     private lateinit var integrity: PolicyIntegrity

@@ -150,7 +150,7 @@ class NetworkSettingsRepository @Inject constructor(
         store.updateData { it.copy(network = it.network.copy(proxy = clean)) }
         when {
             // Nothing was saved with a proxy that had no sign-in, so a closed vault doesn't stop that save.
-            signedIn == null -> if (secrets.openVault() == VaultState.Ready) ProxyPasswords.forget(secrets, SecretStore.DEFAULT_PROXY_SCOPE)
+            signedIn == null -> if (!before.endpointsUnchecked && secrets.openVault() == VaultState.Ready) ProxyPasswords.forget(secrets, SecretStore.DEFAULT_PROXY_SCOPE)
             credentials != null -> ProxyPasswords.save(secrets, SecretStore.DEFAULT_PROXY_SCOPE, signedIn, credentials)
             moves -> ProxyPasswords.forget(secrets, SecretStore.DEFAULT_PROXY_SCOPE, keep = signedIn)
         }
@@ -158,7 +158,7 @@ class NetworkSettingsRepository @Inject constructor(
 
     /**
      * At start, and before a restore can bring other proxies: ties the proxy passwords saved without an address to the
-     * proxies set now ([ProxyPasswords.bind]). False when the vault is closed, so it couldn't.
+     * proxies set now ([ProxyPasswords.bind]). False when it couldn't: the vault is closed or the settings can't be checked.
      */
     suspend fun bindProxyPasswords(): Boolean = ProxyPasswords.bind(secrets, store.data.first())
 

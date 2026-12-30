@@ -103,8 +103,8 @@ class RestoredPermissionsTest {
         val mine = ProxyConfig(ProxyType.HTTP, "proxy.example", 3128, hasCredentials = true)
         phone.settings.updateData { it.copy(network = NetworkDefaults(proxy = mine)) }
         phone.putInVault(mapOf(SecretStore.proxyCredentials(SecretStore.DEFAULT_PROXY_SCOPE) to ProviderHttpClients.writeProxyCredentials("alice", "proxy-password")))
-        phone.check(backup.picked)
-        phone.confirm()
+        assertFalse(phone.check(backup.picked).proxySignInsLeftOut)
+        phone.confirm(withPermissions = true)
         val restored = phone("new phone", phone.end())
 
         assertEquals("other.example", restored.settings.data.first().network.proxy?.host)

@@ -428,11 +428,14 @@
     <string name="library_rules_extra_hint">نطاقات أو معرّفات كيانات أو إجراءات أو أسماء، بينها فاصلة.</string>
     <string name="library_rules_sheet_subtitle">لخدمة %1$s. يطلب Locus الموافقة قبل كل تغيير في منزلك؛ كما لا يمكن تذكّر الموافقة على هذه أو الرد عليها عن بُعد.</string>
     <string name="library_toolchanges_badge_changed">تغيّرت الأدوات</string>
+    <string name="library_toolchanges_badge_restored">أدوات تنتظر المراجعة</string>
     <string name="library_toolchanges_badge_duplicate">أداة مدرجة مرتين</string>
     <string name="library_toolchanges_summary_both">%1$s منذ موافقتك على هذا الخادم، وهناك أيضًا %2$s. لا تحصل عليها المحادثات حتى تراجعها وتوافق عليها.</string>
     <string name="library_toolchanges_review">مراجعة التغييرات</string>
     <string name="library_toolchanges_sheet_title">مراجعة تغييرات الأدوات</string>
     <string name="library_toolchanges_sheet_body">يُدرج «%1$s» هذه الأدوات، ولم توافق عليها بحالتها الحالية: إما أنها جديدة على Locus، أو أن وصفها يختلف عما كان عليه عندما وافقت عليها. الوصف هو ما يقرؤه الذكاء الاصطناعي، لذا يمكن أن يوجّهه. لا توافق إلا على ما تتوقعه؛ ويسري ذلك على المحادثات الجديدة.</string>
+    <string name="library_toolchanges_sheet_title_restored">مراجعة الأدوات</string>
+    <string name="library_toolchanges_sheet_body_restored">جاء «%1$s» من نسخة احتياطية، لذا تنتظر أدواته موافقتك. الوصف هو ما يقرؤه الذكاء الاصطناعي، لذا يمكن أن يوجّهه. لا توافق إلا على ما تتوقعه؛ ويسري ذلك على كل المحادثات.</string>
     <string name="library_toolchanges_until_approved">إلى أن توافق، لا تستطيع المحادثات استدعاء هذه الأدوات. تؤدي إزالة الخادم من «الموصلات» إلى إيقافه بالكامل.</string>
     <string name="library_toolchanges_chip_new">جديدة</string>
     <string name="library_toolchanges_chip_hints_changed">تغيّرت التلميحات</string>
@@ -441,6 +444,7 @@
     <string name="library_toolchanges_chip_duplicate">مدرجة مرتين</string>
     <string name="library_toolchanges_duplicate">يُدرج الخادم أكثر من أداة بهذا الاسم، لذا لا يستطيع Locus تحديد أيها سيصل إليه الاستدعاء. تُحجب كل النسخ حتى يُدرجها الخادم مرة واحدة؛ ولا تغيّر الموافقة ذلك.</string>
     <string name="library_toolchanges_record_changed">تغيّر سجل Locus لهذه الأداة خارج Locus، لذا لا يستطيع ضمانها.</string>
+    <string name="library_toolchanges_restored">جاءت هذه الأداة من نسخة احتياطية. اقرأ محتواها قبل الموافقة عليها.</string>
     <string name="library_toolchanges_only_hints">لم تتغير إلا تلميحاتها: ما إذا كانت تذكر أنها تقرأ أو تكتب أو تحذف. وهذا يحدّد ما إذا كانت الاستدعاءات تطلب موافقتك أولًا.</string>
     <string name="library_toolchanges_diff_description">الوصف</string>
     <string name="library_toolchanges_diff_arguments">الوسيطات</string>
@@ -459,6 +463,14 @@
         <item quantity="few">تغيّرت %1$d أدوات منذ موافقتك على هذا الخادم. لا تحصل عليها المحادثات حتى تراجعها وتوافق عليها.</item>
         <item quantity="many">تغيّرت %1$d أداة منذ موافقتك على هذا الخادم. لا تحصل عليها المحادثات حتى تراجعها وتوافق عليها.</item>
         <item quantity="other">تغيّرت %1$d أداة منذ موافقتك على هذا الخادم. لا تحصل عليها المحادثات حتى تراجعها وتوافق عليها.</item>
+    </plurals>
+    <plurals name="library_toolchanges_summary_restored">
+        <item quantity="zero">تنتظر %1$d أداة مراجعتك بعد الاستعادة. لا تحصل عليها المحادثات حتى توافق عليها.</item>
+        <item quantity="one">تنتظر أداة واحدة مراجعتك بعد الاستعادة. لا تحصل عليها المحادثات حتى توافق عليها.</item>
+        <item quantity="two">تنتظر أداتان (%1$d) مراجعتك بعد الاستعادة. لا تحصل عليهما المحادثات حتى توافق عليهما.</item>
+        <item quantity="few">تنتظر %1$d أدوات مراجعتك بعد الاستعادة. لا تحصل عليها المحادثات حتى توافق عليها.</item>
+        <item quantity="many">تنتظر %1$d أداة مراجعتك بعد الاستعادة. لا تحصل عليها المحادثات حتى توافق عليها.</item>
+        <item quantity="other">تنتظر %1$d أداة مراجعتك بعد الاستعادة. لا تحصل عليها المحادثات حتى توافق عليها.</item>
     </plurals>
     <plurals name="library_toolchanges_summary_duplicate">
         <item quantity="zero">يُدرج هذا الخادم %1$d اسم أداة أكثر من مرة، لذا تُحجب كل النسخ. لا تستطيع المحادثات استخدامها حتى يُدرج الخادم كلًا منها مرة واحدة.</item>

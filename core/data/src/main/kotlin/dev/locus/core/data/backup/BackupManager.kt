@@ -9,7 +9,6 @@ import dev.locus.core.data.agent.AgentRunner
 import dev.locus.core.data.agent.OpenChatLink
 import dev.locus.core.data.di.ApplicationScope
 import dev.locus.core.data.network.NetworkSettingsRepository
-import dev.locus.core.data.network.withoutProxySignIns
 import dev.locus.core.data.tasks.TaskRepository
 import dev.locus.core.database.DatabaseBackup
 import dev.locus.core.datastore.DataStoreFiles
@@ -75,6 +74,7 @@ class BackupManager @Inject constructor(
 
     /** Runs on the staged database before a restore is offered (docs/design/backup.md, "Restore"). */
     private val databaseCheck = RestoredDatabaseCheck()
+    private val databaseSchema = RestoredSchema()
     private val restoredProposals = RestoredProposals()
     private val restoredTriggers = RestoredTriggers()
     private val restoredOutbox = RestoredOutbox()
@@ -243,15 +243,18 @@ class BackupManager @Inject constructor(
             val extracted = open(source).use { input ->
                 val opened = BackupCrypto.open(input.buffered(256 * 1024))
                 val key = BackupCrypto.unlock(opened, password)
-                BackupArchive.extract(BackupCrypto.decrypt(opened, key), pending.staged, maxSchema, databaseCheck::problems) { done, total ->
+                BackupArchive.extract(BackupCrypto.decrypt(opened, key), pending.staged, maxSchema, { databaseSchema.prepare(it).ifEmpty { databaseCheck.problems(it) } }) { done, total ->
                     context.ensureActive()
                     onProgress(done, total)
                 }
             }
-            val allowed = RestoredPermissions(pending.staged)
+            // This phone's proxy passwords get their address before another proxy can be set (docs/design/network.md).
+            // While they can't, the backup's proxies come back without a sign-in, and the preview says so.
+            val bound = proxies.bindProxyPasswords()
+            val allowed = RestoredPermissions(pending.staged, keepSignIns = bound || extracted.vault != null)
             permissions = allowed
             verified = extracted
-            extracted.manifest.copy(permissions = allowed.summary)
+            extracted.manifest.copy(permissions = allowed.summary, proxySignInsLeftOut = allowed.signInsLeftOut)
         } catch (e: Throwable) {
             pending.discard()
             throw e
@@ -322,10 +325,7 @@ class BackupManager @Inject constructor(
         try {
             extracted.vault?.let { secrets.writeVaultFile(it, pending.stagedVault) }
             withContext(Dispatchers.IO) {
-                // This phone's proxy passwords get their address before another proxy can be set (docs/design/network.md).
-                // While the vault is closed they can't, so the backup's proxies come back without a sign-in.
-                val bound = proxies.bindProxyPasswords()
-                allowed.apply(withPermissions) { if (bound || extracted.vault != null) it else it.withoutProxySignIns() }
+                allowed.apply(withPermissions, integrity.settings())
                 // A backup is a snapshot: what it holds as waiting in Needs you may have run since. It comes back as
                 // something to read, never to run (docs/design/needs-you.md).
                 restoredProposals.retire(File(pending.staged, BackupArchive.DATABASE_ENTRY))

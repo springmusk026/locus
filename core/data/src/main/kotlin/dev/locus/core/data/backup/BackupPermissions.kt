@@ -31,6 +31,9 @@ enum class PermissionKind {
     /** Coding agents the user added by hand: each is a command Locus runs. */
     AGENTS,
 
+    /** Connectors that run a command on this phone. */
+    LOCAL_CONNECTORS,
+
     /** Projects whose instructions go to a coding agent. */
     AGENT_INSTRUCTIONS,
 
@@ -39,6 +42,12 @@ enum class PermissionKind {
 
     /** Connected folders the agent may change, or that project chats see. */
     FOLDERS,
+
+    /** The proxy every provider's requests go through. */
+    PROXY,
+
+    /** Certificates that every provider's connection trusts. */
+    CERTIFICATES,
 
     /** Other apps may start tasks. */
     AUTOMATION,
@@ -61,7 +70,7 @@ data class BackupPermissions(
     val isEmpty: Boolean get() = items.isEmpty() && !unknown && !settingsUnreadable
 
     companion object {
-        fun of(s: AppSettings, tasks: Int = 0): Map<PermissionKind, Int> = mapOf(
+        fun of(s: AppSettings, tasks: Int = 0, localConnectors: Int = 0): Map<PermissionKind, Int> = mapOf(
             PermissionKind.TOOLS to s.toolPolicies.count { it.value == ToolPolicy.ALLOW },
             PermissionKind.APPROVALS to s.rememberedApprovals.size,
             PermissionKind.PROJECTS to s.projectPolicies.values.count { p -> p.widened.any { it in p.toolPolicies } },
@@ -70,9 +79,12 @@ data class BackupPermissions(
             PermissionKind.RULES to s.projectRules.values.sumOf { list -> list.count { it.active && it.trigger.runsCommand } },
             PermissionKind.REMOTES to s.projectRemotes.size,
             PermissionKind.AGENTS to s.customAgents.size,
+            PermissionKind.LOCAL_CONNECTORS to localConnectors,
             PermissionKind.AGENT_INSTRUCTIONS to s.agentInstructions.values.count { it.isNotEmpty() },
             PermissionKind.CONNECTOR_TOOLS to s.mcpToolPins.servers.values.sumOf { tools -> tools.values.count { it.hash.isNotEmpty() } },
             PermissionKind.FOLDERS to s.connectedFolders.count { !it.readOnly || it.hiddenWritable || it.projectIds.isNotEmpty() },
+            PermissionKind.PROXY to one(s.network.proxy != null),
+            PermissionKind.CERTIFICATES to s.network.certificates.count { it.allProviders },
             PermissionKind.AUTOMATION to one(s.automationEnabled || s.automationCallers.containsValue(true)),
             PermissionKind.TELEGRAM to one(s.telegramRemote.run { approvals || inbound || widened }),
         ).filterValues { it > 0 }
@@ -83,11 +95,17 @@ data class BackupPermissions(
          * [s] with Locus's defaults for everything [of] counts, and every restriction kept: Ask and Deny, "never" for an
          * app, a project's connector list, rules that block a command. The seal's own idea of "only what restricts"
          * ([PolicySeal.restricted]), except that a rule that blocks goes on blocking and a connector added later is
-         * trusted on its first connect as always.
+         * trusted on its first connect as always. The default proxy goes, a certificate is kept for whoever chooses it, and
+         * the questions Locus asks once are asked on this phone too.
          */
         fun held(s: AppSettings): AppSettings = PolicySeal.restricted(s).copy(
-            projectRules = s.projectRules.mapValues { (_, list) -> list.map { if (it.trigger.runsCommand) it.copy(suspended = true) else it } },
-            mcpToolPins = s.mcpToolPins.forReview().copy(noFirstUse = s.mcpToolPins.noFirstUse),
+            projectRules = s.projectRules.mapValues { (_, list) -> list.map { if (it.trigger.runsCommand) it.copy(suspended = true, restored = it.restored || !it.suspended) else it } },
+            mcpToolPins = s.mcpToolPins.heldByRestore(),
+            network = s.network.copy(proxy = null, certificates = s.network.certificates.map { it.copy(allProviders = false) }),
+            planRunConfirmed = false,
+            compareConfirmed = false,
+            linuxConsentVersion = 0,
+            externalAgentsExplained = false,
         )
     }
 }

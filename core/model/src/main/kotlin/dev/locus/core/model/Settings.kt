@@ -1,6 +1,7 @@
 package dev.locus.core.model
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 @Serializable
 data class AppSettings(
@@ -293,6 +294,11 @@ data class AppSettings(
      * [HiddenReplies.MAX] (docs/design/report-reply.md). On the phone only; Show brings one back.
      */
     val hiddenReplies: List<String> = emptyList(),
+    /**
+     * Never stored: the Keystore doesn't answer just now, so [endpointSeal] couldn't be checked and proxies, certificates
+     * and addresses are held back in these settings, not gone.
+     */
+    @Transient val endpointsUnchecked: Boolean = false,
 ) {
     /**
      * Whether to open onboarding at launch. People who set up a provider before onboarding existed

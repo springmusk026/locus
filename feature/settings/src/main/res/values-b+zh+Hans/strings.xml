@@ -845,10 +845,11 @@
     <string name="settings_backup_restore_confirm">恢复并重启</string>
     <string name="settings_backup_allows_title">此备份允许以下操作而不询问</string>
     <string name="settings_backup_allows_switch">同时恢复这些权限</string>
-    <string name="settings_backup_allows_switch_text">关闭时，Locus 会照常询问，任务保持关闭，直到你将其开启。备份中设为拒绝或询问的内容始终会恢复。</string>
+    <string name="settings_backup_allows_switch_text">关闭时，已记住的回答、你添加的编程智能体、SSH 关联和默认代理不会恢复。规则、连接器工具以及会运行命令的连接器会等待你审核，任务保持关闭，直到你将其开启。备份中设为拒绝或询问的内容始终会恢复。</string>
     <string name="settings_backup_allows_reviewer">安全审查器可以代你回答</string>
     <string name="settings_backup_allows_automation">其他应用可以启动任务</string>
     <string name="settings_backup_allows_telegram">Telegram 可以批准操作或启动任务</string>
+    <string name="settings_backup_allows_proxy">模型提供商使用的默认代理</string>
     <plurals name="settings_backup_allows_tools">
         <item quantity="other">%1$d 个工具设为“允许”</item>
     </plurals>
@@ -879,10 +880,18 @@
     <plurals name="settings_backup_allows_folders">
         <item quantity="other">%1$d 个已连接的文件夹</item>
     </plurals>
+    <plurals name="settings_backup_allows_local_connectors">
+        <item quantity="other">%1$d 个在这部手机上运行命令的连接器</item>
+    </plurals>
+    <plurals name="settings_backup_allows_certificates">
+        <item quantity="other">%1$d 个受所有提供商信任的证书</item>
+    </plurals>
     <string name="settings_backup_unknown_title">部分设置不会恢复</string>
     <string name="settings_backup_unknown_text">此版本的 Locus 不认识这些设置，因此会将其略过。</string>
     <string name="settings_backup_unreadable_title">备份中的设置不会恢复</string>
     <string name="settings_backup_unreadable_text">Locus 无法读取这些设置。这部手机上的设置保持不变。</string>
+    <string name="settings_backup_signins_title">代理的登录信息不会恢复</string>
+    <string name="settings_backup_signins_text">Locus 目前无法打开这部手机上保存的密钥。恢复后，请重新输入每个代理的密码。</string>
     <string name="settings_backup_unlock">解锁以备份已锁定的对话</string>
     <string name="settings_backup_restoring_title">正在恢复</string>
     <string name="settings_backup_restoring_subtitle">Locus 即将重启。</string>

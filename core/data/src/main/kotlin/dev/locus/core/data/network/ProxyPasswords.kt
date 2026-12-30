@@ -42,11 +42,12 @@ internal object ProxyPasswords {
 
     /**
      * Ties each password saved without an address to the proxy [settings] have for its scope, once: the entry gets the
-     * address in its name. One with no such proxy is deleted. Runs at start, before a proxy is saved or used, and before
-     * a restore is confirmed; with the vault closed it does nothing and returns false.
+     * address in its name. One with no such proxy is deleted. Runs at start, before a proxy is saved or used, and when a
+     * backup is opened for a restore. With the vault closed, or while the proxies set can't be known
+     * ([AppSettings.endpointsUnchecked]), it does nothing and returns false.
      */
     suspend fun bind(secrets: SecretStore, settings: AppSettings): Boolean = binding.withLock {
-        if (secrets.openVault() != VaultState.Ready) return@withLock false
+        if (settings.endpointsUnchecked || secrets.openVault() != VaultState.Ready) return@withLock false
         val unbound = secrets.entries(SecretStore.PROXY_PREFIX).filterKeys { ':' !in it.removePrefix(SecretStore.PROXY_PREFIX) }
         for ((name, value) in unbound) {
             val scope = name.removePrefix(SecretStore.PROXY_PREFIX)
@@ -65,8 +66,8 @@ internal object ProxyPasswords {
 }
 
 /**
- * These settings with no sign-in for any proxy: what a restore brings while the vault is closed, so a password it can't
- * tie to its address yet ([ProxyPasswords.bind]) isn't tied to the backup's proxy later.
+ * These settings with no sign-in for any proxy: what a restore brings while a password on this phone can't be
+ * tied to its address yet ([ProxyPasswords.bind]), so it isn't tied to the backup's proxy later.
  */
 internal fun AppSettings.withoutProxySignIns(): AppSettings = copy(
     network = network.copy(proxy = network.proxy?.copy(hasCredentials = false)),

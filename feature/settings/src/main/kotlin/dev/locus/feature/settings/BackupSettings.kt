@@ -473,6 +473,9 @@ private fun RestoreSheet(
                     tone = Tone.Critical,
                 )
                 ManifestPreview(step.manifest)
+                if (step.manifest.proxySignInsLeftOut) {
+                    Banner(title = stringResource(R.string.settings_backup_signins_title), text = stringResource(R.string.settings_backup_signins_text), tone = Tone.Caution)
+                }
                 BackupPermissionsCard(step.manifest.permissions, step.withPermissions, onWithPermissions)
                 Button(
                     onClick = onConfirm,

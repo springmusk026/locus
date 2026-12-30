@@ -7,14 +7,18 @@ import dev.locus.core.model.CustomAgent
 import dev.locus.core.model.McpToolPin
 import dev.locus.core.model.McpToolPins
 import dev.locus.core.model.MemoryApproval
+import dev.locus.core.model.NetworkDefaults
 import dev.locus.core.model.ProjectPolicy
 import dev.locus.core.model.ProjectRemote
 import dev.locus.core.model.ProjectRule
+import dev.locus.core.model.ProxyConfig
+import dev.locus.core.model.ProxyType
 import dev.locus.core.model.RememberedApproval
 import dev.locus.core.model.ReviewerMode
 import dev.locus.core.model.RuleTrigger
 import dev.locus.core.model.TelegramRemoteSettings
 import dev.locus.core.model.ToolPolicy
+import dev.locus.core.model.TrustedCertificate
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -46,12 +50,17 @@ class BackupPermissionsTest {
         automationCallers = mapOf("one.app" to true, "other.app" to false),
         automationSigners = mapOf("one.app" to "sha"),
         telegramRemote = TelegramRemoteSettings(approvals = true, inbound = true),
+        network = NetworkDefaults(ProxyConfig(ProxyType.HTTP, "proxy.example", 3128), listOf(TrustedCertificate("c", "pem", "Office CA", "sha", 0, allProviders = true))),
+        planRunConfirmed = true,
+        compareConfirmed = true,
+        linuxConsentVersion = 1,
+        externalAgentsExplained = true,
         memoryApproval = MemoryApproval.entries.first { it != MemoryApproval.OUTSIDE_CONTENT },
     )
 
     @Test
     fun `every kind is counted`() {
-        assertEquals(PermissionKind.entries.toSet(), BackupPermissions.of(everything, tasks = 2).keys)
+        assertEquals(PermissionKind.entries.toSet(), BackupPermissions.of(everything, tasks = 2, localConnectors = 1).keys)
         assertEquals(2, BackupPermissions.of(everything, tasks = 2)[PermissionKind.TASKS])
         assertEquals(emptyMap(), BackupPermissions.of(AppSettings()))
     }
@@ -63,9 +72,12 @@ class BackupPermissionsTest {
         assertEquals("Answer briefly.", held.customInstructions)
         assertEquals(mapOf("run_command" to ToolPolicy.DENY, "write_file" to ToolPolicy.ASK), held.toolPolicies)
         assertEquals(ProjectPolicy(mapOf("run_command" to ToolPolicy.DENY), allowedConnectors = setOf("github")), held.projectPolicies["p"])
-        assertEquals(listOf(edit.copy(suspended = true), block), held.projectRules["p"])
+        assertEquals(listOf(edit.copy(suspended = true, restored = true), block), held.projectRules["p"])
         assertEquals(false, held.automationCallers["other.app"])
-        assertEquals(false, held.mcpToolPins.noFirstUse)
+        assertEquals(McpToolPins(mapOf("srv" to mapOf("search" to McpToolPin(""))), restored = setOf("srv")), held.mcpToolPins)
+        assertEquals(everything.network.certificates.map { it.copy(allProviders = false) }, held.network.certificates)
+        assertEquals(AppSettings().run { listOf(planRunConfirmed, compareConfirmed, linuxConsentVersion, externalAgentsExplained) },
+            held.run { listOf(planRunConfirmed, compareConfirmed, linuxConsentVersion, externalAgentsExplained) })
         assertEquals(everything.memoryApproval, held.memoryApproval)
     }
 
@@ -77,7 +89,7 @@ class BackupPermissionsTest {
             "helperModel", "helperAutomatic", "autoTitle", "suggestFollowUps", "onboardingDone", "setupLater", "importOfferClosed",
             "subagentReportsContinue", "clearColdToolResults", "helperTimeoutMinutes", "scheduledMaxSteps", "favoriteModels", "recentModels",
             "pickerModels", "modelCatalog", "updateCheck", "updateBeta", "temporaryChatExplained", "externalAgentsExplained", "titlePrompt",
-            "suggestionsPrompt", "compactionPrompt", "network", "taskBudget", "builtInOverMcp", "fallbackModels", "power", "voice",
+            "suggestionsPrompt", "compactionPrompt", "taskBudget", "builtInOverMcp", "fallbackModels", "power", "voice",
             "appearance", "agentAwayHours", "shellSnapshotProjects", "projectBackupUse", "chatBackupUse", "policySeal", "endpointSeal",
             "phone", "reminders", "effortDefaults", "effortChosen", "learningPaused", "aiDisclosure", "appLock", "compareTurns", "modelPicks",
             "compareConfirmed", "planRunConfirmed", "linuxConsentVersion", "hiddenReplies",
@@ -90,7 +102,7 @@ class BackupPermissionsTest {
 
     @Test
     fun `settings this version knows read whole`() {
-        val read = assertNotNull(BackedUpSettings.read(BackedUpSettings.read("{}")!!.json { everything }))
+        val read = assertNotNull(BackedUpSettings.read(BackedUpSettings.json(everything)))
         assertEquals(everything, read.settings)
         assertEquals(false, read.unknown)
     }
@@ -104,6 +116,23 @@ class BackupPermissionsTest {
         // A detail of a remembered answer that this version doesn't know may be its limit: that answer goes, the other stays.
         val rule = """"tool":"run_command","kind":"COMMAND","value":"ls""""
         assertEquals(listOf("r2"), read("""{"rememberedApprovals":[{"id":"r1",$rule,"onlyAtHome":true},{"id":"r2",$rule}]}""").rememberedApprovals.map { it.id })
+    }
+
+    @Test
+    fun `an item with a detail this version doesn't know is left out whole`() {
+        fun read(json: String) = assertNotNull(BackedUpSettings.read(json)).also { assertTrue(it.unknown, json) }.settings
+        val rule = """"id":"r","name":"Format","trigger":"AFTER_EDIT","command":"ktlint""""
+        assertEquals(mapOf("p" to emptyList()), read("""{"projectRules":{"p":[{$rule,"onlyAtHome":true}]}}""").projectRules)
+        assertEquals(TelegramRemoteSettings(), read("""{"telegramRemote":{"approvals":true,"onlyAtHome":true}}""").telegramRemote)
+        assertEquals(NetworkDefaults(), read("""{"network":{"proxy":{"type":"HTTP","host":"proxy.example","port":3128,"onlyAtHome":true}}}""").network)
+        val folder = """"id":"f","name":"notes","treeUri":"content://tree/notes""""
+        assertEquals(emptyList(), read("""{"connectedFolders":[{$folder,"onlyAtHome":true}]}""").connectedFolders)
+        // Of a project's permissions what blocks or asks is kept, and nothing it allows is.
+        val policy = """"toolPolicies":{"web_fetch":"ALLOW","run_command":"DENY"},"widened":["web_fetch"],"allowedConnectors":["github"]"""
+        assertEquals(
+            mapOf("p" to ProjectPolicy(mapOf("run_command" to ToolPolicy.DENY), allowedConnectors = setOf("github")), "q" to ProjectPolicy(mapOf("x" to ToolPolicy.ALLOW), setOf("x"))),
+            read("""{"projectPolicies":{"p":{$policy,"onlyAtHome":true},"q":{"toolPolicies":{"x":"ALLOW"},"widened":["x"]}}}""").projectPolicies,
+        )
     }
 
     @Test

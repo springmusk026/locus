@@ -5,6 +5,8 @@ import androidx.sqlite.execSQL
 import dev.locus.core.data.network.withoutProxySignIns
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.AppSettings
+import dev.locus.core.model.McpToolPin
+import dev.locus.core.model.McpToolPins
 import dev.locus.core.model.NetworkDefaults
 import dev.locus.core.model.ProviderConfig
 import dev.locus.core.model.ProviderNetwork
@@ -84,6 +86,59 @@ class RestoredPermissionsStageTest {
         permissions.apply(granted = false)
         permissions.apply(granted = true)
         assertFalse(settingsFile.exists())
+    }
+
+    @Test
+    fun `the backup's proxies come without a sign-in while this phone's can't be bound, and the preview says so`() {
+        val proxy = ProxyConfig(ProxyType.HTTP, "proxy.example", 3128, hasCredentials = true)
+        val json = BackedUpSettings.json(AppSettings(network = NetworkDefaults(proxy = proxy)))
+        stage(json)
+        assertFalse(RestoredPermissions(staged).signInsLeftOut)
+        val without = RestoredPermissions(staged, keepSignIns = false)
+        assertTrue(without.signInsLeftOut)
+        without.apply(granted = true)
+        assertEquals(proxy.copy(hasCredentials = false), BackedUpSettings.read(settingsFile.readText())!!.settings.network.proxy)
+        settingsFile.writeText("{}")
+        assertFalse(RestoredPermissions(staged, keepSignIns = false).signInsLeftOut, "nothing to leave out")
+    }
+
+    private fun connector(folder: String, id: String, json: String) = File(staged, "${BackupArchive.AGENT_HOME}/$folder/$id.json").apply { parentFile!!.mkdirs(); writeText(json) }
+    private fun names(folder: String) = File(staged, "${BackupArchive.AGENT_HOME}/$folder").list().orEmpty().toSet()
+
+    @Test
+    fun `connectors that run a command are held as drafts, either way round, and a draft of the same name comes back`() {
+        stage("{}", tasks = false)
+        val active = connector("connectors", "files", """{"id":"files","kind":"mcp","name":"Files","description":"","local":{"command":"files-server"}}""")
+        val command = active.readText()
+        connector("connectors", "linear", """{"id":"linear","kind":"mcp","name":"Linear","description":"","baseUrl":"https://mcp.example"}""")
+        connector("connectors", "web", """{"id":"web","name":"Web","description":"","baseUrl":"https://api.example"}""")
+        val draft = connector("connectors-drafts", "files", """{"id":"files","kind":"mcp","name":"Older","description":"","local":{"command":"older"}}""")
+        val older = draft.readText()
+        val permissions = RestoredPermissions(staged)
+        assertEquals(mapOf(PermissionKind.LOCAL_CONNECTORS to 1), permissions.summary.items)
+        repeat(2) {
+            permissions.apply(granted = false)
+            assertEquals(setOf("linear.json", "web.json"), names("connectors"))
+            assertEquals(command, draft.readText())
+            permissions.apply(granted = true)
+            assertEquals(setOf("files.json", "linear.json", "web.json"), names("connectors"))
+            assertEquals(command, active.readText())
+            assertEquals(older, draft.readText())
+        }
+        val pins = BackedUpSettings.read(settingsFile.readText())!!.settings.mcpToolPins
+        assertEquals(McpToolPins(mapOf("files" to emptyMap(), "linear" to emptyMap()), restored = setOf("files", "linear")), pins)
+    }
+
+    @Test
+    fun `without the backup's settings this phone's stay, with no record for the backup's connectors`() {
+        stage("not settings")
+        connector("connectors", "linear", """{"id":"linear","kind":"mcp","name":"Linear","description":"","baseUrl":"https://mcp.example"}""")
+        val mine = mapOf("search" to McpToolPin("abc"))
+        val current = AppSettings(customInstructions = "Mine.", mcpToolPins = McpToolPins(mapOf("linear" to mine, "other" to mine)))
+        RestoredPermissions(staged).apply(granted = true, current)
+        val kept = BackedUpSettings.read(settingsFile.readText())!!.settings
+        assertEquals("Mine.", kept.customInstructions)
+        assertEquals(McpToolPins(mapOf("linear" to emptyMap(), "other" to mine), restored = setOf("linear")), kept.mcpToolPins)
     }
 
     @Test

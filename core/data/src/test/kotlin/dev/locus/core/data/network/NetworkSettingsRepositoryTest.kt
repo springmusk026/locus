@@ -1,7 +1,11 @@
 package dev.locus.core.data.network
 
+import dev.locus.core.datastore.IntegrityAlerts
+import dev.locus.core.datastore.SealedSettingsStore
 import dev.locus.core.datastore.SecretStore
 import dev.locus.core.model.ApiFormat
+import dev.locus.core.model.IntegrityKey
+import dev.locus.core.model.IntegrityKeyUnavailableException
 import dev.locus.core.model.ProviderConfig
 import dev.locus.core.model.ProviderNetwork
 import dev.locus.core.model.ProxyConfig
@@ -103,6 +107,32 @@ class NetworkSettingsRepositoryTest {
         graph.settingsStore.updateData { it.copy(network = it.network.copy(proxy = proxy.copy(host = "other.corp"))) }
         assertTrue(repo.bindProxyPasswords())
         assertEquals(bound, graph.secrets.entries("proxy:"))
+    }
+
+    /** A Keystore that can stop answering for a while. */
+    private class EndpointKey(var down: Boolean = false) : IntegrityKey {
+        override fun mac(data: ByteArray): ByteArray = if (down) throw IntegrityKeyUnavailableException() else data.copyOf()
+        override fun createdThisRun(): Boolean = if (down) throw IntegrityKeyUnavailableException() else true
+    }
+
+    @Test
+    fun `while the settings' seal can't be checked a saved password stays, and is bound once it can`() = runTest {
+        val graph = TestGraph(backgroundScope)
+        val key = EndpointKey()
+        fun store() = SealedSettingsStore(graph.settingsStore, EndpointKey(), IntegrityAlerts(), backgroundScope, key)
+        val proxy = ProxyConfig(ProxyType.HTTP, "proxy.corp", 3128, hasCredentials = true)
+        val stored = ProviderHttpClients.writeProxyCredentials("alice", "pw-123456")
+        store().updateData { it.copy(network = it.network.copy(proxy = proxy)) }
+        graph.secrets.put(SecretStore.proxyCredentials(SecretStore.DEFAULT_PROXY_SCOPE), stored)
+
+        key.down = true
+        val repo = NetworkSettingsRepository(graph.context, store(), graph.secrets)
+        assertFalse(repo.bindProxyPasswords())
+        assertEquals(mapOf(SecretStore.proxyCredentials(SecretStore.DEFAULT_PROXY_SCOPE) to stored), graph.secrets.entries("proxy:"))
+
+        key.down = false
+        assertTrue(repo.bindProxyPasswords())
+        assertEquals(mapOf(SecretStore.proxyCredentials(SecretStore.DEFAULT_PROXY_SCOPE, proxy.address) to stored), graph.secrets.entries("proxy:"))
     }
 
     @Test

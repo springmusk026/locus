@@ -1728,6 +1728,8 @@
     <string name="chat_rules_add">添加规则</string>
     <string name="chat_rules_suspended_title">规则在 Locus 之外被更改</string>
     <string name="chat_rules_suspended_banner">已暂停的规则不会生效。请逐条打开查看，确认是你设置的再恢复。</string>
+    <string name="chat_rules_restored_title">来自备份的规则</string>
+    <string name="chat_rules_restored_banner">恢复备份后，会运行命令的规则处于暂停状态。请逐条打开查看，确认是你设置的再恢复。</string>
     <string name="chat_rules_no_linux">未安装 Linux，运行命令的规则处于停用状态。阻止类规则仍然有效。</string>
     <string name="chat_rules_no_linux_short">未安装 Linux：安装之前此规则不会运行。</string>
     <string name="chat_rules_open_linux">打开工作区</string>
@@ -1753,6 +1755,7 @@
     <string name="chat_rules_save">保存</string>
     <string name="chat_rules_resume">恢复</string>
     <string name="chat_rules_suspended_editor">此规则在 Locus 之外被更改。恢复前请完整阅读；如果不是你写的，请删除。</string>
+    <string name="chat_rules_restored_editor">此规则来自备份。恢复前请完整阅读；如果不是你写的，请删除。</string>
     <string name="chat_rules_name">名称</string>
     <string name="chat_rules_name_hint">编辑后检查</string>
     <string name="chat_rules_when">何时</string>
