@@ -61,6 +61,17 @@ class LinuxStateRowTest {
     }
 
     @Test
+    fun `there's a terminal to open only while Linux is there`() {
+        fun working(operation: LinuxOperation) = LinuxPanel.Working(operation, EngineText.Plain(""), null, cancellable = false)
+        val with = listOf(installed, working(LinuxOperation.Repair), working(LinuxOperation.Packages), working(LinuxOperation.Update))
+        val without = listOf(
+            LinuxPanel.NotInstalled(InstallEstimate.of(emptySet())), LinuxPanel.Failed(EngineText.Plain("")), LinuxPanel.Unavailable(EngineText.Plain("")),
+            working(LinuxOperation.Install), working(LinuxOperation.Remove),
+        )
+        assertEquals(with, (with + without).filter { it.isInstalled })
+    }
+
+    @Test
     fun `not installed`() = says(LinuxUiState(LinuxPanel.NotInstalled(InstallEstimate.of(emptySet()))), "Not installed")
 
     @Test

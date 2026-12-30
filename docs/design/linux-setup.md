@@ -73,7 +73,7 @@ exists, so every way the job can fail to run resets it:
   unpacking at once. The status shows unpacking progress by how much of the archive has been read.
 - Any failure deletes the archive and the partial system, so the next try starts clean.
 
-**Workspace → Linux.** In the joined look (chosen by the owner from pictures, 2026-12-30) the workspace's files come first, so Linux is one row above them that opens its own page; it used to be a card holding all of this over the files. The row says the state in words (`linuxStateLine`): "Not installed", the running operation and its step with a small `Meter`, "Ready" with how many programs run or the update on offer, and, on amber or red, only what needs the person: an update to finish, a kill by Android, an operation that failed. Where the text below says "the card", it means the row and its page.
+**Workspace → Linux.** The terminal is in the bar at the top of Workspace only while there is a Linux to open it in (`LinuxPanel.isInstalled`). In the joined look (chosen by the owner from pictures, 2026-12-30) the workspace's files come first, so Linux is one row above them that opens its own page; it used to be a card holding all of this over the files. The row says the state in words (`linuxStateLine`): "Not installed", the running operation and its step with a small `Meter`, "Ready" with how many programs run or the update on offer, and, on amber or red, only what needs the person: an update to finish, a kill by Android, an operation that failed. Where the text below says "the card", it means the row and its page.
 
 **Page states** (`linuxPanel`, pure and tested), each one filled `StateSurface`:
 

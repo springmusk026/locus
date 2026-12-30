@@ -21,6 +21,7 @@ import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.EmptyState
 import dev.locus.core.designsystem.FileTypeIcon
 import dev.locus.core.designsystem.ListRow
+import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.SheetWhen
@@ -82,7 +83,7 @@ private fun TrashRow(entry: TrashEntry, onRestore: () -> Unit, onPurge: () -> Un
 @Composable
 internal fun EmptyTrashAction(onEmpty: () -> Unit) {
     var asking by remember { mutableStateOf(false) }
-    TextButton(onClick = { asking = true }) { Text(stringResource(R.string.workspace_trash_empty_all)) }
+    TextButton(onClick = { asking = true }) { Text(stringResource(R.string.workspace_trash_empty_all), color = Locus.colors.critical) }
     SheetWhen(asking) {
         ConfirmSheet(
             title = stringResource(R.string.workspace_trash_empty_all_title),

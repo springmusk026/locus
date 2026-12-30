@@ -7,9 +7,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.locus.core.data.repository.WorkspaceEntry
 import dev.locus.core.designsystem.EmptyState
 import dev.locus.core.designsystem.FileTypeIcon
@@ -26,6 +29,8 @@ import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.joinedItems
 import dev.locus.core.designsystem.relativeTime
 import dev.locus.feature.workspace.linux.LinuxRow
+import dev.locus.feature.workspace.linux.LinuxViewModel
+import dev.locus.feature.workspace.linux.isInstalled
 
 /** A folder's entries. The workspace's top has the tools and Linux's state above them, and the connected folders below. */
 @Composable
@@ -59,15 +64,16 @@ private fun LazyListScope.beforeFiles(empty: Boolean, actions: FolderListActions
     }
 }
 
-/** The places Workspace leads to. */
+/** The places Workspace leads to. The terminal joins them once there's a Linux to open it in; until then Linux's row is its place. */
 @Composable
-private fun Tools(actions: FolderListActions) {
+private fun Tools(actions: FolderListActions, viewModel: LinuxViewModel = hiltViewModel()) {
+    val linux by viewModel.uiState.collectAsStateWithLifecycle()
     val terminal = stringResource(R.string.workspace_files_terminal)
     val browser = stringResource(R.string.workspace_files_browser)
     val trash = stringResource(R.string.workspace_files_trash_title)
     JoinedBar(
-        listOf(
-            JoinedDoor(terminal, LocusIcons.Terminal, terminal, onClick = actions.onOpenTerminal),
+        listOfNotNull(
+            JoinedDoor(terminal, LocusIcons.Terminal, terminal, onClick = actions.onOpenTerminal).takeIf { linux.panel.isInstalled },
             JoinedDoor(browser, LocusIcons.Globe, browser, onClick = actions.onOpenBrowser),
             JoinedDoor(trash, LocusIcons.Trash, trash, onClick = actions.onOpenTrash),
         ),

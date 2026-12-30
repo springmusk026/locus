@@ -94,13 +94,13 @@ There's no `linux_info` tool. An earlier version of this branch added one; it wa
 
 It's opened from "Health & details" under Manage Linux on Workspace → Linux. It's a summary meant to be read at a glance, so nothing long is shown in full. The first version listed every package inline, hundreds after a toolchain install; phone feedback was that this was too much, so the page now only counts them. The rules are pure functions in `HealthSummary`, with tests. From top to bottom:
 
-1. **Top bar**: "Linux health", the identity line, and Check again (pull to refresh does the same, but TalkBack can't pull).
-2. **Verdict**: a `StateSurface` in the level's colour (chosen by the owner from pictures, 2026-12-30): the headline, the worst problem's detail with its fix as the main button, "n of m checks need attention" and when it was checked. The words are a polite live region.
-3. **Checks**: the problems after the worst one, one row each, with a status icon (described as OK / Warning / Problem), detail, and the fix button. Passed checks fold into one "n checks passed" row that expands. The network check offers Check until it has run.
+1. **Top bar**: "Linux health" and Check again (pull to refresh does the same, but TalkBack can't pull).
+2. **Verdict**: a `StateSurface` in the level's colour (chosen by the owner from pictures, 2026-12-30): the headline, the worst problem's detail with its fix as the main button (after a crash with "Ask Locus to fix it" beside it), "n of m checks need attention" and when it was checked. The words are a polite live region.
+3. **Checks**: the problems after the worst one, one row each, with a status icon (described as OK / Warning / Problem), detail, and the fix as a text button; low storage has none, because Clean is on the Caches row. Passed checks fold into one "n checks passed" row that expands. The network check offers Check until it has run.
 4. **Storage**: a `Meter` for phone storage, then what Linux uses, `/tmp`, the top 3 folders ("Show all" for the rest), and the caches with Clean.
 5. **Memory**: a warning, not a dashboard. When the phone is low (the memory check's rule), the section's first row says so; otherwise one line with what's available. Then one line for Linux's programs ("2 running · 84 MB") and the top 3 by RSS ("Show all" for the rest). The memory check isn't repeated among the problems, but it still counts toward the verdict.
 6. **Services**: state chips, with Stop, Start or Restart, and a "Start when Locus opens" switch per service ([Services and restarts](#services-and-restarts)).
-7. **Packages**: one row, "n you installed · m total", which opens the packages screen.
+7. **Packages**: one row, "n you installed · m total", which opens the packages screen. The last row of the page says which Linux this is ("Alpine 3.24.3", "aarch64 · proot 5.4.0"), for a report.
 
 ### Packages
 

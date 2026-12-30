@@ -1,6 +1,5 @@
 package dev.locus.feature.workspace
 
-import dev.locus.core.markdown.files.PreviewKind
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -8,13 +7,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
+import dev.locus.core.designsystem.FixWithAgentLinks
+import dev.locus.core.designsystem.ProvideFixWithAgent
 import dev.locus.core.linux.HealthLevel
 import dev.locus.core.linux.LinuxEnvironment
 import dev.locus.core.linux.LinuxInventory
 import dev.locus.core.linux.LinuxReport
+import dev.locus.core.markdown.files.PreviewKind
 import dev.locus.core.screenshot.ScreenshotTest
 import dev.locus.core.screenshot.Variant
-import org.robolectric.annotation.Config
 import dev.locus.core.terminal.TerminalSessions
 import dev.locus.core.testing.MainDispatcherRule
 import dev.locus.core.testing.TestGraph
@@ -33,14 +34,12 @@ import dev.locus.feature.workspace.preview.OpenFile
 import dev.locus.feature.workspace.terminal.CloseTerminalSheet
 import dev.locus.feature.workspace.terminal.TerminalRoute
 import dev.locus.feature.workspace.terminal.TerminalViewModel
-import java.io.File
-import java.io.IOException
-import java.util.TimeZone
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -49,6 +48,10 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.robolectric.annotation.Config
+import java.io.File
+import java.io.IOException
+import java.util.TimeZone
 
 /** The workspace, its file previews, the terminal's chrome and Linux health and packages (docs/design/design-system.md, "Review gate"). */
 class WorkspaceScreenshots : ScreenshotTest() {
@@ -484,7 +487,9 @@ class WorkspaceScreenshots : ScreenshotTest() {
     }
 
     private fun healthScreen(vm: LinuxHealthViewModel): @androidx.compose.runtime.Composable () -> Unit = {
-        LinuxHealthRoute(onBack = {}, onOpenTerminal = {}, onSetUpLinux = {}, onOpenPackages = {}, viewModel = vm)
+        ProvideFixWithAgent(FixWithAgentLinks(MutableStateFlow(null)) {}) {
+            LinuxHealthRoute(onBack = {}, onOpenTerminal = {}, onSetUpLinux = {}, onOpenPackages = {}, viewModel = vm)
+        }
     }
 
     @Test

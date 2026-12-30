@@ -9,6 +9,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.locus.core.data.linux.LinuxOperation
 import dev.locus.core.data.linux.LinuxPanel
 import dev.locus.core.designsystem.JoinedPiece
 import dev.locus.core.designsystem.ListRow
@@ -26,6 +27,10 @@ import dev.locus.feature.workspace.R
 
 /** How Linux is, in one line of words, and the tone it colours the row with: Caution and Critical only while the person is needed. */
 internal data class LinuxStateLine(val text: String, val tone: Tone)
+
+/** Whether there's a Linux to open a terminal in: also while it's repaired, updated or given a package. */
+internal val LinuxPanel.isInstalled: Boolean
+    get() = this is LinuxPanel.Installed || (this is LinuxPanel.Working && operation != LinuxOperation.Install && operation != LinuxOperation.Remove)
 
 /** [state] in words for Workspace's Linux row (docs/design/linux-setup.md, "Workspace → Linux"). */
 @Composable

@@ -34,10 +34,8 @@ import dev.locus.core.data.linux.LinuxOperation
 import dev.locus.core.data.linux.LinuxPackage
 import dev.locus.core.data.linux.LinuxPanel
 import dev.locus.core.data.linux.PackageState
-import dev.locus.core.designsystem.CheckRow
 import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.FixWithAgentButton
-import dev.locus.core.designsystem.IconShape
 import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.LinuxConsentSheet
 import dev.locus.core.designsystem.ListRow
@@ -47,6 +45,7 @@ import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.MeterSize
 import dev.locus.core.designsystem.R as DesignR
+import dev.locus.core.designsystem.RowCheckbox
 import dev.locus.core.designsystem.RowChevron
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
@@ -61,6 +60,7 @@ import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.WorkingMark
 import dev.locus.core.designsystem.asString
+import dev.locus.core.designsystem.checkChoice
 import dev.locus.core.designsystem.color
 import dev.locus.core.designsystem.rememberFixWithAgent
 import dev.locus.core.model.FixRequest
@@ -111,7 +111,7 @@ internal fun LinuxPage(
             is LinuxPanel.Failed -> item(key = "state") { InstallFailed(panel.reason.asString(), viewModel::install) }
             is LinuxPanel.Installed -> {
                 installed(panel, state, viewModel, onOpenTerminal)
-                item(key = "manage") { 
+                item(key = "manage") {
                     Manage(onOpenHealth, viewModel::repair, onReinstall = { viewModel.updates.ask(update = panel.updateTo != null) }, onRemove = { removing = true })
                 }
             }
@@ -261,11 +261,11 @@ private fun Programs(panel: LinuxPanel.Installed, onStop: (String) -> Unit) {
     }
 }
 
-/** The offered tools: ticked to install, or already there. */
+/** The offered tools: ticked to install, and last those already there. */
 @Composable
 private fun Tools(state: LinuxUiState, onToggle: (LinuxPackage) -> Unit) {
     JoinedList {
-        LinuxPackage.entries.forEach { p ->
+        LinuxPackage.entries.sortedBy { state.packages[it] == PackageState.Installed }.forEach { p ->
             piece {
                 val note = stringResource(p.noteRes)
                 when (val pkg = state.packages[p]) {
@@ -278,11 +278,14 @@ private fun Tools(state: LinuxUiState, onToggle: (LinuxPackage) -> Unit) {
                                 Icon(LocusIcons.Check, contentDescription = stringResource(R.string.workspace_linux_package_installed, p.label), tint = Tone.Live.color())
                             }
                         },
+                        strong = true,
                     )
-                    else -> CheckRow(
-                        p.label, p in state.selected, { onToggle(p) },
+                    else -> ListRow(
+                        p.label, Modifier.checkChoice(p in state.selected) { onToggle(p) },
                         subtitle = (pkg as? PackageState.Failed)?.let { stringResource(R.string.workspace_linux_package_failed_note, it.detail.asString().lineSequence().firstOrNull().orEmpty()) } ?: note,
                         subtitleMaxLines = 3,
+                        trailing = { RowCheckbox(p in state.selected) },
+                        strong = true,
                     )
                 }
             }
@@ -298,26 +301,26 @@ private fun Manage(onOpenHealth: (() -> Unit)?, onRepair: () -> Unit, onReinstal
         if (onOpenHealth != null) piece {
             ListRow(
                 stringResource(R.string.workspace_linux_health),
-                leading = { ShapedIcon(LocusIcons.Activity, tone = Tone.Brand, shape = IconShape.Clover) },
+                leading = { ShapedIcon(LocusIcons.Activity) },
                 trailing = { RowChevron() }, onClick = onOpenHealth, strong = true,
             )
         }
         piece {
             ListRow(
                 stringResource(R.string.workspace_linux_repair), subtitle = stringResource(R.string.workspace_linux_repair_summary), subtitleMaxLines = SUMMARY_LINES,
-                leading = { ShapedIcon(LocusIcons.Tool, shape = IconShape.Cookie6) }, onClick = onRepair, strong = true,
+                leading = { ShapedIcon(LocusIcons.Tool) }, onClick = onRepair, strong = true,
             )
         }
         piece {
             ListRow(
                 stringResource(R.string.workspace_linux_reinstall), subtitle = stringResource(R.string.workspace_linux_reinstall_summary), subtitleMaxLines = SUMMARY_LINES,
-                leading = { ShapedIcon(LocusIcons.Regenerate, shape = IconShape.Cookie9) }, onClick = onReinstall, strong = true,
+                leading = { ShapedIcon(LocusIcons.Regenerate) }, onClick = onReinstall, strong = true,
             )
         }
         piece {
             ListRow(
                 stringResource(R.string.workspace_linux_remove), subtitle = stringResource(R.string.workspace_linux_remove_summary), subtitleMaxLines = SUMMARY_LINES,
-                leading = { ShapedIcon(LocusIcons.Trash, shape = IconShape.Cookie4) }, onClick = onRemove, strong = true,
+                leading = { ShapedIcon(LocusIcons.Trash) }, onClick = onRemove, strong = true,
             )
         }
     }

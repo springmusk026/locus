@@ -20,7 +20,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -46,15 +45,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.locus.core.designsystem.AmountRow
+import dev.locus.core.designsystem.ButtonSpec
 import dev.locus.core.designsystem.CodeSurface
 import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.EmptyState
 import dev.locus.core.designsystem.ErrorState
 import dev.locus.core.designsystem.FixWithAgentButton
-import dev.locus.core.designsystem.IconShape
 import dev.locus.core.designsystem.InlineSpinner
+import dev.locus.core.designsystem.JoinedButtons
 import dev.locus.core.designsystem.JoinedList
-import dev.locus.core.designsystem.JoinedPiece
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LoadingState
 import dev.locus.core.designsystem.Locus
@@ -69,7 +68,6 @@ import dev.locus.core.designsystem.MeterSize
 import dev.locus.core.designsystem.RowChevron
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
-import dev.locus.core.designsystem.ShapedIcon
 import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.Sizes
@@ -85,6 +83,7 @@ import dev.locus.core.designsystem.color
 import dev.locus.core.designsystem.meterFraction
 import dev.locus.core.designsystem.meterPercent
 import dev.locus.core.designsystem.relativeTimeInSentence
+import dev.locus.core.designsystem.rememberFixWithAgent
 import dev.locus.core.designsystem.wordList
 import dev.locus.core.linux.AndroidKill
 import dev.locus.core.linux.EngineText
@@ -93,7 +92,6 @@ import dev.locus.core.linux.HealthLevel
 import dev.locus.core.linux.LinuxEnvironment
 import dev.locus.core.linux.LinuxFix
 import dev.locus.core.linux.LinuxHealth
-import dev.locus.core.linux.LinuxInventory
 import dev.locus.core.linux.LinuxReport
 import dev.locus.core.linux.LinuxStatus
 import dev.locus.core.model.FixRequest
@@ -160,7 +158,6 @@ fun LinuxHealthRoute(
         stringResource(R.string.workspace_health_title),
         onBack = onBack,
         largeTitle = true,
-        subtitle = report?.let(::identity),
         actions = {
             if (state.status == LinuxStatus.Ready) {
                 IconButton(onClick = { viewModel.refresh() }, enabled = !state.loading && !state.refreshing) {
@@ -206,11 +203,10 @@ fun LinuxHealthRoute(
                     retrying = state.loading,
                     // The same repair as the Linux card's; when it ends the screen says how it went and checks again.
                     action = {
-                        OutlinedButton(
-                            onClick = { viewModel.repair() },
-                            enabled = !state.repairing && !state.loading,
-                            modifier = Modifier.heightIn(min = Sizes.touchTarget),
-                        ) { Text(stringResource(if (state.repairing) R.string.workspace_health_repairing else R.string.workspace_health_repair)) }
+                        MainButton(
+                            stringResource(if (state.repairing) R.string.workspace_health_repairing else R.string.workspace_health_repair),
+                            { viewModel.repair() }, enabled = !state.loading, busy = state.repairing, tonal = true,
+                        )
                     },
                 )
                 report == null -> LoadingState(body)
@@ -292,24 +288,28 @@ private fun HealthContent(
                 onAutostart = viewModel::setAutostart,
             )
         }
-        item(key = "packages") { PackagesRow(report.packages, onOpenPackages, Modifier.padding(top = Spacing.xl)) }
+        item(key = "about") { About(report, onOpenPackages, Modifier.padding(top = Spacing.xl)) }
     }
 }
 
-/** The packages as one row: how many the user installed and in all; the list is its own screen. */
+/**
+ * The packages as one row (how many the user installed and in all; the list is its own screen), and last which Linux
+ * this is, for a report: "Alpine 3.24.3" over "aarch64 · proot 5.4.0".
+ */
 @Composable
-private fun PackagesRow(packages: List<LinuxInventory.Package>?, onOpen: () -> Unit, modifier: Modifier = Modifier) {
-    JoinedPiece(0, 1, modifier) {
+private fun About(report: LinuxReport, onOpenPackages: () -> Unit, modifier: Modifier = Modifier) = JoinedList(modifier) {
+    piece {
         ListRow(
             title = stringResource(R.string.workspace_health_packages),
-            subtitle = HealthSummary.packagesLine(LocalResources.current, packages),
+            subtitle = HealthSummary.packagesLine(LocalResources.current, report.packages),
             subtitleMaxLines = 2,
             strong = true,
-            leading = { ShapedIcon(LocusIcons.Library, tone = Tone.Brand, shape = IconShape.Clover) },
-            onClick = onOpen,
+            onClick = onOpenPackages,
             trailing = { RowChevron() },
         )
     }
+    val facts = listOfNotNull(report.alpineVersion?.let { "Alpine $it" }, report.arch, report.runtime.prootVersion?.let { "proot $it" })
+    if (facts.isNotEmpty()) piece { ListRow(title = facts.first(), subtitle = facts.drop(1).joinToString(" · ").ifEmpty { null }, strong = true) }
 }
 
 /** "Show all 12" / "Show fewer" under a list cut to its top few. */
@@ -319,10 +319,6 @@ private fun ShowAll(expanded: Boolean, total: Int, onToggle: () -> Unit) {
         Text(if (expanded) stringResource(R.string.workspace_health_show_fewer) else stringResource(R.string.workspace_health_show_all, total))
     }
 }
-
-/** "Alpine 3.24.3 · aarch64 · proot 5.4.0" for the top bar. */
-private fun identity(report: LinuxReport): String =
-    listOfNotNull(report.alpineVersion?.let { "Alpine $it" }, report.arch, report.runtime.prootVersion?.let { "proot $it" }).joinToString(" · ")
 
 private fun HealthLevel.tone() = when (this) {
     HealthLevel.Ok -> Tone.Live
@@ -361,18 +357,28 @@ private fun Verdict(checks: List<HealthCheck>, report: LinuxReport, repairing: B
                 style = LocusType.rowSupporting,
             )
         }
+        val buttons = Modifier.fillMaxWidth().padding(top = Spacing.lg)
         when {
-            repairing -> MainButton(stringResource(R.string.workspace_health_repairing), {}, Modifier.fillMaxWidth().padding(top = Spacing.lg), busy = true)
+            repairing -> MainButton(stringResource(R.string.workspace_health_repairing), {}, buttons, busy = true)
             fix != null -> {
                 val label = stringResource(fix.labelRes)
                 val description = stringResource(R.string.workspace_health_fix_description, label, worst.title.asString())
-                MainButton(
-                    label, { fixes.run(worst) },
-                    Modifier.fillMaxWidth().padding(top = Spacing.lg).semantics { contentDescription = description },
-                    enabled = !fixes.anyBusy || fixes.busy(fix), busy = fixes.busy(fix),
-                )
+                val run = ButtonSpec(label, { fixes.run(worst) }, Modifier.semantics { contentDescription = description }, enabled = !fixes.anyBusy || fixes.busy(fix), busy = fixes.busy(fix))
+                VerdictButtons(HealthSummary.crashed(report, worst), run, buttons)
             }
         }
+    }
+}
+
+/** What to do about the worst check: its fix, and after a crash also the agent its line tells the person to ask. */
+@Composable
+private fun VerdictButtons(crashed: LinuxEnvironment.ServiceStatus?, fix: ButtonSpec, modifier: Modifier) {
+    val ask = rememberFixWithAgent(FixRequest.Kind.SERVICE)
+    if (crashed == null || ask == null) {
+        MainButton(fix.label, fix.onClick, modifier.then(fix.modifier), enabled = fix.enabled, busy = fix.busy)
+    } else {
+        val what = stringResource(R.string.workspace_health_service_description, crashed.id, serviceView(crashed).label.asString())
+        JoinedButtons(ButtonSpec(ask.label, { ask.run(serviceFixRequest(crashed, what)) }), fix, modifier, mainWeight = 1f)
     }
 }
 
@@ -429,18 +435,19 @@ private fun CheckRow(check: HealthCheck, fixes: FixActions) {
         subtitleMaxLines = Int.MAX_VALUE,
         leading = { Icon(check.level.icon(), contentDescription = check.level.label(), tint = check.level.tone().color()) },
         strong = true,
-        // The fix sits under the explanation, so the title and detail keep the row's width.
-        meta = check.fix?.let { fix ->
+        // The fix sits under the explanation, so the title and detail keep the row's width. Cleaning is on the Caches row.
+        meta = check.fix?.takeIf { it != LinuxFix.CleanCaches }?.let { fix ->
             {
                 val label = stringResource(fix.labelRes)
                 if (fixes.busy(fix)) {
                     InlineSpinner(contentDescription = stringResource(R.string.workspace_health_fix_in_progress, label))
                 } else {
                     val fixDescription = stringResource(R.string.workspace_health_fix_description, label, title)
-                    OutlinedButton(
+                    TextButton(
                         onClick = { fixes.run(check) },
                         enabled = !fixes.anyBusy,
-                        modifier = Modifier.padding(top = Spacing.xs).heightIn(min = Sizes.touchTarget).semantics { contentDescription = fixDescription },
+                        modifier = Modifier.heightIn(min = Sizes.touchTarget).semantics { contentDescription = fixDescription },
+                        contentPadding = PaddingValues(),
                     ) { Text(label) }
                 }
             }
