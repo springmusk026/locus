@@ -32,6 +32,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
@@ -117,9 +120,9 @@ fun BarChart(
                 val top = bottom - h
                 val isTop = stack.drop(s + 1).all { it <= 0f }
                 if (isTop) {
-                    // Round only the top of the bar: a rounded rect plus a square patch over its lower corners.
-                    drawRoundRect(colors[s], Offset(x, top), Size(barWidth, h), radius)
-                    if (h > radius.y) drawRect(colors[s], Offset(x, top + radius.y), Size(barWidth, h - radius.y))
+                    // One shape with only its top corners round: a see-through colour drawn in two pieces shows where they meet.
+                    val shape = RoundRect(Rect(Offset(x, top), Size(barWidth, h)), topLeft = radius, topRight = radius)
+                    drawPath(Path().apply { addRoundRect(shape) }, colors[s])
                 } else {
                     drawRect(colors[s], Offset(x, top), Size(barWidth, h))
                 }

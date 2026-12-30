@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -347,5 +348,15 @@ class LookPartsTest {
         assertTrue(title.top - bar in 0.dp..4.dp, "the bar ends at $bar, the title starts at ${title.top}")
         val gap = bounds("Task 1").top - title.bottom // To the row's text, which starts 12 dp inside its piece.
         assertTrue(gap in 24.dp..32.dp, "$gap under the title")
+    }
+
+    @Test
+    fun `a see-through bar is one colour from top to bottom`() {
+        show {
+            Column { BarChart(listOf(listOf(4f)), listOf(MaterialTheme.colorScheme.onSurface.copy(alpha = Emphasis.series)), null, {}, "Tools") }
+        }
+        val p = picture()
+        val colours = (0 until ChartSize.Regular.height.value.toInt()).map { p.getPixel(p.width / 2, it) }.toSet()
+        assertEquals(1, colours.size, "$colours")
     }
 }

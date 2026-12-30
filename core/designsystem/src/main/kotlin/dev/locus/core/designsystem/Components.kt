@@ -649,7 +649,7 @@ fun LocusTopBar(
                         heading()
                         if (liveTitle) liveRegion = LiveRegionMode.Polite
                     },
-                    style = LocusType.screenTitle,
+                    style = LocusType.barTitle,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

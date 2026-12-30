@@ -161,7 +161,8 @@ Text on a tone's container uses `tone.onContainer()`, never `tone.color()`. In t
 
 | Role | Style | Use |
 |---|---|---|
-| `screenTitle` | titleLarge | A screen's or sheet's title |
+| `barTitle` | titleLarge, bold | The title in a top bar, and a large page title once it folded into it |
+| `screenTitle` | titleLarge | A sheet's title, a `StateHeader`'s, a large `SectionLabel`'s |
 | `stateTitle` | titleMedium | An empty or error state's title |
 | `cardTitle` | titleSmall | A card's or banner's title, a section label |
 | `rowTitle` | bodyLarge | A list row's title |
