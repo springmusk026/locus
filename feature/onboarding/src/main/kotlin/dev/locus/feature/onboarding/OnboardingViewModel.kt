@@ -489,11 +489,7 @@ class OnboardingViewModel @Inject constructor(
         // Null: it couldn't be reached, or didn't answer in time (a host that takes the connection and hangs).
         val answered = withTimeoutOrNull(KEY_CHECK_TIMEOUT_MS) {
             try {
-                when {
-                    saved == null || access.checkKey(saved) !is KeyCheck.Listed -> UiText.Res(R.string.onboarding_provider_saved_not_checked, name)
-                    lists(saved) -> UiText.Res(R.string.onboarding_provider_saved_default).also { learned(ModelCheck.Connected) }
-                    else -> UiText.Res(if (draft.key.isBlank()) R.string.onboarding_provider_saved_not_listed else R.string.onboarding_provider_saved_key_works, name, saved.model)
-                }
+                askKey(saved, withKey = draft.key.isNotBlank()) { learned(ModelCheck.Connected) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: dev.locus.core.llm.LlmException) {
@@ -513,8 +509,15 @@ class OnboardingViewModel @Inject constructor(
         return answered ?: UiText.Res(R.string.onboarding_provider_saved_unchecked, name)
     }
 
+    /** What the provider's own answer to the key says; [onConnected] when the model is in its list. */
+    private suspend fun askKey(saved: ProviderConfig?, withKey: Boolean, onConnected: () -> Unit): UiText = when {
+        saved == null || access.checkKey(saved) !is KeyCheck.Listed -> UiText.Res(R.string.onboarding_provider_saved_not_checked, saved?.name.orEmpty())
+        lists(saved) -> UiText.Res(R.string.onboarding_provider_saved_default).also { onConnected() }
+        else -> UiText.Res(if (withKey) R.string.onboarding_provider_saved_key_works else R.string.onboarding_provider_saved_not_listed, saved.name, saved.model)
+    }
+
     /** Whether [saved]'s provider lists its model: the list loaded for the form when the model came from it, else a new one, which is free. */
-    private suspend fun lists(saved: ProviderConfig) = (remoteModels.any { it.id == saved.model } || access.listModels(saved, null).any { it.id == saved.model })
+    private suspend fun lists(saved: ProviderConfig) = remoteModels.any { it.id == saved.model } || access.listModels(saved, null).any { it.id == saved.model }
 
     fun useExisting(id: String) = viewModelScope.launch {
         settings.setDefaultProvider(id)
