@@ -144,7 +144,8 @@ internal fun LinuxBottom(state: OnboardingUiState, viewModel: OnboardingViewMode
     val ready = linux == LinuxStatus.Ready
     val busy = setup.running || linux is LinuxStatus.Installing
     val goOn = stringResource(if (ready || busy) R.string.onboarding_action_continue else R.string.onboarding_action_continue_without_linux)
-    if (busy || linux is LinuxStatus.Unavailable || (ready && toInstall == 0)) {
+    val nothingToInstall = linux is LinuxStatus.Unavailable || (ready && toInstall == 0)
+    if (busy || nothingToInstall) {
         MainButton(goOn, { viewModel.next() }, Modifier.fillMaxWidth())
         return
     }

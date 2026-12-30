@@ -1,5 +1,6 @@
 package dev.locus.feature.onboarding
 
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -52,7 +53,7 @@ import dev.locus.core.ui.noteText
 
 /** Pick where the model runs, connect it, and see that it works; the way on is the button below ([ProviderBottom]). */
 @Composable
-internal fun ProviderStep(state: OnboardingUiState, viewModel: OnboardingViewModel, localNetwork: LocalNetworkGate) {
+internal fun ColumnScope.ProviderStep(state: OnboardingUiState, viewModel: OnboardingViewModel, localNetwork: LocalNetworkGate) {
     val draft = viewModel.provider
     if (draft != null) {
         ProviderForm(draft, state, viewModel, localNetwork)
@@ -82,7 +83,7 @@ internal fun ProviderStep(state: OnboardingUiState, viewModel: OnboardingViewMod
 }
 
 @Composable
-private fun ProviderForm(draft: ProviderDraft, state: OnboardingUiState, viewModel: OnboardingViewModel, localNetwork: LocalNetworkGate) {
+private fun ColumnScope.ProviderForm(draft: ProviderDraft, state: OnboardingUiState, viewModel: OnboardingViewModel, localNetwork: LocalNetworkGate) {
     val res = LocalResources.current
     StepHeading(draft.preset.displayName(res), draft.preset.noteText(res))
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
@@ -121,7 +122,7 @@ internal fun ProviderBottom(state: OnboardingUiState, viewModel: OnboardingViewM
 }
 
 @Composable
-private fun RemoteFields(viewModel: OnboardingViewModel, localNetwork: LocalNetworkGate) {
+private fun ColumnScope.RemoteFields(viewModel: OnboardingViewModel, localNetwork: LocalNetworkGate) {
     val draft = viewModel.provider ?: return
     if (draft.signsIn) {
         ChatGptSignInFields(viewModel)
@@ -130,13 +131,14 @@ private fun RemoteFields(viewModel: OnboardingViewModel, localNetwork: LocalNetw
     // What a person has to bring comes first: the key, or the address of a server that needs none. A provider's own
     // address is filled in, so it stands last.
     val addressFirst = draft.baseUrl.isBlank() || !draft.preset.requiresKey
+    val hasAddress = !draft.signsIn && !draft.azure && draft.cloudForm == null
     if (draft.azure) AzureFields(draft.azureForm, onChange = { f -> viewModel.editProvider { it.withAzure(f) } })
     else if (draft.cloudForm != null) CloudFields(draft.cloudForm, onChange = { f -> viewModel.editProvider { it.withCloud(f) } })
-    else if (addressFirst && !draft.signsIn) AddressField(draft, viewModel, localNetwork)
+    else if (hasAddress && addressFirst) AddressField(draft, viewModel, localNetwork)
     KeyField(draft, viewModel)
     // Azure's deployment, typed above, is its model; its model list names models, not deployments.
     if (!draft.azure) ModelFields(draft, viewModel, localNetwork)
-    if (!addressFirst && !draft.signsIn && !draft.azure && draft.cloudForm == null) AddressField(draft, viewModel, localNetwork)
+    if (hasAddress && !addressFirst) AddressField(draft, viewModel, localNetwork)
 }
 
 @Composable
@@ -174,7 +176,7 @@ private fun KeyField(draft: ProviderDraft, viewModel: OnboardingViewModel) {
 }
 
 @Composable
-private fun ModelFields(draft: ProviderDraft, viewModel: OnboardingViewModel, localNetwork: LocalNetworkGate) {
+private fun ColumnScope.ModelFields(draft: ProviderDraft, viewModel: OnboardingViewModel, localNetwork: LocalNetworkGate) {
     OutlinedTextField(
         draft.model,
         { v -> viewModel.editProvider { it.copy(model = v.trim(), contextWindow = null) } },

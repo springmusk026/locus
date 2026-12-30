@@ -20,7 +20,6 @@ import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
@@ -32,29 +31,12 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import dev.locus.core.designsystem.ChoiceRow
-import dev.locus.core.designsystem.IconShape
-import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
-import dev.locus.core.designsystem.ShapedIcon
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.StatusDot
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.windowIsShort
-
-/** Library's kinds. The numbers are what links into Library open ([LibraryRoute]'s `initialTab`), so they never change; [order] is the bar's. */
-internal enum class LibraryKind(val tab: Int, val label: Int, val icon: ImageVector) {
-    MEMORY(0, R.string.library_tab_memory, LocusIcons.Note),
-    SKILLS(1, R.string.library_tab_skills, LocusIcons.Library),
-    PROMPTS(4, R.string.library_tab_prompts, LocusIcons.Prompt),
-    CONNECTORS(2, R.string.library_tab_connectors, LocusIcons.Plug),
-    HELPERS(3, R.string.library_tab_helpers, LocusIcons.Sparkle),
-    ;
-
-    companion object {
-        fun of(tab: Int): LibraryKind = entries.firstOrNull { it.tab == tab } ?: MEMORY
-    }
-}
 
 /**
  * The five kinds in one joined bar in the accent's colour, the open one solid. A dot marks a kind with something that
@@ -113,20 +95,6 @@ private fun KindButton(kind: LibraryKind, index: Int, spoken: String, chosen: Bo
     }
 }
 
-/** A kind's mark in its rows: each kind has its own shape, so they stay apart at a glance. */
-@Composable
-internal fun KindIcon(kind: LibraryKind, contentDescription: String?, icon: ImageVector = kind.icon) = ShapedIcon(
-    icon,
-    shape = when (kind) {
-        LibraryKind.MEMORY -> IconShape.Cookie4
-        LibraryKind.SKILLS -> IconShape.Clover
-        LibraryKind.PROMPTS -> IconShape.Cookie6
-        LibraryKind.CONNECTORS -> IconShape.Cookie9
-        LibraryKind.HELPERS -> IconShape.Sunny
-    },
-    contentDescription = contentDescription,
-)
-
 /** [content] with the caution dot at its corner. */
 @Composable
 private fun Marked(dot: Boolean, content: @Composable () -> Unit) {
@@ -135,7 +103,7 @@ private fun Marked(dot: Boolean, content: @Composable () -> Unit) {
 
 /** Pieces side by side, each at its natural width; the room left over in the line is shared equally. */
 @Composable
-private fun Filled(modifier: Modifier, content: @Composable () -> Unit) {
+private fun Filled(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Layout(content, modifier) { measurables, constraints ->
         val gap = Spacing.xxs.roundToPx()
         val natural = measurables.map { it.maxIntrinsicWidth(constraints.maxHeight) }

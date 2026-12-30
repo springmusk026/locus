@@ -3,24 +3,19 @@
   <ManuallySuppressedIssues/>
   <CurrentIssues>
     <ID>CyclomaticComplexMethod:OnboardingScreen.kt:@Composable private fun BottomAction</ID>
-    <ID>LambdaParameterEventTrailing:IdentityStep.kt:onChange: (String) -&gt; Unit</ID>
-    <ID>LongMethod:IdentityStep.kt:@OptIn(ExperimentalLayoutApi::class) @Composable internal fun ColumnScope.IdentityFields</ID>
+    <ID>LambdaParameterEventTrailing:AgentQuestions.kt:onChange: (String) -&gt; Unit</ID>
     <ID>LongMethod:ProviderStep.kt:@Composable private fun RemoteFields</ID>
     <ID>LongMethod:SetupSteps.kt:@Composable internal fun ColumnScope.ConnectorsStep</ID>
-    <ID>MagicNumber:IdentityStep.kt:1_000</ID>
-    <ID>MagicNumber:IdentityStep.kt:40</ID>
-    <ID>MagicNumber:IdentityStep.kt:80</ID>
     <ID>MagicNumber:OnboardingViewModel.kt:OnboardingViewModel$10.0</ID>
     <ID>MagicNumber:OnboardingViewModel.kt:OnboardingViewModel$100</ID>
     <ID>MagicNumber:PersonaTemplates.kt:PersonaFiles$16</ID>
     <ID>MagicNumber:PersonaTemplates.kt:PersonaTemplates$12</ID>
     <ID>MagicNumber:PersonaTemplates.kt:PersonaTemplates$40</ID>
-    <ID>MagicNumber:ProviderStep.kt:1_000_000</ID>
-    <ID>MagicNumber:ProviderStep.kt:1e9</ID>
+    <ID>MagicNumber:ModelPicker.kt:1_000_000</ID>
+    <ID>MagicNumber:ModelPicker.kt:1e9</ID>
     <ID>MatchingDeclarationName:OnboardingGate.kt:OnboardingGateViewModel : ViewModel</ID>
     <ID>ModifierMissing:IdentityStep.kt:@Composable fun PersonaRoute</ID>
     <ID>ModifierMissing:OnboardingScreen.kt:@Composable fun OnboardingRoute</ID>
-    <ID>MultipleEmitters:ProviderStep.kt:@Composable private fun RemoteFields</ID>
     <ID>ReturnCount:PersonaTemplates.kt:PersonaTemplates$fun parsePolished: PersonaFiles?</ID>
     <ID>SwallowedException:OnboardingViewModel.kt:OnboardingViewModel$e: TimeoutCancellationException</ID>
     <ID>TooGenericExceptionCaught:OnboardingViewModel.kt:OnboardingViewModel$e: Throwable</ID>

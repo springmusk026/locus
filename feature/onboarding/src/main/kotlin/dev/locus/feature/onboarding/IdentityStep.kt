@@ -1,5 +1,6 @@
 package dev.locus.feature.onboarding
 
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.ui.Alignment
 import dev.locus.core.designsystem.ButtonSpec
 import dev.locus.core.designsystem.JoinedButtons
@@ -52,7 +53,7 @@ import dev.locus.core.designsystem.Tone
  * identity); setup asks the first few and keeps the rest, the files included, behind one row.
  */
 @Composable
-internal fun IdentityFields(state: OnboardingUiState, viewModel: OnboardingViewModel, full: Boolean = false) {
+internal fun ColumnScope.IdentityFields(state: OnboardingUiState, viewModel: OnboardingViewModel, full: Boolean = false) {
     StepHeading(stringResource(R.string.onboarding_identity_title), stringResource(R.string.onboarding_identity_body))
     if (!viewModel.personaLoaded) {
         StatusLine(stringResource(R.string.onboarding_shared_loading), Tone.Neutral)

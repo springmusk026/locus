@@ -1,5 +1,6 @@
 package dev.locus.feature.onboarding
 
+import androidx.compose.runtime.rememberUpdatedState
 import dev.locus.core.data.integrations.ReachMeChannel
 import dev.locus.core.ui.ReachMeSheet
 import dev.locus.core.ui.EmailSheet
@@ -177,8 +178,9 @@ private fun McpServerSheet(open: Boolean, viewModel: OnboardingViewModel, localN
     var token by rememberTypedSecret("setup-custom-mcp-token")
     val adding = viewModel.mcpAdd.running
     // Added: the form empties, ready for another, and closes.
+    val close by rememberUpdatedState(onDismiss)
     LaunchedEffect(viewModel.mcpAdd.result) {
-        if (viewModel.mcpAdd.result != null) { name = ""; url = ""; token = ""; onDismiss() }
+        if (viewModel.mcpAdd.result != null) { name = ""; url = ""; token = ""; close() }
     }
     SheetWhen(open) {
         LocusSheet(

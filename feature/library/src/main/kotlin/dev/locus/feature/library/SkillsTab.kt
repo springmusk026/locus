@@ -1,5 +1,6 @@
 package dev.locus.feature.library
 
+import androidx.compose.runtime.rememberUpdatedState
 import dev.locus.core.designsystem.joinedItems
 import dev.locus.core.designsystem.ButtonSpec
 import dev.locus.core.designsystem.ChoiceRow
@@ -69,7 +70,7 @@ internal fun SkillsTab(
     val pickZip = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(viewModel::importSkillZip) }
     val (drafts, active) = library.skills.partition { it.draft }
     val waiting = drafts.map { skill -> draftWaiting(skill.name, skill.description, skill.changedOutside, LibraryKind.SKILLS.icon) { open = "draft:${skill.name}" } }
-    ImportedNews(status, onSaid = viewModel::cancelImport)
+    ImportedNews(status, onShow = viewModel::cancelImport)
 
     KindPage(modifier, add = ButtonSpec(stringResource(R.string.library_skills_import), { importing = true }, icon = LocusIcons.Import)) {
         status?.let { item(key = "import") { ImportNote(it, viewModel) } }
@@ -128,13 +129,14 @@ internal val SCRIPT_EXTENSIONS = setOf("sh", "bash", "zsh", "py", "js", "mjs", "
 
 /** Says once that an import was saved: it is then the first thing waiting on the page. */
 @Composable
-private fun ImportedNews(status: SkillImportStatus?, onSaid: () -> Unit) {
+private fun ImportedNews(status: SkillImportStatus?, onShow: () -> Unit) {
     val name = (status as? SkillImportStatus.Imported)?.name ?: return
     val feedback = Locus.feedback
     val message = stringResource(R.string.library_skills_imported_body, name)
+    val shown by rememberUpdatedState(onShow)
     LaunchedEffect(name) {
         feedback.show(message, Tone.Live)
-        onSaid()
+        shown()
     }
 }
 

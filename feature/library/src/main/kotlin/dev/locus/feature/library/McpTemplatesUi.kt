@@ -1,5 +1,6 @@
 package dev.locus.feature.library
 
+import androidx.compose.runtime.rememberUpdatedState
 import dev.locus.core.designsystem.asString
 import androidx.compose.runtime.LaunchedEffect
 import dev.locus.core.designsystem.JoinedList
@@ -141,7 +142,8 @@ internal fun McpTemplateSheet(
     /** How the add is going: the sheet stays open until it's [ServiceSetup.added]. */
     setup: ServiceSetup = ServiceSetup(),
 ) {
-    LaunchedEffect(setup.added) { if (setup.added) onDismiss() }
+    val close by rememberUpdatedState(onDismiss)
+    LaunchedEffect(setup.added) { if (setup.added) close() }
     // The key and the variables stay in memory only (#595); the saved state keeps the URL and the saved-key choice.
     val keyState = rememberTypedSecret("mcp-template-key:${template.id}")
     val envStates = template.local?.env.orEmpty().associateWith { name -> rememberTypedSecret("mcp-template-env:${template.id}:$name") }

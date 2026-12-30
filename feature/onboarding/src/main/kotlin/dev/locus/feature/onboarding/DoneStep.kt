@@ -1,5 +1,6 @@
 package dev.locus.feature.onboarding
 
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
@@ -28,7 +29,7 @@ import dev.locus.core.model.SettingsDestination
 
 /** The end of setup: ready when it is, and otherwise the one thing left. The mark is setup's one moment; it plays once. */
 @Composable
-internal fun DoneStep(state: OnboardingUiState, viewModel: OnboardingViewModel, onOpenWorkspace: () -> Unit) {
+internal fun ColumnScope.DoneStep(state: OnboardingUiState, viewModel: OnboardingViewModel, onOpenWorkspace: () -> Unit) {
     val outcome = modelOutcome(state, viewModel)
     val agentName = viewModel.answers.agentName.trim().ifBlank { AgentHome.DEFAULT_NAME }
     if (outcome.blocks) {

@@ -1,5 +1,8 @@
 package dev.locus.feature.onboarding
 
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
@@ -26,8 +29,13 @@ import dev.locus.core.model.ProviderConfig
 import dev.locus.core.ui.providerName
 
 /** Where the model new chats use stands, as the Check and Ready steps say it. [Connected] is only said after a check that passed. */
-internal enum class ModelOutcome(val tone: Tone) {
-    Missing(Tone.Caution), Checking(Tone.Neutral), Waiting(Tone.Neutral), Failed(Tone.Critical), Connected(Tone.Live), NotChecked(Tone.Neutral);
+internal enum class ModelOutcome(val tone: Tone, @StringRes val title: Int, val icon: ImageVector = LocusIcons.Sparkle) {
+    Missing(Tone.Caution, R.string.onboarding_model_missing),
+    Checking(Tone.Neutral, R.string.onboarding_test_model_running),
+    Waiting(Tone.Neutral, R.string.onboarding_model_waiting),
+    Failed(Tone.Critical, R.string.onboarding_model_failed, LocusIcons.Error),
+    Connected(Tone.Live, R.string.onboarding_model_connected, LocusIcons.Check),
+    NotChecked(Tone.Neutral, R.string.onboarding_model_unchecked);
 
     /** Something the person has to do before a chat can answer. */
     val blocks get() = this == Missing || this == Failed
@@ -52,39 +60,26 @@ internal fun ModelSurface(outcome: ModelOutcome, state: OnboardingUiState, viewM
     val provider = state.defaultProvider
     StateSurface(outcome.tone, quietEnd = outcome == ModelOutcome.Connected) {
         StateHeader(
-            title = stringResource(
-                when (outcome) {
-                    ModelOutcome.Missing -> R.string.onboarding_model_missing
-                    ModelOutcome.Checking -> R.string.onboarding_test_model_running
-                    ModelOutcome.Waiting -> R.string.onboarding_model_waiting
-                    ModelOutcome.Failed -> R.string.onboarding_model_failed
-                    ModelOutcome.Connected -> R.string.onboarding_model_connected
-                    ModelOutcome.NotChecked -> R.string.onboarding_model_unchecked
-                },
-            ),
-            tone = outcome.tone,
-            label = provider?.let { modelLine(it) },
-            icon = when (outcome) {
-                ModelOutcome.Connected -> LocusIcons.Check
-                ModelOutcome.Failed -> LocusIcons.Error
-                else -> LocusIcons.Sparkle
-            },
+            stringResource(outcome.title), outcome.tone, label = provider?.let { modelLine(it) }, icon = outcome.icon,
             trailing = if (outcome == ModelOutcome.Checking) ({ InlineSpinner() }) else null,
         )
-        val said = if (outcome == ModelOutcome.Missing) stringResource(R.string.onboarding_model_missing_body) else (viewModel.modelTest.error ?: viewModel.modelTest.result ?: viewModel.providerSave.error)?.asString()
+        val said = if (outcome == ModelOutcome.Missing) stringResource(R.string.onboarding_model_missing_body) else viewModel.modelTest.run { error ?: result }?.asString() ?: viewModel.providerSave.error?.asString()
         if (said != null) Text(said, Modifier.padding(top = Spacing.md), style = LocusType.rowTitle)
-        val again = stringResource(R.string.onboarding_test_again)
-        when (outcome) {
-            ModelOutcome.Missing -> MainButton(stringResource(R.string.onboarding_provider_title), { viewModel.changeKey(null) }, Modifier.padding(top = Spacing.lg).fillMaxWidth())
-            ModelOutcome.Failed -> JoinedButtons(
-                quiet = ButtonSpec(again, viewModel::testModel),
-                main = ButtonSpec(changeLabel(provider), { viewModel.changeKey(provider) }),
-                modifier = Modifier.padding(top = Spacing.lg),
-            )
-            ModelOutcome.Connected -> TextButton(onClick = viewModel::testModel, Modifier.align(Alignment.End)) { Text(again) }
-            ModelOutcome.NotChecked -> MainButton(again, viewModel::testModel, Modifier.padding(top = Spacing.lg).fillMaxWidth(), tonal = true)
-            ModelOutcome.Checking, ModelOutcome.Waiting -> Unit
-        }
+        ModelAction(outcome, provider, onTest = viewModel::testModel, onChange = { viewModel.changeKey(provider) })
+    }
+}
+
+/** What to do next about the model: choose one, change it, or check it (again). */
+@Composable
+private fun ColumnScope.ModelAction(outcome: ModelOutcome, provider: ProviderConfig?, onTest: () -> Unit, onChange: () -> Unit) {
+    val again = stringResource(R.string.onboarding_test_again)
+    val main = Modifier.padding(top = Spacing.lg).fillMaxWidth()
+    when (outcome) {
+        ModelOutcome.Missing -> MainButton(stringResource(R.string.onboarding_provider_title), onChange, main)
+        ModelOutcome.Failed -> JoinedButtons(quiet = ButtonSpec(again, onTest), main = ButtonSpec(changeLabel(provider), onChange), main)
+        ModelOutcome.Connected -> TextButton(onClick = onTest, Modifier.align(Alignment.End)) { Text(again) }
+        ModelOutcome.NotChecked -> MainButton(again, onTest, main, tonal = true)
+        ModelOutcome.Checking, ModelOutcome.Waiting -> Unit
     }
 }
 

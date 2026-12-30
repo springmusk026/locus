@@ -87,7 +87,7 @@ internal fun PresetList(viewModel: OnboardingViewModel) {
 }
 
 @Composable
-internal fun OnDevicePicker(state: OnboardingUiState, viewModel: OnboardingViewModel) {
+internal fun ColumnScope.OnDevicePicker(state: OnboardingUiState, viewModel: OnboardingViewModel) {
     val draft = viewModel.provider ?: return
     SupportingText(stringResource(R.string.onboarding_provider_device_note), Modifier.padding(horizontal = Spacing.sm))
     JoinedList(Modifier.selectableGroup()) {

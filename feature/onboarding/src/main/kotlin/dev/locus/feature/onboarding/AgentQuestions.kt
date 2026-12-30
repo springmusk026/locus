@@ -1,5 +1,6 @@
 package dev.locus.feature.onboarding
 
+import androidx.compose.foundation.layout.ColumnScope
 import dev.locus.core.designsystem.ChoiceRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -20,11 +21,11 @@ import dev.locus.core.designsystem.Spacing
 /** Its name, how it talks and works, and what for. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun AgentQuestions(viewModel: OnboardingViewModel) {
+internal fun ColumnScope.AgentQuestions(viewModel: OnboardingViewModel) {
     val a = viewModel.answers
     ProseField(
         a.agentName,
-        { v -> viewModel.editAnswers { it.copy(agentName = v.take(40)) } },
+        { v -> viewModel.editAnswers { it.copy(agentName = v.take(NAME_LENGTH)) } },
         label = stringResource(R.string.onboarding_identity_agent_name),
         singleLine = true,
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
@@ -90,7 +91,7 @@ private fun Field(
 ) {
     ProseField(
         value,
-        { onChange(it.take(80)) },
+        { onChange(it.take(ANSWER_LENGTH)) },
         label = label,
         placeholder = placeholder,
         singleLine = true,
@@ -106,7 +107,7 @@ private fun Field(
 private fun Rules(value: String, label: String, placeholder: String, onChange: (String) -> Unit) {
     ProseField(
         value,
-        { onChange(it.take(1_000)) },
+        { onChange(it.take(RULES_LENGTH)) },
         label = label,
         placeholder = placeholder,
         supportingText = stringResource(R.string.onboarding_identity_rules_hint),
@@ -115,3 +116,8 @@ private fun Rules(value: String, label: String, placeholder: String, onChange: (
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
     )
 }
+
+/** The most each kind of answer holds; they are read at the start of every chat. */
+private const val NAME_LENGTH = 40
+private const val ANSWER_LENGTH = 80
+private const val RULES_LENGTH = 1_000
