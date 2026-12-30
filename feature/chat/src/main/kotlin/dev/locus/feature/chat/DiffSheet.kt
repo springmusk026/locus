@@ -1,6 +1,8 @@
 package dev.locus.feature.chat
 
 import java.util.Date
+import androidx.compose.ui.unit.dp
+import dev.locus.core.ui.largeFont
 import java.text.DateFormat
 import dev.locus.core.data.repository.FileEdit
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -228,8 +230,9 @@ private fun ReviewBar(change: TrackedChange, files: List<TrackedChange>, menu: L
     val at = files.indexOfFirst { it.id == change.id }
     val name = change.path.substringAfterLast('/')
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        FileTypeIcon(name, change.isDirectory, modifier = Modifier.alpha(if (changeOnDisk(change)) 1f else Emphasis.disabled), size = IconSize.tile)
-        Column(Modifier.weight(1f).padding(horizontal = Spacing.md)) {
+        val icon = !largeFont()
+        if (icon) FileTypeIcon(name, change.isDirectory, modifier = Modifier.alpha(if (changeOnDisk(change)) 1f else Emphasis.disabled), size = IconSize.tile)
+        Column(Modifier.weight(1f).padding(start = if (icon) Spacing.md else 0.dp, end = Spacing.sm)) {
             if (files.size > 1) {
                 val (added, removed) = changesTotals(files)
                 Text(stringResource(R.string.chat_review_position, at + 1, files.size), style = LocusType.rowSupporting)
