@@ -235,11 +235,12 @@ The joined look, chosen by the owner from pictures, 2026-12-30. Screens move to 
 | Large heading | The name of a joined list | The small `SectionLabel` | `SectionLabel(text, large = true)`, `LocusSection(…, large = true)`, `locusSection(…, large = true)` |
 
 - **Colour is state.** Amber, red and green fill a surface only while that state is true, one filled surface per state and screen, and the surface says the state in words too. Everything else is a card, `secondaryContainer` (offers) or `primaryContainer` (the doors, the user's own choice).
-- **Fills come from the theme** through `Tone.fill()`, never a literal. The state's colour is moved away from its text until that reads at 4.5:1, which only a wallpaper's colours can need. Text on a fill is `onSurface`, `onSurfaceVariant` or `Tone.onContainer()`. `ContrastTest` checks every fill in light, dark and pure black, with Locus's own colours and four wallpapers'.
+- **Fills come from the theme** through `Tone.fill()`, never a literal. The state's colour is moved away from its text until that reads at 4.5:1, which only a wallpaper's colours can need. Text on a fill is `onSurface`, `onSurfaceVariant` or `Tone.onContainer()`; links and text buttons on amber, red and green are `primary`. `ContrastTest` checks every fill in light, dark and pure black, with Locus's own colours and four wallpapers'.
 - **No card in a card.** What stands on a state surface is text, a `ChoiceRow` or buttons.
 - **From 150% font** the header's icon goes, buttons stack with the main one first, a `ChoiceRow` becomes one row that opens and the doors become a list. The parts do this themselves. The page title keeps the bar's size there, and a window under 480dp tall keeps the small bar.
 - **Material's shapes are experimental**, so only `ShapedIcon.kt` opts in to them (`DesignGuardTest`).
 - Draw a screen in this look with `Variant.look`: the usual five and blue on pure black.
+- **A module that has moved stays moved.** `DesignGuardTest`'s `old-look` rule finds a `CardGroup`, `GroupDivider`, `Segmented` or `ShelfCard` in the modules it lists. Moved so far: feature/tasks ([the task list](scheduled-runs.md#the-list)).
 
 ## Components
 
@@ -361,7 +362,7 @@ While the agent works, the line that says what it's doing moves, left to right: 
 | The thinking block's header once some of it shows, with the same time | `WorkingMark` + `ShimmerText` |
 | A side question being answered, a helper's transcript while it runs | `WorkingMark` + `ShimmerText` |
 | A running tool call, a step group still running, a helper or a helper's call running, a verification check running, the checklist's current step and its in-progress item, the remote chip while it syncs or runs | `WorkingMark(compact = true)` |
-| Home's status ("2 working"), a chat row's "Working", the featured card, a project card's working status, a running proposal in Needs you, Tasks' "1 running" | `WorkingStatusLine` |
+| Home's status ("2 working"), a chat row's "Working", the featured card, a project card's working status, a running proposal in Needs you | `WorkingStatusLine` |
 | The composer's Terminal and Browser buttons while a tool uses them | `StatusDot(Tone.Live)` kept: a corner badge on a 36 dp button, too small for a track |
 | Connected/ready/on chips and lines (a connected folder, a service running in Linux, Telegram remote on, a key connected) | `StatusDot`/`LocusChip(dot = true)` kept: something up, not work |
 | Onboarding and Linux setup jobs (installing, checking, signing in) | `StatusLine(Tone.Live)` kept: the app's own setup, not the agent working |
