@@ -801,7 +801,7 @@
     <string name="chat_home_setup_identity_action">إعداد الهوية</string>
     <string name="chat_home_setup_linux_title">تثبيت Linux</string>
     <string name="chat_home_setup_linux_body">نظام Linux صغير على هذا الهاتف يتيح للوكيل تشغيل الأوامر وPython وgit.</string>
-    <string name="chat_home_setup_linux_action">فتح مساحة العمل</string>
+    <string name="chat_home_setup_linux_action">فتح Linux</string>
     <string name="chat_home_import_title">إحضار محادثاتك من ChatGPT أو Claude</string>
     <string name="chat_home_import_body">استورد ملف تصدير بياناتك منهما للاحتفاظ بمحادثاتك القديمة هنا: للقراءة فقط، وقابلة للبحث، ويمكن لمحادثة جديدة أن تُكمل من إحداها. يُقرأ الملف على هذا الهاتف.</string>
     <string name="chat_home_import_action">استيراد المحادثات</string>
@@ -2238,7 +2238,7 @@
     <string name="chat_rules_restored_banner">تُعلَّق القواعد التي تشغّل أمرًا بعد الاستعادة. افتح كل واحدة واقرأها، واستأنفها إذا كانت لك.</string>
     <string name="chat_rules_no_linux">نظام Linux غير مثبّت، لذلك القواعد التي تشغّل أوامر غير نشطة. لا تزال قواعد الحظر سارية.</string>
     <string name="chat_rules_no_linux_short">نظام Linux غير مثبّت: لن تعمل هذه القاعدة حتى يتم تثبيته.</string>
-    <string name="chat_rules_open_linux">فتح مساحة العمل</string>
+    <string name="chat_rules_open_linux">فتح Linux</string>
     <string name="chat_rules_empty_title">لا توجد قواعد بعد</string>
     <string name="chat_rules_empty_body">شغّل فحصًا بعد أن يعدّل الوكيل الملفات أو قبل أن ينتهي، أو احظر الأوامر التي يجب ألا يشغّلها أبدًا. لا تعمل الأوامر إلا في نظام Linux الخاص بهذا المشروع، ولا تعمل أبدًا عبر الشبكة.</string>
     <string name="chat_rules_trigger_after_edit">بعد تعديل</string>

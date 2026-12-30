@@ -49,6 +49,7 @@ internal fun EntryProviderScope<NavKey>.homeEntry(backStack: MutableList<NavKey>
             onOpenConversation = { AppNavigation.openFromHome(backStack, ChatRoute(it), twoPane()) },
             onOpenSettings = { backStack.add(SettingsRoute()) },
             onOpenWorkspace = { backStack.add(WorkspaceRoute()) },
+            onOpenLinux = { ScreenMoves.toLinux(backStack) },
             onOpenWorkspaceFile = { path -> backStack.add(WorkspaceRoute(openPath = path)) },
             onOpenActivity = { backStack.add(ActivityRoute()) },
             onOpenLibrary = { backStack.add(LibraryRoute()) },

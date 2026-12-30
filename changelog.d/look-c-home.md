@@ -5,6 +5,7 @@
 - **Details of an approval are in words.** They say where a command runs, in which folder and why Locus asks; everything else is shown as the tool sent it. A command's card also names the project and the machine, and its folder in a row of its own. If the project's machine changes while the card waits, the command doesn't run and has to be asked for again.
 - **Home lists what waits oldest first, and keeps it in place while you look.** Something new goes under the rest.
 - **Coding agents' requests, questions, plans, budget pauses and pages handed to you look like the same card.** A request that stopped its task offers "End the task" instead of "Dismiss".
+- **"Install Linux" on Home and "Set up Linux" in its agent picker open the Linux page**, not the Workspace.
 
 ### Fixed
 - **The last task result on Home opens its chat, and a locked chat's result is no longer shown there.** A locked chat at work says only that it works.

@@ -122,6 +122,8 @@ fun ConversationsRoute(
     onOpenConversation: (String) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenWorkspace: () -> Unit,
+    /** The Linux page, where Linux is installed. */
+    onOpenLinux: () -> Unit,
     /** Opens the Workspace on one file (a Recent files row), by its path relative to the workspace. */
     onOpenWorkspaceFile: (String) -> Unit = { onOpenWorkspace() },
     onOpenActivity: () -> Unit,
@@ -204,8 +206,7 @@ fun ConversationsRoute(
             onRemoveAttachment = viewModel::removeAttachment,
             setTemporary = viewModel::setTemporary,
             onTemporaryExplained = viewModel::temporaryExplained,
-            // Linux is set up from the Workspace (Files → Linux).
-            agents = viewModel.agentActions(AgentPickActions(openAgents = onOpenAgents, openLinux = onOpenWorkspace, openTerminal = onOpenTerminalCommand)),
+            agents = viewModel.agentActions(AgentPickActions(openAgents = onOpenAgents, openLinux = onOpenLinux, openTerminal = onOpenTerminalCommand)),
         )
     }
     // Said after an agent chat's text shortened for storage whose full text is gone, in an export (#677).
@@ -270,8 +271,7 @@ fun ConversationsRoute(
             onOpenSetup = { item ->
                 when (item) {
                     SetupItem.Identity -> onOpenAgentIdentity()
-                    // Linux is installed from the Workspace's Linux card.
-                    SetupItem.Linux -> onOpenWorkspace()
+                    SetupItem.Linux -> onOpenLinux()
                     SetupItem.Ssh -> settingsLinks?.open(SettingsDestination.Ssh) ?: onOpenSettings()
                     SetupItem.Connectors -> settingsLinks?.open(SettingsDestination.Integrations) ?: onOpenSettings()
                 }

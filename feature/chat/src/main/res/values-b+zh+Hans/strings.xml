@@ -635,7 +635,7 @@
     <string name="chat_home_setup_identity_action">设置身份</string>
     <string name="chat_home_setup_linux_title">安装 Linux</string>
     <string name="chat_home_setup_linux_body">这部手机上的小型 Linux 系统可以让智能体运行命令、Python 和 git。</string>
-    <string name="chat_home_setup_linux_action">打开工作区</string>
+    <string name="chat_home_setup_linux_action">打开 Linux</string>
     <string name="chat_home_import_title">导入你的 ChatGPT 或 Claude 对话</string>
     <string name="chat_home_import_body">导入它们的数据导出文件，把以前的对话保留在这里：只读、可搜索，新对话也可以接着其中一个继续。文件只在这台手机上读取。</string>
     <string name="chat_home_import_action">导入对话</string>
@@ -1717,7 +1717,7 @@
     <string name="chat_rules_restored_banner">恢复备份后，会运行命令的规则处于暂停状态。请逐条打开查看，确认是你设置的再恢复。</string>
     <string name="chat_rules_no_linux">未安装 Linux，运行命令的规则处于停用状态。阻止类规则仍然有效。</string>
     <string name="chat_rules_no_linux_short">未安装 Linux：安装之前此规则不会运行。</string>
-    <string name="chat_rules_open_linux">打开工作区</string>
+    <string name="chat_rules_open_linux">打开 Linux</string>
     <string name="chat_rules_empty_title">还没有规则</string>
     <string name="chat_rules_empty_body">在智能体编辑文件后或完成前运行检查，或阻止它绝不能运行的命令。命令只在此项目的 Linux 中运行，绝不通过网络。</string>
     <string name="chat_rules_trigger_after_edit">编辑后</string>

@@ -32,16 +32,17 @@ class HomeBackupOfferUiTest {
         onStart = {}, onNewChat = {}, onOpenConversation = {}, onOpenMessage = { _, _ -> }, onDelete = {}, onPin = { _, _ -> },
         onRename = { _, _ -> }, onSearch = {}, onOpenSettings = {}, onOpenLibrary = {}, onOpenTasks = {}, onOpenWorkspace = {},
         onOpenActivity = {}, onOpenAnalytics = {}, onOpenBackup = { taps += "open" }, onDismissBackup = { taps += "dismiss" },
+        onOpenSetup = { taps += it.name },
     )
 
-    private fun home(asking: Boolean, test: () -> Unit) {
+    private fun home(asking: Boolean, offerBackup: Boolean = true, test: () -> Unit) {
         val context = ApplicationProvider.getApplicationContext<Context>()
         shadowOf(context.packageManager).addActivityIfNotPresent(ComponentName(context, ComponentActivity::class.java))
         val now = System.currentTimeMillis()
         val row = ConversationRow(Conversation("c1", "Plan a trip", "a", "", now, now), running = false, needsApproval = asking, providerName = "Anthropic")
         val state = ConversationsUiState.Ready(rows = listOf(row), hasProvider = true, setup = listOf(SetupItem.Linux))
         ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
-            scenario.onActivity { it.setContent { LocusTheme(darkTheme = false) { ConversationsScreen(state, actions, offerBackup = true) } } }
+            scenario.onActivity { it.setContent { LocusTheme(darkTheme = false) { ConversationsScreen(state, actions, offerBackup = offerBackup) } } }
             compose.waitForIdle()
             test()
         }
@@ -53,6 +54,13 @@ class HomeBackupOfferUiTest {
         compose.onNodeWithText("Set up backups").performClick()
         compose.onNodeWithContentDescription("Dismiss: Back up your chats").performClick()
         assertEquals(listOf("open", "dismiss"), taps)
+    }
+
+    @Test
+    fun `the setup card names the Linux page it opens`() = home(asking = false, offerBackup = false) {
+        compose.onNodeWithText("Install Linux").assertExists()
+        compose.onNodeWithText("Open Linux").performClick()
+        assertEquals(listOf(SetupItem.Linux.name), taps)
     }
 
     @Test

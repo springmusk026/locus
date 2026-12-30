@@ -28,7 +28,7 @@ Setup has nine steps. Only the model is needed to chat; identity, Linux, SSH mac
 | Item | Card | Opens |
 |---|---|---|
 | Identity | Name your agent | Settings → Agent identity (`PersonaRoute`) |
-| Linux | Install Linux | Workspace, whose Linux card installs it |
+| Linux | Install Linux | The Linux page (`ScreenMoves.toLinux`), which installs it; so does "Set up Linux" in Home's agent picker |
 | SSH | Add a machine | Settings → SSH machines |
 | Connectors | Connect your services | Settings → Integrations |
 
@@ -58,4 +58,4 @@ Setup has nine steps. Only the model is needed to chat; identity, Linux, SSH mac
 ## Not done
 
 - No "Remind me later" (snooze). Dismissing is final for that card, and every item stays one tap away in Settings or the Workspace.
-- The card doesn't show progress (for example, Linux installing). The Workspace's own card does.
+- The card doesn't show progress (for example, Linux installing). The Linux page does.
