@@ -99,7 +99,7 @@ Why: a project is a scope (docs/design/projects.md). A vault the user connected 
 
 proot can't mount SAF: a document tree isn't a path. So Linux never sees connected folders. This is said in:
 
-- the connect sheet (an Info banner),
+- the connect sheet (a note),
 - the empty "Connected folders" note,
 - the top bar of a connected folder ("not visible to Linux"),
 - `list_files folders`,
@@ -110,7 +110,7 @@ The way across is `copy_path` into the workspace and back.
 
 ## UI
 
-The workspace's top level has a **Connected folders** section under the Linux card:
+The workspace's top level has a **Connected folders** section under the files:
 
 - **Rows.** Each row has the name, the source ("Phone storage › Documents/Obsidian/Vault") and a status line. Statuses:
   - "Can edit · asks first"

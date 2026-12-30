@@ -5,7 +5,6 @@
     <string name="workspace_files_no_folder_picker">此手机没有文件夹选择器，因此无法连接文件夹。</string>
     <string name="workspace_files_undo">撤销</string>
     <string name="workspace_files_trash_title">回收站</string>
-    <string name="workspace_files_trash_subtitle">已删除和被覆盖的文件</string>
     <string name="workspace_files_preview">预览</string>
     <string name="workspace_files_source">源码</string>
     <string name="workspace_files_actions">文件操作</string>
@@ -19,6 +18,8 @@
     <string name="workspace_files_terminal">终端</string>
     <string name="workspace_files_browser">浏览器</string>
     <string name="workspace_files_import">导入文件</string>
+    <string name="workspace_files_import_action">导入</string>
+    <string name="workspace_files_more">工作区的更多选项</string>
     <string name="workspace_files_folder_settings">%1$s 设置</string>
     <string name="workspace_files_folder_error_title">无法打开此文件夹</string>
     <string name="workspace_files_reconnect">重新连接</string>
@@ -33,6 +34,13 @@
     <string name="workspace_heat_stop_services">停止服务</string>
     <string name="workspace_trash_empty_title">回收站为空</string>
     <string name="workspace_trash_empty_body">Locus 删除或覆盖的文件会保存在这里，方便你撤销它的更改。</string>
+    <string name="workspace_trash_note">会一直保留，直到你删除。</string>
+    <string name="workspace_trash_empty_all">清空回收站</string>
+    <string name="workspace_trash_empty_all_title">清空回收站？</string>
+    <string name="workspace_trash_empty_all_message">将永久删除工作区回收站中的所有文件。之后无法恢复，且旧版本保存在回收站中的文件改动将无法再撤销。</string>
+    <plurals name="workspace_trash_emptied">
+        <item quantity="other">已清空回收站：删除了 %1$d 项。</item>
+    </plurals>
     <string name="workspace_trash_purge_title">永久删除？</string>
     <string name="workspace_trash_purge_message">%1$s 删除后将无法恢复。</string>
     <string name="workspace_trash_reason_overwritten">旧版本</string>
@@ -73,18 +81,16 @@
     <string name="workspace_folder_projects_none">不属于任何项目的对话可以看到所有已连接的文件夹。创建项目后，你可以在这里将此文件夹关联到项目。</string>
     <string name="workspace_folder_projects_some">不属于任何项目的对话可以看到所有已连接的文件夹。项目中的对话只能看到关联到该项目的文件夹。</string>
     <string name="workspace_folder_pick_again">重新选择文件夹</string>
-    <string name="workspace_linux_subtitle">Alpine Linux，工作区位于 /workspace</string>
+    <string name="workspace_linux_subtitle">工作区位于 /workspace</string>
+    <string name="workspace_linux_row_offer">未安装。可添加终端、Python、Git 等。</string>
     <string name="workspace_linux_chip_unavailable">不可用</string>
-    <string name="workspace_linux_chip_not_installed">未安装</string>
     <string name="workspace_linux_chip_ready">就绪</string>
-    <string name="workspace_linux_chip_failed">失败</string>
     <string name="workspace_linux_failed_title">Linux 安装失败</string>
     <string name="workspace_linux_working_install">正在安装</string>
     <string name="workspace_linux_working_reinstall">正在重新安装</string>
     <string name="workspace_linux_working_update">正在更新</string>
     <string name="workspace_linux_update_available_title">Alpine %1$s 已可用</string>
     <string name="workspace_linux_update_available_message">你当前使用的是 Alpine %1$s。更新会保留你的主文件夹，并重新安装你添加的软件包。</string>
-    <string name="workspace_linux_update_review">更新…</string>
     <string name="workspace_linux_update_title">将 Linux 更新到 Alpine %1$s？</string>
     <string name="workspace_linux_update_sheet_message">将下载 Alpine Linux %1$s，然后把你的内容装回来。运行中的服务和终端会停止。</string>
     <string name="workspace_linux_update_confirm">更新</string>
@@ -99,7 +105,13 @@
     <string name="workspace_linux_update_loading">正在检查你安装的内容…</string>
     <string name="workspace_linux_update_preview_failed">无法读取你安装的内容。你的主文件夹仍会保留，Linux 列出的软件包也会重新安装。</string>
     <string name="workspace_linux_report_updated_title">已更新到 Alpine %1$s</string>
+    <plurals name="workspace_linux_report_updated_missing">
+        <item quantity="other">已更新到 Alpine %2$s，但有 %1$d 个软件包未能恢复</item>
+    </plurals>
     <string name="workspace_linux_report_reinstalled_title">已重新安装 Linux</string>
+    <plurals name="workspace_linux_report_reinstalled_missing">
+        <item quantity="other">已重新安装 Linux，但有 %1$d 个软件包未能恢复</item>
+    </plurals>
     <string name="workspace_linux_report_pending_title">你的软件包还没有全部装回来</string>
     <string name="workspace_linux_report_kept">你的主文件夹已保留。</string>
     <string name="workspace_linux_report_back">已重新安装：%1$s。</string>
@@ -118,23 +130,22 @@
     <string name="workspace_linux_working_remove">正在移除</string>
     <string name="workspace_linux_working_description">%1$s Linux：%2$s</string>
     <string name="workspace_linux_working_note">你可以离开此页面；任务会继续进行，并通过通知提示。</string>
-    <string name="workspace_linux_intro">让智能体和终端可以在这里运行程序：Python、Git、Node.js 以及 apk 提供的任何其他程序。安装时会从 alpinelinux.org 下载 Alpine Linux 和你选择的工具。这些程序不来自 F-Droid 或本应用的发行版，F-Droid 也没有审核过它们。Locus 会在解压前校验 Alpine 镜像的校验和。</string>
+    <string name="workspace_linux_intro">添加终端，并让 Locus 可以在这里运行程序：Python、Git、Node.js 以及 apk 提供的任何其他程序。</string>
+    <string name="workspace_linux_source_note">安装时会从 alpinelinux.org 下载 Alpine Linux 和你选择的工具。这些程序不来自 F-Droid 或本应用的发行版，F-Droid 也没有审核过它们。Locus 会在解压前校验 Alpine 镜像的校验和。</string>
     <string name="workspace_linux_tools_to_add">要添加的工具</string>
     <plurals name="workspace_linux_install_and_tools">
         <item quantity="other">%1$s 及另外 %2$d 个工具</item>
     </plurals>
     <string name="workspace_linux_install_note">离开此页面后会继续进行，并通过通知提示。Locus 绝不会自行安装 Linux。</string>
     <string name="workspace_linux_cancel">取消</string>
-    <string name="workspace_linux_version">版本</string>
     <string name="workspace_linux_alpine_version">Alpine Linux %1$s</string>
-    <string name="workspace_linux_space_used">已用空间</string>
     <string name="workspace_linux_checking">正在检查…</string>
-    <string name="workspace_linux_services">服务</string>
-    <string name="workspace_linux_services_none">没有运行中的服务</string>
-    <plurals name="workspace_linux_services_running">
-        <item quantity="other">%1$d 个运行中</item>
+    <plurals name="workspace_linux_programs_running">
+        <item quantity="other">%1$d 个程序正在运行</item>
     </plurals>
-    <string name="workspace_linux_service_running">服务 %1$s，运行中</string>
+    <string name="workspace_linux_programs_none">没有正在运行的程序</string>
+    <string name="workspace_linux_programs_title">正在运行的程序</string>
+    <string name="workspace_linux_used">已用 %1$s</string>
     <string name="workspace_linux_service_stop">停止 %1$s</string>
     <string name="workspace_linux_add_tools">添加工具</string>
     <plurals name="workspace_linux_install_tools">
@@ -143,7 +154,6 @@
     <string name="workspace_linux_error_title">操作失败</string>
     <string name="workspace_linux_open_terminal">打开终端</string>
     <string name="workspace_linux_health">健康状况与详情</string>
-    <string name="workspace_linux_manage">管理</string>
     <string name="workspace_linux_manage_title">管理 Linux</string>
     <string name="workspace_linux_repair">修复</string>
     <string name="workspace_linux_repair_summary">重写 Linux 的网络和系统文件，并检查能否启动。你的软件包和文件会保留。</string>
@@ -155,12 +165,11 @@
     <string name="workspace_linux_remove_title">移除 Linux？</string>
     <string name="workspace_linux_remove_message">将删除 Linux 及其中的所有内容（包括你的主文件夹 /root 和 /home），并停止其服务和终端。工作区文件会保留。之后可以再次安装。</string>
     <string name="workspace_linux_kill_message">Android 终止了 %1$s（%2$s）。%3$s %4$s</string>
-    <string name="workspace_linux_kill_title">被 Android 终止（幽灵进程限制）</string>
+    <string name="workspace_linux_kill_title">Android 终止了一个 Linux 程序</string>
     <string name="workspace_linux_kill_dismiss">忽略</string>
     <string name="workspace_linux_kill_fix">如何解决</string>
     <string name="workspace_linux_package_installed">%1$s，已安装</string>
-    <string name="workspace_linux_package_failed">%1$s，%2$s，上次失败：%3$s</string>
-    <string name="workspace_linux_package">%1$s，%2$s</string>
+    <string name="workspace_linux_package_failed_note">上次失败：%1$s</string>
     <string name="workspace_health_title">Linux 健康状况</string>
     <string name="workspace_health_check_again">重新检查</string>
     <string name="workspace_health_unavailable_title">此手机无法运行 Linux</string>
@@ -168,7 +177,7 @@
     <string name="workspace_health_installing_progress">%1$s，%2$s</string>
     <string name="workspace_health_not_installed_title">未安装 Linux</string>
     <string name="workspace_health_install_failed">上次安装未完成：%1$s</string>
-    <string name="workspace_health_not_installed_body">请在工作区的 Linux 卡片中安装，以运行命令、服务器和终端。设置完成后，它的健康状况会显示在这里。</string>
+    <string name="workspace_health_not_installed_body">请在“工作区 → Linux”中安装，以运行命令、服务器和终端。设置完成后，它的健康状况会显示在这里。</string>
     <string name="workspace_health_set_up">设置 Linux</string>
     <string name="workspace_health_no_answer_title">Linux 没有响应</string>
     <string name="workspace_health_no_answer_message">健康检查未完成。请重试；如果仍然失败，“修复”会重写 Linux 的网络和系统文件并检查能否启动，你的软件包和文件会保留。</string>
@@ -193,7 +202,6 @@
     <string name="workspace_health_level_ok">正常</string>
     <string name="workspace_health_level_warning">警告</string>
     <string name="workspace_health_level_problem">问题</string>
-    <string name="workspace_health_status">状态：%1$s</string>
     <plurals name="workspace_health_verdict_passed">
         <item quantity="other">%1$d 项检查通过 · 检查于 %2$s</item>
     </plurals>
@@ -260,9 +268,7 @@
     </plurals>
     <string name="workspace_packages_search_yours">搜索你安装的软件包</string>
     <string name="workspace_packages_filter_yours">你安装的（%1$d）</string>
-    <string name="workspace_packages_filter_yours_description">显示你安装的软件包，共 %1$d 个</string>
     <string name="workspace_packages_filter_all">全部（%1$d）</string>
-    <string name="workspace_packages_filter_all_description">显示全部软件包（含依赖项），共 %1$d 个</string>
     <string name="workspace_packages_checking_updates">正在检查 Alpine 软件源的更新…</string>
     <string name="workspace_packages_updates_error_title">无法检查更新</string>
     <string name="workspace_packages_try_again">重试</string>
@@ -302,8 +308,8 @@
     <string name="workspace_terminal_installing_title">正在安装 Linux</string>
     <string name="workspace_terminal_not_installed_title">未安装 Linux</string>
     <string name="workspace_terminal_installing_body">安装完成后会打开终端：%1$s</string>
-    <string name="workspace_terminal_failed_body">上次安装未完成：%1$s 请在“工作区”的 Linux 卡片中重试。</string>
-    <string name="workspace_terminal_not_installed_body">终端会在 Locus 的 Alpine Linux 中运行 shell，工作区位于 /workspace。请先在“工作区”的 Linux 卡片中安装 Linux。</string>
+    <string name="workspace_terminal_failed_body">上次安装未完成：%1$s 请在“工作区 → Linux”中重试。</string>
+    <string name="workspace_terminal_not_installed_body">终端会在 Locus 的 Alpine Linux 中运行 shell，工作区位于 /workspace。请先在“工作区”中安装 Linux。</string>
     <string name="workspace_terminal_see_progress">查看进度</string>
     <string name="workspace_terminal_set_up">设置 Linux</string>
     <string name="workspace_terminal_none_title">没有打开的终端</string>

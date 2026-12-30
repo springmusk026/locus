@@ -213,4 +213,29 @@ class WorkspacePagesTest {
         assertNull(listings["b"])
         assertNotNull(listings["c"])
     }
+
+    @Test
+    fun `the Linux page is one page over the top, and up closes it`() = runTest {
+        try {
+            val g = TestGraph(backgroundScope, dispatcher = StandardTestDispatcher(testScheduler))
+            g.workspace.resolve("top.txt").apply { parentFile?.mkdirs() }.writeText("top")
+            val vm = host.add(WorkspaceViewModel(g.workspaceRepository, g.workspace, g.io))
+            val root = vm.uiState.first { !it.loading && it.entries.isNotEmpty() }
+            assertFalse(WorkspacePage.of(root).linux)
+
+            vm.showLinux()
+            val linux = vm.uiState.first { it.showLinux }
+            val page = WorkspacePage.of(linux)
+            assertTrue(page.linux)
+            assertEquals(1, page.depth)
+            assertEquals(root.paths(), assertNotNull(vm.upState()).paths(), "the files peek in under it")
+
+            vm.up()
+            val back = vm.uiState.first { !it.showLinux }
+            assertEquals(".", back.folder)
+            assertNull(vm.upState(), "at the top again, back is the app's")
+        } finally {
+            host.clear()
+        }
+    }
 }

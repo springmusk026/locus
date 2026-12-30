@@ -92,13 +92,13 @@ There's no `linux_info` tool. An earlier version of this branch added one; it wa
 
 ## The health page
 
-It's opened from "Health & details" on the Workspace's Linux card. It's a summary meant to be read at a glance, so nothing long is shown in full. The first version listed every package inline, hundreds after a toolchain install; phone feedback was that this was too much, so the page now only counts them. The rules are pure functions in `HealthSummary`, with tests. From top to bottom:
+It's opened from "Health & details" under Manage Linux on Workspace → Linux. It's a summary meant to be read at a glance, so nothing long is shown in full. The first version listed every package inline, hundreds after a toolchain install; phone feedback was that this was too much, so the page now only counts them. The rules are pure functions in `HealthSummary`, with tests. From top to bottom:
 
 1. **Top bar**: "Linux health", the identity line, and Check again (pull to refresh does the same, but TalkBack can't pull).
-2. **Verdict card**: the level as a `LocusChip`, the headline, "n of m checks need attention" and when it was checked. It's a polite live region.
-3. **Problems**: worst first, one row each, with a status icon (described as OK / Warning / Problem), detail, and the fix button. Passed checks fold into one "n checks passed" row that expands. The network check offers Check until it has run.
+2. **Verdict**: a `StateSurface` in the level's colour (chosen by the owner from pictures, 2026-12-30): the headline, the worst problem's detail with its fix as the main button, "n of m checks need attention" and when it was checked. The words are a polite live region.
+3. **Checks**: the problems after the worst one, one row each, with a status icon (described as OK / Warning / Problem), detail, and the fix button. Passed checks fold into one "n checks passed" row that expands. The network check offers Check until it has run.
 4. **Storage**: a `Meter` for phone storage, then what Linux uses, `/tmp`, the top 3 folders ("Show all" for the rest), and the caches with Clean.
-5. **Memory**: a warning, not a dashboard. When the phone is low (the memory check's rule), a caution `Banner` says so; otherwise one line with what's available. Then one line for Linux's programs ("2 running · 84 MB") and the top 3 by RSS ("Show all" for the rest). The memory check isn't repeated among the problems, but it still counts toward the verdict.
+5. **Memory**: a warning, not a dashboard. When the phone is low (the memory check's rule), the section's first row says so; otherwise one line with what's available. Then one line for Linux's programs ("2 running · 84 MB") and the top 3 by RSS ("Show all" for the rest). The memory check isn't repeated among the problems, but it still counts toward the verdict.
 6. **Services**: state chips, with Stop, Start or Restart, and a "Start when Locus opens" switch per service ([Services and restarts](#services-and-restarts)).
 7. **Packages**: one row, "n you installed · m total", which opens the packages screen.
 
@@ -106,7 +106,7 @@ It's opened from "Health & details" on the Workspace's Linux card. It's a summar
 
 Its own screen, because a toolchain pulls in hundreds of packages (app-manager screens and Docker Desktop's image list work the same way: a summary count, the full list one tap away).
 
-- **"You installed" is the default**: packages in `/etc/apk/world` except the six Alpine's own image puts there (`LinuxInventory.BASE_SYSTEM`). **All** is a `LocusChip` filter beside it, and a search field filters within whichever is selected (name matches first, then descriptions).
+- **"You installed" is the default**: packages in `/etc/apk/world` except the six Alpine's own image puts there (`LinuxInventory.BASE_SYSTEM`). **All** is beside it in a `ChoiceRow`, and a search field filters within whichever is selected (name matches first, then descriptions).
 - A `LazyColumn` with a key and content type per row; the filtering runs off the main thread, so it stays smooth with 500+ rows.
 - Rows are compact: name, version and size. Tapping one expands it to its description and where it came from (you, Alpine, or a dependency). Only the user's own packages offer **Uninstall**, which runs `apk del <name>` after a red `ConfirmSheet`; names are checked against apk's name characters first, and Alpine's base is refused.
 - **Check for updates** is here, on request.

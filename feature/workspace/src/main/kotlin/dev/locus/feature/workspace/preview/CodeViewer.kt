@@ -1,5 +1,9 @@
 package dev.locus.feature.workspace.preview
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.LeftToRight
 import dev.locus.core.designsystem.InLayout
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -38,14 +42,14 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
-import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.CodeColors
 import dev.locus.core.designsystem.CodeTextStyle
 import dev.locus.core.designsystem.Emphasis
 import dev.locus.core.designsystem.LoadingState
 import dev.locus.core.designsystem.Locus
+import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.Spacing
-import dev.locus.core.designsystem.Tone
+import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.markdown.code.CodeLanguage
 import dev.locus.core.markdown.code.CodeSpans
 import dev.locus.core.markdown.code.codeStyles
@@ -169,7 +173,7 @@ internal fun CodeViewer(text: String, syntax: CodeLanguage?, modifier: Modifier 
             state = list,
             contentPadding = PaddingValues(bottom = Spacing.xxl),
         ) {
-            if (allNotices.isNotEmpty()) item(key = "notice") { InLayout(layout) { NoticeBanner(allNotices) } }
+            if (allNotices.isNotEmpty()) item(key = "notice") { InLayout(layout) { PreviewNote(allNotices) } }
             items(m.lineCount, key = { it }) { i ->
                 val line = remember(m, spans, styles) { m.line(i, spans, styles) }
                 Row(Modifier.fillMaxWidth().marked(markLine == i + 1, markColor)) {
@@ -223,6 +227,9 @@ private const val LINE_CONTEXT = 3
 
 /** Above the content, what isn't shown and why: a cut file, plain colours, re-indented JSON. */
 @Composable
-internal fun NoticeBanner(lines: List<String>, modifier: Modifier = Modifier) {
-    Banner(lines.joinToString("\n"), tone = Tone.Info, modifier = modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm), actionsBelow = true)
+internal fun PreviewNote(lines: List<String>, modifier: Modifier = Modifier) {
+    Row(modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        Icon(LocusIcons.Info, contentDescription = null, modifier = Modifier.size(IconSize.small), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        SupportingText(lines.joinToString("\n"))
+    }
 }

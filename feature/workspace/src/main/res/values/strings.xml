@@ -6,7 +6,6 @@
     <string name="workspace_files_no_folder_picker">This phone has no folder picker, so folders can\'t be connected.</string>
     <string name="workspace_files_undo">Undo</string>
     <string name="workspace_files_trash_title">Trash</string>
-    <string name="workspace_files_trash_subtitle">Deleted and overwritten files</string>
     <string name="workspace_files_preview">Preview</string>
     <string name="workspace_files_source">Source</string>
     <string name="workspace_files_actions">File actions</string>
@@ -20,6 +19,8 @@
     <string name="workspace_files_terminal">Terminal</string>
     <string name="workspace_files_browser">Browser</string>
     <string name="workspace_files_import">Import files</string>
+    <string name="workspace_files_import_action">Import</string>
+    <string name="workspace_files_more">More in Workspace</string>
     <string name="workspace_files_folder_settings">%1$s settings</string>
     <string name="workspace_files_folder_error_title">Can\'t open this folder</string>
     <string name="workspace_files_reconnect">Reconnect</string>
@@ -36,6 +37,14 @@
 
     <string name="workspace_trash_empty_title">Trash is empty</string>
     <string name="workspace_trash_empty_body">Files Locus deletes or overwrites are kept here so you can undo its changes.</string>
+    <string name="workspace_trash_note">Kept until you delete them.</string>
+    <string name="workspace_trash_empty_all">Empty trash</string>
+    <string name="workspace_trash_empty_all_title">Empty the trash?</string>
+    <string name="workspace_trash_empty_all_message">Deletes every file in the workspace trash for good. They can\'t be restored afterwards, and Undo stops working for earlier file changes whose old version was kept there.</string>
+    <plurals name="workspace_trash_emptied">
+        <item quantity="one">Emptied the trash: %1$d item deleted.</item>
+        <item quantity="other">Emptied the trash: %1$d items deleted.</item>
+    </plurals>
     <string name="workspace_trash_purge_title">Delete permanently?</string>
     <string name="workspace_trash_purge_message">%1$s can\'t be restored after this.</string>
     <string name="workspace_trash_reason_overwritten">Earlier version</string>
@@ -83,18 +92,16 @@
 
     <!-- Workspace: the Linux card -->
     <string name="workspace_linux_title" translatable="false">Linux</string>
-    <string name="workspace_linux_subtitle">Alpine Linux, with your workspace at /workspace</string>
+    <string name="workspace_linux_subtitle">Your workspace is at /workspace</string>
+    <string name="workspace_linux_row_offer">Not installed. Adds a terminal, Python, Git and more.</string>
     <string name="workspace_linux_chip_unavailable">Not available</string>
-    <string name="workspace_linux_chip_not_installed">Not installed</string>
     <string name="workspace_linux_chip_ready">Ready</string>
-    <string name="workspace_linux_chip_failed">Failed</string>
     <string name="workspace_linux_failed_title">Linux couldn\'t be installed</string>
     <string name="workspace_linux_working_install">Installing</string>
     <string name="workspace_linux_working_reinstall">Reinstalling</string>
     <string name="workspace_linux_working_update">Updating</string>
     <string name="workspace_linux_update_available_title">Alpine %1$s is available</string>
     <string name="workspace_linux_update_available_message">You have Alpine %1$s. Updating keeps your home folder and installs the packages you added again.</string>
-    <string name="workspace_linux_update_review">Update…</string>
     <string name="workspace_linux_update_title">Update Linux to Alpine %1$s?</string>
     <string name="workspace_linux_update_sheet_message">Downloads Alpine Linux %1$s, then puts your things back. Running services and terminals stop.</string>
     <string name="workspace_linux_update_confirm">Update</string>
@@ -109,7 +116,15 @@
     <string name="workspace_linux_update_loading">Checking what you installed…</string>
     <string name="workspace_linux_update_preview_failed">Couldn\'t read what you installed. Your home folder is still kept, and the packages Linux lists are installed again.</string>
     <string name="workspace_linux_report_updated_title">Updated to Alpine %1$s</string>
+    <plurals name="workspace_linux_report_updated_missing">
+        <item quantity="one">Updated to Alpine %2$s, but %1$d package didn\'t come back</item>
+        <item quantity="other">Updated to Alpine %2$s, but %1$d packages didn\'t come back</item>
+    </plurals>
     <string name="workspace_linux_report_reinstalled_title">Linux reinstalled</string>
+    <plurals name="workspace_linux_report_reinstalled_missing">
+        <item quantity="one">Linux reinstalled, but %1$d package didn\'t come back</item>
+        <item quantity="other">Linux reinstalled, but %1$d packages didn\'t come back</item>
+    </plurals>
     <string name="workspace_linux_report_pending_title">Your packages aren\'t all back yet</string>
     <string name="workspace_linux_report_kept">Your home folder was kept.</string>
     <string name="workspace_linux_report_back">Installed again: %1$s.</string>
@@ -129,7 +144,8 @@
     <string name="workspace_linux_working_remove">Removing</string>
     <string name="workspace_linux_working_description">%1$s Linux: %2$s</string>
     <string name="workspace_linux_working_note">You can leave this screen; it carries on with a notification.</string>
-    <string name="workspace_linux_intro">Lets the agent and the terminal run programs here: Python, Git, Node.js and anything else from apk. Installing downloads Alpine Linux and the tools you pick from alpinelinux.org. These programs don\'t come from F-Droid or this app\'s release, and F-Droid hasn\'t checked them. Locus checks the Alpine image\'s checksum before unpacking it.</string>
+    <string name="workspace_linux_intro">Adds a terminal and lets Locus run programs here: Python, Git, Node.js and anything else from apk.</string>
+    <string name="workspace_linux_source_note">Installing downloads Alpine Linux and the tools you pick from alpinelinux.org. These programs don\'t come from F-Droid or this app\'s release, and F-Droid hasn\'t checked them. Locus checks the Alpine image\'s checksum before unpacking it.</string>
     <string name="workspace_linux_tools_to_add">Tools to add</string>
     <plurals name="workspace_linux_install_and_tools">
         <item quantity="one">%1$s and %2$d tool</item>
@@ -137,17 +153,15 @@
     </plurals>
     <string name="workspace_linux_install_note">It keeps going if you leave this screen, with a notification. Locus never installs Linux on its own.</string>
     <string name="workspace_linux_cancel">Cancel</string>
-    <string name="workspace_linux_version">Version</string>
     <string name="workspace_linux_alpine_version">Alpine Linux %1$s</string>
-    <string name="workspace_linux_space_used">Space used</string>
     <string name="workspace_linux_checking">Checking…</string>
-    <string name="workspace_linux_services">Services</string>
-    <string name="workspace_linux_services_none">None running</string>
-    <plurals name="workspace_linux_services_running">
-        <item quantity="one">%1$d running</item>
-        <item quantity="other">%1$d running</item>
+    <plurals name="workspace_linux_programs_running">
+        <item quantity="one">%1$d program running</item>
+        <item quantity="other">%1$d programs running</item>
     </plurals>
-    <string name="workspace_linux_service_running">Service %1$s, running</string>
+    <string name="workspace_linux_programs_none">No programs running</string>
+    <string name="workspace_linux_programs_title">Running programs</string>
+    <string name="workspace_linux_used">%1$s used</string>
     <string name="workspace_linux_service_stop">Stop %1$s</string>
     <string name="workspace_linux_add_tools">Add tools</string>
     <plurals name="workspace_linux_install_tools">
@@ -157,7 +171,6 @@
     <string name="workspace_linux_error_title">That didn\'t work</string>
     <string name="workspace_linux_open_terminal">Open terminal</string>
     <string name="workspace_linux_health">Health &amp; details</string>
-    <string name="workspace_linux_manage">Manage</string>
     <string name="workspace_linux_manage_title">Manage Linux</string>
     <string name="workspace_linux_repair">Repair</string>
     <string name="workspace_linux_repair_summary">Rewrites Linux\'s network and system files and checks it starts. Your packages and files stay.</string>
@@ -169,12 +182,11 @@
     <string name="workspace_linux_remove_title">Remove Linux?</string>
     <string name="workspace_linux_remove_message">Deletes Linux and everything in it, your home folder (/root and /home) included, and stops its services and terminals. Your workspace files stay. You can install it again later.</string>
     <string name="workspace_linux_kill_message">%1$s was stopped by Android (%2$s). %3$s %4$s</string>
-    <string name="workspace_linux_kill_title">Killed by Android (phantom process limit)</string>
+    <string name="workspace_linux_kill_title">Android stopped a Linux program</string>
     <string name="workspace_linux_kill_dismiss">Dismiss</string>
     <string name="workspace_linux_kill_fix">How to fix it</string>
     <string name="workspace_linux_package_installed">%1$s, installed</string>
-    <string name="workspace_linux_package_failed">%1$s, %2$s, failed last time: %3$s</string>
-    <string name="workspace_linux_package">%1$s, %2$s</string>
+    <string name="workspace_linux_package_failed_note">Failed last time: %1$s</string>
 
     <!-- Workspace: Linux health -->
     <string name="workspace_health_title">Linux health</string>
@@ -184,7 +196,7 @@
     <string name="workspace_health_installing_progress">%1$s, %2$s</string>
     <string name="workspace_health_not_installed_title">Linux isn\'t installed</string>
     <string name="workspace_health_install_failed">The last install didn\'t finish: %1$s</string>
-    <string name="workspace_health_not_installed_body">Install it from the Workspace\'s Linux card to run commands, servers and the terminal. Its health shows here once it\'s set up.</string>
+    <string name="workspace_health_not_installed_body">Install it in Workspace → Linux to run commands, servers and the terminal. Its health shows here once it\'s set up.</string>
     <string name="workspace_health_set_up">Set up Linux</string>
     <string name="workspace_health_no_answer_title">Linux didn\'t answer</string>
     <string name="workspace_health_no_answer_message">Its health check didn\'t finish. Try again; if it keeps failing, Repair rewrites Linux\'s network and system files and checks it starts, and your packages and files stay.</string>
@@ -209,7 +221,6 @@
     <string name="workspace_health_level_ok">OK</string>
     <string name="workspace_health_level_warning">Warning</string>
     <string name="workspace_health_level_problem">Problem</string>
-    <string name="workspace_health_status">Status: %1$s</string>
     <plurals name="workspace_health_verdict_passed">
         <item quantity="one">%1$d check passed · checked %2$s</item>
         <item quantity="other">%1$d checks passed · checked %2$s</item>
@@ -283,9 +294,7 @@
     </plurals>
     <string name="workspace_packages_search_yours">Search packages you installed</string>
     <string name="workspace_packages_filter_yours">You installed (%1$d)</string>
-    <string name="workspace_packages_filter_yours_description">Show packages you installed, %1$d</string>
     <string name="workspace_packages_filter_all">All (%1$d)</string>
-    <string name="workspace_packages_filter_all_description">Show all packages, including dependencies, %1$d</string>
     <string name="workspace_packages_checking_updates">Checking Alpine\'s repositories for updates…</string>
     <string name="workspace_packages_updates_error_title">Couldn\'t check for updates</string>
     <string name="workspace_packages_try_again">Try again</string>
@@ -330,8 +339,8 @@
     <string name="workspace_terminal_installing_title">Linux is installing</string>
     <string name="workspace_terminal_not_installed_title">Linux isn\'t installed</string>
     <string name="workspace_terminal_installing_body">The terminal opens when the install finishes: %1$s</string>
-    <string name="workspace_terminal_failed_body">The last install didn\'t finish: %1$s Try again from the Linux card in Workspace.</string>
-    <string name="workspace_terminal_not_installed_body">The terminal runs a shell in Locus\'s Alpine Linux, with your workspace at /workspace. Install Linux from the Linux card in Workspace first.</string>
+    <string name="workspace_terminal_failed_body">The last install didn\'t finish: %1$s Try again in Workspace → Linux.</string>
+    <string name="workspace_terminal_not_installed_body">The terminal runs a shell in Locus\'s Alpine Linux, with your workspace at /workspace. Install Linux in Workspace first.</string>
     <string name="workspace_terminal_see_progress">See progress</string>
     <string name="workspace_terminal_set_up">Set up Linux</string>
     <string name="workspace_terminal_none_title">No terminal open</string>

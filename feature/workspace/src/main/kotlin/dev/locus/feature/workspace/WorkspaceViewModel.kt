@@ -6,14 +6,15 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.locus.core.agent.tools.TrashEntry
 import dev.locus.core.agent.tools.Workspace
+import dev.locus.core.data.di.IoDispatcher
+import dev.locus.core.data.repository.WorkspaceEntry
+import dev.locus.core.data.repository.WorkspaceRepository
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.linux.EngineTextError
 import dev.locus.feature.workspace.linux.toUiText
 import dev.locus.feature.workspace.preview.FileLoader
 import dev.locus.feature.workspace.preview.OpenFile
-import dev.locus.core.data.repository.WorkspaceEntry
-import dev.locus.core.data.di.IoDispatcher
-import dev.locus.core.data.repository.WorkspaceRepository
+import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
@@ -24,13 +25,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 data class WorkspaceUiState(
     val folder: String = ".",
     val entries: List<WorkspaceEntry> = emptyList(),
     val openFile: OpenFile? = null,
     val showTrash: Boolean = false,
+    /** Workspace → Linux, seen from the top. */
+    val showLinux: Boolean = false,
     val trash: List<TrashEntry> = emptyList(),
     val message: UiText? = null,
     /** The trash entry the [message] can undo (a delete just made), offered as Undo on the snackbar. */
@@ -297,7 +299,7 @@ class WorkspaceViewModel @Inject constructor(
      */
     fun canGoUp(state: WorkspaceUiState = _uiState.value): Boolean = when {
         state.openFile != null -> !openedFromOutside
-        else -> state.showTrash || state.folder != "."
+        else -> state.showTrash || state.showLinux || state.folder != "."
     }
 
     /** Returns false when already at the root (or closing a file opened from outside), so the screen can pop instead. */
@@ -308,7 +310,7 @@ class WorkspaceViewModel @Inject constructor(
                 openedFromOutside = false
                 return false
             }
-            state.openFile != null || state.showTrash -> _uiState.update { pageUnder(it, listings) ?: it }
+            state.openFile != null || state.showTrash || state.showLinux -> _uiState.update { pageUnder(it, listings) ?: it }
             state.folder != "." -> {
                 // The parent's listing from earlier at once (what back peeked at), refreshed.
                 _uiState.update { pageUnder(it, listings) ?: it }
@@ -327,6 +329,8 @@ class WorkspaceViewModel @Inject constructor(
     fun upState(state: WorkspaceUiState = _uiState.value): WorkspaceUiState? = if (canGoUp(state)) pageUnder(state, listings) else null
 
     fun showTrash(show: Boolean) = _uiState.update { it.copy(showTrash = show) }
+
+    fun showLinux() = _uiState.update { it.copy(showLinux = true) }
 
     fun import(uris: List<Uri>) = launchSafely {
         uris.forEach { repository.import(it, _uiState.value.folder) }
@@ -379,6 +383,14 @@ class WorkspaceViewModel @Inject constructor(
 
     fun purge(id: String) = launchSafely {
         repository.purge(id)
+        refresh()
+    }
+
+    /** Deletes everything in the trash for good, after the screen asked. */
+    fun emptyTrash() = launchSafely {
+        val entries = repository.trash()
+        entries.forEach { repository.purge(it.id) }
+        _uiState.update { it.copy(message = UiText.Plural(R.plurals.workspace_trash_emptied, entries.size)) }
         refresh()
     }
 

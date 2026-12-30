@@ -13,6 +13,8 @@ import dev.locus.core.linux.LinuxEnvironment
 import dev.locus.core.linux.LinuxInventory
 import dev.locus.core.linux.LinuxReport
 import dev.locus.core.screenshot.ScreenshotTest
+import dev.locus.core.screenshot.Variant
+import org.robolectric.annotation.Config
 import dev.locus.core.terminal.TerminalSessions
 import dev.locus.core.testing.MainDispatcherRule
 import dev.locus.core.testing.TestGraph
@@ -138,7 +140,35 @@ class WorkspaceScreenshots : ScreenshotTest() {
     fun root() {
         val g = graph()
         files(g)
-        snap("workspace", heightDp = 1500, content = screen(workspace(g), linuxCard(g)))
+        snap("workspace", heightDp = 1500, variants = Variant.look + Variant.Light700 + Variant.Light1280, content = screen(workspace(g), linuxCard(g)))
+    }
+
+    /** A phone on its side: the small bar, and the files in view. */
+    @Test
+    fun rootLandscape() {
+        val g = graph()
+        files(g)
+        snap("workspace-landscape", heightDp = 411, variants = listOf(Variant.Light700), content = screen(workspace(g), linuxCard(g)))
+    }
+
+    @Test
+    @Config(qualifiers = "+ar")
+    fun rootArabic() {
+        val g = graph()
+        files(g)
+        snap("workspace-ar", heightDp = 1500, variants = listOf(Variant.Light360), content = screen(workspace(g), linuxCard(g)))
+    }
+
+    /** A folder of a long project: many files, some with names longer than a row. */
+    @Test
+    fun folderLong() {
+        val g = graph()
+        val dir = File(g.workspace.resolve("."), "quarterly-reports-for-the-garden-cooperative").apply { mkdirs() }
+        repeat(30) { File(dir, "report-%02d-with-a-name-that-does-not-fit-on-one-line.md".format(it)).writeText("# Report") }
+        val vm = workspace(g)
+        vm.open(vm.uiState.value.entries.first { it.isDirectory })
+        vm.uiState.await { !it.loading && it.entries.size == 30 }
+        snap("workspace-folder-long", content = screen(vm, linuxCard(g)))
     }
 
     @Test
@@ -155,7 +185,7 @@ class WorkspaceScreenshots : ScreenshotTest() {
         g.linux.runOnHost { _, _ -> ProcessBuilder("/bin/sh", "-c", "exit 0") }
         val linux = linuxCard(g)
         linux.uiState.await { it.panel is dev.locus.core.data.linux.LinuxPanel.Installed }
-        snap("workspace-linux-installed", heightDp = 1500, content = screen(workspace(g), linux))
+        snap("workspace-linux-installed", heightDp = 1500, variants = Variant.look, content = screen(workspace(g), linux))
     }
 
     /** Home's Recent files: the Workspace opened on one file, in the same viewer a tap on its row opens. */
@@ -197,7 +227,7 @@ class WorkspaceScreenshots : ScreenshotTest() {
         val g = graph()
         files(g)
         // A view model per variant: the message is shown once, then cleared, as in the app.
-        for (variant in dev.locus.core.screenshot.Variant.phone) {
+        for (variant in Variant.phone) {
             val vm = workspace(g)
             snap("workspace-opened-from-home-gone", heightDp = 1500, variants = listOf(variant), content = {
                 WithViewModels(linuxCard(g)) { Settled { WorkspaceRoute(onBack = {}, onOpenHealth = {}, openPath = "old/report.pdf", viewModel = vm) } }
@@ -237,7 +267,7 @@ class WorkspaceScreenshots : ScreenshotTest() {
         vm.messageShown()
         vm.showTrash(true)
         vm.uiState.await { it.trash.size == 2 && it.message == null }
-        snap("workspace-trash", content = screen(vm, linuxCard(g)))
+        snap("workspace-trash", variants = Variant.look, content = screen(vm, linuxCard(g)))
     }
 
     @Test

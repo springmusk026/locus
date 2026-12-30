@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import dev.locus.core.designsystem.LocusScreen
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.asString
 import androidx.compose.ui.res.stringResource
@@ -75,7 +76,6 @@ import dev.locus.core.terminal.TerminalTab
 import dev.locus.feature.workspace.R
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
-import androidx.compose.material3.Button
 import dev.locus.feature.workspace.linux.asString
 
 /**
@@ -213,15 +213,15 @@ fun TerminalRoute(
                     icon = LocusIcons.Terminal,
                     action = when (linux) {
                         is LinuxStatus.Unavailable -> null
-                        is LinuxStatus.Installing -> ({ Button(onClick = onInstallLinux) { Text(stringResource(R.string.workspace_terminal_see_progress)) } })
-                        else -> ({ Button(onClick = onInstallLinux) { Text(stringResource(R.string.workspace_terminal_set_up)) } })
+                        is LinuxStatus.Installing -> ({ MainButton(stringResource(R.string.workspace_terminal_see_progress), onInstallLinux) })
+                        else -> ({ MainButton(stringResource(R.string.workspace_terminal_set_up), onInstallLinux) })
                     },
                 )
                 tabs.isEmpty() -> EmptyState(
                     title = stringResource(R.string.workspace_terminal_none_title),
                     body = stringResource(R.string.workspace_terminal_none_body),
                     icon = LocusIcons.Terminal,
-                    action = { Button(onClick = viewModel::open) { Text(stringResource(R.string.workspace_terminal_open)) } },
+                    action = { MainButton(stringResource(R.string.workspace_terminal_open), viewModel::open) },
                 )
                 else -> {
                     if (tabs.size > 1) TabStrip(tabs, selected, viewModel::select, close)

@@ -5,7 +5,6 @@
     <string name="workspace_files_no_folder_picker">لا توجد في هذا الهاتف أداة لاختيار المجلدات، لذا لا يمكن ربط مجلدات.</string>
     <string name="workspace_files_undo">تراجع</string>
     <string name="workspace_files_trash_title">سلة المهملات</string>
-    <string name="workspace_files_trash_subtitle">الملفات المحذوفة والمستبدَلة</string>
     <string name="workspace_files_preview">معاينة</string>
     <string name="workspace_files_source">المصدر</string>
     <string name="workspace_files_actions">إجراءات الملف</string>
@@ -17,6 +16,8 @@
     <string name="workspace_files_terminal">الطرفية</string>
     <string name="workspace_files_browser">المتصفح</string>
     <string name="workspace_files_import">استيراد ملفات</string>
+    <string name="workspace_files_import_action">استيراد</string>
+    <string name="workspace_files_more">المزيد في المساحة</string>
     <string name="workspace_files_folder_settings">إعدادات %1$s</string>
     <string name="workspace_files_folder_error_title">لا يمكن فتح هذا المجلد</string>
     <string name="workspace_files_reconnect">إعادة الربط</string>
@@ -31,6 +32,18 @@
     <string name="workspace_heat_stop_services">إيقاف الخدمات</string>
     <string name="workspace_trash_empty_title">سلة المهملات فارغة</string>
     <string name="workspace_trash_empty_body">يُحتفظ هنا بالملفات التي يحذفها Locus أو يستبدلها حتى تتمكن من التراجع عن تغييراته.</string>
+    <string name="workspace_trash_note">تبقى محفوظة حتى تحذفها.</string>
+    <string name="workspace_trash_empty_all">إفراغ سلة المهملات</string>
+    <string name="workspace_trash_empty_all_title">هل تريد إفراغ سلة المهملات؟</string>
+    <string name="workspace_trash_empty_all_message">يحذف نهائيًا كل ملف في سلة مهملات مساحة العمل. لا يمكن استعادتها بعد ذلك، ويتوقف «تراجع» عن العمل لتغييرات الملفات السابقة التي كانت نسختها القديمة محفوظة هناك.</string>
+    <plurals name="workspace_trash_emptied">
+        <item quantity="zero">أُفرغت سلة المهملات: حُذف %1$d عنصر.</item>
+        <item quantity="one">أُفرغت سلة المهملات: حُذف عنصر واحد.</item>
+        <item quantity="two">أُفرغت سلة المهملات: حُذف عنصران (%1$d).</item>
+        <item quantity="few">أُفرغت سلة المهملات: حُذفت %1$d عناصر.</item>
+        <item quantity="many">أُفرغت سلة المهملات: حُذف %1$d عنصرًا.</item>
+        <item quantity="other">أُفرغت سلة المهملات: حُذف %1$d عنصر.</item>
+    </plurals>
     <string name="workspace_trash_purge_title">هل تريد الحذف نهائيًا؟</string>
     <string name="workspace_trash_purge_message">لا يمكن استعادة %1$s بعد ذلك.</string>
     <string name="workspace_trash_reason_overwritten">نسخة سابقة</string>
@@ -71,18 +84,16 @@
     <string name="workspace_folder_projects_none">ترى المحادثات خارج المشاريع كل المجلدات المرتبطة. عندما تصبح لديك مشاريع، يمكنك إسناد هذا المجلد إليها هنا.</string>
     <string name="workspace_folder_projects_some">ترى المحادثات خارج المشاريع كل المجلدات المرتبطة. لا ترى محادثات المشروع إلا المجلدات المسندة إليه.</string>
     <string name="workspace_folder_pick_again">اختيار المجلد مرة أخرى</string>
-    <string name="workspace_linux_subtitle">نظام Alpine Linux، ومساحة عملك في \u200e/workspace</string>
+    <string name="workspace_linux_subtitle">مساحة عملك في \u200e/workspace</string>
+    <string name="workspace_linux_row_offer">غير مثبّت. يضيف طرفية وPython وGit وغير ذلك.</string>
     <string name="workspace_linux_chip_unavailable">غير متاح</string>
-    <string name="workspace_linux_chip_not_installed">غير مثبّت</string>
     <string name="workspace_linux_chip_ready">جاهز</string>
-    <string name="workspace_linux_chip_failed">فشل</string>
     <string name="workspace_linux_failed_title">تعذّر تثبيت Linux</string>
     <string name="workspace_linux_working_install">جارٍ التثبيت</string>
     <string name="workspace_linux_working_reinstall">جارٍ إعادة التثبيت</string>
     <string name="workspace_linux_working_update">جارٍ التحديث</string>
     <string name="workspace_linux_update_available_title">يتوفر Alpine %1$s</string>
     <string name="workspace_linux_update_available_message">لديك Alpine %1$s. يُبقي التحديث مجلد home كما هو ويعيد تثبيت الحزم التي أضفتها.</string>
-    <string name="workspace_linux_update_review">تحديث…</string>
     <string name="workspace_linux_update_title">هل تريد تحديث Linux إلى Alpine %1$s؟</string>
     <string name="workspace_linux_update_sheet_message">ينزّل Alpine Linux %1$s، ثم يعيد أشياءك. تتوقف الخدمات والطرفيات قيد التشغيل.</string>
     <string name="workspace_linux_update_confirm">تحديث</string>
@@ -97,7 +108,23 @@
     <string name="workspace_linux_update_loading">جارٍ التحقق مما ثبّتَّه…</string>
     <string name="workspace_linux_update_preview_failed">تعذّرت قراءة ما ثبّتَّه. لا يزال مجلد home محفوظًا، وتُثبَّت من جديد الحزم التي يُدرجها Linux.</string>
     <string name="workspace_linux_report_updated_title">تم التحديث إلى Alpine %1$s</string>
+    <plurals name="workspace_linux_report_updated_missing">
+        <item quantity="zero">تم التحديث إلى Alpine %2$s، لكن لم تعد %1$d حزمة</item>
+        <item quantity="one">تم التحديث إلى Alpine %2$s، لكن حزمة واحدة (%1$d) لم تعد</item>
+        <item quantity="two">تم التحديث إلى Alpine %2$s، لكن حزمتين (%1$d) لم تعودا</item>
+        <item quantity="few">تم التحديث إلى Alpine %2$s، لكن %1$d حزم لم تعد</item>
+        <item quantity="many">تم التحديث إلى Alpine %2$s، لكن %1$d حزمة لم تعد</item>
+        <item quantity="other">تم التحديث إلى Alpine %2$s، لكن %1$d حزمة لم تعد</item>
+    </plurals>
     <string name="workspace_linux_report_reinstalled_title">أُعيد تثبيت Linux</string>
+    <plurals name="workspace_linux_report_reinstalled_missing">
+        <item quantity="zero">أُعيد تثبيت Linux، لكن لم تعد %1$d حزمة</item>
+        <item quantity="one">أُعيد تثبيت Linux، لكن حزمة واحدة (%1$d) لم تعد</item>
+        <item quantity="two">أُعيد تثبيت Linux، لكن حزمتين (%1$d) لم تعودا</item>
+        <item quantity="few">أُعيد تثبيت Linux، لكن %1$d حزم لم تعد</item>
+        <item quantity="many">أُعيد تثبيت Linux، لكن %1$d حزمة لم تعد</item>
+        <item quantity="other">أُعيد تثبيت Linux، لكن %1$d حزمة لم تعد</item>
+    </plurals>
     <string name="workspace_linux_report_pending_title">لم تُستعَد كل حزمك بعد</string>
     <string name="workspace_linux_report_kept">احتُفظ بمجلد home.</string>
     <string name="workspace_linux_report_back">أُعيد تثبيت: %1$s.</string>
@@ -121,7 +148,8 @@
     <string name="workspace_linux_working_remove">جارٍ الإزالة</string>
     <string name="workspace_linux_working_description">نظام Linux، %1$s: %2$s</string>
     <string name="workspace_linux_working_note">يمكنك مغادرة هذه الشاشة؛ وسيستمر العمل مع إشعار.</string>
-    <string name="workspace_linux_intro">يتيح للوكيل والطرفية تشغيل البرامج هنا: Python وGit وNode.js وأي شيء آخر من apk. يؤدي التثبيت إلى تنزيل Alpine Linux والأدوات التي تختارها من alpinelinux.org. لا تأتي هذه البرامج من F-Droid أو من إصدار هذا التطبيق، ولم يفحصها F-Droid. يتحقق Locus من المجموع الاختباري لصورة Alpine قبل فك ضغطها.</string>
+    <string name="workspace_linux_intro">يضيف طرفية ويتيح لتطبيق Locus تشغيل البرامج هنا: Python وGit وNode.js وأي شيء آخر من apk.</string>
+    <string name="workspace_linux_source_note">يؤدي التثبيت إلى تنزيل Alpine Linux والأدوات التي تختارها من alpinelinux.org. لا تأتي هذه البرامج من F-Droid أو من إصدار هذا التطبيق، ولم يفحصها F-Droid. يتحقق Locus من المجموع الاختباري لصورة Alpine قبل فك ضغطها.</string>
     <string name="workspace_linux_tools_to_add">الأدوات المطلوب إضافتها</string>
     <plurals name="workspace_linux_install_and_tools">
         <item quantity="zero">%1$s و%2$d أداة</item>
@@ -133,21 +161,19 @@
     </plurals>
     <string name="workspace_linux_install_note">يستمر التثبيت إذا غادرت هذه الشاشة، مع إشعار. لا يثبّت Locus نظام Linux من تلقاء نفسه أبدًا.</string>
     <string name="workspace_linux_cancel">إلغاء</string>
-    <string name="workspace_linux_version">الإصدار</string>
     <string name="workspace_linux_alpine_version">Alpine Linux %1$s</string>
-    <string name="workspace_linux_space_used">المساحة المستخدمة</string>
     <string name="workspace_linux_checking">جارٍ التحقق…</string>
-    <string name="workspace_linux_services">الخدمات</string>
-    <string name="workspace_linux_services_none">لا توجد خدمات قيد التشغيل</string>
-    <plurals name="workspace_linux_services_running">
-        <item quantity="zero">%1$d قيد التشغيل</item>
-        <item quantity="one">%1$d قيد التشغيل</item>
-        <item quantity="two">%1$d قيد التشغيل</item>
-        <item quantity="few">%1$d قيد التشغيل</item>
-        <item quantity="many">%1$d قيد التشغيل</item>
-        <item quantity="other">%1$d قيد التشغيل</item>
+    <plurals name="workspace_linux_programs_running">
+        <item quantity="zero">%1$d برنامج قيد التشغيل</item>
+        <item quantity="one">برنامج واحد قيد التشغيل</item>
+        <item quantity="two">برنامجان قيد التشغيل (%1$d)</item>
+        <item quantity="few">%1$d برامج قيد التشغيل</item>
+        <item quantity="many">%1$d برنامجًا قيد التشغيل</item>
+        <item quantity="other">%1$d برنامج قيد التشغيل</item>
     </plurals>
-    <string name="workspace_linux_service_running">الخدمة %1$s، قيد التشغيل</string>
+    <string name="workspace_linux_programs_none">لا توجد برامج قيد التشغيل</string>
+    <string name="workspace_linux_programs_title">البرامج قيد التشغيل</string>
+    <string name="workspace_linux_used">المستخدم: %1$s</string>
     <string name="workspace_linux_service_stop">إيقاف %1$s</string>
     <string name="workspace_linux_add_tools">إضافة أدوات</string>
     <plurals name="workspace_linux_install_tools">
@@ -161,7 +187,6 @@
     <string name="workspace_linux_error_title">لم ينجح ذلك</string>
     <string name="workspace_linux_open_terminal">فتح الطرفية</string>
     <string name="workspace_linux_health">الحالة والتفاصيل</string>
-    <string name="workspace_linux_manage">إدارة</string>
     <string name="workspace_linux_manage_title">إدارة Linux</string>
     <string name="workspace_linux_repair">إصلاح</string>
     <string name="workspace_linux_repair_summary">يعيد كتابة ملفات الشبكة والنظام في Linux ويتحقق من أنه يبدأ. تبقى حزمك وملفاتك.</string>
@@ -173,12 +198,11 @@
     <string name="workspace_linux_remove_title">هل تريد إزالة Linux؟</string>
     <string name="workspace_linux_remove_message">يحذف Linux وكل ما فيه، بما في ذلك مجلد home (\u200e/root و \u200e/home)، ويوقف خدماته وطرفياته. تبقى ملفات مساحة عملك. يمكنك تثبيته من جديد لاحقًا.</string>
     <string name="workspace_linux_kill_message">أوقف Android ما يلي: %1$s (%2$s). %3$s %4$s</string>
-    <string name="workspace_linux_kill_title">أوقفه Android (حد العمليات الفرعية)</string>
+    <string name="workspace_linux_kill_title">أوقف Android برنامجًا في Linux</string>
     <string name="workspace_linux_kill_dismiss">إغلاق</string>
     <string name="workspace_linux_kill_fix">طريقة الإصلاح</string>
     <string name="workspace_linux_package_installed">%1$s، مثبّت</string>
-    <string name="workspace_linux_package_failed">%1$s، %2$s، فشل آخر مرة: %3$s</string>
-    <string name="workspace_linux_package">%1$s، %2$s</string>
+    <string name="workspace_linux_package_failed_note">فشل آخر مرة: %1$s</string>
     <string name="workspace_health_title">حالة Linux</string>
     <string name="workspace_health_check_again">إعادة الفحص</string>
     <string name="workspace_health_unavailable_title">لا يمكن تشغيل Linux على هذا الهاتف</string>
@@ -186,7 +210,7 @@
     <string name="workspace_health_installing_progress">%1$s، %2$s</string>
     <string name="workspace_health_not_installed_title">نظام Linux غير مثبّت</string>
     <string name="workspace_health_install_failed">لم يكتمل آخر تثبيت: %1$s</string>
-    <string name="workspace_health_not_installed_body">ثبّته من بطاقة Linux في مساحة العمل لتشغيل الأوامر والخوادم والطرفية. تظهر حالته هنا بعد إعداده.</string>
+    <string name="workspace_health_not_installed_body">ثبّته من المساحة ← Linux لتشغيل الأوامر والخوادم والطرفية. تظهر حالته هنا بعد إعداده.</string>
     <string name="workspace_health_set_up">إعداد Linux</string>
     <string name="workspace_health_no_answer_title">لم يستجب Linux</string>
     <string name="workspace_health_no_answer_message">لم يكتمل فحص حالته. أعد المحاولة؛ وإذا استمر الفشل، فإن «إصلاح» يعيد كتابة ملفات الشبكة والنظام في Linux ويتحقق من أنه يبدأ، وتبقى حزمك وملفاتك.</string>
@@ -211,7 +235,6 @@
     <string name="workspace_health_level_ok">سليم</string>
     <string name="workspace_health_level_warning">تحذير</string>
     <string name="workspace_health_level_problem">مشكلة</string>
-    <string name="workspace_health_status">الحالة: %1$s</string>
     <plurals name="workspace_health_verdict_passed">
         <item quantity="zero">اجتاز %1$d فحص · تم الفحص %2$s</item>
         <item quantity="one">اجتاز فحص واحد (%1$d) · تم الفحص %2$s</item>
@@ -303,9 +326,7 @@
     </plurals>
     <string name="workspace_packages_search_yours">البحث في الحزم التي ثبّتَّها</string>
     <string name="workspace_packages_filter_yours">المثبّتة من قِبلك (%1$d)</string>
-    <string name="workspace_packages_filter_yours_description">عرض الحزم التي ثبّتَّها، %1$d</string>
     <string name="workspace_packages_filter_all">الكل (%1$d)</string>
-    <string name="workspace_packages_filter_all_description">عرض كل الحزم، بما في ذلك الاعتماديات، %1$d</string>
     <string name="workspace_packages_checking_updates">جارٍ البحث عن تحديثات في مستودعات Alpine…</string>
     <string name="workspace_packages_updates_error_title">تعذّر البحث عن تحديثات</string>
     <string name="workspace_packages_try_again">إعادة المحاولة</string>
@@ -355,8 +376,8 @@
     <string name="workspace_terminal_installing_title">جارٍ تثبيت Linux</string>
     <string name="workspace_terminal_not_installed_title">نظام Linux غير مثبّت</string>
     <string name="workspace_terminal_installing_body">تُفتح الطرفية عند انتهاء التثبيت: %1$s</string>
-    <string name="workspace_terminal_failed_body">لم يكتمل آخر تثبيت: %1$s أعد المحاولة من بطاقة Linux في مساحة العمل.</string>
-    <string name="workspace_terminal_not_installed_body">تشغّل الطرفية shell في نظام Alpine Linux الخاص بتطبيق Locus، ومساحة عملك في \u200e/workspace. ثبّت Linux أولًا من بطاقة Linux في مساحة العمل.</string>
+    <string name="workspace_terminal_failed_body">لم تكتمل آخر عملية تثبيت: %1$s أعد المحاولة من المساحة ← Linux.</string>
+    <string name="workspace_terminal_not_installed_body">تشغّل الطرفية shell في نظام Alpine Linux الخاص بتطبيق Locus، ومساحة عملك في \u200e/workspace. ثبّت Linux أولًا من مساحة العمل.</string>
     <string name="workspace_terminal_see_progress">عرض التقدّم</string>
     <string name="workspace_terminal_set_up">إعداد Linux</string>
     <string name="workspace_terminal_none_title">لا توجد طرفية مفتوحة</string>
