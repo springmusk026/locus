@@ -12,13 +12,17 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinAndroidProjectExtension
 import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
 
 const val COMPILE_SDK = 37
+/** Compose 1.13 is built against Android 37.1. It only adds what the compiler knows; [TARGET_SDK] is what changes behaviour. */
+const val COMPILE_SDK_MINOR = 1
 const val TARGET_SDK = 37
 const val MIN_SDK = 26
 
 /** Shared Android + Kotlin setup. AGP 9 provides Kotlin itself, so no kotlin-android plugin is applied. */
 internal fun Project.configureKotlinAndroid(commonExtension: CommonExtension) {
     commonExtension.apply {
-        compileSdk = COMPILE_SDK
+        compileSdk {
+            version = release(COMPILE_SDK) { minorApiLevel = COMPILE_SDK_MINOR }
+        }
         defaultConfig.minSdk = MIN_SDK
         compileOptions.apply {
             sourceCompatibility = JavaVersion.VERSION_17

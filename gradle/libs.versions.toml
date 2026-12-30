@@ -8,10 +8,11 @@ androidGradlePlugin = "9.5.3"
 androidDesugarJdkLibs = "2.1.5"
 kotlin = "2.4.21"
 ksp = "2.3.14"
-composeBom = "2026.09.00"
-# Material 3 ahead of the BOM (which has 1.4.0): 1.5.0, stable since 2026-11-18, is the first with the Expressive
-# parts as stable API. It asks for Compose 1.12.0, compileSdk 37 and AGP 9.1.0, all met. Compose 1.13 (BOM 2026.12.00)
-# would also need compileSdk 37.1: https://developer.android.com/jetpack/androidx/releases/compose-material3.
+# Compose 1.13.1. It needs compileSdk 37.1 (COMPILE_SDK_MINOR in build-logic) and Kotlin 2.2 or later:
+# https://developer.android.com/jetpack/androidx/releases/compose-ui.
+composeBom = "2026.12.00"
+# Named here as well as in the BOM, so a new BOM can't change the look by itself:
+# https://developer.android.com/jetpack/androidx/releases/compose-material3.
 composeMaterial3 = "1.5.0"
 # Not used directly: androidx.javascriptengine brings Guava into the app. The constraint in
 # app/build.gradle.kts lifts it to a release with GHSA-xxph-c9ww-hj94 (CVE-2026-102554) fixed.
