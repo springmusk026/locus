@@ -95,10 +95,8 @@ internal fun UsageContent(context: Context, model: UsageWidgetModel, open: Inten
     WidgetSurface(state, GlanceModifier.clickable(actionStartActivity(open))) {
         if (plan.note) WidgetText(UsageWords.note(res, model.note), colors.onSurfaceVariant)
         WidgetText(figure, colors.onSurface, figureText, plan.figureLines, FontWeight.Bold)
-        val tokens = model.tokens?.takeIf { plan.tokens }?.let { UsageWords.tokens(res, it) }
-        val requests = model.requests.takeIf { plan.requests && it > 0 }?.let { UsageWords.requests(res, it) }
-        // Tokens and requests, a line each, in one text: Glance allows at most ten children in a column.
-        listOfNotNull(tokens, requests).takeIf { it.isNotEmpty() }?.let { WidgetText(it.joinToString("\n"), colors.onSurfaceVariant, maxLines = it.size) }
+        val today = todayLines(res, model, plan)
+        if (today.isNotEmpty()) WidgetText(today.joinToString("\n"), colors.onSurfaceVariant, maxLines = today.size)
         // The tightest plan or provider limit (docs/design/usage-limits.md).
         limitText?.takeIf { plan.limit }?.let { WidgetText(it, state.words(), maxLines = plan.limitLines) }
         model.task?.takeIf { plan.taskLines > 0 }?.let { task ->
@@ -108,6 +106,12 @@ internal fun UsageContent(context: Context, model: UsageWidgetModel, open: Inten
         if (plan.strip) WeekStrip(res, model, plan.stripHeight.dp)
     }
 }
+
+/** Today's tokens and requests, a line each, for one text: Glance allows at most ten children in a column. */
+private fun todayLines(res: Resources, model: UsageWidgetModel, plan: WidgetLayout.Usage): List<String> = listOfNotNull(
+    model.tokens?.takeIf { plan.tokens }?.let { UsageWords.tokens(res, it) },
+    model.requests.takeIf { plan.requests && it > 0 }?.let { UsageWords.requests(res, it) },
+)
 
 /** The week at the widget's end: its bars, and their total in words. */
 @Composable
