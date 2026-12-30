@@ -72,6 +72,13 @@ internal fun JoinedPartsPreview() = LookSurface {
             JoinedDoor("Workspace", LocusIcons.Folder, "Workspace") {}, JoinedDoor("Activity", LocusIcons.Activity, "Activity") {}, JoinedDoor("Insights", ChatGlyphs.Chart, "Insights") {},
         ),
     )
+    JoinedBar(
+        listOf(
+            JoinedDoor("Memory", LocusIcons.Note, "Memory") {}, JoinedDoor("Skills", LocusIcons.Library, "Skills, 1 needs you", attention = true) {},
+            JoinedDoor("Prompts", LocusIcons.Prompt, "Prompts") {}, JoinedDoor("Connectors", LocusIcons.Plug, "Connectors, 2 need you", attention = true) {},
+        ),
+        selected = 1, label = "Show",
+    )
     JoinedList {
         resultHeader("44 tests passed", "Done in 5m 12s · 3 files changed")
         piece { ListRow("payment.ts", subtitle = "garden-app/src/checkout", onClick = {}, strong = true) }
