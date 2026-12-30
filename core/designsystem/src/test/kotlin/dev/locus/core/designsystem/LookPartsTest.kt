@@ -2,12 +2,26 @@ package dev.locus.core.designsystem
 
 import android.content.ComponentName
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -22,12 +36,13 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollToIndexAction
-import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -37,7 +52,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -209,4 +226,30 @@ class LookPartsTest {
         show { LocusListScreen("Scheduled tasks", onBack = {}, largeTitle = true) { joinedItems((1..40).toList(), key = { it }) { ListRow("Task $it") } } }
         assertTrue(compose.onNode(isHeading()).getUnclippedBoundsInRoot().bottom <= backArrow().bottom)
     }
+
+    /** Dragging [page] up reaches its [last] row: a bar that takes the drag itself would keep it out of sight. */
+    private fun assertDragReaches(last: String, page: @Composable () -> Unit) {
+        show(content = page)
+        compose.onAllNodesWithText(last).assertCountEquals(0)
+        repeat(6) { compose.onRoot().performTouchInput { swipeUp() } }
+        compose.waitForIdle()
+        compose.onNodeWithText(last).assertIsDisplayed()
+    }
+
+    @Test
+    fun `a list page with a large title and no back arrow scrolls`() = assertDragReaches("Row 40") {
+        LocusListScreen("Locus", largeTitle = true) { joinedItems((1..40).toList(), key = { it }) { ListRow("Row $it") } }
+    }
+
+    @Test
+    fun `a page of its own with a large title and no back arrow scrolls`() = assertDragReaches("Row 40") {
+        LocusScreen("Locus", largeTitle = true) { bars -> LazyColumn(contentPadding = bars) { items(40) { ListRow("Row ${it + 1}") } } }
+    }
+
+    @Test
+    fun `a list page with a large title and a back arrow scrolls`() = assertDragReaches("Row 40") {
+        LocusListScreen("Tasks", onBack = {}, largeTitle = true) { joinedItems((1..40).toList(), key = { it }) { ListRow("Row $it") } }
+    }
+
+
 }

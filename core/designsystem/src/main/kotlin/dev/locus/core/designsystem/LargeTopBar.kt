@@ -29,15 +29,15 @@ import androidx.compose.ui.unit.dp
  * [LocusTopBar] with the page's title large under the back arrow ([LocusType.pageTitle]); it folds into the bar as the content
  * scrolls ([scroll]), as Material's large app bar does
  * (https://developer.android.com/develop/ui/compose/components/app-bars, read 2026-12-30). A long title, or a large font, gets
- * the lines it needs. With no [onBack] the large title stands in the bar itself, beside the [actions] (home). [LocusScreen]
- * draws it for `largeTitle = true`.
+ * the lines it needs. With no [onBack] the large title stands in the bar itself, beside the [actions] (home), and nothing
+ * folds. [LocusScreen] draws it for `largeTitle = true`.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun LargeTopBar(
     title: String,
     onBack: (() -> Unit)?,
-    scroll: TopAppBarScrollBehavior,
+    scroll: TopAppBarScrollBehavior?,
     status: (@Composable () -> Unit)?,
     subtitle: String?,
     actions: @Composable RowScope.() -> Unit,
