@@ -1,29 +1,41 @@
 package dev.locus.feature.workspace.linux
 
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import dev.locus.core.data.linux.LinuxPanel
 import dev.locus.core.data.linux.LinuxUpdatePreview
 import dev.locus.core.data.linux.LinuxUpdateReport
 import dev.locus.core.data.linux.ReinstallFailure
 import dev.locus.core.data.linux.ReinstallProblem
-import dev.locus.core.designsystem.Banner
-import dev.locus.core.designsystem.CardGroup
+import dev.locus.core.designsystem.ButtonSpec
 import dev.locus.core.designsystem.ConfirmSheet
-import dev.locus.core.designsystem.GroupDivider
-import dev.locus.core.designsystem.IconTile
-import dev.locus.core.designsystem.Insets
+import dev.locus.core.designsystem.JoinedButtons
+import dev.locus.core.designsystem.JoinedList
+import dev.locus.core.designsystem.JoinedPiece
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.Meter
 import dev.locus.core.designsystem.MeterSize
+import dev.locus.core.designsystem.R as DesignR
+import dev.locus.core.designsystem.RowChevron
+import dev.locus.core.designsystem.ShapedIcon
+import dev.locus.core.designsystem.Spacing
+import dev.locus.core.designsystem.StateHeader
+import dev.locus.core.designsystem.StateSurface
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
 import dev.locus.feature.workspace.R
@@ -34,16 +46,20 @@ import dev.locus.feature.workspace.R
  * anything is downloaded, and afterwards the summary, or what's still to put back with Finish.
  */
 
-/** This build brings Alpine [to]; [from] is installed. */
+/** The newer release this build brings: Alpine [to], while [from] is installed. An offer, opening the sheet that says what stays. */
 @Composable
-internal fun UpdateAvailableBanner(from: String, to: String, onUpdate: () -> Unit) {
-    Banner(
-        stringResource(R.string.workspace_linux_update_available_message, from),
-        Tone.Info,
-        title = stringResource(R.string.workspace_linux_update_available_title, to),
-        actionsBelow = true,
-    ) {
-        TextButton(onClick = onUpdate) { Text(stringResource(R.string.workspace_linux_update_review)) }
+internal fun UpdateOffer(from: String, to: String, onUpdate: () -> Unit, modifier: Modifier = Modifier) {
+    JoinedPiece(0, 1, modifier, color = MaterialTheme.colorScheme.secondaryContainer) {
+        ListRow(
+            stringResource(R.string.workspace_linux_update_available_title, to),
+            subtitle = stringResource(R.string.workspace_linux_update_available_message, from),
+            subtitleMaxLines = MAX_LINES,
+            titleMaxLines = 2,
+            leading = { Icon(LocusIcons.Import, contentDescription = null) },
+            trailing = { RowChevron() },
+            onClick = onUpdate,
+            strong = true,
+        )
     }
 }
 
@@ -81,35 +97,25 @@ private fun PreviewRows(preview: LinuxUpdatePreview) {
         }
         if (preview.agents.isNotEmpty()) add(stringResource(R.string.workspace_linux_update_agents, preview.agents.joinToString(LIST_SEPARATOR)))
     }
-    CardGroup {
-        ListRow(
-            title = stringResource(R.string.workspace_linux_update_kept_title),
-            subtitle = stringResource(R.string.workspace_linux_update_kept),
-            subtitleMaxLines = MAX_LINES,
-            leading = { IconTile(LocusIcons.Folder) },
-        )
-        GroupDivider(inset = Insets.iconRow)
-        ListRow(
-            title = stringResource(R.string.workspace_linux_update_put_back_title),
-            subtitle = if (back.isEmpty()) {
-                stringResource(R.string.workspace_linux_update_nothing_back)
-            } else {
-                (back + stringResource(R.string.workspace_linux_update_network_note)).joinToString("\n")
-            },
-            subtitleMaxLines = MAX_LINES,
-            leading = { IconTile(LocusIcons.Regenerate) },
-        )
-        if (preview.backedUp.isNotEmpty()) {
-            GroupDivider(inset = Insets.iconRow)
-            ListRow(
-                title = stringResource(R.string.workspace_linux_update_backup_title),
-                subtitle = stringResource(R.string.workspace_linux_update_backup, paths(preview.backedUp)),
-                subtitleMaxLines = MAX_LINES,
-                leading = { IconTile(LocusIcons.Restore) },
+    JoinedList {
+        piece { UpdatePart(R.string.workspace_linux_update_kept_title, stringResource(R.string.workspace_linux_update_kept), LocusIcons.Folder) }
+        piece {
+            UpdatePart(
+                R.string.workspace_linux_update_put_back_title,
+                if (back.isEmpty()) stringResource(R.string.workspace_linux_update_nothing_back)
+                else (back + stringResource(R.string.workspace_linux_update_network_note)).joinToString("\n"),
+                LocusIcons.Regenerate,
             )
+        }
+        if (preview.backedUp.isNotEmpty()) {
+            piece { UpdatePart(R.string.workspace_linux_update_backup_title, stringResource(R.string.workspace_linux_update_backup, paths(preview.backedUp)), LocusIcons.Restore) }
         }
     }
 }
+
+@Composable
+private fun UpdatePart(@StringRes title: Int, text: String, icon: ImageVector) =
+    ListRow(stringResource(title), subtitle = text, subtitleMaxLines = MAX_LINES, leading = { ShapedIcon(icon) }, strong = true)
 
 /**
  * After an update or reinstall: what came back, what didn't and why, and where the old settings are
@@ -117,41 +123,54 @@ private fun PreviewRows(preview: LinuxUpdatePreview) {
  * what's left with Finish. [busy] while something runs.
  */
 @Composable
-internal fun UpdateReportBanner(report: LinuxUpdateReport, busy: Boolean, onFinish: () -> Unit, onDismiss: () -> Unit, onTryAgain: () -> Unit = {}) {
-    val lines = buildList {
-        add(stringResource(R.string.workspace_linux_report_kept))
-        if (report.reinstalled.isNotEmpty()) add(stringResource(R.string.workspace_linux_report_back, report.reinstalled.joinToString(LIST_SEPARATOR)))
+internal fun UpdateReport(report: LinuxUpdateReport, busy: Boolean, onFinish: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier, onTryAgain: () -> Unit = {}) {
+    val lines = reportLines(report)
+    val done = report.finished && report.failed.isEmpty()
+    val tone = if (done) Tone.Live else Tone.Caution
+    val dismiss = stringResource(DesignR.string.common_dismiss)
+    val retry = report.finished && report.failedPackages.isNotEmpty()
+    StateSurface(tone, modifier, quietEnd = report.finished && !retry) {
+        StateHeader(reportTitle(report), tone, icon = if (done) LocusIcons.Check else LocusIcons.Alert)
+        lines.forEach { Text(it, Modifier.padding(top = Spacing.md), style = LocusType.rowSupporting) }
+        val top = Modifier.fillMaxWidth().padding(top = Spacing.lg)
+        when {
+            !report.finished -> MainButton(stringResource(R.string.workspace_linux_report_finish), onFinish, top, enabled = !busy)
+            retry -> {
+                val count = report.failedPackages.size
+                val description = pluralStringResource(R.plurals.workspace_linux_report_try_again_description, count, count)
+                JoinedButtons(
+                    ButtonSpec(dismiss, onDismiss, enabled = !busy),
+                    ButtonSpec(stringResource(R.string.workspace_linux_report_try_again), onTryAgain, Modifier.semantics { contentDescription = description }, enabled = !busy),
+                    top,
+                )
+            }
+            else -> TextButton(onClick = onDismiss, Modifier.align(Alignment.CenterHorizontally), enabled = !busy) { Text(dismiss) }
+        }
+    }
+}
+
+/** What an update did, a paragraph each. */
+@Composable
+private fun reportLines(report: LinuxUpdateReport): List<String> {
+    // What didn't come back first: with it, this isn't a success to read past.
+    return buildList {
         if (report.failed.isNotEmpty()) add(stringResource(R.string.workspace_linux_report_failed, report.failed.map { failure(it, report.to) }.joinToString(LIST_SEPARATOR)))
         if (!report.finished && report.pending.isNotEmpty()) add(stringResource(R.string.workspace_linux_report_pending, report.pending.joinToString(LIST_SEPARATOR)))
+        add(stringResource(R.string.workspace_linux_report_kept))
+        if (report.reinstalled.isNotEmpty()) add(stringResource(R.string.workspace_linux_report_back, report.reinstalled.joinToString(LIST_SEPARATOR)))
         if (report.backup != null && report.backedUp.isNotEmpty()) add(stringResource(R.string.workspace_linux_report_backup, paths(report.backedUp), report.backup.orEmpty()))
     }
-    Banner(
-        lines.joinToString("\n"),
-        if (report.finished && report.failed.isEmpty()) Tone.Live else Tone.Caution,
-        title = reportTitle(report),
-        actionsBelow = true,
-        onDismiss = onDismiss.takeIf { report.finished && !busy },
-        actions = when {
-            !report.finished -> ({ TextButton(onClick = onFinish, enabled = !busy) { Text(stringResource(R.string.workspace_linux_report_finish)) } })
-            report.failedPackages.isNotEmpty() -> ({ TryAgainButton(report.failedPackages.size, busy, onTryAgain) })
-            else -> null
-        },
-    )
 }
 
 @Composable
-private fun reportTitle(report: LinuxUpdateReport): String = when {
-    !report.finished -> stringResource(R.string.workspace_linux_report_pending_title)
-    report.isUpdate -> stringResource(R.string.workspace_linux_report_updated_title, report.to)
-    else -> stringResource(R.string.workspace_linux_report_reinstalled_title)
-}
-
-/** Installs the failed packages again; TalkBack says how many. */
-@Composable
-private fun TryAgainButton(count: Int, busy: Boolean, onClick: () -> Unit) {
-    val description = pluralStringResource(R.plurals.workspace_linux_report_try_again_description, count, count)
-    TextButton(onClick = onClick, enabled = !busy, modifier = Modifier.semantics { contentDescription = description }) {
-        Text(stringResource(R.string.workspace_linux_report_try_again))
+private fun reportTitle(report: LinuxUpdateReport): String {
+    val lost = report.failed.size
+    return when {
+        !report.finished -> stringResource(R.string.workspace_linux_report_pending_title)
+        report.isUpdate && lost > 0 -> pluralStringResource(R.plurals.workspace_linux_report_updated_missing, lost, lost, report.to)
+        report.isUpdate -> stringResource(R.string.workspace_linux_report_updated_title, report.to)
+        lost > 0 -> pluralStringResource(R.plurals.workspace_linux_report_reinstalled_missing, lost, lost)
+        else -> stringResource(R.string.workspace_linux_report_reinstalled_title)
     }
 }
 
@@ -171,11 +190,3 @@ private fun paths(folders: List<String>) = folders.joinToString(LIST_SEPARATOR) 
 private const val LIST_SEPARATOR = ", "
 // Room for the text at the largest font size; a long package list still ends in an ellipsis.
 private const val MAX_LINES = 12
-
-/** Above the card's facts: the last update's report, and the newer release this build brings once that's done. */
-@Composable
-internal fun UpdateNotices(panel: LinuxPanel.Installed, report: LinuxUpdateReport?, control: LinuxUpdateControl) {
-    report?.let { UpdateReportBanner(it, busy = false, onFinish = control::finish, onDismiss = control::dismiss, onTryAgain = control::tryAgain) }
-    val to = panel.updateTo
-    if (to != null && report?.finished != false) UpdateAvailableBanner(panel.version, to, onUpdate = { control.ask(update = true) })
-}

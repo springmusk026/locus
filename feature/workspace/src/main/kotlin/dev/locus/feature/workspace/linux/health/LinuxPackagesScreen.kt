@@ -1,18 +1,7 @@
 package dev.locus.feature.workspace.linux.health
 
-import androidx.compose.ui.platform.LocalResources
-import dev.locus.core.designsystem.LocusScreen
-import dev.locus.core.designsystem.SheetFor
-import dev.locus.core.designsystem.asString
-import dev.locus.core.designsystem.AmountRow
-import androidx.compose.foundation.lazy.itemsIndexed
-import dev.locus.core.designsystem.cardSegment
-import dev.locus.core.designsystem.SideOrBelow
-import dev.locus.core.designsystem.SearchField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,13 +9,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,33 +22,40 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.locus.core.designsystem.Banner
-import dev.locus.core.designsystem.ChipVariant
+import dev.locus.core.designsystem.AmountRow
+import dev.locus.core.designsystem.ChoiceRow
 import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.EmptyState
 import dev.locus.core.designsystem.ErrorState
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.InlineSpinner
-import dev.locus.core.designsystem.KeyValueRow
+import dev.locus.core.designsystem.JoinedPiece
 import dev.locus.core.designsystem.LinuxConsentSheet
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LoadingState
 import dev.locus.core.designsystem.Locus
-import dev.locus.core.designsystem.LocusCard
-import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusIcons
+import dev.locus.core.designsystem.LocusScreen
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.MainButton
+import dev.locus.core.designsystem.SearchField
+import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
+import dev.locus.core.designsystem.StateHeader
+import dev.locus.core.designsystem.StateSurface
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
+import dev.locus.core.designsystem.asString
+import dev.locus.core.designsystem.codeSpans
 import dev.locus.core.linux.LinuxHealth
 import dev.locus.core.linux.LinuxInventory
 import dev.locus.core.linux.LinuxStatus
@@ -99,6 +91,7 @@ fun LinuxPackagesRoute(
     LocusScreen(
         stringResource(R.string.workspace_packages_title),
         onBack = onBack,
+        largeTitle = true,
         subtitle = pkgs?.let { pluralStringResource(R.plurals.workspace_packages_subtitle, state.userCount, state.userCount, it.size) },
     ) { padding ->
         val body = Modifier.padding(padding)
@@ -109,7 +102,7 @@ fun LinuxPackagesRoute(
                 modifier = body,
                 icon = LocusIcons.Terminal,
                 action = if (state.status is LinuxStatus.Unavailable) null else {
-                    { Button(onClick = onSetUpLinux, modifier = Modifier.heightIn(min = Sizes.touchTarget)) { Text(stringResource(R.string.workspace_packages_set_up)) } }
+                    { MainButton(stringResource(R.string.workspace_packages_set_up), onSetUpLinux) }
                 },
             )
             pkgs == null && state.error != null -> ErrorState(stringResource(R.string.workspace_packages_error_title), state.error?.asString().orEmpty(), onRetry = viewModel::load, modifier = body, retrying = state.loading)
@@ -121,12 +114,14 @@ fun LinuxPackagesRoute(
                 item(key = "controls", contentType = "controls") {
                     Controls(state, viewModel::setQuery, viewModel::showAll)
                 }
-                if (state.missing.packages.isNotEmpty()) {
+                // A search is about finding one: what's missing and the updates come back when it's cleared.
+                val searching = state.query.isNotBlank()
+                if (state.missing.packages.isNotEmpty() && !searching) {
                     item(key = "missing", contentType = "missing") {
                         MissingPackagesSection(state.missing, viewModel::reinstall, viewModel::reinstallAll, Modifier.padding(bottom = Spacing.sm))
                     }
                 }
-                item(key = "updates", contentType = "updates") {
+                if (!searching) item(key = "updates", contentType = "updates") {
                     Updates(state, viewModel::checkUpgrades, onOpenTerminal, Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm))
                 }
                 if (state.shown.isEmpty()) {
@@ -143,18 +138,17 @@ fun LinuxPackagesRoute(
                         }
                     }
                 } else {
-                    val count = state.shown.size
                     itemsIndexed(state.shown, key = { _, p -> p.name }, contentType = { _, _ -> "package" }) { i, p ->
-                        // One card, drawn a row at a time so the list stays lazy.
-                        PackageRow(
-                            p,
-                            modifier = Modifier.padding(horizontal = Spacing.lg).cardSegment(i, count),
-                            expanded = expanded == p.name,
-                            removing = state.uninstalling == p.name,
-                            removeEnabled = !state.apkBusy,
-                            onToggle = { expanded = if (expanded == p.name) null else p.name },
-                            onRemove = { confirmRemove = p.name },
-                        )
+                        JoinedPiece(i, state.shown.size, Modifier.padding(horizontal = Spacing.lg)) {
+                            PackageRow(
+                                p,
+                                expanded = expanded == p.name,
+                                removing = state.uninstalling == p.name,
+                                removeEnabled = !state.apkBusy,
+                                onToggle = { expanded = if (expanded == p.name) null else p.name },
+                                onRemove = { confirmRemove = p.name },
+                            )
+                        }
                     }
                 }
             }
@@ -178,7 +172,6 @@ fun LinuxPackagesRoute(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Controls(state: LinuxPackagesUiState, onQuery: (String) -> Unit, onAll: (Boolean) -> Unit) {
     val total = state.packages?.size ?: 0
@@ -188,22 +181,11 @@ private fun Controls(state: LinuxPackagesUiState, onQuery: (String) -> Unit, onA
             onQueryChange = onQuery,
             placeholder = if (state.all) pluralStringResource(R.plurals.workspace_packages_search_all, total, total) else stringResource(R.string.workspace_packages_search_yours),
         )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            LocusChip(
-                stringResource(R.string.workspace_packages_filter_yours, state.userCount),
-                variant = ChipVariant.Filter,
-                selected = !state.all,
-                onClick = { onAll(false) },
-                contentDescription = stringResource(R.string.workspace_packages_filter_yours_description, state.userCount),
-            )
-            LocusChip(
-                stringResource(R.string.workspace_packages_filter_all, total),
-                variant = ChipVariant.Filter,
-                selected = state.all,
-                onClick = { onAll(true) },
-                contentDescription = stringResource(R.string.workspace_packages_filter_all_description, total),
-            )
-        }
+        ChoiceRow(
+            stringResource(R.string.workspace_packages_title),
+            listOf(stringResource(R.string.workspace_packages_filter_yours, state.userCount), stringResource(R.string.workspace_packages_filter_all, total)),
+            if (state.all) 1 else 0, { onAll(it == 1) },
+        )
     }
 }
 
@@ -215,24 +197,26 @@ private fun Updates(state: LinuxPackagesUiState, onCheck: () -> Unit, onOpenTerm
             InlineSpinner(contentDescription = null)
             SupportingText(stringResource(R.string.workspace_packages_checking_updates))
         }
-        state.upgradesError != null -> Banner(state.upgradesError.asString(), Tone.Caution, modifier, title = stringResource(R.string.workspace_packages_updates_error_title), actionsBelow = true) {
-            TextButton(onClick = onCheck, enabled = !state.apkBusy) { Text(stringResource(R.string.workspace_packages_try_again)) }
+        state.upgradesError != null -> StateSurface(Tone.Caution, modifier) {
+            StateHeader(stringResource(R.string.workspace_packages_updates_error_title), Tone.Caution, icon = LocusIcons.Alert)
+            Text(state.upgradesError.asString(), Modifier.padding(top = Spacing.md), style = LocusType.rowSupporting)
+            MainButton(stringResource(R.string.workspace_packages_try_again), onCheck, Modifier.fillMaxWidth().padding(top = Spacing.lg), enabled = !state.apkBusy)
         }
-        // The button goes under the note when beside it the note would be a one-word column.
-        upgrades == null -> SideOrBelow(modifier.fillMaxWidth(), main = {
-            SupportingText(stringResource(R.string.workspace_packages_updates_note))
-        }) {
-            OutlinedButton(onClick = onCheck, enabled = !state.apkBusy, modifier = Modifier.heightIn(min = Sizes.touchTarget)) { Text(stringResource(R.string.workspace_packages_check_updates)) }
+        upgrades == null -> JoinedPiece(0, 1, modifier, color = MaterialTheme.colorScheme.secondaryContainer) {
+            ListRow(
+                stringResource(R.string.workspace_packages_check_updates), subtitle = stringResource(R.string.workspace_packages_updates_note), subtitleMaxLines = 6, titleMaxLines = 2,
+                leading = { Icon(LocusIcons.Regenerate, contentDescription = null) }, onClick = onCheck, enabled = !state.apkBusy, strong = true,
+            )
         }
         upgrades.isEmpty() -> SupportingText(stringResource(R.string.workspace_packages_up_to_date), modifier)
-        else -> LocusCard(modifier) {
-            Text(pluralStringResource(R.plurals.workspace_packages_updates_available, upgrades.size, upgrades.size), style = LocusType.cardTitle)
+        else -> StateSurface(Tone.Brand, modifier) {
+            Text(pluralStringResource(R.plurals.workspace_packages_updates_available, upgrades.size, upgrades.size), Modifier.semantics { heading() }, style = LocusType.screenTitle)
             Column(Modifier.padding(vertical = Spacing.xs)) {
                 upgrades.take(MAX_UPGRADES).forEach { AmountRow(it.name, "${it.installed} → ${it.available}", monoLabel = true) }
                 if (upgrades.size > MAX_UPGRADES) SupportingText(pluralStringResource(R.plurals.workspace_packages_updates_more, upgrades.size - MAX_UPGRADES, upgrades.size - MAX_UPGRADES))
             }
-            SupportingText(stringResource(R.string.workspace_packages_updates_install))
-            OutlinedButton(onClick = onOpenTerminal, modifier = Modifier.padding(top = Spacing.sm).heightIn(min = Sizes.touchTarget)) { Text(stringResource(R.string.workspace_packages_open_terminal)) }
+            SupportingText(codeSpans(stringResource(R.string.workspace_packages_updates_install)))
+            MainButton(stringResource(R.string.workspace_packages_open_terminal), onOpenTerminal, Modifier.fillMaxWidth().padding(top = Spacing.lg), icon = LocusIcons.Terminal)
         }
     }
 }
@@ -245,14 +229,14 @@ private fun PackageRow(
     removeEnabled: Boolean,
     onToggle: () -> Unit,
     onRemove: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val size = LinuxHealth.bytesText(p.installedBytes).asString().takeIf { p.installedBytes > 0 }
     val rowState = stringResource(if (expanded) R.string.workspace_packages_expanded else R.string.workspace_packages_collapsed)
     ListRow(
         title = p.name,
         subtitle = listOfNotNull(p.version, size).joinToString(" · "),
-        modifier = modifier.semantics { stateDescription = rowState },
+        modifier = Modifier.semantics { stateDescription = rowState },
+        strong = true,
         onClick = onToggle,
         trailing = { Icon(if (expanded) LocusIcons.Expand else LocusIcons.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
         meta = if (!expanded) null else {

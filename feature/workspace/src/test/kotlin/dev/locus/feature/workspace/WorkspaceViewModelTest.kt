@@ -88,6 +88,53 @@ class WorkspaceViewModelTest {
     }
 
     @Test
+    fun `emptying the trash deletes everything in it and says how many`() = runTest {
+        try {
+            val g = TestGraph(backgroundScope, dispatcher = StandardTestDispatcher(testScheduler))
+            listOf("a.txt", "b.txt", "keep.txt").forEach { g.workspace.resolve(it).apply { parentFile?.mkdirs() }.writeText(it) }
+            val vm = host.add(WorkspaceViewModel(g.workspaceRepository, g.workspace, g.io))
+            vm.delete("a.txt")
+            vm.uiState.first { it.undoTrashId != null }
+            vm.messageShown()
+            vm.delete("b.txt")
+            vm.uiState.first { it.undoTrashId != null }
+            assertEquals(2, g.workspaceRepository.trash().size)
+
+            vm.emptyTrash()
+            vm.uiState.first { it.message == UiText.Plural(R.plurals.workspace_trash_emptied, 2) }
+            assertTrue(g.workspaceRepository.trash().isEmpty())
+            assertTrue(g.workspace.resolve("keep.txt").exists(), "files outside the trash stay")
+        } finally {
+            host.clear()
+        }
+    }
+
+    @Test
+    fun `emptying the trash says what couldn't be deleted, and keeps showing it`() = runTest {
+        val g = TestGraph(backgroundScope, dispatcher = StandardTestDispatcher(testScheduler))
+        var stuck: java.io.File? = null
+        try {
+            listOf("a.txt", "b.txt").forEach { g.workspace.resolve(it).apply { parentFile?.mkdirs() }.writeText(it) }
+            val vm = host.add(WorkspaceViewModel(g.workspaceRepository, g.workspace, g.io))
+            for (name in listOf("a.txt", "b.txt")) {
+                vm.delete(name)
+                vm.uiState.first { it.undoTrashId != null }
+                vm.messageShown()
+            }
+            val kept = g.workspaceRepository.trash().first { it.originalPath == "b.txt" }
+            stuck = java.io.File(g.workspace.trashFolder, kept.id).also { assertTrue(it.setWritable(false)) }
+
+            vm.emptyTrash()
+            val after = vm.uiState.first { it.message != null }
+            assertEquals(UiText.Plural(R.plurals.workspace_trash_left, 1, 1, 1), after.message)
+            assertEquals(listOf(kept.id), vm.uiState.first { it.trash.size == 1 }.trash.map { it.id })
+        } finally {
+            stuck?.setWritable(true)
+            host.clear()
+        }
+    }
+
+    @Test
     fun `a delete can be undone from its message`() = runTest {
         try {
             // The repository's file work runs on the test dispatcher, so waiting on uiState is enough.

@@ -1,12 +1,10 @@
 package dev.locus.feature.analytics.limits
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -14,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -21,20 +20,24 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.locus.core.data.usage.AgentLimitsRow
 import dev.locus.core.data.usage.LimitHeadline
 import dev.locus.core.data.usage.ProviderLimitsRow
+import dev.locus.core.data.usage.UsageLimitsReport
 import dev.locus.core.designsystem.EmptyState
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.InlineSpinner
 import dev.locus.core.designsystem.LoadingState
-import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusListScreen
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
+import dev.locus.core.designsystem.SettingsLink
 import dev.locus.core.designsystem.Spacing
-import dev.locus.core.designsystem.SupportingText
+import dev.locus.core.designsystem.StateHeader
+import dev.locus.core.designsystem.StateSurface
 import dev.locus.core.designsystem.Tone
-import dev.locus.core.designsystem.onContainer
+import dev.locus.core.llm.ChatGptErrors
+import dev.locus.core.model.SettingsDestination
 import dev.locus.feature.analytics.R
 
 /**
@@ -71,50 +74,57 @@ internal fun UsageLimitsScreen(
     LocusListScreen(
         stringResource(R.string.limits_title),
         onBack = onBack,
-        subtitle = stringResource(R.string.limits_subtitle),
+        largeTitle = true,
         actions = { RefreshAction(state.refreshing, enabled = state.report != null, onRefresh) },
     ) {
         val report = state.report
         when {
             report == null -> item(key = "loading") { LoadingState(Modifier.fillParentMaxHeight(LOADING_HEIGHT)) }
-            report.providers.isEmpty() && report.agents.isEmpty() -> item(key = "empty") {
-                EmptyState(stringResource(R.string.limits_empty_title), stringResource(R.string.limits_empty_body), Modifier.fillParentMaxHeight(LOADING_HEIGHT), icon = LocusIcons.Gauge)
+            report.isEmpty -> item(key = "empty") {
+                EmptyState(stringResource(R.string.limits_empty_title), stringResource(R.string.limits_empty_body), Modifier.fillParentMaxHeight(LOADING_HEIGHT), icon = LocusIcons.Gauge) { SettingsLink(SettingsDestination.Models) }
             }
             else -> content(state, providerName, firstProvider, firstAgent, agentHost)
         }
         item(key = "insights") {
-            TextButton(onClick = onOpenInsights, modifier = Modifier.padding(top = Spacing.lg)) { Text(stringResource(R.string.limits_open_insights)) }
+            MainButton(stringResource(R.string.limits_open_insights), onOpenInsights, Modifier.fillMaxWidth().padding(top = Spacing.md), tonal = true)
         }
+        if (report != null && !report.isEmpty) item(key = "note") { SectionNote(stringResource(R.string.limits_note), Modifier.padding(top = Spacing.lg)) }
     }
 }
 
 private const val LOADING_HEIGHT = 0.7f
+
+private val UsageLimitsReport.isEmpty: Boolean get() = providers.isEmpty() && agents.isEmpty()
 
 private fun LazyListScope.content(state: UsageLimitsUiState, providerName: (String) -> String, firstProvider: String?, firstAgent: String?, agentHost: String?) {
     val report = state.report ?: return
     // The chat's own; none when the page has nothing for it (a model on this phone).
     val (chatProviders, providers) = report.providers.partition { it.providerId == firstProvider }
     val (chatAgents, agents) = report.agents.partition { it.agentId == firstAgent }
-    state.headline?.let { h -> item(key = "headline") { HeadlineCard(h, state.now, providerName) } }
+    val top = state.headline
+    // The plan whose limit the top card is about: its link is the card's button, so it isn't on the plan's own card too.
+    val plan = report.providers.firstOrNull { it.plan && it.hit != null && top is LimitHeadline.Reached && it.name == top.name }
+    if (top != null) item(key = "headline") { HeadlineCard(top, state.now, providerName, plan = plan != null) }
+    val providerCard: @Composable (ProviderLimitsRow) -> Unit = {
+        ProviderLimitsCard(it, report.pricesOn, state.now, providerName(it.name), Modifier.padding(bottom = Spacing.md), linked = it === plan)
+    }
     if (chatProviders.isNotEmpty() || chatAgents.isNotEmpty()) {
-        item(key = "chat-label") { SectionLabel(stringResource(R.string.limits_section_chat)) }
-        providerCards(chatProviders, report.pricesOn, state.now, providerName)
+        item(key = "chat-label") { SectionLabel(stringResource(R.string.limits_section_chat), large = true) }
+        providerCards(chatProviders, providerCard)
         agentCards(chatAgents, state.now, agentHost)
     }
     if (providers.isNotEmpty()) {
-        item(key = "providers-label") { SectionLabel(stringResource(R.string.limits_section_providers)) }
-        item(key = "providers-note") { SectionNote(stringResource(R.string.limits_providers_note)) }
-        providerCards(providers, report.pricesOn, state.now, providerName)
+        item(key = "providers-label") { SectionLabel(stringResource(R.string.limits_section_providers), large = true) }
+        providerCards(providers, providerCard)
     }
     if (agents.isNotEmpty()) {
-        item(key = "agents-label") { SectionLabel(stringResource(R.string.limits_section_agents)) }
-        item(key = "agents-note") { SectionNote(stringResource(R.string.limits_agents_note)) }
+        item(key = "agents-label") { SectionLabel(stringResource(R.string.limits_section_agents), large = true) }
         agentCards(agents, state.now)
     }
 }
 
-private fun LazyListScope.providerCards(rows: List<ProviderLimitsRow>, pricesOn: Boolean, now: Long, providerName: (String) -> String) =
-    items(rows, key = { "p-" + it.providerId }) { row -> ProviderLimitsCard(row, pricesOn, now, providerName(row.name), Modifier.padding(bottom = Spacing.md)) }
+private fun LazyListScope.providerCards(rows: List<ProviderLimitsRow>, card: @Composable (ProviderLimitsRow) -> Unit) =
+    items(rows, key = { "p-" + it.providerId }) { card(it) }
 
 private fun LazyListScope.agentCards(rows: List<AgentLimitsRow>, now: Long, host: String? = null) =
     items(rows, key = { "a-" + it.agentId }) { row -> AgentLimitsCard(row, now, Modifier.padding(bottom = Spacing.md), host) }
@@ -129,22 +139,23 @@ private fun RefreshAction(refreshing: Boolean, enabled: Boolean, onRefresh: () -
     }
 }
 
-/** The limit closest to stopping work, on top. */
+/**
+ * The limit closest to stopping work, on top: whose it is and how it stands, filled only once it's near or reached. A
+ * reached one ends in what the person can do: see the ChatGPT [plan]'s usage, or go to Models for another provider.
+ */
 @Composable
-private fun HeadlineCard(h: LimitHeadline, now: Long, providerName: (String) -> String) {
+private fun HeadlineCard(h: LimitHeadline, now: Long, providerName: (String) -> String, plan: Boolean) {
     val context = LocalContext.current
+    val uri = LocalUriHandler.current
     val tone = LimitWords.headlineTone(h)
     val named = LimitWords.named(h, providerName)
-    LocusCard(Modifier.padding(top = Spacing.sm).semantics(mergeDescendants = true) {}) {
-        Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            SupportingText(stringResource(R.string.limits_headline_label), style = LocusType.label)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    LimitWords.headline(context, named, now),
-                    style = LocusType.rowTitle,
-                    color = if (tone == Tone.Neutral) MaterialTheme.colorScheme.onSurface else tone.onContainer(),
-                )
-            }
+    val toModels = tone == Tone.Critical && !plan && h !is LimitHeadline.Window
+    StateSurface(tone, quietEnd = toModels) {
+        Column(Modifier.semantics(mergeDescendants = true) {}) {
+            StateHeader(named.name, tone, label = HeadlineWords.label(context, h), icon = LocusIcons.Gauge)
+            HeadlineWords.line(context, named, now)?.let { Text(it, Modifier.padding(top = Spacing.md), style = LocusType.rowTitle) }
         }
+        if (plan) MainButton(stringResource(R.string.limits_plan_open), { uri.openUri(ChatGptErrors.USAGE_URL) }, Modifier.fillMaxWidth().padding(top = Spacing.lg), icon = LocusIcons.OpenExternal)
+        if (toModels) SettingsLink(SettingsDestination.Models, Modifier.align(Alignment.CenterHorizontally))
     }
 }

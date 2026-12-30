@@ -29,10 +29,12 @@
     <string name="browser_control_user_title">由你控制</string>
     <string name="browser_control_user_waiting">Locus 正在等你。在你交还之前，它看不到此页面的任何内容，也看不到你输入的内容。</string>
     <string name="browser_control_user_paused">Locus 已在此页面暂停。在你交还之前，它看不到页面内容，也看不到你输入的内容。</string>
-    <string name="browser_control_user_hand_back">交还</string>
+    <string name="browser_control_user_hand_back">交还给 Locus</string>
     <string name="browser_control_agent_title">Locus 正在浏览</string>
-    <string name="browser_control_agent_message">接管后可自行滚动、输入或登录。Locus 会等到你交还为止。</string>
+    <string name="browser_control_agent_message">接管后可输入或登录。</string>
     <string name="browser_control_agent_take_over">接管</string>
+    <string name="browser_security_secure">安全连接</string>
+    <string name="browser_security_not_secure">不安全：同一网络中的其他人可能会读取你在此发送的内容。</string>
     <string name="browser_handback_title">交还给 Locus？</string>
     <string name="browser_handback_message">Locus 将从此页面继续。你在页面中输入的内容不会让它看到。</string>
     <string name="browser_handback_confirm">交还</string>
