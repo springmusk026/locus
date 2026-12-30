@@ -8,7 +8,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -16,10 +15,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.locus.core.designsystem.ChoiceRow
 import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.ChipFlow
 import dev.locus.core.designsystem.LocusScreen
-import dev.locus.core.designsystem.Segmented
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.InlineSpinner
 import dev.locus.core.designsystem.ListRow
@@ -62,13 +61,12 @@ internal fun OnDeviceSearch(
                 SearchField(state.query, onQueryChange = onQuery, placeholder = stringResource(R.string.settings_ondevice_search_placeholder), requestFocus = state.results is SearchResults.Idle, onSearch = onSearch)
             }
             item {
-                // One choice of two: the segmented control, not filter chips.
-                Segmented(
-                    options = HfHub.Sort.entries.map { stringResource(it.labelRes) },
+                ChoiceRow(
+                    label = stringResource(R.string.settings_ondevice_search_order),
+                    choices = HfHub.Sort.entries.map { stringResource(it.labelRes) },
                     selected = state.sort.ordinal,
                     onSelect = { onSort(HfHub.Sort.entries[it]) },
-                    modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm),
-                    compact = true,
+                    modifier = Modifier.padding(top = Spacing.md),
                 )
             }
             item {

@@ -1336,6 +1336,7 @@
 
     <!-- Settings → Models and network → On-device models → Search -->
     <string name="settings_ondevice_search_title">Search Hugging Face</string>
+    <string name="settings_ondevice_search_order">Sort by</string>
     <string name="settings_ondevice_search_placeholder">Model name, e.g. qwen 2b</string>
     <string name="settings_ondevice_search_note">Only models with files Locus can run are listed. Open one to pick a size. Searching sends only your words to huggingface.co.</string>
     <string name="settings_ondevice_search_searching">Searching for \"%1$s\"</string>

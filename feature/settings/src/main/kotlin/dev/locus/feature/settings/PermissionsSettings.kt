@@ -124,7 +124,7 @@ private fun RememberedCard(rules: List<RememberedApproval>, onRevoke: (String) -
                 ListRow(
                     title = rememberedTitle(LocalResources.current, rule),
                     subtitle = rememberedSubtitle(LocalResources.current, rule, System.currentTimeMillis()),
-                    titleMaxLines = 2,
+                    titleMaxLines = 3,
                     leading = { ShapedIcon(icon) },
                     trailing = {
                         TextButton(onClick = {
@@ -292,6 +292,8 @@ private fun PermissionGroup(accent: Accent, tools: List<ToolRow>, onSetPolicy: (
             title = stringResource(groupTitle(accent)),
             modifier = Modifier.settingAnchor(Setting.tools(accent)),
             subtitle = policySummary(tools.size, counts),
+            titleMaxLines = 2,
+            subtitleMaxLines = 2,
             onClick = { expanded = !expanded },
             leading = { ShapedIcon(accentFor(tools.first().name).second) },
             trailing = {

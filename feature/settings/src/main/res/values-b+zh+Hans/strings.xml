@@ -1286,6 +1286,7 @@
 
     <!-- Settings → Models → On-device models → Search -->
     <string name="settings_ondevice_search_title">在 Hugging Face 搜索</string>
+    <string name="settings_ondevice_search_order">排序方式</string>
     <string name="settings_ondevice_search_placeholder">模型名称，例如 qwen 2b</string>
     <string name="settings_ondevice_search_note">只列出带有 Locus 可运行文件的模型。打开其中一个可选择大小。搜索时只会把你输入的词发送到 huggingface.co。</string>
     <string name="settings_ondevice_search_searching">正在搜索“%1$s”</string>
