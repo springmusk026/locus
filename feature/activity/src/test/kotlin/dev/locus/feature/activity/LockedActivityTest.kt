@@ -3,6 +3,7 @@ package dev.locus.feature.activity
 import dev.locus.core.data.lock.AppLock
 import dev.locus.core.data.repository.ActivityRepository
 import dev.locus.core.data.repository.AuditCounts
+import dev.locus.core.database.AuditDao
 import dev.locus.core.database.AuditEntity
 import dev.locus.core.database.ConversationEntity
 import dev.locus.core.designsystem.UiText
@@ -14,12 +15,11 @@ import dev.locus.core.model.AuditEntry
 import dev.locus.core.model.LockSession
 import dev.locus.core.testing.MainDispatcherRule
 import dev.locus.core.testing.TestGraph
-import kotlin.test.assertEquals
-import kotlin.test.assertNull
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Rule
@@ -27,6 +27,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 /** Activity leaves out what a hidden locked chat did (docs/design/app-lock.md). */
 @RunWith(RobolectricTestRunner::class)
@@ -52,6 +54,35 @@ class LockedActivityTest {
     @Test
     fun `nothing is left out when no chat is locked`() {
         assertEquals(entries, visibleEntries(entries, AppLockStatus(available = true)) { parents[it] })
+    }
+
+    /** However many chats are locked, the counts are read at most once each: all time's and today's. */
+    @Test
+    fun `counting without the locked chats takes one query, not one for each`() {
+        val scope = CoroutineScope(SupervisorJob())
+        try {
+            val locked = (1..5).map { "locked-$it" }
+            val g = TestGraph(scope, AppSettings(appLock = AppLockSettings(lockedChats = locked.toSet())))
+            val now = System.currentTimeMillis()
+            runBlocking {
+                (locked + "groceries").forEach { chat ->
+                    g.database.conversationDao.upsert(ConversationEntity(chat, chat, "", "", now, now))
+                    g.database.auditDao.insert(AuditEntity("a-$chat", chat, "call-$chat", "read_file", "{}", ApprovalDecision.AUTO_ALLOWED.name, "", false, now, now))
+                }
+            }
+            val queries = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+            val counted = object : AuditDao by g.database.auditDao {
+                override fun observeCounts(since: Long, conversationId: String?) = g.database.auditDao.observeCounts(since, conversationId).onStart { queries += "$since $conversationId" }
+                override fun observeCountsByChat(since: Long) = g.database.auditDao.observeCountsByChat(since).onStart { queries += "$since by chat" }
+            }
+            val lock = AppLock.forTest(g.settingsRepository, { true }, scope)
+            val vm = main.own(ActivityViewModel(ActivityRepository(counted, g.secrets), g.conversations, g.settingsRepository, lock))
+            val state = runBlocking { withTimeout(10_000) { vm.uiState.first { !it.loading && it.days.isNotEmpty() } } }
+            assertEquals(AuditCounts(1, 0), state.today)
+            assertEquals(2, queries.count { "locked-" in it || "by chat" in it }, "$queries")
+        } finally {
+            scope.cancel()
+        }
     }
 
     /**

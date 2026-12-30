@@ -46,9 +46,11 @@ fun ActivityRoute(
     conversationId: String? = null,
     /** Opened from a task receipt: just that task's matching entries, until the user widens it. */
     task: dev.locus.core.model.TaskActivityFilter? = null,
+    /** Opened on what failed in this time (Insights' "See what failed"); the filters show it and can widen it. */
+    failedIn: TimeRange? = null,
     viewModel: ActivityViewModel = hiltViewModel(),
 ) {
-    remember(viewModel) { viewModel.start(conversationId, task); true }
+    remember(viewModel) { viewModel.start(conversationId, task, failedIn); true }
     val live by viewModel.uiState.collectAsStateWithLifecycle()
     var detail by remember { mutableStateOf<Pair<AuditEntry, Run>?>(null) }
     // Runs whose whole timeline is showing, past the first [RUN_PREVIEW] calls.

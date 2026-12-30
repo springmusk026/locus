@@ -1,5 +1,6 @@
 package dev.locus.core.testing
 
+import dev.locus.core.database.AuditChatCountRow
 import dev.locus.core.database.AuditCountRow
 import dev.locus.core.database.FileChangeDao
 import dev.locus.core.database.FileChangeEntity
@@ -580,8 +581,12 @@ class FakeDatabase : LocusDaos {
         override fun observeToolNames() = select { t -> t.audit.map { it.toolName }.distinct() }
         override fun observeCounts(since: Long, conversationId: String?) = select { t ->
             val rows = t.audit.filter { it.startedAt >= since && (conversationId == null || it.conversationId == conversationId) }
-            AuditCountRow(rows.size, rows.count { it.isError && it.decision !in setOf("USER_DENIED", "POLICY_DENIED", "REVIEWER_DENIED") })
+            AuditCountRow(rows.size, rows.count(::failed))
         }
+        override fun observeCountsByChat(since: Long) = select { t ->
+            t.audit.filter { it.startedAt >= since }.groupBy { it.conversationId }.map { (chat, rows) -> AuditChatCountRow(chat, rows.size, rows.count(::failed)) }
+        }
+        private fun failed(call: AuditEntity) = call.isError && call.decision !in setOf("USER_DENIED", "POLICY_DENIED", "REVIEWER_DENIED")
     }
 
     override val scheduledTaskDao: ScheduledTaskDao = object : ScheduledTaskDao {

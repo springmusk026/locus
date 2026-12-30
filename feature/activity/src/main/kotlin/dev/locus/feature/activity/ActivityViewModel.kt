@@ -113,12 +113,13 @@ class ActivityViewModel @Inject constructor(
 
     private data class Scope(val conversationId: String?, val here: Boolean)
 
-    /** Sets the chat this screen opened on (from the route); later calls are ignored. */
-    fun start(conversationId: String?, task: dev.locus.core.model.TaskActivityFilter? = null) {
+    /** Sets the chat this screen opened on (from the route), or what failed in [failedIn]; later calls are ignored. */
+    fun start(conversationId: String?, task: dev.locus.core.model.TaskActivityFilter? = null, failedIn: TimeRange? = null) {
         if (started) return
         started = true
         scope.value = Scope(task?.conversationId ?: conversationId, here = false)
         if (task != null) filters.update { it.copy(task = task) }
+        if (failedIn != null) filters.update { it.copy(status = StatusFilter.Failed, range = failedIn) }
     }
 
     /** Widens a task receipt's view back to the whole chat. */
@@ -210,13 +211,8 @@ class ActivityViewModel @Inject constructor(
     }
 
     /** What [scope] did since [since], without the [hidden] chats' part: a number would tell what one is up to. */
-    private fun shownCounts(since: Long, scope: Scope, hidden: Set<String>): Flow<AuditCounts> {
-        val all = activity.observeCounts(since, scope.conversationId)
-        if (scope.conversationId != null || hidden.isEmpty()) return all
-        return combine(all, combine(hidden.map { activity.observeCounts(since, it) }) { it.toList() }) { counts, left ->
-            AuditCounts((counts.total - left.sumOf { it.total }).coerceAtLeast(0), (counts.failed - left.sumOf { it.failed }).coerceAtLeast(0))
-        }
-    }
+    private fun shownCounts(since: Long, scope: Scope, hidden: Set<String>): Flow<AuditCounts> =
+        if (scope.conversationId != null || hidden.isEmpty()) activity.observeCounts(since, scope.conversationId) else activity.observeCountsWithout(since, hidden)
 
     private val sections: Flow<Pair<Window, List<DaySection>>> = combine(window, chats, hidden) { w, c, lock ->
         val shown = visibleEntries(w.entries, lock) { id -> c[id]?.openId }
