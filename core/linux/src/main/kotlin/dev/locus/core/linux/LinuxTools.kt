@@ -1,8 +1,10 @@
 package dev.locus.core.linux
 
+import dev.locus.core.agent.CallMachine
 import dev.locus.core.agent.ObjectSchema
 import dev.locus.core.agent.SavedOutput
 import dev.locus.core.agent.Tool
+import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.ToolResult
 import dev.locus.core.agent.UntrustedContent
 import dev.locus.core.agent.int
@@ -32,6 +34,13 @@ fun linuxTools(linux: LinuxEnvironment, ws: Workspace, remote: RemoteBackend? = 
 
 /** The machine this call's project runs on, as [Tool.sendsOffPhone] reports it; null on the phone or when that can't be told. */
 internal suspend fun RemoteBackend?.offPhone(): String? = this?.let { runCatching { it.target() }.getOrNull()?.alias }
+
+/** What this call's project runs on, as [Tool.runsOn] reports it; null when the machine it is set to was removed. */
+internal suspend fun RemoteBackend?.machine(): CallMachine? = try {
+    this?.target()?.let { CallMachine.Remote(it.hostId, it.alias, it.folder) } ?: CallMachine.Phone
+} catch (_: ToolException) {
+    null
+}
 
 /**
  * The line a routed result carries after its status line, so the agent knows where it ran (the tool's
@@ -108,6 +117,7 @@ private class RunCommand(
     override fun describeText(args: JsonObject) = ApprovalLineText(ApprovalPhrase.RUN_COMMAND, "${args.str("command")}")
 
     override suspend fun sendsOffPhone(args: JsonObject): String? = remote.offPhone()
+    override suspend fun runsOn(args: JsonObject): CallMachine? = remote.machine()
 
     /** A connected folder isn't in Linux: a command can't start in one (docs/design/connected-folders.md). */
     override suspend fun precheck(args: JsonObject): String? = connectedCwdProblem(ws, args.str("cwd"))
@@ -216,6 +226,7 @@ private class ServiceStart(private val linux: LinuxEnvironment, private val ws: 
     override fun describeText(args: JsonObject) = ApprovalLineText(ApprovalPhrase.START_SERVICE, "${args.str("name")}", "${args.str("command")}")
 
     override suspend fun sendsOffPhone(args: JsonObject): String? = remote.offPhone()
+    override suspend fun runsOn(args: JsonObject): CallMachine? = remote.machine()
 
     /** A bad name, or a directory in a connected folder, is refused before the user is asked. */
     override suspend fun precheck(args: JsonObject): String? =

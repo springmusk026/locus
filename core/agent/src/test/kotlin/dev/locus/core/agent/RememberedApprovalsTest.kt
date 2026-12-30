@@ -60,7 +60,10 @@ class RememberedApprovalsTest {
         private val offPhone: String? = null,
         private val observation: Boolean = false,
         private val output: String = "ok",
+        /** Where it runs each time it's asked, the last one from then on. */
+        private vararg val machines: CallMachine? = arrayOf(null),
     ) : Tool {
+        private var looks = 0
         var runs = 0
         var ran: JsonObject? = null
         override val spec = ToolSpec(name, name, ObjectSchema().string("command", "c", required = false).string("url", "u", required = false).build())
@@ -68,6 +71,7 @@ class RememberedApprovalsTest {
         override suspend fun isObservation(args: JsonObject) = observation
         override suspend fun mustConfirm(args: JsonObject) = confirm
         override suspend fun sendsOffPhone(args: JsonObject) = offPhone
+        override suspend fun runsOn(args: JsonObject) = machines[looks++.coerceAtMost(machines.lastIndex)]
         override suspend fun execute(args: JsonObject) = ToolResult(output).also { runs++; ran = args }
     }
 
@@ -224,8 +228,42 @@ class RememberedApprovalsTest {
     @Test
     fun `the card knows on which machine a command would run`() = runTest {
         suspend fun place(tool: Fake): CallPlace? = Gate().also { run(listOf(call(tool.spec.name, gradle)), listOf(tool), null, it) }.asked.single().place
-        assertEquals(CallPlace(project = null, machine = "build-box"), place(Fake("run_command", offPhone = "build-box")))
-        assertEquals(CallPlace(project = null, machine = null), place(Fake("run_command")))
+        assertEquals(CallPlace(project = null, machine = box), place(Fake("run_command", offPhone = "build-box", machines = arrayOf(box))))
+        assertEquals(CallPlace(project = null, machine = CallMachine.Phone), place(Fake("run_command", machines = arrayOf(CallMachine.Phone))))
+        assertNull(place(Fake("run_command"))?.machine, "a machine that can't be told isn't named")
+    }
+
+    private val box = CallMachine.Remote("h1", "build-box", "/srv/app")
+
+    @Test
+    fun `a command runs only where its approved card said`() = runTest {
+        suspend fun result(vararg machines: CallMachine?): Pair<Int, String> {
+            val tool = Fake("run_command", machines = machines)
+            val store = run(listOf(call("run_command", gradle)), listOf(tool), null)
+            return tool.runs to store.messages.flatMap { it.toolResults }.single().content
+        }
+        assertEquals(1, result(CallMachine.Phone, CallMachine.Phone).first)
+        assertEquals(1, result(box, box).first)
+        listOf(
+            arrayOf(CallMachine.Phone, box),
+            arrayOf(box, CallMachine.Phone),
+            arrayOf(box, box.copy(id = "h2")),
+            arrayOf(box, box.copy(folder = "/srv/other")),
+            arrayOf(null, box),
+        ).forEach { machines ->
+            val (runs, content) = result(*machines)
+            assertEquals(0, runs, machines.toList().toString())
+            assertEquals(AgentLoop.MOVED, content)
+        }
+    }
+
+    @Test
+    fun `after the machine changed, a new call asks with a new card`() = runTest {
+        val gate = Gate()
+        val tool = Fake("run_command", machines = arrayOf(CallMachine.Phone, box))
+        run(listOf(call("run_command", gradle, id = "k1"), call("run_command", gradle, id = "k2")), listOf(tool), null, gate)
+        assertEquals(listOf<CallMachine?>(CallMachine.Phone, box), gate.asked.map { it.place?.machine })
+        assertEquals(1, tool.runs)
     }
 
     @Test

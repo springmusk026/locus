@@ -249,5 +249,19 @@ class ParkedApprovalLoopTest {
         assertEquals(allow, ParkedApprovals.replyFor(flagged, parked, allow))
     }
 
+    @Test
+    fun `a stored answer stands only for the machine the card named`() {
+        fun on(place: CallPlace?) = ApprovalRequest("c", "b", "run_command", ToolRisk.EXECUTE, "Run: ls", """{"command":"ls"}""", flags = emptySet(), place = place)
+        val phone = on(CallPlace("app", CallMachine.Phone))
+        val box = on(CallPlace("app", CallMachine.Remote("h", "pi", "/srv/app")))
+        val allow = ApprovalReply(ApprovalAnswer.ALLOW)
+        assertEquals(allow, ParkedApprovals.replyFor(phone, phone, allow))
+        assertNull(ParkedApprovals.replyFor(phone, box, allow))
+        assertNull(ParkedApprovals.replyFor(box, phone, allow))
+        assertNull(ParkedApprovals.replyFor(phone, on(CallPlace("app", null)), allow))
+        // Kept from before cards said where: it named none.
+        assertEquals(allow, ParkedApprovals.replyFor(on(null), box, allow))
+    }
+
     private fun List<Part.ToolResult>.getValue(id: String) = first { it.callId == id }
 }
