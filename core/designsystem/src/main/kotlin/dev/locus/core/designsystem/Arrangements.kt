@@ -53,8 +53,8 @@ fun ChipRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> U
  * True at large font sizes (150 % and up), where side-by-side layouts run out of width: a sheet's
  * header action and a dense [KeyValueRow]'s label stack instead of squeezing the text beside them.
  */
-@Composable
 @ReadOnlyComposable
+@Composable
 fun isLargeFont(): Boolean = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
 
 private const val LARGE_FONT_SCALE = 1.5f
