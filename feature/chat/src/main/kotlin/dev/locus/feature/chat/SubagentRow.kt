@@ -5,7 +5,6 @@ import dev.locus.core.ui.NoteText
 import dev.locus.core.designsystem.directedBy
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import dev.locus.core.designsystem.WorkingMark
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.designsystem.asString
 import dev.locus.core.designsystem.labelRes
@@ -147,7 +146,7 @@ internal fun SubagentRow(item: ChatItem.ToolCall) {
             }
             when {
                 running -> {
-                    if (helper.waitingApproval) StatusDot(Tone.Caution) else WorkingMark(compact = true)
+                    if (helper.waitingApproval) StatusDot(Tone.Caution) else CurrentMark(stringResource(R.string.chat_checks_running))
                     if (!actionsBelow) Row(Modifier.padding(start = Spacing.xs)) { actions() }
                 }
                 helper.status == SubagentStatus.COMPLETED ->
@@ -219,7 +218,7 @@ private fun RefusedSpawn(item: ChatItem.ToolCall) {
                 overflow = TextOverflow.Ellipsis,
             )
             when {
-                item.result == null -> WorkingMark(compact = true)
+                item.result == null -> CurrentMark(stringResource(R.string.chat_checks_running))
                 item.result.isError -> SupportingText(stringResource(R.string.chat_helper_not_started), style = LocusType.chip)
             }
         }
@@ -371,7 +370,7 @@ private fun TranscriptCall(entry: Entry.Call) {
                 overflow = TextOverflow.Ellipsis,
             )
             when {
-                entry.result == null -> WorkingMark(compact = true)
+                entry.result == null -> CurrentMark(stringResource(R.string.chat_checks_running))
                 entry.result.isError -> SupportingText(stringResource(R.string.chat_helper_failed), style = LocusType.chip)
                 else -> Icon(LocusIcons.Check, contentDescription = stringResource(R.string.chat_helper_done), modifier = Modifier.size(IconSize.small), tint = Locus.colors.live)
             }

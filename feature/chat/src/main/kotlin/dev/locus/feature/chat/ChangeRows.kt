@@ -1,10 +1,13 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.ui.largeFont
+import dev.locus.core.designsystem.Spacing
+import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.padding
 import android.content.res.Resources
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -12,11 +15,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.withStyle
 import dev.locus.core.data.repository.TrackedChange
-import dev.locus.core.designsystem.Emphasis
-import dev.locus.core.designsystem.FileTypeIcon
-import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.diff
@@ -141,10 +140,9 @@ internal fun changeMenu(change: TrackedChange, onOpen: ((String) -> Unit)?, onUn
 }
 
 /**
- * One file a turn changed, in the changes card: the shared file row ([FileListRow]) with the file's
- * type icon (faded when it isn't there any more), its name (struck through once undone) and one quiet
- * line, "Modified · +12 −3 · …/src/checkout". A tap opens its diff and history; the ⋮ or a long press
- * holds [items].
+ * One file a turn changed: its name (struck through once undone), one quiet line with its folder and what isn't the usual
+ * case ("New · garden-app/src/checkout"), and its lines at the end ("+2 −2"). At a large font the lines join the quiet
+ * one, so the name keeps the width. A tap opens its diff and history; a long press holds [items], as the diff's ⋮ does.
  */
 @Composable
 internal fun ChangeFileRow(change: TrackedChange, items: List<FileMenuItem>, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -152,44 +150,46 @@ internal fun ChangeFileRow(change: TrackedChange, items: List<FileMenuItem>, onC
     val name = change.path.substringAfterLast('/')
     val time = change.updatedAt.takeIf { it > 0 }?.let { relativeTime(it) }
     val label = listOfNotNull(changeRowLabel(resources, change), time?.let { stringResource(R.string.chat_changes_last_changed, it) }).joinToString(", ")
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val text = changeRowText(resources, change)
+    val counts = text.counts?.let { (added, removed) -> countsText(added, removed, emptyList()) }
+    val large = largeFont()
     FileListRow(
         name = name,
-        subtitle = changeSubtitle(changeRowText(resources, change)),
+        subtitle = changeSubtitle(text, counts.takeIf { large }),
         label = label,
         items = items,
         onClick = onClick,
         clickLabel = stringResource(R.string.chat_changes_show_diff),
         modifier = modifier,
         // Undone reads from the strike-through and the "Undone" tag, not from faint text alone.
-        nameStyle = if (change.undone) LocusType.rowTitle.copy(textDecoration = TextDecoration.LineThrough, color = muted) else LocusType.rowTitle,
-    ) {
-        FileTypeIcon(name, change.isDirectory, modifier = Modifier.alpha(if (changeOnDisk(change)) 1f else Emphasis.disabled), size = IconSize.tile)
-    }
+        nameStyle = if (change.undone) LocusType.rowTitleStrong.copy(textDecoration = TextDecoration.LineThrough, color = MaterialTheme.colorScheme.onSurfaceVariant) else LocusType.rowTitleStrong,
+        trailing = { if (counts != null && !large) Text(counts, Modifier.padding(start = Spacing.md), style = LocusType.mono) },
+    )
 }
 
-/** "Modified · +12 −3 · …/src/checkout": a new or deleted file's tag and the counts in the diff colours, the rest quiet. */
+/** "New · garden-app/src/checkout": a changed file is the usual case, so only another tag is said, or a file with no folder's. */
 @Composable
-private fun changeSubtitle(text: ChangeRowText): AnnotatedString {
+private fun changeSubtitle(text: ChangeRowText, counts: AnnotatedString?): AnnotatedString {
     val resources = LocalResources.current
     val colors = Locus.diff
     val tagColor = when (text.tag) {
         ChangeTag.NEW -> colors.added
         ChangeTag.DELETED, ChangeTag.MOVED_AWAY -> colors.removed
-        // A changed file is the usual case: it reads quietly, so a new or deleted one stands out.
         ChangeTag.MODIFIED, ChangeTag.MOVED, ChangeTag.COPIED, ChangeTag.UNDONE -> Color.Unspecified
     }
+    val quiet = text.tag == ChangeTag.MODIFIED && (text.words != null || text.folder != null)
+    // Each part keeps together at a large font: a line breaks only between parts.
+    val parts = listOfNotNull(
+        AnnotatedString(unbreakable(changeTagLabel(resources, text.tag)), SpanStyle(color = tagColor)).takeIf { !quiet },
+        counts,
+        text.words?.let { AnnotatedString(unbreakable(it)) },
+        text.folder?.let { AnnotatedString(resources.leftToRight(it)) },
+    )
     return buildAnnotatedString {
-        // Each part keeps together at a large font: a line breaks only between parts.
-        withStyle(SpanStyle(color = tagColor)) { append(unbreakable(changeTagLabel(resources, text.tag))) }
-        text.counts?.let { (added, removed) ->
-            append(SEPARATOR)
-            if (added > 0) withStyle(SpanStyle(color = colors.added)) { append(resources.leftToRight("+${formatCount(added)}")) }
-            if (added > 0 && removed > 0) append(unbreakable(" "))
-            if (removed > 0) withStyle(SpanStyle(color = colors.removed)) { append(resources.leftToRight("−${formatCount(removed)}")) }
+        parts.forEachIndexed { i, part ->
+            if (i > 0) append(SEPARATOR)
+            append(part)
         }
-        text.words?.let { append(SEPARATOR); append(unbreakable(it)) }
-        text.folder?.let { append(SEPARATOR); append(resources.leftToRight(it)) }
     }
 }
 

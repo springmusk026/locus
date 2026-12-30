@@ -30,6 +30,8 @@ import dev.locus.core.model.TaskRecord
 import dev.locus.core.model.TokenUsage
 import dev.locus.core.model.ToolRisk
 import dev.locus.core.screenshot.ScreenshotTest
+import dev.locus.core.screenshot.Step
+import dev.locus.core.screenshot.Variant
 import dev.locus.feature.chat.Fx.msg
 import org.junit.Test
 
@@ -174,7 +176,7 @@ class ChatScreenshots : ScreenshotTest() {
     }
 
     @Test
-    fun running() = snap("chat-running") {
+    fun running() = snap("chat-running", variants = Variant.look) {
         Chat(
             Fx.state(
                 runningItems,
@@ -207,7 +209,7 @@ class ChatScreenshots : ScreenshotTest() {
     }
 
     @Test
-    fun runningStreaming() = snap("chat-running-streaming") {
+    fun runningStreaming() = snap("chat-running-streaming", variants = Variant.look) {
         Chat(
             Fx.state(
                 transcriptItems(Fx.runningMessages.take(3)),
@@ -247,7 +249,30 @@ class ChatScreenshots : ScreenshotTest() {
     }
 
     @Test
-    fun finished() = snap("chat-finished") {
+    fun finished() = snap("chat-finished", variants = Variant.look + Variant.wide) {
+        Chat(Fx.state(Fx.finished))
+    }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "+ar")
+    fun finishedArabic() = snap("chat-finished-ar", variants = Variant.look) {
+        Chat(Fx.state(Fx.finished))
+    }
+
+    /** A phone on its side: the window's 480 dp is what's left of it. */
+    @Test
+    fun finishedLandscape() = snap("chat-finished-landscape", heightDp = 480, variants = listOf(Variant.Light700)) {
+        Chat(Fx.state(Fx.finished))
+    }
+
+    /** From 80% the memory in use shows beside the title, not only in the menu. */
+    @Test
+    fun memoryNearlyFull() = snap("chat-memory-nearly-full", variants = Variant.look) {
+        Chat(Fx.state(Fx.finished, tokens = ChatTokens(context = 172_000, window = 200_000, requests = 6, totalInput = 212_000, totalOutput = 9_400, totalCached = 160_000)))
+    }
+
+    @Test
+    fun menu() = snapAfter("chat-menu", listOf(Step.Tap("More options")), variants = Variant.look) {
         Chat(Fx.state(Fx.finished))
     }
 
@@ -629,7 +654,7 @@ class ChatScreenshots : ScreenshotTest() {
     }
 
     @Test
-    fun question() = snap("chat-question") {
+    fun question() = snap("chat-question", variants = Variant.look) {
         val q = UserQuestion(
             "c", "q1", "The retry test also fails on main. Should I fix it in this change or leave it for a separate one?",
             options = listOf("Fix it here", "Leave it, open an issue", "Skip the test for now"),

@@ -476,17 +476,17 @@ class TranscriptScreenshots : ScreenshotTest() {
     @Test
     fun receiptLines() = snap("receipt-lines", heightDp = 420) {
         OnScreen {
-            ReceiptLine(ChatItem.Receipt("r1", receipt(TaskOutcome.FAILED, "Anthropic returned HTTP 529: Overloaded", 74)), ReceiptActions())
-            ReceiptLine(ChatItem.Receipt("r2", receipt(TaskOutcome.STOPPED, null, 191)), ReceiptActions())
-            ReceiptLine(ChatItem.Receipt("r3", receipt(TaskOutcome.BUDGET, "This task has used its 500k-token budget.", 1_260)), ReceiptActions())
+            RunResultItem(ChatItem.Receipt("r1", receipt(TaskOutcome.FAILED, "Anthropic returned HTTP 529: Overloaded", 74)), ReceiptActions(), settled = true)
+            RunResultItem(ChatItem.Receipt("r2", receipt(TaskOutcome.STOPPED, null, 191)), ReceiptActions(), settled = true)
+            RunResultItem(ChatItem.Receipt("r3", receipt(TaskOutcome.BUDGET, "This task has used its 500k-token budget.", 1_260)), ReceiptActions(), settled = true)
         }
     }
 
     /** Two parked tasks, as after an approval: the earlier one is calm, only the one still waiting asks for a look. */
     @Composable
     private fun ParkedLines() = OnScreen {
-        ReceiptLine(ChatItem.Receipt("p1", receipt(TaskOutcome.PARKED, "Write notes.md", 1_866).copy(files = 32)), ReceiptActions())
-        ReceiptLine(ChatItem.Receipt("p2", receipt(TaskOutcome.PARKED, "Run npm test", 191).copy(waiting = true)), ReceiptActions())
+        RunResultItem(ChatItem.Receipt("p1", receipt(TaskOutcome.PARKED, "Write notes.md", 1_866).copy(files = 32)), ReceiptActions(), settled = true)
+        RunResultItem(ChatItem.Receipt("p2", receipt(TaskOutcome.PARKED, "Run npm test", 191).copy(waiting = true)), ReceiptActions(), settled = true)
     }
 
     @Test
@@ -571,8 +571,8 @@ class TranscriptScreenshots : ScreenshotTest() {
     @Test
     fun receiptLineOutdated() = snap("receipt-line-outdated", heightDp = 260) {
         OnScreen {
-            ReceiptLine(ChatItem.Receipt("r4", outdated(TaskOutcome.DONE)), ReceiptActions())
-            ReceiptLine(ChatItem.Receipt("r5", outdated(TaskOutcome.STOPPED)), ReceiptActions())
+            RunResultItem(ChatItem.Receipt("r4", outdated(TaskOutcome.DONE)), ReceiptActions(), settled = true)
+            RunResultItem(ChatItem.Receipt("r5", outdated(TaskOutcome.STOPPED)), ReceiptActions(), settled = true)
         }
     }
 
@@ -585,8 +585,8 @@ class TranscriptScreenshots : ScreenshotTest() {
     @org.robolectric.annotation.Config(qualifiers = "+es")
     fun receiptLineOutdatedSpanish() = snap("receipt-line-outdated-es", heightDp = 260) {
         OnScreen {
-            ReceiptLine(ChatItem.Receipt("r4", outdated(TaskOutcome.DONE)), ReceiptActions())
-            ReceiptLine(ChatItem.Receipt("r5", outdated(TaskOutcome.STOPPED)), ReceiptActions())
+            RunResultItem(ChatItem.Receipt("r4", outdated(TaskOutcome.DONE)), ReceiptActions(), settled = true)
+            RunResultItem(ChatItem.Receipt("r5", outdated(TaskOutcome.STOPPED)), ReceiptActions(), settled = true)
         }
     }
 

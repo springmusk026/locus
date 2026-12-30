@@ -1,41 +1,32 @@
 package dev.locus.feature.chat
 
+import androidx.compose.runtime.remember
 import android.content.res.Resources
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.unit.dp
 import dev.locus.core.agent.TaskReceipts
-import androidx.compose.ui.draw.clip
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.KeyValueRow
 import dev.locus.core.designsystem.LocusChip
@@ -43,8 +34,6 @@ import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.compactCount
 import dev.locus.core.designsystem.LocusIcons
-import dev.locus.core.designsystem.LocusType
-import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
@@ -85,11 +74,14 @@ internal fun receiptTone(outcome: TaskOutcome): Tone = when (outcome) {
 internal fun receiptTone(r: TaskReceipt): Tone = if (r.waiting) Tone.Caution else receiptTone(r.outcome)
 
 /**
- * The receipt line's tone: its outcome's, except a task that finished while a check failed, or passed and then
- * files changed, which asks for a look (caution) rather than reading as all well.
+ * A result's tone: its outcome's, except a task that finished while a kind of check ([checks]) ended in anything but a
+ * pass (failed, timed out, unclear, or passed and then files changed), or a workflow's own check failed: that asks for a
+ * look (caution) rather than reading as all well.
  */
-internal fun receiptLineTone(r: TaskReceipt): Tone =
-    if (r.outcome == TaskOutcome.DONE && r.checks.any { it.passed == false || it.outdated }) Tone.Caution else receiptTone(r)
+internal fun receiptLineTone(r: TaskReceipt, checks: List<CheckEnd> = checkEnds(r)): Tone {
+    val wrong = checks.any { it.state != CheckState.PASSED } || r.workflow?.checks?.any { it.passed == false } == true
+    return if (r.outcome == TaskOutcome.DONE && wrong) Tone.Caution else receiptTone(r)
+}
 
 /**
  * The receipt's Outcome row, with a provider's raw failure ("HTTP 529: Overloaded") said in words. The
@@ -234,45 +226,23 @@ internal fun ReplyDetailsSheet(rows: List<Pair<String, String>>, onDismiss: () -
 }
 
 /**
- * A task that didn't simply finish with a reply (failed, stopped, paused at its budget, cut short, or
- * ended without a reply), as one quiet status line under its turn: "Failed · 12s · ≈$0.03". A tap opens
- * its receipt. A task that finished with a reply has no line: its reply's meta line carries it.
- * See docs/design/task-receipt.md.
+ * A run's result in Locus's chat: over [files] when the turn changed some ([ChangesCard]), a surface of its own when it only
+ * ran checks, and one quiet line for a run that made nothing and didn't simply finish with a reply (failed, stopped,
+ * paused). A tap opens its receipt. See docs/design/task-receipt.md. [settled]: nothing in the chat runs or asks now.
  */
 @Composable
-internal fun ReceiptLine(item: ChatItem.Receipt, actions: ReceiptActions, modifier: Modifier = Modifier) {
-    val r = item.receipt
+internal fun RunResultItem(item: ChatItem.Receipt, actions: ReceiptActions, settled: Boolean, files: ChatItem.Changes? = null, changes: ChangeActions = ChangeActions()) {
     var open by rememberSaveable(item.key) { mutableStateOf(false) }
-    val tone = receiptLineTone(r)
-    val summary = receiptSummary(LocalResources.current, r)
-    val taskLabel = stringResource(R.string.chat_receipt_task, summary)
-    Row(
-        modifier.fillMaxWidth()
-            .heightIn(min = Sizes.touchTarget)
-            .clip(MaterialTheme.shapes.small)
-            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.chat_receipt_show_details)) { open = true }
-            .semantics { contentDescription = taskLabel },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            when {
-                tone == Tone.Caution && r.outcome == TaskOutcome.DONE -> LocusIcons.Alert
-                else -> when (r.outcome) {
-                TaskOutcome.DONE -> LocusIcons.Check
-                TaskOutcome.FAILED -> LocusIcons.Close
-                TaskOutcome.BUDGET -> LocusIcons.Gauge
-                else -> LocusIcons.Stop
-                }
-            },
-            contentDescription = null,
-            tint = tone.color(),
-            modifier = Modifier.size(IconSize.small),
-        )
-        // A sentence, not an id: the supporting role, and room at a large font for its approvals and "then files changed".
-        SupportingText(summary, Modifier.weight(1f).padding(horizontal = Spacing.sm), maxLines = 5)
-        Icon(LocusIcons.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(IconSize.small))
+    val resources = LocalResources.current
+    val loud = files != null || item.asResult
+    val result = remember(item, files, loud, resources) {
+        val r = runResult(resources, item, files?.files.orEmpty())
+        // The quiet line says it all at once, its approvals too.
+        if (loud) r else r.copy(title = receiptSummary(resources, item.receipt), detail = "")
     }
-    SheetWhen(open) { ReceiptSheet(r, actions, onDismiss = { open = false }) }
+    val head = ResultHead(result, stringResource(R.string.chat_receipt_task, result.line), filled = settled && item.current, onOpen = { open = true })
+    if (files != null) ChangesCard(files, changes, head = head) else ResultRow(head, loud)
+    SheetWhen(open) { ReceiptSheet(item.receipt, actions, onDismiss = { open = false }) }
 }
 
 /**

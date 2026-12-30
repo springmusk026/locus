@@ -624,7 +624,7 @@ class SheetScreenshots : ScreenshotTest() {
                 text = "Also update the README", onTextChange = {}, settings = Fx.settings.copy(controls = Fx.controls.copy(planMode = true, effort = Effort.LOW, effortOverridden = true)),
                 actions = ComposerActions(), sheet = null, onSheet = {}, onSend = {}, running = true,
                 attachments = listOf(Part.Attachment("receipt-march.pdf", "application/pdf", "/nonexistent/receipt-march.pdf", "inbox/receipt-march.pdf", 182_000)),
-                dock = { ChecklistStrip(Fx.runningTodos, running = true) },
+                dock = { ChecklistStrip(Fx.runningTodos) },
             )
             LocusComposer(text = "", onTextChange = {}, settings = Fx.settings, actions = ComposerActions(), sheet = null, onSheet = {}, onSend = {}, answering = true, placeholder = "Answer Locus")
         }
@@ -682,7 +682,7 @@ class SheetScreenshots : ScreenshotTest() {
         // On the screen's background, as in the chat (without it the dark variant drew dark text on white).
         OnScreen {
             ChangesCard(Fx.finished.filterIsInstance<ChatItem.Changes>().single(), ChangeActions())
-            Fx.finished.firstNotNullOfOrNull { (it as? ChatItem.Receipt) }?.let { ReceiptLine(it.copy(attached = false), ReceiptActions()) }
+            Fx.finished.firstNotNullOfOrNull { (it as? ChatItem.Receipt) }?.let { RunResultItem(it.copy(attached = false), ReceiptActions(), settled = true) }
             ChatFilesGroup(
                 listOf(
                     ChatItem.SentFile(

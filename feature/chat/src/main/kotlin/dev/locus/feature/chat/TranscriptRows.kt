@@ -100,7 +100,7 @@ internal data class CheckGroup(val kind: dev.locus.core.model.Verification.Kind,
 }
 
 /** The command a run_command call runs, from its arguments; null for anything else. */
-private fun commandOf(call: ChatItem.ToolCall): String? =
+internal fun commandOf(call: ChatItem.ToolCall): String? =
     if (call.name != "run_command") null
     else runCatching {
         (kotlinx.serialization.json.Json.parseToJsonElement(call.argumentsJson) as kotlinx.serialization.json.JsonObject)["command"]

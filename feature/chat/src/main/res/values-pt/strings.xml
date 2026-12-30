@@ -3229,4 +3229,63 @@
     <string name="chat_half_unfinished_note">O modelo não vê este texto. Ele some quando o chat continua.</string>
     <string name="chat_half_replaced">Texto anterior, sendo substituído</string>
     <string name="chat_half_no_reply">A última resposta não foi concluída.</string>
+    <!-- A run's result, its work in a line, and what runs now (docs/design/task-receipt.md). -->
+    <plurals name="chat_result_tests_passed">
+        <item quantity="one">%1$d teste aprovado</item>
+        <item quantity="many">%1$d testes aprovados</item>
+        <item quantity="other">%1$d testes aprovados</item>
+    </plurals>
+    <plurals name="chat_result_tests_failed">
+        <item quantity="one">%1$d teste com falha</item>
+        <item quantity="many">%1$d testes com falha</item>
+        <item quantity="other">%1$d testes com falha</item>
+    </plurals>
+    <plurals name="chat_result_files">
+        <item quantity="one">%1$d arquivo alterado</item>
+        <item quantity="many">%1$d arquivos alterados</item>
+        <item quantity="other">%1$d arquivos alterados</item>
+    </plurals>
+    <plurals name="chat_result_undone_some">
+        <item quantity="one">%1$d de %2$d arquivo desfeito</item>
+        <item quantity="many">%1$d de %2$d arquivos desfeitos</item>
+        <item quantity="other">%1$d de %2$d arquivos desfeitos</item>
+    </plurals>
+    <string name="chat_result_done_in">Concluído em %1$s</string>
+    <string name="chat_result_before_undo">%1$s antes de desfazer</string>
+    <string name="chat_result_no_tests">nenhum teste executado</string>
+    <string name="chat_result_review">Revisar alterações</string>
+    <string name="chat_review_position">Arquivo %1$d de %2$d</string>
+    <string name="chat_review_all_files">Todos os arquivos: %1$s</string>
+    <string name="chat_review_previous">Arquivo anterior</string>
+    <string name="chat_review_next">Próximo arquivo</string>
+    <plurals name="chat_work_read">
+        <item quantity="one">leu %1$d arquivo</item>
+        <item quantity="many">leu %1$d arquivos</item>
+        <item quantity="other">leu %1$d arquivos</item>
+    </plurals>
+    <plurals name="chat_work_pages">
+        <item quantity="one">leu %1$d página da web</item>
+        <item quantity="many">leu %1$d páginas da web</item>
+        <item quantity="other">leu %1$d páginas da web</item>
+    </plurals>
+    <plurals name="chat_work_changed">
+        <item quantity="one">alterou %1$d arquivo</item>
+        <item quantity="many">alterou %1$d arquivos</item>
+        <item quantity="other">alterou %1$d arquivos</item>
+    </plurals>
+    <plurals name="chat_work_commands">
+        <item quantity="one">executou %1$d comando</item>
+        <item quantity="many">executou %1$d comandos</item>
+        <item quantity="other">executou %1$d comandos</item>
+    </plurals>
+    <plurals name="chat_work_other">
+        <item quantity="one">mais %1$d passo</item>
+        <item quantity="many">mais %1$d passos</item>
+        <item quantity="other">mais %1$d passos</item>
+    </plurals>
+    <string name="chat_work_searched">pesquisou na web</string>
+    <string name="chat_work_browser">usou o navegador</string>
+    <string name="chat_live_tests">Executando os testes</string>
+    <string name="chat_live_build">Executando o build</string>
+    <string name="chat_live_checks">Executando as verificações</string>
 </resources>

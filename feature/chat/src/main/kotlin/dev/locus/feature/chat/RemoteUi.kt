@@ -20,7 +20,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.data.remote.LinkPreview
 import dev.locus.core.data.remote.RemoteActivity
-import dev.locus.core.designsystem.WorkingMark
 import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.ConfirmSheet
@@ -67,8 +66,8 @@ internal fun RemoteChip(info: ChatRemoteInfo, onClick: () -> Unit, modifier: Mod
         horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (info.activity != null) WorkingMark(compact = true)
-        else Icon(LocusIcons.Server, contentDescription = null, modifier = Modifier.size(IconSize.small), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        // Still, whatever the machine does: the live line is what moves, and the label says it.
+        Icon(LocusIcons.Server, contentDescription = null, modifier = Modifier.size(IconSize.small), tint = if (info.activity != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
         SupportingText(label, style = LocusType.chip, maxLines = 1)
     }
 }

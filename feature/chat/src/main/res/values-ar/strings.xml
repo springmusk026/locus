@@ -3686,4 +3686,90 @@
     <string name="chat_half_unfinished_note">لا يرى النموذج هذا النص، ويختفي عند متابعة المحادثة.</string>
     <string name="chat_half_replaced">نص سابق يجري استبداله</string>
     <string name="chat_half_no_reply">لم يكتمل الرد الأخير.</string>
+    <!-- A run's result, its work in a line, and what runs now (docs/design/task-receipt.md). -->
+    <plurals name="chat_result_tests_passed">
+        <item quantity="zero">نجح %1$d اختبار</item>
+        <item quantity="one">نجح اختبار واحد</item>
+        <item quantity="two">نجح اختباران (%1$d)</item>
+        <item quantity="few">نجحت %1$d اختبارات</item>
+        <item quantity="many">نجح %1$d اختبارًا</item>
+        <item quantity="other">نجح %1$d اختبار</item>
+    </plurals>
+    <plurals name="chat_result_tests_failed">
+        <item quantity="zero">فشل %1$d اختبار</item>
+        <item quantity="one">فشل اختبار واحد</item>
+        <item quantity="two">فشل اختباران (%1$d)</item>
+        <item quantity="few">فشلت %1$d اختبارات</item>
+        <item quantity="many">فشل %1$d اختبارًا</item>
+        <item quantity="other">فشل %1$d اختبار</item>
+    </plurals>
+    <plurals name="chat_result_files">
+        <item quantity="zero">تغيّر %1$d ملف</item>
+        <item quantity="one">تغيّر ملف واحد</item>
+        <item quantity="two">تغيّر ملفان (%1$d)</item>
+        <item quantity="few">تغيّرت %1$d ملفات</item>
+        <item quantity="many">تغيّر %1$d ملفًا</item>
+        <item quantity="other">تغيّر %1$d ملف</item>
+    </plurals>
+    <plurals name="chat_result_undone_some">
+        <item quantity="zero">تم التراجع عن %1$d من أصل %2$d ملف</item>
+        <item quantity="one">تم التراجع عن %1$d من أصل %2$d ملف</item>
+        <item quantity="two">تم التراجع عن %1$d من أصل ملفين (%2$d)</item>
+        <item quantity="few">تم التراجع عن %1$d من أصل %2$d ملفات</item>
+        <item quantity="many">تم التراجع عن %1$d من أصل %2$d ملفًا</item>
+        <item quantity="other">تم التراجع عن %1$d من أصل %2$d ملف</item>
+    </plurals>
+    <string name="chat_result_done_in">اكتمل خلال %1$s</string>
+    <string name="chat_result_before_undo">%1$s قبل التراجع</string>
+    <string name="chat_result_no_tests">لم تُشغَّل أي اختبارات</string>
+    <string name="chat_result_review">مراجعة التغييرات</string>
+    <string name="chat_review_position">الملف %1$d من %2$d</string>
+    <string name="chat_review_all_files">كل الملفات: %1$s</string>
+    <string name="chat_review_previous">الملف السابق</string>
+    <string name="chat_review_next">الملف التالي</string>
+    <plurals name="chat_work_read">
+        <item quantity="zero">قراءة %1$d ملف</item>
+        <item quantity="one">قراءة ملف واحد</item>
+        <item quantity="two">قراءة ملفين (%1$d)</item>
+        <item quantity="few">قراءة %1$d ملفات</item>
+        <item quantity="many">قراءة %1$d ملفًا</item>
+        <item quantity="other">قراءة %1$d ملف</item>
+    </plurals>
+    <plurals name="chat_work_pages">
+        <item quantity="zero">قراءة %1$d صفحة ويب</item>
+        <item quantity="one">قراءة صفحة ويب واحدة</item>
+        <item quantity="two">قراءة صفحتي ويب (%1$d)</item>
+        <item quantity="few">قراءة %1$d صفحات ويب</item>
+        <item quantity="many">قراءة %1$d صفحة ويب</item>
+        <item quantity="other">قراءة %1$d صفحة ويب</item>
+    </plurals>
+    <plurals name="chat_work_changed">
+        <item quantity="zero">تغيير %1$d ملف</item>
+        <item quantity="one">تغيير ملف واحد</item>
+        <item quantity="two">تغيير ملفين (%1$d)</item>
+        <item quantity="few">تغيير %1$d ملفات</item>
+        <item quantity="many">تغيير %1$d ملفًا</item>
+        <item quantity="other">تغيير %1$d ملف</item>
+    </plurals>
+    <plurals name="chat_work_commands">
+        <item quantity="zero">تشغيل %1$d أمر</item>
+        <item quantity="one">تشغيل أمر واحد</item>
+        <item quantity="two">تشغيل أمرين (%1$d)</item>
+        <item quantity="few">تشغيل %1$d أوامر</item>
+        <item quantity="many">تشغيل %1$d أمرًا</item>
+        <item quantity="other">تشغيل %1$d أمر</item>
+    </plurals>
+    <plurals name="chat_work_other">
+        <item quantity="zero">%1$d خطوة أخرى</item>
+        <item quantity="one">خطوة أخرى واحدة</item>
+        <item quantity="two">خطوتان أخريان (%1$d)</item>
+        <item quantity="few">%1$d خطوات أخرى</item>
+        <item quantity="many">%1$d خطوة أخرى</item>
+        <item quantity="other">%1$d خطوة أخرى</item>
+    </plurals>
+    <string name="chat_work_searched">البحث في الويب</string>
+    <string name="chat_work_browser">استخدام المتصفح</string>
+    <string name="chat_live_tests">يشغّل الاختبارات</string>
+    <string name="chat_live_build">يبني المشروع</string>
+    <string name="chat_live_checks">يشغّل عمليات التحقق</string>
 </resources>

@@ -784,7 +784,8 @@ internal fun BarButton(
     ) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(IconSize.medium))
         if (live) {
-            StatusDot(Tone.Live, Modifier.align(Alignment.TopEnd).offset(x = -(Spacing.xs + Spacing.xxs), y = Spacing.xs + Spacing.xxs), size = ComposerSizes.liveDot)
+            // Brand, not Live: a live dot has a moving halo, and only the live line moves.
+            StatusDot(Tone.Brand, Modifier.align(Alignment.TopEnd).offset(x = -(Spacing.xs + Spacing.xxs), y = Spacing.xs + Spacing.xxs), size = ComposerSizes.liveDot)
         }
         if (badge != null) CountBadge(badge, Modifier.align(Alignment.TopEnd).offset(x = -Spacing.xxs, y = Spacing.xxs))
     }

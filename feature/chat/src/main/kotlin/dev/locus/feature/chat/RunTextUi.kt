@@ -433,26 +433,39 @@ internal fun receiptCost(resources: Resources, r: TaskReceipt): String? {
 /** "tests passed", "build failed" ([TaskReceipts.checksLabel]); null when nothing was checked. */
 internal fun receiptChecks(resources: Resources, r: TaskReceipt): String? {
     if (r.checks.isEmpty()) return null
-    val kind = r.checks.map { it.kind }.toSet().singleOrNull()
     val state = when {
-        r.checks.any { it.passed == false } -> 0
-        r.checks.any { it.passed == null } -> 1
-        r.checks.any { it.uncertain } -> 2
-        r.checks.any { it.outdated } -> 3
-        else -> 4
+        r.checks.any { it.passed == false } -> CheckState.FAILED
+        r.checks.any { it.passed == null } -> CheckState.TIMED_OUT
+        r.checks.any { it.uncertain } -> CheckState.UNCLEAR
+        r.checks.any { it.outdated } -> CheckState.OUTDATED
+        else -> CheckState.PASSED
     }
-    val ids = when (kind) {
-        Verification.Kind.TEST -> intArrayOf(
-            R.string.chat_receipt_tests_failed, R.string.chat_receipt_tests_timed_out, R.string.chat_receipt_tests_finished, R.string.chat_receipt_tests_outdated, R.string.chat_receipt_tests_passed,
-        )
-        Verification.Kind.BUILD -> intArrayOf(
-            R.string.chat_receipt_build_failed, R.string.chat_receipt_build_timed_out, R.string.chat_receipt_build_finished, R.string.chat_receipt_build_outdated, R.string.chat_receipt_build_passed,
-        )
-        else -> intArrayOf(
-            R.string.chat_receipt_checks_failed, R.string.chat_receipt_checks_timed_out, R.string.chat_receipt_checks_finished, R.string.chat_receipt_checks_outdated, R.string.chat_receipt_checks_passed,
-        )
+    return resources.getString(checkPhrase(r.checks.map { it.kind }.toSet().singleOrNull(), state))
+}
+
+/** "tests passed", "build failed"; "checks …" for lint and type checks, and for more than one [kind] together (null). */
+internal fun checkPhrase(kind: Verification.Kind?, state: CheckState): Int = when (kind) {
+    Verification.Kind.TEST -> when (state) {
+        CheckState.FAILED -> R.string.chat_receipt_tests_failed
+        CheckState.TIMED_OUT -> R.string.chat_receipt_tests_timed_out
+        CheckState.UNCLEAR -> R.string.chat_receipt_tests_finished
+        CheckState.OUTDATED -> R.string.chat_receipt_tests_outdated
+        CheckState.PASSED -> R.string.chat_receipt_tests_passed
     }
-    return resources.getString(ids[state])
+    Verification.Kind.BUILD -> when (state) {
+        CheckState.FAILED -> R.string.chat_receipt_build_failed
+        CheckState.TIMED_OUT -> R.string.chat_receipt_build_timed_out
+        CheckState.UNCLEAR -> R.string.chat_receipt_build_finished
+        CheckState.OUTDATED -> R.string.chat_receipt_build_outdated
+        CheckState.PASSED -> R.string.chat_receipt_build_passed
+    }
+    else -> when (state) {
+        CheckState.FAILED -> R.string.chat_receipt_checks_failed
+        CheckState.TIMED_OUT -> R.string.chat_receipt_checks_timed_out
+        CheckState.UNCLEAR -> R.string.chat_receipt_checks_finished
+        CheckState.OUTDATED -> R.string.chat_receipt_checks_outdated
+        CheckState.PASSED -> R.string.chat_receipt_checks_passed
+    }
 }
 
 /** "2 passed · 1 failed" ([TaskReceipts.checksDetail]). */
@@ -540,7 +553,7 @@ private fun outsideWords(source: TaskReceipts.OutsideSource): Int = when (source
 
 /**
  * The receipt in one line ([TaskReceipts.summary]) in the user's language:
- * "Done · 4m 12s · 3 files · tests passed · 2 approvals · ≈$0.04".
+ * "Done · 4m 12s · 3 files · tests passed · 2 approvals · ≈$0.04". Without [checks] where they stand on their own beside it.
  */
 internal fun receiptSummary(resources: Resources, r: TaskReceipt): String = listOfNotNull(
     receiptOutcomeLabel(resources, r),

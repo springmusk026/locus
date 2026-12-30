@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -31,6 +32,7 @@ import dev.locus.core.agent.tools.EditPreview
 import dev.locus.core.data.acp.AcpLocation
 import dev.locus.core.data.acp.AcpToolCall
 import dev.locus.core.data.acp.AcpToolContent
+import dev.locus.core.data.acp.AcpToolKind
 import dev.locus.core.data.acp.AcpToolStatus
 import dev.locus.core.data.acp.ExternalFileView
 import dev.locus.core.data.acp.ExternalItem
@@ -44,26 +46,29 @@ import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
-import dev.locus.core.designsystem.WorkingStatusLine
 import dev.locus.core.designsystem.accentFor
 import dev.locus.core.ui.FileDiffRows
 import dev.locus.feature.chat.ChatDiffHighlighter
 import dev.locus.feature.chat.CodeBlock
 import dev.locus.feature.chat.R
+import dev.locus.feature.chat.SHOWN_IN_FULL
 import dev.locus.feature.chat.StepsCard
 import dev.locus.feature.chat.ToolRowStatus
 import dev.locus.feature.chat.ToolStepRow
+import dev.locus.feature.chat.Work
+import dev.locus.feature.chat.WorkKind
+import dev.locus.feature.chat.workLine
 
 /** A run of the agent's tool calls in the normal chat's steps card ([StepsCard]), narration and thoughts between them. */
 @Composable
 internal fun ExternalSteps(row: ExternalRow.Steps, live: LiveParts, extras: TranscriptExtras) {
     val calls = row.calls
     val working = row.working
+    val resources = LocalResources.current
     StepsCard(
         firstKey = row.steps.first().key,
-        count = calls.size,
-        accents = calls.map { accentFor(it.call.kind.toolName()) },
-        collapsible = calls.size > 2,
+        line = remember(calls, resources) { workLine(resources, externalWork(calls.map { it.call }), calls.size) },
+        collapsible = calls.size > SHOWN_IN_FULL,
         failed = calls.count { it.call.status == AcpToolStatus.FAILED },
         anyRunning = working && calls.any { it.call.status.running },
         latestNote = (row.steps.lastOrNull { it is ExternalItem.Agent } as ExternalItem.Agent?)?.text,
@@ -81,6 +86,19 @@ internal fun ExternalSteps(row: ExternalRow.Steps, live: LiveParts, extras: Tran
             }
         },
     )
+}
+
+/** What the agent's finished [calls] did, for the work line: a kind of tool it doesn't say, or one that failed, isn't guessed at. */
+internal fun externalWork(calls: List<AcpToolCall>): List<Work> = calls.filter { it.status == AcpToolStatus.COMPLETED }.map { call ->
+    val file = call.locations.firstOrNull()?.path
+    when (call.kind) {
+        AcpToolKind.READ -> Work(WorkKind.READ, file)
+        AcpToolKind.EDIT, AcpToolKind.DELETE, AcpToolKind.MOVE ->
+            Work(WorkKind.CHANGED, file ?: call.content.filterIsInstance<AcpToolContent.Diff>().firstOrNull()?.path)
+        AcpToolKind.EXECUTE -> Work(WorkKind.COMMANDS)
+        AcpToolKind.FETCH -> Work(WorkKind.PAGES)
+        AcpToolKind.SEARCH, AcpToolKind.THINK, AcpToolKind.SWITCH_MODE, AcpToolKind.OTHER -> Work(WorkKind.OTHER)
+    }
 }
 
 /**
@@ -204,7 +222,7 @@ private fun TerminalEnd(live: ExternalTerminalView?, kept: AcpToolContent.Termin
     val exitCode = live?.exit?.exitCode ?: kept.exitCode
     val signal = live?.exit?.signal ?: kept.signal
     when {
-        running -> WorkingStatusLine(stringResource(R.string.external_terminal_running), modifier)
+        running -> SupportingText(stringResource(R.string.external_terminal_running), modifier)
         signal != null -> SupportingText(stringResource(R.string.external_terminal_signal, signal), modifier)
         exitCode != null -> SupportingText(stringResource(R.string.external_terminal_exit, exitCode), modifier, style = LocusType.mono)
         live == null && kept.output == null -> SupportingText(stringResource(R.string.external_tool_terminal), modifier)

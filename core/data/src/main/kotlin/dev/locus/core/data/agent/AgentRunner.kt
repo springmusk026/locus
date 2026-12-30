@@ -59,6 +59,8 @@ import kotlin.time.Duration.Companion.minutes
 /** What the UI shows for a conversation while (and just after) the agent works on it. */
 data class RunState(
     val running: Boolean = false,
+    /** When the run now [running] began (wall clock), for the time on the chat's live line; null before the first. */
+    val startedAt: Long? = null,
     val streamingText: String = "",
     val progress: String = "",
     val activeTool: String? = null,
@@ -1632,7 +1634,7 @@ class AgentRunner @Inject constructor(
                     if (replacing == null && _states.value[conversationId]?.parked != null) parkedRuns.remove(conversationId)
                     update(conversationId) {
                         val approvals = it.approvals.filterNot { a -> a.key == it.parked?.request?.key }
-                        RunState(running = true, reviewerBlocks = it.reviewerBlocks, approvals = approvals, helpers = it.helpers, questions = it.questions, queued = it.queued, paused = it.paused, half = it.half)
+                        RunState(running = true, startedAt = System.currentTimeMillis(), reviewerBlocks = it.reviewerBlocks, approvals = approvals, helpers = it.helpers, questions = it.questions, queued = it.queued, paused = it.paused, half = it.half)
                     }
                 }
             }

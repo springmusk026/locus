@@ -78,6 +78,35 @@ class ReceiptItemsTest {
     }
 
     @Test
+    fun `the run's result heads its changed files, and the next message makes it history`() {
+        val changes = items.filterIsInstance<ChatItem.Changes>().single()
+        assertEquals("t1", changes.result?.receipt?.taskId)
+        assertEquals(listOf(CheckEnd(dev.locus.core.model.Verification.Kind.TEST, CheckState.PASSED)), changes.result?.checks)
+        assertFalse(changes.result!!.current)
+        // The reply over it doesn't say the run's time again.
+        assertTrue(items.filterIsInstance<ChatItem.Assistant>().single().resultBelow)
+        // Before that message it's the chat's latest result, under the same key as while the run went on.
+        val last = transcriptItems(messages.dropLast(1), changes = mapOf("a1" to listOf(change)), receipts = receipts.take(1))
+        assertTrue(last.filterIsInstance<ChatItem.Changes>().single().result!!.current)
+        val running = transcriptItems(messages.dropLast(1), changes = mapOf("a1" to listOf(change)))
+        assertEquals("a1:changes", running.filterIsInstance<ChatItem.Changes>().single().key)
+        assertEquals(null, running.filterIsInstance<ChatItem.Changes>().single().result)
+    }
+
+    @Test
+    fun `a run that only answered has no result, one that only ran checks has its own row`() {
+        val answer = listOf(messages[0], messages[3])
+        val plain = TaskReceipts.build(records.take(1), answer, emptyList(), emptyMap())
+        val answered = transcriptItems(answer, receipts = plain)
+        assertFalse(answered.filterIsInstance<ChatItem.Assistant>().single().resultBelow)
+        assertEquals(listOf("u1", "a2"), groupSteps(answered).map { it.key })
+
+        val checked = messages.take(4).map { m -> m.copy(parts = m.parts.filterNot { it is Part.ToolCall && it.id == "c2" || it is Part.ToolResult && it.callId == "c2" }) }
+        val rows = groupSteps(transcriptItems(checked, receipts = TaskReceipts.build(records.take(1), checked, emptyList(), emptyMap())))
+        assertEquals("receipt:t1", rows.last().key)
+    }
+
+    @Test
     fun `it links to the changes card, the verification card and the task's Activity entries`() {
         val done = items.filterIsInstance<ChatItem.Receipt>().first()
         assertEquals("a1:changes", done.changesKey)

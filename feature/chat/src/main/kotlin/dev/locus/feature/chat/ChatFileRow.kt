@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import androidx.compose.ui.unit.dp
 import dev.locus.core.designsystem.directedBy
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -95,7 +96,9 @@ internal fun FileListRow(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     nameStyle: TextStyle = LocusType.rowTitle,
-    leading: @Composable () -> Unit,
+    /** At the row's end in place of the ⋮, whose menu then opens with a long press alone. */
+    trailing: (@Composable () -> Unit)? = null,
+    leading: (@Composable () -> Unit)? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
     val lines = if (dev.locus.core.ui.largeFont()) 2 else 1
@@ -114,25 +117,43 @@ internal fun FileListRow(
                 contentDescription = label
                 customActions = items.map { item -> CustomAccessibilityAction(item.label) { item.run(); true } }
             }
-            .padding(start = Spacing.md, end = Spacing.xs, top = Spacing.sm, bottom = Spacing.sm),
+            .padding(start = if (leading == null) Spacing.lg else Spacing.md, end = if (trailing == null) Spacing.xs else Spacing.lg, top = Spacing.sm, bottom = Spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        leading()
-        Column(Modifier.weight(1f).padding(start = Spacing.md)) {
+        leading?.invoke()
+        Column(Modifier.weight(1f).padding(start = if (leading == null) 0.dp else Spacing.md)) {
             // On one line, cut in the middle, so the extension (what kind of file it is) always shows.
             Text(name, style = nameStyle.directedBy(name), maxLines = lines, overflow = if (lines == 1) TextOverflow.MiddleEllipsis else TextOverflow.Ellipsis)
             SupportingText(subtitle, style = LocusType.rowSupporting, maxLines = lines)
         }
-        if (items.isNotEmpty()) {
-            Box {
-                IconButton(onClick = { menu = true }) {
-                    Icon(LocusIcons.More, contentDescription = more, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    items.forEach { item -> DropdownMenuItem(text = { Text(item.label) }, onClick = { menu = false; item.run() }) }
-                }
+        Box {
+            when {
+                trailing != null -> trailing()
+                items.isNotEmpty() -> MoreButton(more) { menu = true }
             }
+            FileMenu(menu, items, onDismiss = { menu = false })
         }
+    }
+}
+
+@Composable
+private fun MoreButton(description: String, onClick: () -> Unit) =
+    IconButton(onClick = onClick) { Icon(LocusIcons.More, contentDescription = description, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+
+@Composable
+private fun FileMenu(open: Boolean, items: List<FileMenuItem>, onDismiss: () -> Unit) {
+    DropdownMenu(expanded = open, onDismissRequest = onDismiss) {
+        items.forEach { item -> DropdownMenuItem(text = { Text(item.label) }, onClick = { onDismiss(); item.run() }) }
+    }
+}
+
+/** The ⋮ with [items] on its own, for a sheet about the file [name]. */
+@Composable
+internal fun FileMenuButton(name: String, items: List<FileMenuItem>) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        MoreButton(stringResource(R.string.chat_sentfile_more, name)) { open = true }
+        FileMenu(open, items, onDismiss = { open = false })
     }
 }
 
