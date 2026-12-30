@@ -95,7 +95,12 @@ internal fun Agreement(viewModel: OnboardingViewModel) {
         }
         piece { Consent(viewModel.consent, viewModel::agree) }
     }
-    SheetWhen(choosing) { ProfileSheet(viewModel, onDismiss = { choosing = false }) }
+    SheetWhen(choosing) { 
+        ProfileSheet(
+            profile, canKeep = viewModel.customPermissions, replaces = viewModel.replacesCustom,
+            onKeep = viewModel::keepCurrentPermissions, onPick = viewModel::pickProfile, onDismiss = { choosing = false },
+        )
+    }
 }
 
 @Composable
@@ -109,7 +114,7 @@ private fun Consent(checked: Boolean, onChange: (Boolean) -> Unit) = Row(
 
 /** The profiles in full, and what Allow, Ask and Deny mean. */
 @Composable
-private fun ProfileSheet(viewModel: OnboardingViewModel, onDismiss: () -> Unit) = LocusSheet(
+private fun ProfileSheet(shown: PermissionProfile?, canKeep: Boolean, replaces: Boolean, onKeep: () -> Unit, onPick: (PermissionProfile) -> Unit, onDismiss: () -> Unit) = LocusSheet(
     title = stringResource(R.string.onboarding_privacy_profile_sheet),
     subtitle = stringResource(R.string.onboarding_privacy_profile_note),
     onDismiss = onDismiss,
@@ -119,14 +124,14 @@ private fun ProfileSheet(viewModel: OnboardingViewModel, onDismiss: () -> Unit) 
     // One radio group: TalkBack says "1 of 4".
     JoinedList(Modifier.selectableGroup()) {
         // Setup run again over permissions tuned by hand: keeping them comes first, and is what's selected (#552).
-        if (viewModel.customPermissions) {
-            piece { Profile(R.string.onboarding_profile_keep_title, R.string.onboarding_profile_keep_summary, viewModel.shownProfile == null, viewModel::keepCurrentPermissions) }
+        if (canKeep) {
+            piece { Profile(R.string.onboarding_profile_keep_title, R.string.onboarding_profile_keep_summary, shown == null, onKeep) }
         }
         PermissionProfile.entries.forEach { p ->
-            piece { Profile(p.titleRes, p.summaryRes, viewModel.shownProfile == p) { viewModel.pickProfile(p) } }
+            piece { Profile(p.titleRes, p.summaryRes, shown == p) { onPick(p) } }
         }
     }
-    if (viewModel.replacesCustom) WrappingStatusLine(stringResource(R.string.onboarding_profile_replaces), Tone.Caution, maxLines = Int.MAX_VALUE)
+    if (replaces) WrappingStatusLine(stringResource(R.string.onboarding_profile_replaces), Tone.Caution, maxLines = Int.MAX_VALUE)
     SectionLabel(stringResource(R.string.onboarding_privacy_legend_label))
     JoinedList {
         piece { Fact(LocusIcons.Check, stringResource(R.string.onboarding_privacy_allow_title), stringResource(R.string.onboarding_privacy_allow_body)) }

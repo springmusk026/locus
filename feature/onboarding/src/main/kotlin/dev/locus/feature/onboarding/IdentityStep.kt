@@ -60,12 +60,15 @@ internal fun ColumnScope.IdentityFields(state: OnboardingUiState, viewModel: Onb
         return
     }
     var more by rememberSaveable { mutableStateOf(full) }
-    PersonaChanges(viewModel)
-    AgentQuestions(viewModel)
-    AboutYou(viewModel, more)
+    PersonaChanges(viewModel.personaChanges, viewModel.personaReview, onKeep = viewModel::keepPersonaChange, onDiscard = viewModel::discardPersonaChange)
+    AgentQuestions(viewModel.answers, viewModel::editAnswers)
+    AboutYou(viewModel.answers, more, viewModel::editAnswers)
     if (more) {
-        PersonaRules(viewModel)
-        PersonaPreview(state, viewModel)
+        PersonaRules(viewModel.answers, viewModel::editAnswers)
+        PersonaPreview(
+            viewModel.personaPreview, viewModel.answers.agentName.trim().ifBlank { AgentHome.DEFAULT_NAME }, edited = viewModel.personaOverride != null,
+            polish = viewModel.personaPolish.takeIf { viewModel.canPolish(state) }, onPolish = viewModel::polishPersona, onSave = viewModel::setPersonaText,
+        )
     } else {
         JoinedList {
             piece {
@@ -79,21 +82,19 @@ internal fun ColumnScope.IdentityFields(state: OnboardingUiState, viewModel: Onb
     JobStatus(viewModel.identitySave, stringResource(R.string.onboarding_shared_saving))
 }
 
-/** What the agent will read: the four files, to look through and edit, and the model's offer to write them. */
+/** What the agent will read: the four files, to look through and edit, and the model's offer to write them ([polish], null without a model for it). */
 @Composable
-private fun PersonaPreview(state: OnboardingUiState, viewModel: OnboardingViewModel) {
+private fun PersonaPreview(preview: PersonaFiles, agentName: String, edited: Boolean, polish: Job?, onPolish: () -> Unit, onSave: (PersonaFiles?) -> Unit) {
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
-    val preview = viewModel.personaPreview
-    if (viewModel.personaOverride != null) {
+    if (edited) {
         StateSurface(Tone.Caution, quietEnd = true) {
             Text(stringResource(R.string.onboarding_identity_override_banner), style = LocusType.rowTitle)
-            TextButton(onClick = { viewModel.setPersonaText(null) }, Modifier.align(Alignment.End)) { Text(stringResource(R.string.onboarding_identity_use_answers)) }
+            TextButton(onClick = { onSave(null) }, Modifier.align(Alignment.End)) { Text(stringResource(R.string.onboarding_identity_use_answers)) }
         }
     }
-    val polish = viewModel.canPolish(state)
     val offer = MaterialTheme.colorScheme.secondaryContainer
     StepGroup(
-        stringResource(R.string.onboarding_identity_preview_label, viewModel.answers.agentName.trim().ifBlank { AgentHome.DEFAULT_NAME }),
+        stringResource(R.string.onboarding_identity_preview_label, agentName),
         action = stringResource(R.string.onboarding_identity_edit_files), onAction = { editing = PersonaFile.IDENTITY.name },
     ) {
         JoinedList {
@@ -109,23 +110,23 @@ private fun PersonaPreview(state: OnboardingUiState, viewModel: OnboardingViewMo
                     )
                 }
             }
-            if (polish) {
+            if (polish != null) {
                 piece(color = { offer }) {
                     ListRow(
-                        stringResource(R.string.onboarding_identity_polish), onClick = viewModel::polishPersona, enabled = !viewModel.personaPolish.running, titleMaxLines = 2,
+                        stringResource(R.string.onboarding_identity_polish), onClick = onPolish, enabled = !polish.running, titleMaxLines = 2,
                         leading = { Icon(LocusIcons.Sparkle, contentDescription = null) },
                     )
                 }
             }
         }
     }
-    JobStatus(viewModel.personaPolish, stringResource(R.string.onboarding_identity_polish_running))
+    if (polish != null) JobStatus(polish, stringResource(R.string.onboarding_identity_polish_running))
     Hint(stringResource(R.string.onboarding_identity_files_hint))
     SheetFor(editing) { name ->
         PersonaEditorSheet(
             initial = preview,
             start = PersonaFile.valueOf(name),
-            onSave = { viewModel.setPersonaText(it); editing = null },
+            onSave = { onSave(it); editing = null },
             onDismiss = { editing = null },
         )
     }
@@ -137,8 +138,7 @@ private fun PersonaPreview(state: OnboardingUiState, viewModel: OnboardingViewMo
  * version the user saved.
  */
 @Composable
-private fun PersonaChanges(viewModel: OnboardingViewModel) {
-    val changes = viewModel.personaChanges
+private fun PersonaChanges(changes: Map<PersonaFile, String>, review: Job, onKeep: (PersonaFile) -> Unit, onDiscard: (PersonaFile) -> Unit) {
     var reviewing by rememberSaveable { mutableStateOf<String?>(null) }
     changes.keys.sortedBy { it.ordinal }.forEach { f ->
         StateSurface(Tone.Critical) {
@@ -147,9 +147,9 @@ private fun PersonaChanges(viewModel: OnboardingViewModel) {
             MainButton(stringResource(R.string.onboarding_identity_changed_review), { reviewing = f.name }, Modifier.padding(top = Spacing.lg).fillMaxWidth())
         }
     }
-    JobStatus(viewModel.personaReview, stringResource(R.string.onboarding_shared_saving))
+    JobStatus(review, stringResource(R.string.onboarding_shared_saving))
     val change = reviewing?.let(PersonaFile::valueOf)?.let { file -> changes[file]?.let { file to it } }
-    SheetFor(change?.let { it to viewModel.personaReview.running }) { (change, running) ->
+    SheetFor(change?.let { it to review.running }) { (change, running) ->
         val (file, text) = change
         LocusSheet(
             title = stringResource(R.string.onboarding_identity_review_title, file.fileName),
@@ -158,8 +158,8 @@ private fun PersonaChanges(viewModel: OnboardingViewModel) {
         ) {
             OutputBlock(text.trim().ifEmpty { stringResource(R.string.onboarding_identity_review_empty) })
             JoinedButtons(
-                quiet = ButtonSpec(stringResource(R.string.onboarding_identity_review_discard), { reviewing = null; viewModel.discardPersonaChange(file) }, enabled = !running),
-                main = ButtonSpec(stringResource(R.string.onboarding_identity_review_keep), { reviewing = null; viewModel.keepPersonaChange(file) }, enabled = !running),
+                quiet = ButtonSpec(stringResource(R.string.onboarding_identity_review_discard), { reviewing = null; onDiscard(file) }, enabled = !running),
+                main = ButtonSpec(stringResource(R.string.onboarding_identity_review_keep), { reviewing = null; onKeep(file) }, enabled = !running),
             )
         }
     }

@@ -48,7 +48,7 @@ internal fun LinuxStep(state: OnboardingUiState, viewModel: OnboardingViewModel,
     val linux = state.linux
     LaunchedEffect(linux) { if (linux == LinuxStatus.Ready) viewModel.refreshPackages() }
     StepHeading(stringResource(R.string.onboarding_linux_title), stringResource(R.string.onboarding_linux_body))
-    LinuxSurface(linux, setup, viewModel)
+    LinuxSurface(linux, setup, onCancel = viewModel::cancelLinux)
     if (linux is LinuxStatus.Unavailable) return
     if (linux != LinuxStatus.Ready) Downloads(onOpenWorkspace)
     StepGroup(stringResource(R.string.onboarding_linux_tools_label)) {
@@ -66,7 +66,7 @@ internal fun LinuxStep(state: OnboardingUiState, viewModel: OnboardingViewModel,
 
 /** Linux's state, once there is one to tell: installing, installed, failed or not possible on this phone. */
 @Composable
-private fun LinuxSurface(linux: LinuxStatus, setup: LinuxSetupState, viewModel: OnboardingViewModel) {
+private fun LinuxSurface(linux: LinuxStatus, setup: LinuxSetupState, onCancel: () -> Unit) {
     val installing = linux as? LinuxStatus.Installing
     val error = (linux as? LinuxStatus.Failed)?.text?.asString() ?: setup.error?.toUiText()?.asString()
     when {
@@ -75,7 +75,7 @@ private fun LinuxSurface(linux: LinuxStatus, setup: LinuxSetupState, viewModel: 
             StateHeader(phase, Tone.Neutral, label = stringResource(R.string.onboarding_linux_alpine), icon = LocusIcons.Terminal)
             Meter(installing?.fraction ?: setup.progress, Modifier.padding(vertical = Spacing.md), tone = Tone.Live, contentDescription = stringResource(R.string.onboarding_linux_progress))
             SupportingText(stringResource(R.string.onboarding_linux_background_note), style = LocusType.rowSupporting)
-            if (setup.cancellable) TextButton(onClick = viewModel::cancelLinux, Modifier.align(Alignment.End)) { Text(stringResource(R.string.onboarding_linux_cancel_install)) }
+            if (setup.cancellable) TextButton(onClick = onCancel, Modifier.align(Alignment.End)) { Text(stringResource(R.string.onboarding_linux_cancel_install)) }
         }
         error != null -> StateSurface(Tone.Critical) {
             StateHeader(stringResource(R.string.onboarding_linux_failed), Tone.Critical, label = stringResource(R.string.onboarding_linux_alpine), icon = LocusIcons.Terminal)
@@ -137,16 +137,14 @@ private fun Package(pkg: LinuxPackage, state: PackageState, ticked: Boolean, bus
 
 /** Install what's ticked, or go on without: both as large, so declining is as easy as accepting. */
 @Composable
-internal fun LinuxBottom(state: OnboardingUiState, viewModel: OnboardingViewModel) {
-    val setup by viewModel.linuxSetup.collectAsStateWithLifecycle()
-    val linux = state.linux
-    val toInstall = LinuxPackage.entries.count { it in viewModel.packages && setup.packages[it] != PackageState.Installed }
+internal fun LinuxBottom(linux: LinuxStatus, setup: LinuxSetupState, ticked: Set<LinuxPackage>, onNext: () -> Unit, onInstall: () -> Unit) {
+    val toInstall = LinuxPackage.entries.count { it in ticked && setup.packages[it] != PackageState.Installed }
     val ready = linux == LinuxStatus.Ready
     val busy = setup.running || linux is LinuxStatus.Installing
     val goOn = stringResource(if (ready || busy) R.string.onboarding_action_continue else R.string.onboarding_action_continue_without_linux)
     val nothingToInstall = linux is LinuxStatus.Unavailable || (ready && toInstall == 0)
     if (busy || nothingToInstall) {
-        MainButton(goOn, { viewModel.next() }, Modifier.fillMaxWidth())
+        MainButton(goOn, onNext, Modifier.fillMaxWidth())
         return
     }
     val linuxLabel = stringResource(DesignR.string.common_install_linux)
@@ -156,5 +154,5 @@ internal fun LinuxBottom(state: OnboardingUiState, viewModel: OnboardingViewMode
         toInstall > 0 -> pluralStringResource(R.plurals.onboarding_linux_install_with_tools, toInstall, linuxLabel, toInstall)
         else -> linuxLabel
     }
-    JoinedButtons(quiet = ButtonSpec(goOn, { viewModel.next() }), main = ButtonSpec(install, { viewModel.setUpLinux() }), stack = true)
+    JoinedButtons(quiet = ButtonSpec(goOn, onNext), main = ButtonSpec(install, onInstall), stack = true)
 }

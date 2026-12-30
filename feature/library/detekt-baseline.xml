@@ -47,7 +47,6 @@
     <ID>TooGenericExceptionCaught:LibraryWorkflows.kt:LibraryWorkflowsViewModel$e: Exception</ID>
     <ID>TooManyFunctions:LibraryViewModel.kt:LibraryViewModel : ViewModel</ID>
     <ID>ViewModelForwarding:AgentsTab.kt:HelperSheet(agent, viewModel, approvedActive = own.any { it.name == agent.name }, onDismiss = { open = null })</ID>
-    <ID>ViewModelForwarding:LibraryPrompts.kt:PromptSheet(prompt, all, viewModel, onDismiss = { open = null })</ID>
     <ID>ViewModelForwarding:LibraryPrompts.kt:PromptSheets(sheet, all, viewModel)</ID>
     <ID>ViewModelForwarding:LibraryScreen.kt:AgentsTab(s.library, viewModel, Modifier)</ID>
     <ID>ViewModelForwarding:LibraryScreen.kt:ConnectorsTab(s.library, viewModel, Modifier, addingMcp, onAddingMcp = { addingMcp = it })</ID>
@@ -56,8 +55,6 @@
     <ID>ViewModelForwarding:LibraryWorkflows.kt:ScheduleSheet(s, viewModel)</ID>
     <ID>ViewModelForwarding:LibraryWorkflows.kt:WorkflowDetails(saved, viewModel, onDismiss = { open = null })</ID>
     <ID>ViewModelForwarding:LibraryWorkflows.kt:WorkflowSheets(viewModel, names, onOpenChat)</ID>
-    <ID>ViewModelForwarding:SkillDetails.kt:SkillQuestionSheet(it, skill, update, viewModel, onAsk = { next -&gt; asking = next })</ID>
-    <ID>ViewModelForwarding:SkillsTab.kt:ImportNote(it, viewModel, onRetry = { viewModel.cancelImport(); importing = true })</ID>
     <ID>ViewModelForwarding:SkillsTab.kt:ImportReviewSheet(it, viewModel)</ID>
     <ID>ViewModelForwarding:SkillsTab.kt:SkillSheet(skill, replacesActive, if (replacesActive) library.skillUpdates[skill.name] else null, viewModel, onDismiss = { open = null })</ID>
     <ID>ViewModelForwarding:SkillsTab.kt:WorkflowsCard(workflows, onOpenChat)</ID>

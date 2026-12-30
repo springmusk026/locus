@@ -34,13 +34,13 @@ internal fun ColumnScope.DoneStep(state: OnboardingUiState, viewModel: Onboardin
     val agentName = viewModel.answers.agentName.trim().ifBlank { AgentHome.DEFAULT_NAME }
     if (outcome.blocks) {
         StepHeading(stringResource(R.string.onboarding_done_almost), stringResource(R.string.onboarding_done_body))
-        ModelSurface(outcome, state, viewModel)
+        ModelSurface(outcome, state.defaultProvider, modelNote(outcome, viewModel), viewModel::testModel, onChange = { viewModel.changeKey(state.defaultProvider) })
     } else {
         ShapedIcon(LocusIcons.Sparkle, Modifier.padding(start = Spacing.sm, top = Spacing.sm).entrance(0), Tone.Brand, IconShape.Sunny, IconSize.hero)
         StepHeading(stringResource(R.string.onboarding_done_title, agentName), stringResource(R.string.onboarding_done_body), Modifier.entrance(1))
     }
     JoinedList(Modifier.entrance(2)) {
-        if (!outcome.blocks) piece { ModelRow(outcome, state, viewModel) }
+        if (!outcome.blocks) piece { ModelRow(state.defaultProvider?.let { modelLine(it) }.orEmpty(), connected = outcome == ModelOutcome.Connected, onCheck = { viewModel.go(Step.Test) }) }
         piece {
             Summary(LocusIcons.Note, stringResource(R.string.onboarding_done_agent), stringResource(R.string.onboarding_done_agent_value, agentName, stringResource(viewModel.answers.style.labelRes).lowercase()))
         }
@@ -60,16 +60,16 @@ internal fun ColumnScope.DoneStep(state: OnboardingUiState, viewModel: Onboardin
             )
         }
     }
-    ImportRow(viewModel)
+    val imported by viewModel.importedChats.collectAsStateWithLifecycle()
+    ImportRow(imported)
 }
 
 @Composable
-private fun ModelRow(outcome: ModelOutcome, state: OnboardingUiState, viewModel: OnboardingViewModel) {
-    val line = state.defaultProvider?.let { modelLine(it) }.orEmpty()
+private fun ModelRow(line: String, connected: Boolean, onCheck: () -> Unit) {
     val title = stringResource(R.string.onboarding_done_model)
-    if (outcome == ModelOutcome.Connected) Summary(LocusIcons.Sparkle, title, line)
+    if (connected) Summary(LocusIcons.Sparkle, title, line)
     // Nothing has proved it works yet, so there's no tick: the row leads to the check.
-    else Summary(LocusIcons.Sparkle, title, null, stringResource(R.string.onboarding_done_model_unchecked, line), onOpen = { viewModel.go(Step.Test) })
+    else Summary(LocusIcons.Sparkle, title, null, stringResource(R.string.onboarding_done_model_unchecked, line), onOpen = onCheck)
 }
 
 @Composable
@@ -102,8 +102,7 @@ private fun Summary(icon: ImageVector, title: String, value: String?, fallback: 
  * Backup & restore → Import from ChatGPT or Claude; back returns here.
  */
 @Composable
-private fun ImportRow(viewModel: OnboardingViewModel) {
-    val imported by viewModel.importedChats.collectAsStateWithLifecycle()
+private fun ImportRow(imported: Int) {
     val open = pageOpener(SettingsDestination.ImportChats)
     JoinedList(color = MaterialTheme.colorScheme.secondaryContainer) {
         piece {

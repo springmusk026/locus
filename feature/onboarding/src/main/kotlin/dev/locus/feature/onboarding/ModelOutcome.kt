@@ -54,18 +54,21 @@ internal fun modelOutcome(state: OnboardingUiState, viewModel: OnboardingViewMod
 @Composable
 internal fun modelLine(provider: ProviderConfig) = stringResource(R.string.onboarding_test_model_value, providerName(provider.name), ModelNames.display(provider.model))
 
-/** The model's state as the step's main thing, with what to do about it. */
+/** What the last check or save said about the model, or what's missing. */
+internal fun modelNote(outcome: ModelOutcome, viewModel: OnboardingViewModel): UiText? =
+    if (outcome == ModelOutcome.Missing) UiText.Res(R.string.onboarding_model_missing_body)
+    else viewModel.modelTest.run { error ?: result } ?: viewModel.providerSave.run { error ?: result.takeIf { outcome == ModelOutcome.NotChecked } }
+
+/** The model's state as the step's main thing: [said] about it, and what to do. */
 @Composable
-internal fun ModelSurface(outcome: ModelOutcome, state: OnboardingUiState, viewModel: OnboardingViewModel) {
-    val provider = state.defaultProvider
+internal fun ModelSurface(outcome: ModelOutcome, provider: ProviderConfig?, said: UiText?, onTest: () -> Unit, onChange: () -> Unit) {
     StateSurface(outcome.tone, quietEnd = outcome == ModelOutcome.Connected) {
         StateHeader(
             stringResource(outcome.title), outcome.tone, label = provider?.let { modelLine(it) }, icon = outcome.icon,
             trailing = if (outcome == ModelOutcome.Checking) ({ InlineSpinner() }) else null,
         )
-        val said = if (outcome == ModelOutcome.Missing) stringResource(R.string.onboarding_model_missing_body) else viewModel.modelTest.run { error ?: result }?.asString() ?: viewModel.providerSave.run { error ?: result.takeIf { outcome == ModelOutcome.NotChecked } }?.asString()
-        if (said != null) Text(said, Modifier.padding(top = Spacing.md), style = LocusType.rowTitle)
-        ModelAction(outcome, provider, onTest = viewModel::testModel, onChange = { viewModel.changeKey(provider) })
+        if (said != null) Text(said.asString(), Modifier.padding(top = Spacing.md), style = LocusType.rowTitle)
+        ModelAction(outcome, provider, onTest, onChange)
     }
 }
 

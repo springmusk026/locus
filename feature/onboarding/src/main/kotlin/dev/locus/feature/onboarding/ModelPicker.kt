@@ -1,5 +1,6 @@
 package dev.locus.feature.onboarding
 
+import dev.locus.core.model.ProviderPreset
 import dev.locus.core.designsystem.RadioRow
 import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.StatusLine
@@ -46,17 +47,17 @@ internal fun SavedProvider(provider: ProviderConfig, isDefault: Boolean, onUse: 
 )
 
 @Composable
-internal fun PresetList(viewModel: OnboardingViewModel) {
+internal fun PresetList(presets: List<ProviderPreset>, onPick: (ProviderPreset) -> Unit) {
     val res = LocalResources.current
     JoinedList {
-        viewModel.presets.forEach { preset ->
+        presets.forEach { preset ->
             piece {
                 ListRow(
                     preset.displayName(res),
                     subtitle = preset.noteText(res),
                     // The note says what to enter; cutting it mid-instruction loses the point.
                     subtitleMaxLines = Int.MAX_VALUE,
-                    onClick = { viewModel.pickPreset(preset) },
+                    onClick = { onPick(preset) },
                     leading = { ProviderBadge(preset.name, preset.baseUrl, preset.format == ApiFormat.ON_DEVICE, size = IconSize.tile) },
                     titleMaxLines = 2,
                     strong = true,
@@ -80,7 +81,7 @@ internal fun ColumnScope.OnDevicePicker(state: OnboardingUiState, viewModel: Onb
                     )
                     Column(Modifier.padding(horizontal = Spacing.lg)) {
                         remember(m.id) { viewModel.ramWarning(m.id) }?.text(LocalResources.current, m.name)?.let { WrappingStatusLine(it, Tone.Caution, maxLines = Int.MAX_VALUE) }
-                        DownloadState(m.id, modelState, viewModel)
+                        DownloadState(modelState, onDownload = { viewModel.downloadModel(m.id) }, onPause = { viewModel.pauseModel(m.id) }, onAnyNetwork = { viewModel.downloadModelOverAnyNetwork(m.id) })
                     }
                 }
             }
@@ -90,19 +91,19 @@ internal fun ColumnScope.OnDevicePicker(state: OnboardingUiState, viewModel: Onb
 
 /** The model's download, with what can be done about it now. */
 @Composable
-private fun ColumnScope.DownloadState(id: String, state: ModelState, viewModel: OnboardingViewModel) {
+private fun ColumnScope.DownloadState(state: ModelState, onDownload: () -> Unit, onPause: () -> Unit, onAnyNetwork: () -> Unit) {
     when (state) {
-        ModelState.NotDownloaded -> TextButton(onClick = { viewModel.downloadModel(id) }, Modifier.align(Alignment.End)) { Text(stringResource(R.string.onboarding_provider_device_download)) }
+        ModelState.NotDownloaded -> TextButton(onClick = onDownload, Modifier.align(Alignment.End)) { Text(stringResource(R.string.onboarding_provider_device_download)) }
         is ModelState.Downloading -> {
             Meter(meterFraction(state.bytes, state.total), tone = Tone.Live, contentDescription = stringResource(R.string.onboarding_provider_device_download_progress))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.onboarding_provider_device_progress, state.bytes / 1_000_000, state.total / 1_000_000), Modifier.weight(1f), style = LocusType.mono)
-                TextButton(onClick = { viewModel.pauseModel(id) }) { Text(stringResource(R.string.onboarding_provider_device_pause)) }
+                TextButton(onClick = onPause) { Text(stringResource(R.string.onboarding_provider_device_pause)) }
             }
             if (state.wifiOnly) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SupportingText(stringResource(R.string.onboarding_provider_device_wifi_only), Modifier.weight(1f))
-                    TextButton(onClick = { viewModel.downloadModelOverAnyNetwork(id) }) { Text(stringResource(R.string.onboarding_provider_device_use_mobile_data)) }
+                    TextButton(onClick = onAnyNetwork) { Text(stringResource(R.string.onboarding_provider_device_use_mobile_data)) }
                 }
             }
         }
@@ -110,7 +111,7 @@ private fun ColumnScope.DownloadState(id: String, state: ModelState, viewModel: 
         ModelState.Ready -> StatusLine(stringResource(R.string.onboarding_provider_device_downloaded), Tone.Live)
         is ModelState.Failed -> {
             WrappingStatusLine(state.message, Tone.Critical, maxLines = Int.MAX_VALUE)
-            TextButton(onClick = { viewModel.downloadModel(id) }, Modifier.align(Alignment.End)) { Text(stringResource(R.string.onboarding_provider_device_retry)) }
+            TextButton(onClick = onDownload, Modifier.align(Alignment.End)) { Text(stringResource(R.string.onboarding_provider_device_retry)) }
         }
     }
 }

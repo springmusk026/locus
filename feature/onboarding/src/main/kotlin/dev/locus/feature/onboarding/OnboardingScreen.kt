@@ -110,7 +110,11 @@ private fun StepBar(step: Step, onBack: () -> Unit, onSkip: () -> Unit) {
 private fun BottomAction(step: Step, state: OnboardingUiState, viewModel: OnboardingViewModel, localNetwork: LocalNetworkGate, onFinish: (String?) -> Unit) {
     val wide = Modifier.fillMaxWidth()
     when (step) {
-        Step.Provider -> ProviderBottom(state, viewModel, localNetwork, onFinish)
+        Step.Provider -> ProviderBottom(
+            viewModel.provider, hasModel = state.providers.isNotEmpty(), saving = viewModel.providerSave.running, finishing = viewModel.finishing,
+            onSave = { draft -> if (draft.onDevice) viewModel.saveProvider() else localNetwork.run(draft.baseUrl, viewModel::saveProvider) },
+            onNext = { viewModel.next() }, onQuickStart = { viewModel.quickStart(state, onFinish) },
+        )
         Step.Intro -> StepBottom { MainButton(stringResource(R.string.onboarding_action_get_started), { viewModel.next() }, wide) }
         Step.Privacy -> StepBottom {
             // A deliberate tick, in view beside the button it opens.
@@ -123,7 +127,10 @@ private fun BottomAction(step: Step, state: OnboardingUiState, viewModel: Onboar
                 { viewModel.saveIdentity { viewModel.next() } }, wide, enabled = viewModel.personaLoaded, busy = viewModel.identitySave.running,
             )
         }
-        Step.Linux -> StepBottom { LinuxBottom(state, viewModel) }
+        Step.Linux -> StepBottom {
+            val setup by viewModel.linuxSetup.collectAsStateWithLifecycle()
+            LinuxBottom(state.linux, setup, viewModel.packages, onNext = { viewModel.next() }, onInstall = { viewModel.setUpLinux() })
+        }
         Step.Ssh, Step.Connectors, Step.Test -> StepBottom { MainButton(stringResource(R.string.onboarding_action_continue), { viewModel.next() }, wide) }
         Step.Done -> StepBottom {
             MainButton(

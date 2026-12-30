@@ -160,22 +160,24 @@ internal fun PromptsTab(viewModel: LibraryPromptsViewModel = hiltViewModel()) {
         }
         item(key = "note") { SectionNote(stringResource(R.string.library_prompts_note), Modifier.padding(top = Spacing.lg)) }
     }
-    SheetFor(all.firstOrNull { it.id == open }) { prompt -> PromptSheet(prompt, all, viewModel, onDismiss = { open = null }) }
+    SheetFor(all.firstOrNull { it.id == open }) { prompt -> 
+        PromptSheet(prompt, first = prompt == all.first(), last = prompt == all.last(), onOpen = viewModel::open, onMove = { viewModel.move(prompt, it) }, onDismiss = { open = null })
+    }
     PromptSheets(sheet, all, viewModel)
 }
 
 /** One saved prompt whole, what it fills in, its place in the list and its actions. */
 @Composable
-private fun PromptSheet(prompt: SavedPrompt, all: List<SavedPrompt>, viewModel: LibraryPromptsViewModel, onDismiss: () -> Unit) {
+private fun PromptSheet(prompt: SavedPrompt, first: Boolean, last: Boolean, onOpen: (LibraryPromptSheet) -> Unit, onMove: (Int) -> Unit, onDismiss: () -> Unit) {
     val template = remember(prompt.text) { PromptTemplate.parse(prompt.text) }
     LocusSheet(prompt.name, onDismiss, subtitle = promptUses(template).takeIf { !template.isPlain }) {
         CodeSurface(Modifier.fillMaxWidth()) {
             SelectionContainer { Text(prompt.text, Modifier.padding(Spacing.md), style = LocusType.source) }
         }
-        SheetActions(onRemove = { viewModel.open(LibraryPromptSheet.Remove(prompt)) }) {
-            if (prompt.id != all.first().id) TextButton(onClick = { viewModel.move(prompt, -1) }) { Text(stringResource(R.string.library_prompts_move_up)) }
-            if (prompt.id != all.last().id) TextButton(onClick = { viewModel.move(prompt, 1) }) { Text(stringResource(R.string.library_prompts_move_down)) }
-            TextButton(onClick = { viewModel.open(LibraryPromptSheet.Edit(prompt)) }) { Text(stringResource(R.string.library_action_edit)) }
+        SheetActions(onRemove = { onOpen(LibraryPromptSheet.Remove(prompt)) }) {
+            if (!first) TextButton(onClick = { onMove(-1) }) { Text(stringResource(R.string.library_prompts_move_up)) }
+            if (!last) TextButton(onClick = { onMove(1) }) { Text(stringResource(R.string.library_prompts_move_down)) }
+            TextButton(onClick = { onOpen(LibraryPromptSheet.Edit(prompt)) }) { Text(stringResource(R.string.library_action_edit)) }
         }
     }
 }

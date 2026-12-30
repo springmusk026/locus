@@ -21,11 +21,10 @@ import dev.locus.core.designsystem.Spacing
 /** Its name, how it talks and works, and what for. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ColumnScope.AgentQuestions(viewModel: OnboardingViewModel) {
-    val a = viewModel.answers
+internal fun ColumnScope.AgentQuestions(a: PersonaAnswers, onEdit: ((PersonaAnswers) -> PersonaAnswers) -> Unit) {
     ProseField(
         a.agentName,
-        { v -> viewModel.editAnswers { it.copy(agentName = v.take(NAME_LENGTH)) } },
+        { v -> onEdit { it.copy(agentName = v.take(NAME_LENGTH)) } },
         label = stringResource(R.string.onboarding_identity_agent_name),
         singleLine = true,
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
@@ -33,20 +32,20 @@ internal fun ColumnScope.AgentQuestions(viewModel: OnboardingViewModel) {
     StepGroup(stringResource(R.string.onboarding_identity_style_question)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             TalkStyle.entries.forEach { s ->
-                Choice(stringResource(s.labelRes), selected = a.style == s) { viewModel.editAnswers { it.copy(style = s) } }
+                Choice(stringResource(s.labelRes), selected = a.style == s) { onEdit { it.copy(style = s) } }
             }
         }
     }
     val how = stringResource(R.string.onboarding_identity_autonomy_question)
     StepGroup(how) {
-        ChoiceRow(how, Autonomy.entries.map { stringResource(it.labelRes) }, a.autonomy.ordinal, { i -> viewModel.editAnswers { it.copy(autonomy = Autonomy.entries[i]) } })
+        ChoiceRow(how, Autonomy.entries.map { stringResource(it.labelRes) }, a.autonomy.ordinal, { i -> onEdit { it.copy(autonomy = Autonomy.entries[i]) } })
         Hint(stringResource(R.string.onboarding_identity_autonomy_hint, stringResource(a.autonomy.summaryRes)), Modifier.padding(top = Spacing.sm))
     }
     StepGroup(stringResource(R.string.onboarding_identity_areas_label)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             HelpArea.entries.forEach { area ->
                 Choice(stringResource(area.labelRes), selected = area in a.areas) {
-                    viewModel.editAnswers { it.copy(areas = if (area in it.areas) it.areas - area else it.areas + area) }
+                    onEdit { it.copy(areas = if (area in it.areas) it.areas - area else it.areas + area) }
                 }
             }
         }
@@ -54,25 +53,23 @@ internal fun ColumnScope.AgentQuestions(viewModel: OnboardingViewModel) {
 }
 
 @Composable
-internal fun ColumnScope.AboutYou(viewModel: OnboardingViewModel, more: Boolean) {
-    val a = viewModel.answers
+internal fun ColumnScope.AboutYou(a: PersonaAnswers, more: Boolean, onEdit: ((PersonaAnswers) -> PersonaAnswers) -> Unit) {
     StepGroup(stringResource(R.string.onboarding_identity_about_label)) {
-        Field(a.userName, stringResource(R.string.onboarding_identity_user_name), words = true) { v -> viewModel.editAnswers { it.copy(userName = v) } }
+        Field(a.userName, stringResource(R.string.onboarding_identity_user_name), words = true) { v -> onEdit { it.copy(userName = v) } }
     }
-    Field(a.callMe, stringResource(R.string.onboarding_identity_call_me), words = true, placeholder = a.userName.substringBefore(' ')) { v -> viewModel.editAnswers { it.copy(callMe = v) } }
+    Field(a.callMe, stringResource(R.string.onboarding_identity_call_me), words = true, placeholder = a.userName.substringBefore(' ')) { v -> onEdit { it.copy(callMe = v) } }
     if (!more) return
-    Field(a.timeZone, stringResource(R.string.onboarding_identity_time_zone)) { v -> viewModel.editAnswers { it.copy(timeZone = v) } }
-    Field(a.language, stringResource(R.string.onboarding_identity_language), words = true) { v -> viewModel.editAnswers { it.copy(language = v) } }
-    Field(a.location, stringResource(R.string.onboarding_identity_location), words = true) { v -> viewModel.editAnswers { it.copy(location = v) } }
+    Field(a.timeZone, stringResource(R.string.onboarding_identity_time_zone)) { v -> onEdit { it.copy(timeZone = v) } }
+    Field(a.language, stringResource(R.string.onboarding_identity_language), words = true) { v -> onEdit { it.copy(language = v) } }
+    Field(a.location, stringResource(R.string.onboarding_identity_location), words = true) { v -> onEdit { it.copy(location = v) } }
 }
 
 @Composable
-internal fun PersonaRules(viewModel: OnboardingViewModel) {
-    val a = viewModel.answers
+internal fun PersonaRules(a: PersonaAnswers, onEdit: ((PersonaAnswers) -> PersonaAnswers) -> Unit) {
     StepGroup(stringResource(R.string.onboarding_identity_rules_label)) {
-        Rules(a.always, stringResource(R.string.onboarding_identity_always), stringResource(R.string.onboarding_identity_always_placeholder)) { v -> viewModel.editAnswers { it.copy(always = v) } }
+        Rules(a.always, stringResource(R.string.onboarding_identity_always), stringResource(R.string.onboarding_identity_always_placeholder)) { v -> onEdit { it.copy(always = v) } }
     }
-    Rules(a.never, stringResource(R.string.onboarding_identity_never), stringResource(R.string.onboarding_identity_never_placeholder)) { v -> viewModel.editAnswers { it.copy(never = v) } }
+    Rules(a.never, stringResource(R.string.onboarding_identity_never), stringResource(R.string.onboarding_identity_never_placeholder)) { v -> onEdit { it.copy(never = v) } }
 }
 
 @Composable

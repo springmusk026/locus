@@ -73,7 +73,7 @@ internal fun SkillsTab(
     ImportedNews(status, onShow = viewModel::cancelImport)
 
     KindPage(modifier, add = ButtonSpec(stringResource(R.string.library_skills_import), { importing = true }, icon = LocusIcons.Import)) {
-        status?.let { item(key = "import") { ImportNote(it, viewModel, onRetry = { viewModel.cancelImport(); importing = true }) } }
+        status?.let { item(key = "import") { ImportNote(it, viewModel::cancelImport, onRetry = { viewModel.cancelImport(); importing = true }) } }
         waiting(waiting)
         if (active.isNotEmpty()) item(key = "own-label") { SectionLabel(stringResource(R.string.library_skills_own_label), large = true) }
         joinedItems(active, key = { "active:${it.name}" }) { SkillRow(it, onOpen = { open = "active:${it.name}" }) }
@@ -142,13 +142,13 @@ private fun ImportedNews(status: SkillImportStatus?, onShow: () -> Unit) {
 
 /** An import under way, or one that failed. The review and the saved draft speak for themselves. */
 @Composable
-private fun ImportNote(status: SkillImportStatus, viewModel: LibraryViewModel, onRetry: () -> Unit) {
+private fun ImportNote(status: SkillImportStatus, onCancel: () -> Unit, onRetry: () -> Unit) {
     val modifier = Modifier.padding(bottom = Spacing.md)
     when (status) {
         is SkillImportStatus.Working -> ProgressRow(
-            stringResource(R.string.library_skills_importing_title), stringResource(R.string.library_skills_importing_body, status.label.asString()), LocusIcons.Import, viewModel::cancelImport, modifier,
+            stringResource(R.string.library_skills_importing_title), stringResource(R.string.library_skills_importing_body, status.label.asString()), LocusIcons.Import, onCancel, modifier,
         )
-        is SkillImportStatus.Failed -> ProblemSurface(stringResource(R.string.library_skills_import_failed_title), status.message.asString(), viewModel::cancelImport, modifier, onRetry = onRetry)
+        is SkillImportStatus.Failed -> ProblemSurface(stringResource(R.string.library_skills_import_failed_title), status.message.asString(), onCancel, modifier, onRetry = onRetry)
         is SkillImportStatus.Imported, is SkillImportStatus.Review -> Unit
     }
 }

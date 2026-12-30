@@ -87,17 +87,19 @@ internal fun SkillSheet(skill: AgentHome.Skill, replacesActive: Boolean, update:
             SheetActions(onRemove = { asking = SkillQuestion.REMOVE })
         }
     }
-    SheetFor(asking) { SkillQuestionSheet(it, skill, update, viewModel, onAsk = { next -> asking = next }) }
+    SheetFor(asking) { 
+        SkillQuestionSheet(it, skill, update, onApprove = { viewModel.approveSkill(skill.name) }, onRemove = { viewModel.removeSkill(skill.name) }, onAsk = { next -> asking = next })
+    }
 }
 
 @Composable
-private fun SkillQuestionSheet(question: SkillQuestion, skill: AgentHome.Skill, update: SkillManifestDiff?, viewModel: LibraryViewModel, onAsk: (SkillQuestion?) -> Unit) = when (question) {
+private fun SkillQuestionSheet(question: SkillQuestion, skill: AgentHome.Skill, update: SkillManifestDiff?, onApprove: () -> Unit, onRemove: () -> Unit, onAsk: (SkillQuestion?) -> Unit) = when (question) {
     SkillQuestion.CHANGED -> ConfirmApproveChanged(
         skill.name,
         stringResource(R.string.library_kind_skill),
         onDismiss = { onAsk(null) },
         // A change that also asks for more is asked about too.
-        onConfirm = { if (update?.grown == true) onAsk(SkillQuestion.GROWN) else { onAsk(null); viewModel.approveSkill(skill.name) } },
+        onConfirm = { if (update?.grown == true) onAsk(SkillQuestion.GROWN) else { onAsk(null); onApprove() } },
     )
     SkillQuestion.GROWN -> LocusSheet(
         title = stringResource(R.string.library_skills_grown_title),
@@ -105,14 +107,14 @@ private fun SkillQuestionSheet(question: SkillQuestion, skill: AgentHome.Skill, 
         onDismiss = { onAsk(null) },
         action = stringResource(R.string.library_action_approve),
         actionTone = Tone.Caution,
-        onAction = { onAsk(null); viewModel.approveSkill(skill.name) },
+        onAction = { onAsk(null); onApprove() },
     ) {}
     SkillQuestion.REMOVE -> ConfirmRemove(
         title = stringResource(R.string.library_skills_remove_title, skill.name),
         body = stringResource(R.string.library_skills_remove_body),
         action = stringResource(R.string.library_action_remove),
         onDismiss = { onAsk(null) },
-        onConfirm = { onAsk(null); viewModel.removeSkill(skill.name) },
+        onConfirm = { onAsk(null); onRemove() },
     )
 }
 

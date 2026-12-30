@@ -79,36 +79,39 @@ internal fun SshStep(state: OnboardingUiState, viewModel: OnboardingViewModel, l
     JobStatus(viewModel.sshSave.copy(running = false, error = null), "")
     // The form closes once the machine is saved; closed by hand, it keeps what was typed.
     LaunchedEffect(viewModel.sshSave.result) { if (viewModel.sshSave.result != null) adding = false }
-    SheetWhen(adding) { MachineSheet(viewModel, localNetwork, onDismiss = { adding = false }) }
+    SheetWhen(adding) { 
+        MachineSheet(
+            viewModel.sshDraft, viewModel.sshProbe, viewModel.sshSave, localNetwork, onEdit = viewModel::editSsh,
+            onProbe = viewModel::probeSsh, onSave = viewModel::saveSsh, onDismiss = { adding = false },
+        )
+    }
 }
 
 /** A machine's address and login, then its host key to compare before Locus trusts it. */
 @Composable
-private fun MachineSheet(viewModel: OnboardingViewModel, localNetwork: LocalNetworkGate, onDismiss: () -> Unit) {
-    val d = viewModel.sshDraft
-    val probing = viewModel.sshProbe.running
+private fun MachineSheet(d: SshDraft, probe: Job, save: Job, localNetwork: LocalNetworkGate, onEdit: ((SshDraft) -> SshDraft) -> Unit, onProbe: () -> Unit, onSave: () -> Unit, onDismiss: () -> Unit) {
     val known = d.fingerprint != null
     LocusSheet(
         title = stringResource(R.string.onboarding_ssh_add_label),
         onDismiss = onDismiss,
         action = stringResource(if (known) R.string.onboarding_ssh_trust_add else R.string.onboarding_ssh_check_host_key),
-        actionEnabled = if (known) d.canSave && !viewModel.sshSave.running else d.host.isNotBlank() && !probing,
-        onAction = { if (known) viewModel.saveSsh() else localNetwork.run(d.host, viewModel::probeSsh) },
+        actionEnabled = if (known) d.canSave && !save.running else d.host.isNotBlank() && !probe.running,
+        onAction = { if (known) onSave() else localNetwork.run(d.host, onProbe) },
     ) {
-        ProseField(d.alias, { v -> viewModel.editSsh { it.copy(alias = v) } }, label = stringResource(R.string.onboarding_ssh_name), singleLine = true)
+        ProseField(d.alias, { v -> onEdit { it.copy(alias = v) } }, label = stringResource(R.string.onboarding_ssh_name), singleLine = true)
         SshAddressFields(
-            d.host, { v -> viewModel.editSsh { it.copy(host = v) } },
-            d.port, { v -> viewModel.editSsh { it.copy(port = v) } },
+            d.host, { v -> onEdit { it.copy(host = v) } },
+            d.port, { v -> onEdit { it.copy(port = v) } },
             hostLabel = stringResource(R.string.onboarding_ssh_host),
             portLabel = stringResource(R.string.onboarding_ssh_port),
         )
         LocalNetworkNote(d.host, localNetwork)
-        OutlinedTextField(d.user, { v -> viewModel.editSsh { it.copy(user = v.trim()) } }, label = { Text(stringResource(R.string.onboarding_ssh_user)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(d.user, { v -> onEdit { it.copy(user = v.trim()) } }, label = { Text(stringResource(R.string.onboarding_ssh_user)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
         SshAuthFields(
-            d.method, { v -> viewModel.editSsh { it.copy(method = v) } },
-            d.privateKey, { v -> viewModel.editSsh { it.copy(privateKey = v) } },
-            d.password, { v -> viewModel.editSsh { it.copy(password = v) } },
-            d.passphrase, { v -> viewModel.editSsh { it.copy(passphrase = v) } },
+            d.method, { v -> onEdit { it.copy(method = v) } },
+            d.privateKey, { v -> onEdit { it.copy(privateKey = v) } },
+            d.password, { v -> onEdit { it.copy(password = v) } },
+            d.passphrase, { v -> onEdit { it.copy(passphrase = v) } },
             needsSecret = true,
             secretNote = stringResource(R.string.onboarding_ssh_secret_note),
         )
@@ -117,8 +120,8 @@ private fun MachineSheet(viewModel: OnboardingViewModel, localNetwork: LocalNetw
             OutputBlock(d.fingerprint)
             SupportingText(stringResource(R.string.onboarding_ssh_fingerprint_note))
         }
-        JobStatus(viewModel.sshProbe.copy(result = null), stringResource(R.string.onboarding_ssh_connecting))
-        JobStatus(viewModel.sshSave, stringResource(R.string.onboarding_shared_saving))
+        JobStatus(probe.copy(result = null), stringResource(R.string.onboarding_ssh_connecting))
+        JobStatus(save, stringResource(R.string.onboarding_shared_saving))
     }
 }
 
@@ -149,36 +152,37 @@ internal fun ConnectorsStep(state: OnboardingUiState, viewModel: OnboardingViewM
     }
     AddRow(stringResource(R.string.onboarding_connectors_mcp_label), LocusIcons.Plug) { viewModel.startMcp(); adding = true }
     JobStatus(viewModel.mcpAdd.copy(running = false, error = null), "")
-    SheetFor(state.integrations.firstOrNull { it.first.id == keyFor }) { (integration, hasKey) -> IntegrationSheet(integration, hasKey, viewModel, localNetwork) { keyFor = null } }
+    // Most take one key; the ones with a form or a test get the same sheet as in Settings.
+    SheetFor(state.integrations.firstOrNull { it.first.id == keyFor }) { (integration, hasKey) -> 
+        when {
+            // Telegram needs its chat found after you message the bot.
+            integration.id == Integrations.telegram.id -> TelegramSheet(integration, hasKey, viewModel.telegram, onDismiss = { keyFor = null })
+            // The mailbox is a form with a connection test.
+            integration.id == Integrations.email.id -> EmailSheet(integration, hasKey, viewModel.email, onDismiss = { keyFor = null })
+            // An address and a secret with a test.
+            ReachMeChannel.of(integration.id) != null -> ReachMeSheet(integration, hasKey, viewModel.reachMe, onDismiss = { keyFor = null }, localNetwork = localNetwork)
+            else -> IntegrationKeySheet(
+                integration, hasKey,
+                onSave = { key, failed -> viewModel.setIntegrationKey(integration, key) { problem -> if (problem == null) keyFor = null else failed(problem) } },
+                onDismiss = { keyFor = null },
+            )
+        }
+    }
     // Closed by hand, the form keeps what was typed and the server goes on connecting.
-    McpServerSheet(adding, viewModel, localNetwork, onDismiss = { adding = false })
+    McpServerSheet(adding, viewModel.mcpAdd, localNetwork, onAdd = viewModel::addMcp, onCancel = viewModel::cancelMcp, onDismiss = { adding = false })
     McpSignInSheet(viewModel.mcpConsent, onCancel = viewModel::cancelMcp)
 }
 
-/** The sheet [integration] needs: most take one key; the ones with a form or a test get the same sheet as in Settings. */
 @Composable
-private fun IntegrationSheet(integration: Integration, hasKey: Boolean, viewModel: OnboardingViewModel, localNetwork: LocalNetworkGate, onDismiss: () -> Unit) {
-    when {
-        // Telegram needs its chat found after you message the bot.
-        integration.id == Integrations.telegram.id -> TelegramSheet(integration, hasKey, viewModel.telegram, onDismiss = onDismiss)
-        // The mailbox is a form with a connection test.
-        integration.id == Integrations.email.id -> EmailSheet(integration, hasKey, viewModel.email, onDismiss = onDismiss)
-        // An address and a secret with a test.
-        ReachMeChannel.of(integration.id) != null -> ReachMeSheet(integration, hasKey, viewModel.reachMe, onDismiss = onDismiss, localNetwork = localNetwork)
-        else -> IntegrationKeySheet(integration, hasKey, onSave = { key, failed -> viewModel.setIntegrationKey(integration, key) { problem -> if (problem == null) onDismiss() else failed(problem) } }, onDismiss = onDismiss)
-    }
-}
-
-@Composable
-private fun McpServerSheet(open: Boolean, viewModel: OnboardingViewModel, localNetwork: LocalNetworkGate, onDismiss: () -> Unit) {
+private fun McpServerSheet(open: Boolean, add: Job, localNetwork: LocalNetworkGate, onAdd: (name: String, url: String, token: String) -> Unit, onCancel: () -> Unit, onDismiss: () -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
     var url by rememberSaveable { mutableStateOf("") }
     var token by rememberTypedSecret("setup-custom-mcp-token")
-    val adding = viewModel.mcpAdd.running
+    val adding = add.running
     // Added: the form empties, ready for another, and closes.
     val close by rememberUpdatedState(onDismiss)
-    LaunchedEffect(viewModel.mcpAdd.result) {
-        if (viewModel.mcpAdd.result != null) { name = ""; url = ""; token = ""; close() }
+    LaunchedEffect(add.result) {
+        if (add.result != null) { name = ""; url = ""; token = ""; close() }
     }
     SheetWhen(open) {
         LocusSheet(
@@ -186,7 +190,7 @@ private fun McpServerSheet(open: Boolean, viewModel: OnboardingViewModel, localN
             onDismiss = onDismiss,
             action = stringResource(if (adding) R.string.onboarding_connectors_mcp_connecting else R.string.onboarding_connectors_mcp_add),
             actionEnabled = name.isNotBlank() && hasWebScheme(url) && !adding,
-            onAction = { localNetwork.run(url) { viewModel.addMcp(name, url, token) } },
+            onAction = { localNetwork.run(url) { onAdd(name, url, token) } },
         ) {
             ProseField(name, { name = it }, label = stringResource(R.string.onboarding_connectors_mcp_name), singleLine = true)
             OutlinedTextField(
@@ -196,8 +200,8 @@ private fun McpServerSheet(open: Boolean, viewModel: OnboardingViewModel, localN
             CleartextNote(url)
             LocalNetworkNote(url, localNetwork)
             PasswordField(token, { token = it.trim() }, label = stringResource(R.string.onboarding_connectors_mcp_token), supportingText = stringResource(R.string.onboarding_connectors_mcp_token_note))
-            JobStatus(viewModel.mcpAdd, stringResource(R.string.onboarding_connectors_mcp_sign_in))
-            if (adding) TextButton(onClick = viewModel::cancelMcp) { Text(stringResource(R.string.onboarding_shared_cancel)) }
+            JobStatus(add, stringResource(R.string.onboarding_connectors_mcp_sign_in))
+            if (adding) TextButton(onClick = onCancel) { Text(stringResource(R.string.onboarding_shared_cancel)) }
         }
     }
 }
