@@ -1,8 +1,9 @@
 package dev.locus.feature.chat
 
-import dev.locus.core.designsystem.shownChatTitle
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -10,44 +11,39 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.agent.ApprovalAnswer
 import dev.locus.core.data.acp.title
 import dev.locus.core.data.agent.ProposalApproval
+import dev.locus.core.data.attention.Attention
 import dev.locus.core.data.needsyou.NeedsYouFeed
 import dev.locus.core.data.needsyou.ProposalItem
 import dev.locus.core.data.needsyou.ProposalState
 import dev.locus.core.data.needsyou.ResultItem
 import dev.locus.core.data.needsyou.Waiting
-import dev.locus.core.designsystem.WorkingStatusLine
-import dev.locus.core.designsystem.CardGroup
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconSize
-import dev.locus.core.designsystem.IconTile
-import dev.locus.core.designsystem.InlineSpinner
-import dev.locus.core.designsystem.Insets
+import dev.locus.core.designsystem.JoinedList
+import dev.locus.core.designsystem.JoinedPiece
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusIcons
+import dev.locus.core.designsystem.Radius
+import dev.locus.core.designsystem.RowChevron
 import dev.locus.core.designsystem.SectionLabel
+import dev.locus.core.designsystem.ShapedIcon
 import dev.locus.core.designsystem.Spacing
-import dev.locus.core.designsystem.StatusLine
-import dev.locus.core.designsystem.WrappingStatusLine
-import androidx.compose.foundation.layout.size
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.UiText
-import dev.locus.core.designsystem.color
+import dev.locus.core.designsystem.WorkingMark
+import dev.locus.core.designsystem.fill
 import dev.locus.core.designsystem.relativeTime
-import dev.locus.core.model.TaskRunOutcome
+import dev.locus.core.designsystem.shownChatTitle
 import dev.locus.core.ui.ApprovalCard
+import dev.locus.core.ui.NotificationsOffLine
 
 /** What Needs you's buttons do (docs/design/needs-you.md); home wires them to [ConversationsViewModel]. */
 internal class NeedsYouActions(
@@ -66,8 +62,8 @@ internal class NeedsYouActions(
     val onMarkAllRead: () -> Unit = {},
 )
 
-/** How many proposals and results show before "Show N more". */
-private const val NEEDS_YOU_FOLD = 3
+/** How many proposals show before "Show N more". */
+private const val PROPOSALS_FOLD = 3
 
 /** What a tap on Approve did, for the one feedback line. */
 internal fun approvalMessage(result: ProposalApproval): Pair<UiText, Tone> = when (result) {
@@ -79,210 +75,144 @@ internal fun approvalMessage(result: ProposalApproval): Pair<UiText, Tone> = whe
     ProposalApproval.Busy -> UiText.Res(R.string.chat_needs_you_busy) to Tone.Caution
 }
 
+/** One thing the user has to answer: [content] draws it as the piece at an index of so many, all on one amber surface. */
+internal class NeedsYouAsk(val key: String, val content: @Composable (index: Int, count: Int) -> Unit)
+
 /**
- * Home's Needs you section: what is waiting in a chat now (answered in place, or a tap away), what scheduled and
- * triggered runs proposed (approved or declined on the same card a live approval uses), and their results since the
- * user last looked. A locked chat's item says only that a locked chat needs the user; the tap opens it, which asks.
+ * What waits for the user now, in the order Home shows it: requests answered in place on the chat's own card, a browser
+ * handed over, what is answered in its chat, then what scheduled and triggered runs propose (three, or [allProposals]).
  */
-internal fun LazyListScope.needsYouSection(feed: NeedsYouFeed, actions: NeedsYouActions, now: Long) {
-    if (feed.isEmpty) return
-    item(key = "needs-you-label") {
-        SectionLabel(
-            stringResource(R.string.chat_needs_you_title),
-            action = stringResource(R.string.chat_needs_you_mark_all_read).takeIf { feed.results.isNotEmpty() },
-            onAction = actions.onMarkAllRead.takeIf { feed.results.isNotEmpty() },
-        )
-    }
-    // Live approvals are answered in place on the chat's own card; questions and budget pauses open their chat.
-    val cards = feed.waiting.filterIsInstance<Waiting.Approval>().filterNot { it.redacted }
-    cards.forEach { w ->
-        item(key = w.key) { LiveApprovalCard(w, actions, Modifier.padding(bottom = Spacing.sm)) }
-    }
-    // So is a browser handed over, whose card takes a sign-in code as the chat's does.
-    val handOvers = feed.waiting.filterIsInstance<Waiting.Browser>().filterNot { it.redacted }
-    handOvers.forEach { w ->
-        item(key = w.key) { HandOverItem(w, actions, Modifier.padding(bottom = Spacing.sm)) }
-    }
+internal fun needsYouAsks(feed: NeedsYouFeed, actions: NeedsYouActions, now: Long, allProposals: Boolean): List<NeedsYouAsk> {
+    val cards = feed.waiting.filter { !it.redacted && it is Waiting.Approval }
+    val handOvers = feed.waiting.filter { !it.redacted && it is Waiting.Browser }
     val rows = feed.waiting - cards.toSet() - handOvers.toSet()
-    if (rows.isNotEmpty()) {
-        item(key = "needs-you-waiting") {
-            androidx.compose.foundation.layout.Column {
-                // With notifications off, what comes next would wait unseen while Locus is in the background.
-                dev.locus.core.ui.NotificationsOffLine(Modifier.padding(bottom = Spacing.xs))
-                CardGroup(Modifier.padding(bottom = Spacing.sm)) {
-                    rows.forEachIndexed { i, w ->
-                        if (i > 0) GroupDivider(inset = Insets.iconRow)
-                        WaitingRow(w, actions)
-                    }
-                }
-            }
+    val proposals = feed.waitingProposals.let { if (allProposals) it else it.take(PROPOSALS_FOLD) }
+    return (cards + handOvers + rows).map { w -> NeedsYouAsk(w.key) { i, n -> WaitingPiece(w, actions, i, n) } } +
+        proposals.map { p -> NeedsYouAsk(p.key) { i, n -> ProposalPiece(p, actions, now, i, n) } }
+}
+
+private val NeedsYouFeed.waitingProposals: List<ProposalItem> get() = proposals.filter { it.state == ProposalState.WAITING }
+
+/** How many things wait for an answer, the folded proposals too. */
+private val NeedsYouFeed.asks: Int get() = waiting.size + waitingProposals.size
+
+/**
+ * Home's first section (docs/design/needs-you.md): the [needsYouAsks] as one amber surface. With more than one a heading counts them.
+ * A locked chat's says only that a locked chat needs the user; the tap opens it, which asks for the unlock.
+ */
+internal fun LazyListScope.needsYouSection(feed: NeedsYouFeed, actions: NeedsYouActions, now: Long, allProposals: Boolean = false, onFold: () -> Unit = {}) {
+    val asks = needsYouAsks(feed, actions, now, allProposals)
+    if (asks.isEmpty()) return
+    if (feed.asks > 1) {
+        item(key = "needs-you-label") { SectionLabel(pluralStringResource(R.plurals.chat_home_needs_you, feed.asks, feed.asks), large = true) }
+    }
+    asks.forEachIndexed { i, ask -> item(key = ask.key) { ask.content(i, asks.size) } }
+    val proposals = feed.waitingProposals.size
+    val approves = feed.waiting.any { it is Waiting.Approval && !it.redacted } || proposals > 0
+    item(key = "needs-you-end") {
+        Column(Modifier.padding(bottom = Spacing.md)) {
+            if (proposals > PROPOSALS_FOLD) FoldToggle(proposals, PROPOSALS_FOLD, allProposals, onFold)
+            // With notifications off, what comes next would wait unseen while Locus is in the background. An approval's card says it itself.
+            if (!approves) NotificationsOffLine(Modifier.padding(top = Spacing.xs))
         }
-    }
-    if (feed.proposals.isNotEmpty()) {
-        item(key = "needs-you-proposals") { ProposalList(feed.proposals, actions, now) }
-    }
-    if (feed.results.isNotEmpty()) {
-        item(key = "needs-you-results") { ResultList(feed.results, actions) }
     }
 }
 
+/** Something a chat waits on: a card where Home can answer it, else a row that opens the chat. */
 @Composable
-private fun LiveApprovalCard(w: Waiting.Approval, actions: NeedsYouActions, modifier: Modifier = Modifier) {
-    ApprovalCard(
-        w.request,
-        onAnswer = { id, allowed -> actions.onAnswer(id, if (allowed) ApprovalAnswer.ALLOW else ApprovalAnswer.DENY) },
-        onRemember = actions.onAnswer,
-        modifier = modifier,
-        // A parked one says its task stopped for it (docs/design/approvals-waiting.md, "Parked approvals").
-        title = if (w.parked) stringResource(R.string.chat_parked_title) else null,
-        byline = w.chatTitle.takeIf { it.isNotBlank() }?.let { stringResource(R.string.chat_needs_you_in_chat, shownChatTitle(it)) },
-        bringIntoView = false,
-        diffHighlighter = ChatDiffHighlighter,
-    )
+private fun WaitingPiece(w: Waiting, actions: NeedsYouActions, index: Int, count: Int) {
+    val byline = w.chatTitle.takeIf { it.isNotBlank() }?.let { stringResource(R.string.chat_needs_you_in_chat, shownChatTitle(it)) }
+    // Whose chat asks stands over the action, unless that line says something the chat's own card says as well.
+    val named = w is Waiting.Approval && !w.parked && w.request.origin == null
+    when {
+        w is Waiting.Approval && !w.redacted -> ApprovalCard(
+            w.request,
+            onAnswer = { id, allowed -> actions.onAnswer(id, if (allowed) ApprovalAnswer.ALLOW else ApprovalAnswer.DENY) },
+            onRemember = actions.onAnswer,
+            // A parked one says its task stopped for it (docs/design/approvals-waiting.md, "Parked approvals").
+            title = if (w.parked) stringResource(R.string.chat_parked_title) else byline.takeIf { named },
+            byline = byline.takeIf { !named },
+            index = index,
+            count = count,
+            diffHighlighter = ChatDiffHighlighter,
+        )
+        w is Waiting.Browser && w.handOver != null -> HandOverCard(w.handOver!!, { actions.onOpenChat(w.chatId) }, inNeedsYou = true, byline = byline, index = index, count = count)
+        else -> AskPiece(index, count) { if (w.redacted) LockedRow(stringResource(R.string.chat_needs_you_locked_waiting), w.chatId, actions) else WaitingRow(w, actions) }
+    }
 }
+
+/** A row among the asks: amber as they are. */
+@Composable
+private fun AskPiece(index: Int, count: Int, content: @Composable () -> Unit) =
+    JoinedPiece(index, count, color = Tone.Caution.fill(), corner = Radius.state, content = content)
 
 /** A locked chat's item: its place and that it waits, nothing of what it is. */
 @Composable
-private fun LockedRow(status: String, tone: Tone, chatId: String, actions: NeedsYouActions) {
+private fun LockedRow(status: String, chatId: String, actions: NeedsYouActions) {
     ListRow(
         title = stringResource(R.string.chat_lock_hidden_title),
+        subtitle = status,
         onClick = { actions.onOpenChat(chatId) },
-        leading = { IconTile(LocusIcons.Lock, size = IconSize.tile, contentDescription = stringResource(R.string.chat_lock_locked_description)) },
-        meta = { WrappingStatusLine(status, tone) },
+        leading = { ShapedIcon(LocusIcons.Lock, tone = Tone.Caution, contentDescription = stringResource(R.string.chat_lock_locked_description)) },
+        trailing = { RowChevron() },
+        strong = true,
     )
 }
 
+/** What is answered in its chat: a question, a budget pause, a coding agent's ask. */
 @Composable
 private fun WaitingRow(w: Waiting, actions: NeedsYouActions) {
-    if (w.redacted) {
-        LockedRow(stringResource(R.string.chat_needs_you_locked_waiting), Tone.Caution, w.chatId, actions)
-        return
-    }
-    when (w) {
-        is Waiting.Question -> ListRow(
-            title = w.question.question,
-            titleMaxLines = 2,
-            onClick = { actions.onOpenChat(w.chatId) },
-            leading = { IconTile(LocusIcons.Chats, size = IconSize.tile) },
-            meta = {
-                StatusLine(stringResource(R.string.chat_needs_you_question), Tone.Caution)
-                if (w.chatTitle.isNotBlank()) SupportingText(shownChatTitle(w.chatTitle), maxLines = 1)
-            },
-        )
-        is Waiting.Budget -> ListRow(
-            title = shownChatTitle(w.chatTitle).ifBlank { stringResource(R.string.chat_needs_you_untitled) },
-            onClick = { actions.onOpenChat(w.chatId) },
-            leading = { IconTile(LocusIcons.Gauge, size = IconSize.tile) },
-            meta = { StatusLine(stringResource(R.string.chat_needs_you_budget), Tone.Caution) },
-        )
-        // A live approval from a chat this session has opened shows as its card, above.
-        is Waiting.Approval -> ListRow(
-            title = shownChatTitle(w.chatTitle),
-            onClick = { actions.onOpenChat(w.chatId) },
-            meta = { StatusLine(stringResource(R.string.chat_home_needs_your_approval), Tone.Caution) },
-        )
-        is Waiting.Agent -> AgentAskRow(w, actions)
-        // Shown as its card, above, unless its chat is locked.
-        is Waiting.Browser -> Unit
-    }
-}
-
-/** The page itself opens from its chat, whose browser it is. */
-@Composable
-private fun HandOverItem(w: Waiting.Browser, actions: NeedsYouActions, modifier: Modifier = Modifier) {
-    val handOver = w.handOver ?: return
-    HandOverCard(
-        handOver, { actions.onOpenChat(w.chatId) }, modifier, inNeedsYou = true,
-        byline = w.chatTitle.takeIf { it.isNotBlank() }?.let { stringResource(R.string.chat_needs_you_in_chat, shownChatTitle(it)) },
-    )
-}
-
-/** A coding agent's ask: what it asks, who, and in which chat; the tap opens the chat, where it's answered. */
-@Composable
-private fun AgentAskRow(w: Waiting.Agent, actions: NeedsYouActions) {
-    val ask = w.ask
-    val (title, status) = when (ask) {
-        is dev.locus.core.data.attention.Attention.AgentPermission -> ask.permission.call.title to stringResource(
-            if (ask.plan) R.string.chat_needs_you_agent_plan else ask.permission.title,
-            ask.agent,
-        )
-        is dev.locus.core.data.attention.Attention.AgentQuestion -> ask.question.request.message to stringResource(R.string.chat_needs_you_agent_question, ask.agent)
-        is dev.locus.core.data.attention.Attention.AgentSignIn -> stringResource(R.string.chat_needs_you_agent_sign_in_title, ask.agent) to stringResource(R.string.chat_needs_you_agent_sign_in)
-        else -> shownChatTitle(w.chatTitle) to stringResource(R.string.chat_home_needs_your_approval)
+    val chat = shownChatTitle(w.chatTitle).ifBlank { stringResource(R.string.chat_needs_you_untitled) }
+    val (icon, title, status) = when (w) {
+        is Waiting.Question -> Triple(LocusIcons.Chats, w.question.question, stringResource(R.string.chat_needs_you_question))
+        is Waiting.Budget -> Triple(LocusIcons.Gauge, chat, stringResource(R.string.chat_needs_you_budget))
+        is Waiting.Agent -> agentAsk(w.ask)
+        else -> Triple(LocusIcons.Alert, chat, stringResource(R.string.chat_home_needs_your_approval))
     }
     ListRow(
-        title = title.ifBlank { shownChatTitle(w.chatTitle).ifBlank { stringResource(R.string.chat_needs_you_untitled) } },
-        titleMaxLines = 2,
+        title = title.ifBlank { chat },
+        titleMaxLines = 3,
         onClick = { actions.onOpenChat(w.chatId) },
-        leading = {
-            IconTile(
-                when (ask) {
-                    is dev.locus.core.data.attention.Attention.AgentSignIn -> LocusIcons.Key
-                    is dev.locus.core.data.attention.Attention.AgentQuestion -> LocusIcons.Chats
-                    else -> LocusIcons.Terminal
-                },
-                size = IconSize.tile,
-            )
-        },
+        leading = { ShapedIcon(icon, tone = Tone.Caution) },
+        trailing = { RowChevron() },
+        strong = true,
         meta = {
-            StatusLine(status, Tone.Caution)
-            if (w.chatTitle.isNotBlank()) SupportingText(shownChatTitle(w.chatTitle), maxLines = 1)
+            SupportingText(status, maxLines = 2)
+            if (w.chatTitle.isNotBlank() && title != chat) SupportingText(chat, maxLines = 1)
         },
     )
 }
 
+/** What a coding agent asks, and who. */
 @Composable
-private fun ProposalList(items: List<ProposalItem>, actions: NeedsYouActions, now: Long) {
-    var all by rememberSaveable { mutableStateOf(false) }
-    val shown = if (all) items else items.take(NEEDS_YOU_FOLD)
-    androidx.compose.foundation.layout.Column {
-        shown.forEach { item -> ProposalEntry(item, actions, now, Modifier.padding(bottom = Spacing.sm)) }
-        FoldToggle(items.size, all) { all = !all }
-    }
+private fun agentAsk(ask: Attention): Triple<ImageVector, String, String> = when (ask) {
+    is Attention.AgentPermission ->
+        Triple(LocusIcons.Terminal, ask.permission.call.title, stringResource(if (ask.plan) R.string.chat_needs_you_agent_plan else ask.permission.title, ask.agent))
+    is Attention.AgentQuestion -> Triple(LocusIcons.Chats, ask.question.request.message, stringResource(R.string.chat_needs_you_agent_question, ask.agent))
+    is Attention.AgentSignIn -> Triple(LocusIcons.Key, stringResource(R.string.chat_needs_you_agent_sign_in_title, ask.agent), stringResource(R.string.chat_needs_you_agent_sign_in))
+    else -> Triple(LocusIcons.Terminal, "", stringResource(R.string.chat_home_needs_your_approval))
 }
 
 @Composable
-private fun ProposalEntry(item: ProposalItem, actions: NeedsYouActions, now: Long, modifier: Modifier = Modifier) {
+private fun ProposalPiece(item: ProposalItem, actions: NeedsYouActions, now: Long, index: Int, count: Int) {
     val p = item.proposal
     if (item.redacted) {
-        CardGroup(modifier) {
-            LockedRow(
-                stringResource(R.string.chat_needs_you_locked_proposal),
-                if (item.state == ProposalState.WAITING) Tone.Caution else Tone.Neutral,
-                p.conversationId,
-                actions,
-            )
-        }
+        AskPiece(index, count) { LockedRow(stringResource(R.string.chat_needs_you_locked_proposal), p.conversationId, actions) }
         return
     }
-    when (item.state) {
-        ProposalState.WAITING -> ApprovalCard(
-            p.request(),
-            // The card names it by its key; the proposal is answered by its own id.
-            onAnswer = { _, allowed -> if (allowed) actions.onApprove(p.id) else actions.onDecline(p.id) },
-            // A proposal is approved once: its card offers nothing to remember.
-            onRemember = { _, _ -> actions.onApprove(p.id) },
-            modifier = modifier,
-            title = stringResource(R.string.chat_needs_you_proposes, p.source),
-            byline = proposedLine(p.createdAt, p.expiresAt, now),
-            allowLabel = stringResource(R.string.chat_needs_you_approve),
-            denyLabel = stringResource(R.string.chat_needs_you_decline),
-            bringIntoView = false,
-        )
-        ProposalState.EXPIRED -> ApprovalCard(
-            p.request(),
-            onAnswer = { _, _ -> },
-            onRemember = { _, _ -> },
-            modifier = modifier,
-            title = stringResource(R.string.chat_needs_you_proposed, p.source),
-            byline = stringResource(R.string.chat_needs_you_expired, relativeTime(p.expiresAt, now)),
-            answerable = false,
-            outlined = false,
-            bringIntoView = false,
-            footer = { TextButton(onClick = { actions.onDismiss(p.id) }) { Text(stringResource(R.string.chat_needs_you_dismiss)) } },
-        )
-        else -> CardGroup(modifier) { SettledRow(item, actions) }
-    }
+    ApprovalCard(
+        p.request(),
+        // The card names it by its key; the proposal is answered by its own id.
+        onAnswer = { _, allowed -> if (allowed) actions.onApprove(p.id) else actions.onDecline(p.id) },
+        // A proposal is approved once: its card offers nothing to remember.
+        onRemember = { _, _ -> actions.onApprove(p.id) },
+        title = stringResource(R.string.chat_needs_you_proposes, p.source),
+        byline = proposedLine(p.createdAt, p.expiresAt, now),
+        allowLabel = stringResource(R.string.chat_needs_you_approve),
+        denyLabel = stringResource(R.string.chat_needs_you_decline),
+        index = index,
+        count = count,
+    )
 }
 
 /** "Proposed 2 hours ago · expires in 6 days". */
@@ -296,31 +226,36 @@ private fun proposedLine(createdAt: Long, expiresAt: Long, now: Long): String {
 
 private const val DAY_MS = 24L * 60 * 60 * 1000
 
-/** A proposal that was approved and is running, or that ended without running as planned. */
+/** Proposals that need no answer any more: running after a yes, too old, or ended without running as planned. Quiet rows under the doors. */
+internal fun LazyListScope.settledProposals(feed: NeedsYouFeed, actions: NeedsYouActions, now: Long) {
+    val settled = feed.proposals.filter { it.state != ProposalState.WAITING }
+    if (settled.isEmpty()) return
+    item(key = "settled-proposals") {
+        JoinedList(Modifier.padding(top = Spacing.md)) { settled.forEach { item -> piece { SettledRow(item, actions, now) } } }
+    }
+}
+
 @Composable
-private fun SettledRow(item: ProposalItem, actions: NeedsYouActions) {
+private fun SettledRow(item: ProposalItem, actions: NeedsYouActions, now: Long) {
     val p = item.proposal
-    val (status, tone) = when (item.state) {
-        ProposalState.RUNNING -> stringResource(R.string.chat_needs_you_running) to Tone.Live
-        ProposalState.FAILED -> stringResource(R.string.chat_needs_you_failed) to Tone.Critical
-        ProposalState.INTERRUPTED -> stringResource(R.string.chat_needs_you_interrupted) to Tone.Caution
-        else -> stringResource(R.string.chat_needs_you_stale) to Tone.Neutral
+    val status = when (item.state) {
+        ProposalState.RUNNING -> stringResource(R.string.chat_needs_you_running)
+        ProposalState.EXPIRED -> stringResource(R.string.chat_needs_you_expired, relativeTime(p.expiresAt, now))
+        ProposalState.FAILED -> stringResource(R.string.chat_needs_you_failed)
+        ProposalState.INTERRUPTED -> stringResource(R.string.chat_needs_you_interrupted)
+        else -> stringResource(R.string.chat_needs_you_stale)
     }
     ListRow(
-        title = p.summary.lineSequence().first(),
+        title = if (item.redacted) stringResource(R.string.chat_lock_hidden_title) else p.summary.lineSequence().first(),
+        titleMaxLines = 2,
         onClick = { actions.onOpenChat(p.conversationId) },
-        leading = {
-            when (item.state) {
-                ProposalState.RUNNING -> Box(Modifier.size(IconSize.tile), contentAlignment = Alignment.Center) { InlineSpinner(size = IconSize.medium) }
-                ProposalState.FAILED -> IconTile(LocusIcons.Error, size = IconSize.tile, tint = Tone.Critical.color())
-                else -> IconTile(LocusIcons.Skip, size = IconSize.tile)
-            }
-        },
+        leading = { SettledMark(item) },
+        strong = true,
         meta = {
-            if (tone == Tone.Live) WorkingStatusLine(status, maxLines = 2) else WrappingStatusLine(status, tone)
-            SupportingText(p.source, maxLines = 1)
+            SupportingText(if (item.redacted) stringResource(R.string.chat_needs_you_locked_proposal) else status, maxLines = 3)
+            if (!item.redacted) SupportingText(p.source, maxLines = 1)
         },
-        trailing = if (item.state == ProposalState.RUNNING) null else {
+        trailing = if (item.state == ProposalState.RUNNING || item.redacted) null else {
             {
                 IconButton(onClick = { actions.onDismiss(p.id) }) {
                     Icon(LocusIcons.Close, contentDescription = stringResource(R.string.chat_needs_you_dismiss), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -331,60 +266,19 @@ private fun SettledRow(item: ProposalItem, actions: NeedsYouActions) {
 }
 
 @Composable
-private fun ResultList(items: List<ResultItem>, actions: NeedsYouActions) {
-    var all by rememberSaveable { mutableStateOf(false) }
-    val shown = if (all) items else items.take(NEEDS_YOU_FOLD)
-    androidx.compose.foundation.layout.Column {
-        CardGroup(Modifier.padding(bottom = Spacing.xs)) {
-            shown.forEachIndexed { i, r ->
-                if (i > 0) GroupDivider(inset = Insets.iconRow)
-                ResultRow(r, actions)
-            }
-        }
-        FoldToggle(items.size, all) { all = !all }
-    }
+private fun SettledMark(item: ProposalItem) = when {
+    item.redacted -> ShapedIcon(LocusIcons.Lock, contentDescription = stringResource(R.string.chat_lock_locked_description))
+    item.state == ProposalState.RUNNING -> Box(Modifier.size(IconSize.shaped), contentAlignment = Alignment.Center) { WorkingMark() }
+    item.state == ProposalState.FAILED -> ShapedIcon(LocusIcons.Alert, tone = Tone.Critical)
+    item.state == ProposalState.INTERRUPTED -> ShapedIcon(LocusIcons.Skip, tone = Tone.Caution)
+    else -> ShapedIcon(LocusIcons.Skip)
 }
 
+/** "Show 4 more" under a list folded after [shown], "Show less" once it's open; nothing when everything fits. */
 @Composable
-private fun ResultRow(r: ResultItem, actions: NeedsYouActions) {
-    if (r.redacted) {
-        LockedRow(stringResource(R.string.chat_needs_you_result_new), Tone.Brand, r.chatId, actions)
-        return
-    }
-    val resources = LocalResources.current
-    val (icon, tone) = when (r.outcome) {
-        TaskRunOutcome.FAILED -> LocusIcons.Error to Tone.Critical
-        TaskRunOutcome.STOPPED -> LocusIcons.Skip to Tone.Caution
-        else -> LocusIcons.Check to Tone.Live
-    }
-    val line = r.receipt?.let { receiptSummary(resources, it) } ?: stringResource(
-        when (r.outcome) {
-            TaskRunOutcome.FAILED -> R.string.chat_needs_you_result_failed
-            TaskRunOutcome.STOPPED -> R.string.chat_needs_you_result_stopped
-            else -> R.string.chat_needs_you_result_done
-        },
-    )
-    ListRow(
-        title = r.title,
-        onClick = { actions.onOpenResult(r) },
-        leading = { IconTile(if (r.eventTriggered) LocusIcons.Sparkle else icon, size = IconSize.tile, tint = tone.color()) },
-        meta = {
-            r.summary?.lineSequence()?.firstOrNull { it.isNotBlank() }?.let { SupportingText(it, maxLines = 2) }
-            SupportingText("$line · ${relativeTime(r.at)}", maxLines = 1)
-        },
-        trailing = {
-            IconButton(onClick = { actions.onMarkRead(r.taskId) }) {
-                Icon(LocusIcons.Check, contentDescription = stringResource(R.string.chat_needs_you_mark_read, r.title), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        },
-    )
-}
-
-/** "Show 4 more" under a folded list, "Show less" once it's open; nothing when everything fits. */
-@Composable
-private fun FoldToggle(total: Int, open: Boolean, onToggle: () -> Unit) {
-    if (total <= NEEDS_YOU_FOLD) return
-    TextButton(onClick = onToggle, modifier = Modifier.padding(start = Spacing.xs)) {
-        Text(if (open) stringResource(R.string.chat_needs_you_show_less) else pluralStringResource(R.plurals.chat_needs_you_show_more, total - NEEDS_YOU_FOLD, total - NEEDS_YOU_FOLD))
+internal fun FoldToggle(total: Int, shown: Int, open: Boolean, onToggle: () -> Unit) {
+    if (total <= shown) return
+    TextButton(onClick = onToggle) {
+        Text(if (open) stringResource(R.string.chat_needs_you_show_less) else pluralStringResource(R.plurals.chat_needs_you_show_more, total - shown, total - shown))
     }
 }

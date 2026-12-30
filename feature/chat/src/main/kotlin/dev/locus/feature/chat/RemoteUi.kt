@@ -131,6 +131,7 @@ internal fun RemoteBackendRow(alias: UiText?, folder: String?, onClick: () -> Un
         ListRow(
             title = if (alias == null) stringResource(R.string.chat_remote_this_phone) else stringResource(R.string.chat_remote_on_alias, alias.asString()),
             subtitle = folder ?: stringResource(R.string.chat_remote_row_default),
+            subtitleMaxLines = 3,
             leading = { Icon(if (alias == null) LocusIcons.Phone else LocusIcons.Server, null) },
             trailing = { if (busy) InlineSpinner(contentDescription = stringResource(R.string.chat_remote_saving)) else RowChevron() },
             onClick = onClick,

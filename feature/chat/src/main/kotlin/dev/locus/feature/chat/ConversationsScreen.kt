@@ -6,7 +6,6 @@ import androidx.compose.runtime.SideEffect
 import dev.locus.core.designsystem.LocusScreen
 import dev.locus.core.designsystem.PredictivePages
 import dev.locus.core.designsystem.SheetFor
-import dev.locus.core.designsystem.directedBy
 import dev.locus.core.designsystem.rememberPredictivePages
 import dev.locus.core.designsystem.shownChatTitle
 import dev.locus.core.designsystem.StoredChatTitles
@@ -17,24 +16,19 @@ import dev.locus.core.designsystem.DateSkeleton
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.designsystem.formatDateTime
 import dev.locus.core.designsystem.asString
-import dev.locus.core.ui.largeFont
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.selection.toggleable
-import kotlinx.coroutines.launch
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -57,8 +51,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
@@ -71,8 +63,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.locus.core.data.search.ChatSearchHit
@@ -81,21 +71,15 @@ import dev.locus.core.data.search.MessageMatch
 import dev.locus.core.data.search.SearchQuery
 import dev.locus.core.designsystem.InlineSpinner
 import dev.locus.core.designsystem.LoadingState
-import dev.locus.core.designsystem.WrappingStatusLine
-import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.ChipVariant
-import dev.locus.core.designsystem.Emphasis
 import dev.locus.core.designsystem.EmptyState
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.FileTypeIcon
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.IconTile
-import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.BottomDock
 import dev.locus.core.designsystem.FloatingLayer
 import dev.locus.core.designsystem.Locus
-import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.ChatGlyphs
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
@@ -108,33 +92,33 @@ import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
 import dev.locus.core.designsystem.SetupCard
 import dev.locus.core.model.SetupItem
-import dev.locus.core.designsystem.SideOrBelow
 import dev.locus.core.designsystem.Spacing
-import dev.locus.core.designsystem.StatusDot
 import dev.locus.core.designsystem.StatusLine
 import dev.locus.core.designsystem.LocusChip
-import dev.locus.core.designsystem.Stroke
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.container
 import dev.locus.core.designsystem.rememberBefore
 import dev.locus.core.model.SettingsDestination
 import dev.locus.core.designsystem.Tone
-import dev.locus.core.designsystem.cardSegment
 import dev.locus.core.designsystem.color
 import dev.locus.core.designsystem.entrance
-import dev.locus.core.designsystem.pressable
 import dev.locus.core.designsystem.relativeTime
-import dev.locus.core.designsystem.shortRelativeTime
-import dev.locus.core.designsystem.Shelf
-import dev.locus.core.designsystem.ShelfAddCard
-import dev.locus.core.designsystem.ShelfCard
 import dev.locus.core.model.Role
-import dev.locus.core.designsystem.localizedToolActivity
 import dev.locus.core.ui.providerName
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
+import dev.locus.core.designsystem.JoinedList
+import dev.locus.core.designsystem.JoinedDoor
+import dev.locus.core.designsystem.JoinedBar
+import dev.locus.core.designsystem.joinedItems
+import dev.locus.core.designsystem.ShapedIcon
+import dev.locus.core.designsystem.StateSurface
+import dev.locus.core.designsystem.StateHeader
+import dev.locus.core.designsystem.IconShape
+import dev.locus.core.designsystem.MainButton
+import dev.locus.core.designsystem.JoinedPiece
 
 @Composable
 fun ConversationsRoute(
@@ -179,7 +163,7 @@ fun ConversationsRoute(
     val remoteModeUntil by viewModel.remoteModeUntil.collectAsStateWithLifecycle()
     val needsYou by viewModel.needsYouFeed.collectAsStateWithLifecycle()
     val offerBackup by viewModel.offerBackup.collectAsStateWithLifecycle()
-    // Read only inside the featured card, so a tool call recomposes that card, not the whole list.
+    // Read only inside its tile, so a tool call recomposes that tile, not the whole list.
     val activeTools = viewModel.activeTools.collectAsStateWithLifecycle()
     val activeTool: (String) -> String? = remember(activeTools) { { id -> activeTools.value[id] } }
     // What a tap on a proposal did, in the one feedback channel.
@@ -384,11 +368,8 @@ private const val NO_PROJECT = ":no-project"
 private const val HOME_RECENT = 5
 private const val HOME_PINNED = 3
 
-/** Projects on home's shelf; All lists every one. */
-private const val HOME_PROJECTS = 8
-
-/** Scheduled runs are titled this way by TaskWorker; their news reaches home as the task result card. */
-private val ConversationRow.isScheduledRun get() = conversation.title.startsWith(StoredChatTitles.SCHEDULED)
+/** Scheduled runs are titled this way by TaskWorker; their news reaches Home as a result's tile. */
+internal val ConversationRow.isScheduledRun get() = conversation.title.startsWith(StoredChatTitles.SCHEDULED)
 
 /** The chat's title (Locus's own stored ones in the app's language), or "Locked chat" while it's hidden (docs/design/app-lock.md). */
 @Composable
@@ -418,7 +399,7 @@ private fun rememberUnsearched(state: ConversationsUiState): ConversationsUiStat
 }
 
 /**
- * Home is one calm overview (status, the active chat, a launcher strip, a few recent chats and
+ * Home is one calm overview (what needs the user, what works and what finished, the doors, projects, a few recent chats and
  * files, the ask bar). Everything else lives one tap away: the full chat list is a second mode of
  * this screen with search, pinned on top and date sections.
  */
@@ -449,7 +430,7 @@ internal fun ConversationsScreen(
     now: Long = System.currentTimeMillis(),
     /** Chats waiting for the user, oldest first, for the "questions waiting" banner. */
     waiting: List<WaitingEntry> = emptyList(),
-    /** The tool a running chat is using right now, by chat id, for the featured card; null when none. */
+    /** The tool a running chat is using right now, by chat id, for its tile; null when none. */
     activeTool: (String) -> String? = { null },
     /** Enough chats to lose and never a backup: Home may remind the user ([homeOffer]). */
     offerBackup: Boolean = false,
@@ -476,6 +457,7 @@ internal fun ConversationsScreen(
         select = { row -> selected = setOf(row.conversation.id); focusSearch = false; allChats = true },
         homeShortcut = actions.homeShortcut,
         openId = openChatId,
+        namesProvider = remember(ready?.rows) { namesProvider(ready?.rows.orEmpty()) },
     )
     val closeAll = { allChats = false; focusSearch = false; selected = emptySet(); actions.onSearch(null) }
     val openSearch = { allChats = true; focusSearch = true; actions.onSearch("") }
@@ -510,7 +492,7 @@ internal fun ConversationsScreen(
             // Chats, Needs you and coding-agent chats need no model provider, so Home shows them without one (#551).
             LocusScreen(
                 stringResource(R.string.chat_brand),
-                status = if (ready != null) ({ HomeStatus(ready, needsYou.count) }) else null,
+                largeTitle = true,
                 actions = {
                     if (ready != null && ready.rows.isNotEmpty()) {
                         IconButton(onClick = openSearch) { Icon(LocusIcons.Search, contentDescription = stringResource(R.string.chat_home_search)) }
@@ -557,6 +539,7 @@ internal fun ConversationsScreen(
             title = stringResource(R.string.chat_home_rename_title),
             onDismiss = { pendingRename = null },
             action = stringResource(R.string.chat_home_rename_save),
+            unsavedChanges = title != row.conversation.title,
             actionEnabled = title.isNotBlank(),
             onAction = { actions.onRename(row.conversation.id, title); pendingRename = null },
         ) {
@@ -584,25 +567,6 @@ internal class ChatsSelection(
 /** How a row in All chats takes part in a selection. */
 internal class RowSelection(val selecting: Boolean, val selected: Boolean, val toggle: () -> Unit)
 
-/** One line under the title answering "what's happening right now?", most urgent first. */
-@Composable
-private fun HomeStatus(state: ConversationsUiState.Ready, needsYou: Int = 0) {
-    val approvals = state.rows.count { it.needsApproval }
-    val running = state.rows.count { it.running }
-    when {
-        // Everything Needs you lists (approvals, questions, proposals, unread results), counted once.
-        needsYou > 0 -> WrappingStatusLine(pluralStringResource(R.plurals.chat_home_needs_you, needsYou, needsYou), Tone.Caution)
-        // Wraps rather than cutting "needs your approval" at a large font.
-        approvals > 0 -> WrappingStatusLine(pluralStringResource(R.plurals.chat_home_needs_approval, approvals, approvals), Tone.Caution)
-        running > 0 -> WorkingStatusLine(pluralStringResource(R.plurals.chat_home_working, running, running), maxLines = 2)
-        !state.hasProvider -> StatusLine(stringResource(R.string.chat_home_no_model), Tone.Neutral)
-        else -> {
-            val model = state.defaultModel
-            StatusLine(if (model != null) stringResource(R.string.chat_home_ready_model, model.model.takeIf { it.isNotBlank() }?.let { dev.locus.core.model.ModelNames.display(it, model.name) } ?: providerName(model.providerName)) else stringResource(R.string.chat_home_ready), Tone.Neutral)
-        }
-    }
-}
-
 @Composable
 private fun HomeList(
     state: ConversationsUiState.Ready,
@@ -621,23 +585,18 @@ private fun HomeList(
     onStarters: (() -> Unit)? = null,
     offerBackup: Boolean = false,
 ) {
-    // The chat that needs the user most, featured on top while it's active. Once Needs you lists what's waiting
-    // (answerable there), the featured card is the chat that's working.
-    val featured = (if (needsYou.waiting.isEmpty()) state.rows.firstOrNull { it.needsApproval } else null)
-        ?: state.rows.firstOrNull { it.running && !it.needsApproval }
-    // The banner counts the chats waiting beyond the one the featured card already shows waiting for an approval.
-    // Under that card it says "2 more chats…". Needs you already lists every waiting chat, so while it does, no banner.
-    val waitingBanner = remember(waiting, featured, needsYou.waiting.isEmpty()) {
-        if (needsYou.waiting.isNotEmpty()) null
-        else waitingBanner(waiting, exclude = setOfNotNull(featured?.takeIf { it.needsApproval }?.conversation?.id), sayMore = true)
+    // What needs the user first, then what works and what finished, each told once (HomeNow.kt).
+    val waitingChats = remember(needsYou, waiting, state.rows) { homeWaiting(needsYou, waiting, state.rows) }
+    val chats = remember(state.rows, needsYou, waitingChats) {
+        homeChats(state.rows, above = (needsYou.waiting.map { it.chatId } + needsYou.results.map { it.chatId } + waitingChats.take(1).map { it.chatId }).toSet())
     }
-    val offer = homeOffer(state, offerBackup, waiting = needsYou.asksUser() || waitingBanner != null || featured?.needsApproval == true)
-    val pinned = state.rows.filter { it !== featured && it.conversation.pinned }
-    // Scheduled runs stay out of Recent: the task result card carries their news, All chats keeps them.
-    val recent = state.rows.filter { it !== featured && !it.conversation.pinned && !it.isScheduledRun }
+    val tiles = remember(chats, needsYou, state) { homeTiles(chats.working, needsYou.results, state.counts.latestResult, state.rows) }
+    var allProposals by rememberSaveable { mutableStateOf(false) }
+    val asks = needsYouAsks(needsYou, needsYouActions, now, allProposals).map { it.key }
+    val offer = homeOffer(state, offerBackup, waiting = needsYou.asksUser() || waitingChats.isNotEmpty())
     LazyColumn(
         Modifier.fillMaxSize(),
-        state = rememberHomeListState(above = listOf(!state.hasProvider, remoteModeUntil != null, featured != null, waitingBanner != null)),
+        state = rememberHomeListState(above = listOf(!state.hasProvider, remoteModeUntil != null, waitingChats.isNotEmpty(), asks, tiles.isNotEmpty())),
         contentPadding = PaddingValues(
             start = Spacing.lg,
             end = Spacing.lg,
@@ -649,17 +608,17 @@ private fun HomeList(
         if (!state.hasProvider) item(key = "connect") { ConnectModelCard(actions, Modifier.padding(bottom = Spacing.md)) }
         // Remote mode keeps a connection to Telegram open (battery), so home says so while it's on.
         remoteModeUntil?.let { until -> item(key = "remote-mode") { RemoteModeStatus(until, Modifier.padding(bottom = Spacing.md)) } }
-        featured?.let { row ->
-            item(key = "featured") { ActiveChatCard(row, activeTool, onClick = { rowActions.open(row) }, modifier = Modifier.animateItem().padding(bottom = Spacing.md)) }
-        }
-        // Other chats waiting for the user: one compact card that opens the one waiting longest.
-        waitingBanner?.let { banner ->
+        // What needs the user, from every chat and every scheduled or triggered run (docs/design/needs-you.md).
+        needsYouSection(needsYou, needsYouActions, now, allProposals, onFold = { allProposals = !allProposals })
+        waitingBanner(waitingChats, exclude = emptySet())?.let { banner ->
             item(key = "waiting") { WaitingChatsBanner(banner, actions.onOpenConversation, Modifier.animateItem().padding(bottom = Spacing.md)) }
         }
+        if (tiles.isNotEmpty()) {
+            item(key = "tiles") { HomeTiles(tiles, HomeTileActions(rowActions.open, actions.onOpenTasks, needsYouActions, activeTool), Modifier.padding(bottom = Spacing.md)) }
+        }
         item(key = "launcher") { Launcher(state.counts, actions, Modifier.entrance(0)) }
-        // What needs the user, from every chat and every scheduled or triggered run (docs/design/needs-you.md).
-        needsYouSection(needsYou, needsYouActions, now)
-        item(key = "projects") { ProjectsStrip(projects, actions, Modifier.entrance(1)) }
+        settledProposals(needsYou, needsYouActions, now)
+        item(key = "projects") { HomeProjects(projects, actions, Modifier.entrance(1)) }
         // One card at a time: the backup reminder, or the next step Quick start skipped (its eyebrow says how many are left).
         offer?.let { card ->
             item(key = "setup") {
@@ -670,23 +629,19 @@ private fun HomeList(
                 }
             }
         }
-        // Unread results are in Needs you; the latest-result card is for when there's nothing new there.
-        state.counts.latestResult?.takeIf { needsYou.results.isEmpty() }?.let { result ->
-            item(key = "task-result") { TaskResultCard(result, actions.onOpenTasks, Modifier.padding(top = Spacing.md).entrance(1)) }
-        }
-        if (pinned.isNotEmpty()) {
-            item(key = "pinned-label") { SectionLabel(stringResource(R.string.chat_home_pinned)) }
-            item(key = "pinned") { ChatGroup(pinned.take(HOME_PINNED), rowActions, Modifier.entrance(2)) }
+        if (chats.pinned.isNotEmpty()) {
+            item(key = "pinned-label") { SectionLabel(stringResource(R.string.chat_home_pinned), large = true) }
+            item(key = "pinned") { ChatGroup(chats.pinned.take(HOME_PINNED), rowActions, Modifier.entrance(2)) }
         }
         if (state.rows.isNotEmpty()) {
             // No header action: the "All chats" row under the group already leads to every chat, with the count.
-            item(key = "recent-label") { SectionLabel(stringResource(R.string.chat_home_recent)) }
+            item(key = "recent-label") { SectionLabel(stringResource(R.string.chat_home_recent), large = true) }
             item(key = "recent") {
-                ChatGroup(recent.take(HOME_RECENT), rowActions, Modifier.entrance(2), footer = { AllChatsRow(state.rows.size, onAllChats) })
+                ChatGroup(chats.recent.take(HOME_RECENT), rowActions, Modifier.entrance(2), footer = { AllChatsRow(state.rows.size, onAllChats) })
             }
         }
         if (state.counts.recentFiles.isNotEmpty()) {
-            item(key = "files-label") { SectionLabel(stringResource(R.string.chat_home_recent_files), action = stringResource(R.string.chat_home_all), onAction = actions.onOpenWorkspace) }
+            item(key = "files-label") { SectionLabel(stringResource(R.string.chat_home_recent_files), action = stringResource(R.string.chat_home_all), large = true, onAction = actions.onOpenWorkspace) }
             item(key = "files") { RecentFiles(state, actions.onOpenWorkspaceFile, Modifier.entrance(3)) }
         }
         // With no model yet, the connect card is the whole first-run page: starters and "ask anything" need one.
@@ -699,7 +654,7 @@ private fun HomeList(
  * be out of sight, and the list one item down once it's gone. When what is [above] changes, a list at its top stays there.
  */
 @Composable
-private fun rememberHomeListState(above: List<Boolean>): LazyListState {
+private fun rememberHomeListState(above: List<Any>): LazyListState {
     val list = rememberLazyListState()
     val seen = remember { arrayOf(above) }
     // After composing and before the list is laid out, so the change never shows out of place.
@@ -715,15 +670,15 @@ private fun rememberHomeListState(above: List<Boolean>): LazyListState {
 @Composable
 private fun ConnectModelCard(actions: HomeActions, modifier: Modifier = Modifier) {
     val settings = Locus.settings
-    SetupCard(
-        title = stringResource(R.string.chat_home_connect_title),
-        body = stringResource(R.string.chat_home_connect_body),
-        icon = LocusIcons.Plug,
-        action = stringResource(R.string.chat_home_choose_model),
-        onAction = { settings?.open(SettingsDestination.Models) ?: actions.onOpenSettings() },
-        onDismiss = null,
-        modifier = modifier,
-    )
+    StateSurface(Tone.Brand, modifier) {
+        StateHeader(stringResource(R.string.chat_home_connect_title), Tone.Neutral, icon = LocusIcons.Plug)
+        SupportingText(stringResource(R.string.chat_home_connect_body), Modifier.padding(top = Spacing.md), style = LocusType.rowSupporting)
+        MainButton(
+            stringResource(R.string.chat_home_choose_model),
+            onClick = { settings?.open(SettingsDestination.Models) ?: actions.onOpenSettings() },
+            modifier = Modifier.fillMaxWidth().padding(top = Spacing.lg),
+        )
+    }
 }
 
 /**
@@ -748,15 +703,16 @@ private fun LazyListScope.emptyHomeItems(offerImport: Boolean, actions: HomeActi
     // What Locus is for, by what the user does: prompts to add, which `/` then offers in the ask bar.
     onStarters?.let { open ->
         item(key = "starters") {
-            LocusCard(Modifier.animateItem().padding(top = Spacing.md).entrance(2), onClick = open) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconTile(LocusIcons.Sparkle, size = IconSize.tile, tint = MaterialTheme.colorScheme.primary)
-                    Column(Modifier.weight(1f).padding(horizontal = Spacing.md)) {
-                        Text(stringResource(R.string.chat_home_starters_title), style = LocusType.cardTitle)
-                        SupportingText(stringResource(R.string.chat_home_starters_body), style = LocusType.rowSupporting)
-                    }
-                    RowChevron()
-                }
+            JoinedPiece(0, 1, Modifier.animateItem().padding(top = Spacing.md).entrance(2)) {
+                ListRow(
+                    title = stringResource(R.string.chat_home_starters_title),
+                    subtitle = stringResource(R.string.chat_home_starters_body),
+                    subtitleMaxLines = 8,
+                    onClick = open,
+                    leading = { ShapedIcon(LocusIcons.Sparkle, tone = Tone.Brand, shape = IconShape.Sunny) },
+                    trailing = { RowChevron() },
+                    strong = true,
+                )
             }
         }
     }
@@ -788,15 +744,9 @@ private fun RemoteModeStatus(until: Long, modifier: Modifier = Modifier) {
 
 @Composable
 private fun ChatGroup(rows: List<ConversationRow>, actions: RowActions, modifier: Modifier = Modifier, footer: (@Composable () -> Unit)? = null) {
-    CardGroup(modifier) {
-        rows.forEachIndexed { i, row ->
-            if (i > 0) GroupDivider(inset = Insets.iconRow)
-            ConversationRowItem(row, actions)
-        }
-        if (footer != null) {
-            if (rows.isNotEmpty()) GroupDivider(inset = 0.dp)
-            footer()
-        }
+    JoinedList(modifier) {
+        rows.forEach { row -> piece { ConversationRowItem(row, actions) } }
+        if (footer != null) piece(content = footer)
     }
 }
 
@@ -806,7 +756,7 @@ private fun AllChatsRow(total: Int, onClick: () -> Unit) {
     ListRow(
         title = stringResource(R.string.chat_home_all_chats),
         onClick = onClick,
-        leading = { IconTile(LocusIcons.Chats) },
+        strong = true,
         trailing = {
             SupportingText("$total", style = LocusType.label)
             RowChevron()
@@ -817,54 +767,32 @@ private fun AllChatsRow(total: Int, onClick: () -> Unit) {
 @Composable
 private fun RecentFiles(state: ConversationsUiState.Ready, onOpen: (path: String) -> Unit, modifier: Modifier = Modifier) {
     val workspaceLabel = stringResource(R.string.chat_home_workspace)
-    CardGroup(modifier) {
-        state.counts.recentFiles.forEachIndexed { i, f ->
-            if (i > 0) GroupDivider(inset = Insets.iconRow)
-            ListRow(
-                title = f.name,
-                onClick = { onOpen(f.path) },
-                leading = { FileTypeIcon(f.name, isDirectory = false, size = IconSize.tile) },
-                meta = {
-                    SupportingText("${f.path.substringBeforeLast('/', "").ifEmpty { workspaceLabel }} · ${relativeTime(f.modified)}", maxLines = 1)
-                },
-            )
-        }
-    }
-}
-
-/** The featured card: the chat that's running or waiting on the user, with what it's doing now. */
-@Composable
-private fun ActiveChatCard(row: ConversationRow, activeTool: (String) -> String?, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val tool = activeTool(row.conversation.id)
-    val tone = if (row.needsApproval) Tone.Caution else Tone.Live
-    // The tone's outline and status line carry the state; no glow on top.
-    LocusCard(modifier, onClick = onClick, outline = tone.color().copy(alpha = Emphasis.toneOutline)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            ChatLeading(row)
-            Column(Modifier.weight(1f).padding(start = Spacing.md)) {
-                Text(row.shownTitle(), style = LocusType.cardTitle.directedBy(row.shownTitle()), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (row.needsApproval) {
-                    WrappingStatusLine(stringResource(R.string.chat_home_waiting_approval), tone)
-                } else {
-                    WorkingStatusLine(tool?.let { localizedToolActivity(it) } ?: stringResource(R.string.chat_home_thinking), maxLines = 2)
-                }
+    JoinedList(modifier) {
+        state.counts.recentFiles.forEach { f ->
+            piece {
+                ListRow(
+                    title = f.name,
+                    onClick = { onOpen(f.path) },
+                    leading = { FileTypeIcon(f.name, isDirectory = false, size = IconSize.tile) },
+                    strong = true,
+                    meta = {
+                        SupportingText("${f.path.substringBeforeLast('/', "").ifEmpty { workspaceLabel }} · ${relativeTime(f.modified)}", maxLines = 1)
+                    },
+                )
             }
-            Icon(LocusIcons.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
-
-private data class Door(val label: String, val icon: ImageVector, val onClick: () -> Unit, val description: String, val attention: Boolean = false)
 
 /**
- * The rest of the app in one quiet row of five doors. Only something that needs the user gets a
- * mark (a caution dot); the details are one tap away.
+ * The rest of the app as one bar of five doors. Only something that needs the user gets a mark (a caution dot); the details
+ * are one tap away.
  */
 @Composable
 private fun Launcher(counts: HomeCounts, actions: HomeActions, modifier: Modifier = Modifier) {
     val doors = listOf(
-        Door(
-            stringResource(R.string.chat_home_library), LocusIcons.Library, actions.onOpenLibrary,
+        JoinedDoor(
+            stringResource(R.string.chat_home_library), LocusIcons.Library,
             listOfNotNull(
                 stringResource(R.string.chat_home_library),
                 counts.memories.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.chat_home_notes, it, it) },
@@ -872,68 +800,22 @@ private fun Launcher(counts: HomeCounts, actions: HomeActions, modifier: Modifie
                 counts.toReview.takeIf { it > 0 }?.let { stringResource(R.string.chat_home_to_review, it) },
             ).joinToString(", "),
             attention = counts.toReview > 0,
+            onClick = actions.onOpenLibrary,
         ),
-        Door(
-            stringResource(R.string.chat_home_tasks), LocusIcons.Clock, actions.onOpenTasks,
+        JoinedDoor(
+            stringResource(R.string.chat_home_tasks), LocusIcons.Clock,
             when {
                 counts.tasksTotal == 0 -> stringResource(R.string.chat_home_tasks_none)
                 counts.tasksActive == 0 -> stringResource(R.string.chat_home_tasks_paused)
                 else -> pluralStringResource(R.plurals.chat_home_tasks_scheduled, counts.tasksActive, counts.tasksActive)
             },
+            onClick = actions.onOpenTasks,
         ),
-        Door(stringResource(R.string.chat_home_files), LocusIcons.Folder, actions.onOpenWorkspace, stringResource(R.string.chat_home_files_description)),
-        Door(stringResource(R.string.chat_home_activity), LocusIcons.Activity, actions.onOpenActivity, stringResource(R.string.chat_home_activity_description)),
-        Door(stringResource(R.string.chat_home_insights), ChatGlyphs.Chart, actions.onOpenAnalytics, stringResource(R.string.chat_home_insights_description)),
+        JoinedDoor(stringResource(R.string.chat_home_files), LocusIcons.Folder, stringResource(R.string.chat_home_files_description), onClick = actions.onOpenWorkspace),
+        JoinedDoor(stringResource(R.string.chat_home_activity), LocusIcons.Activity, stringResource(R.string.chat_home_activity_description), onClick = actions.onOpenActivity),
+        JoinedDoor(stringResource(R.string.chat_home_insights), ChatGlyphs.Chart, stringResource(R.string.chat_home_insights_description), onClick = actions.onOpenAnalytics),
     )
-    val tile = Modifier
-        .clip(MaterialTheme.shapes.medium)
-        .background(Locus.colors.card)
-        .border(Stroke.hairline, Locus.colors.hairline, MaterialTheme.shapes.medium)
-    val icon = @Composable { d: Door ->
-        Box {
-            Icon(d.icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(IconSize.medium))
-            if (d.attention) StatusDot(Tone.Caution, Modifier.align(Alignment.TopEnd).offset(x = Spacing.xs, y = -Spacing.xxs))
-        }
-    }
-    if (largeFont()) {
-        // At a large font five labels can't share one row: two to a row, icon beside its label.
-        Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            doors.chunked(2).forEach { pair ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    pair.forEach { d ->
-                        Row(
-                            Modifier.weight(1f).then(tile).pressable(d.onClick)
-                                .semantics(mergeDescendants = true) { contentDescription = d.description }
-                                .padding(Spacing.md),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                        ) {
-                            icon(d)
-                            Text(d.label, style = LocusType.chip, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    if (pair.size == 1) Box(Modifier.weight(1f))
-                }
-            }
-        }
-        return
-    }
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-        doors.forEach { d ->
-            Column(
-                Modifier.weight(1f)
-                    .then(tile)
-                    .pressable(d.onClick)
-                    .semantics(mergeDescendants = true) { contentDescription = d.description }
-                    .padding(vertical = Spacing.md, horizontal = Spacing.xs),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-            ) {
-                icon(d)
-                Text(d.label, style = LocusType.chip, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-    }
+    JoinedBar(doors, modifier)
 }
 
 /**
@@ -986,13 +868,13 @@ internal fun ConversationRowItem(
             // Beside home, the chat open in the other pane; while chats are being selected, their checks say what's what.
             selected = active == null && actions.openId == row.conversation.id,
             leading = { if (selection?.selected == true) SelectedMark() else ChatLeading(row) },
+            titleMaxLines = 2,
+            strong = true,
             meta = {
                 val match = hit?.message
                 when {
                     match != null -> SearchMatch(match, row.agent?.name)
-                    row.needsApproval -> StatusLine(stringResource(R.string.chat_home_needs_your_approval), Tone.Caution)
-                    row.running -> WorkingStatusLine(stringResource(R.string.chat_home_working_status))
-                    row.interrupted -> StatusLine(stringResource(R.string.chat_home_stopped_early), Tone.Caution)
+                    row.needsApproval || row.running || row.interrupted -> ChatRowState(RowRun(row.running, row.needsApproval, row.interrupted)) {}
                     // Unsent text left in the chat's composer (#319), on one line; "Quote" for quotes alone (docs/design/quote-reply.md).
                     row.draft != null -> SupportingText(
                         stringResource(R.string.chat_home_draft, row.draft.replace(Regex("\\s+"), " ").trim().ifEmpty { stringResource(R.string.chat_home_draft_quote) }),
@@ -1008,7 +890,8 @@ internal fun ConversationRowItem(
                             when {
                                 row.agent != null -> row.agent.name
                                 row.isScheduledRun -> stringResource(R.string.chat_home_scheduled_task)
-                                else -> providerName(row.providerName)
+                                actions.namesProvider -> providerName(row.providerName)
+                                else -> ""
                             },
                         )
                             .filter { it.isNotBlank() }.joinToString(" · "),
@@ -1030,6 +913,15 @@ internal fun ConversationRowItem(
             ChatRowMenuItems(row, actions, close = { menu = false })
         }
     }
+}
+
+/** What a chat's row says of its [run]: it waits, works or stopped early; else what it [otherwise] says. */
+@Composable
+internal fun ChatRowState(run: RowRun?, otherwise: @Composable () -> Unit) = when {
+    run?.approval == true -> StatusLine(stringResource(R.string.chat_home_needs_your_approval), Tone.Caution)
+    run?.running == true -> WorkingStatusLine(stringResource(R.string.chat_home_working_status))
+    run?.interrupted == true -> StatusLine(stringResource(R.string.chat_home_stopped_early), Tone.Caution)
+    else -> otherwise()
 }
 
 /**
@@ -1188,29 +1080,15 @@ private fun AllChats(
                 }
             }
             if (searching && state.rows.isNotEmpty()) {
-                item(key = "results-label") { SectionLabel(stringResource(if (titlesOnly) R.string.chat_home_titles_only else R.string.chat_home_newest_first)) }
-                state.rows.forEachIndexed { i, row ->
-                    item(key = "hit-${row.conversation.id}") {
-                        Box(Modifier.cardSegment(i, state.rows.size)) {
-                            Column {
-                                if (i > 0) GroupDivider(inset = Insets.iconRow)
-                                ConversationRowItem(row, actions, showMenuButton = true, hit = state.hits[row.conversation.id], selection = rowSelection(row))
-                            }
-                        }
-                    }
+                item(key = "results-label") { SectionLabel(stringResource(if (titlesOnly) R.string.chat_home_titles_only else R.string.chat_home_newest_first), large = true) }
+                joinedItems(state.rows, key = { "hit-${it.conversation.id}" }) { row ->
+                    ConversationRowItem(row, actions, showMenuButton = true, hit = state.hits[row.conversation.id], selection = rowSelection(row))
                 }
             }
             sections.forEach { (label, rows) ->
-                item(key = "label-$label") { SectionLabel(label.asString()) }
-                rows.forEachIndexed { i, row ->
-                    item(key = "$label-${row.conversation.id}") {
-                        Box(Modifier.cardSegment(i, rows.size)) {
-                            Column {
-                                if (i > 0) GroupDivider(inset = Insets.iconRow)
-                                ConversationRowItem(row, actions, showMenuButton = true, selection = rowSelection(row))
-                            }
-                        }
-                    }
+                item(key = "label-$label") { SectionLabel(label.asString(), large = true) }
+                joinedItems(rows, key = { "$label-${it.conversation.id}" }) { row ->
+                    ConversationRowItem(row, actions, showMenuButton = true, selection = rowSelection(row))
                 }
             }
         }
@@ -1316,94 +1194,4 @@ private fun HomeSetupCard(item: SetupItem, left: Int, actions: HomeActions, modi
         // No-break spaces keep "· 3 left" whole: at a large font it wraps after "setting", not before the count.
         eyebrow = stringResource(R.string.chat_home_setup_eyebrow, left),
     )
-}
-
-/** The latest answer from a scheduled task, so its news is on home rather than only in a notification. */
-@Composable
-private fun TaskResultCard(result: TaskResult, onOpen: () -> Unit, modifier: Modifier = Modifier) {
-    LocusCard(modifier, onClick = onOpen) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconTile(LocusIcons.Clock, size = IconSize.large, tint = MaterialTheme.colorScheme.primary)
-            // The time goes under the title when beside it would cut the title short (a large font).
-            SideOrBelow(
-                Modifier.weight(1f).padding(start = Spacing.sm),
-                main = { Text(result.title, style = LocusType.cardTitle.directedBy(result.title), maxLines = 2, overflow = TextOverflow.Ellipsis) },
-            ) { SupportingText(relativeTime(result.at)) }
-        }
-        SupportingText(
-            result.summary.lineSequence().filter { it.isNotBlank() }.joinToString(" ").replace(Regex("[*_#`]"), ""),
-            Modifier.padding(top = Spacing.sm),
-            style = LocusType.rowSupporting,
-            maxLines = 3,
-        )
-    }
-}
-
-/**
- * Projects on home: a shelf of small cards, one row high however many there are, the ones that need
- * the user first and then the most recently active ([homeProjects]). Each card says how many chats and
- * when, or that a chat in it is working or waiting for an approval. New comes first, so it's in reach
- * past any number of cards; All opens the full list. With none yet, a single row says what a project
- * is (docs/design/projects.md, "On home").
- */
-@Composable
-private fun ProjectsStrip(projects: List<HomeProject>, actions: HomeActions, modifier: Modifier = Modifier) {
-    Column(modifier) {
-        if (projects.isEmpty()) {
-            CardGroup(Modifier.padding(top = Spacing.md)) {
-                ListRow(
-                    title = stringResource(R.string.chat_home_projects),
-                    subtitle = stringResource(R.string.chat_home_projects_hint),
-                    subtitleMaxLines = 2,
-                    onClick = actions.onNewProject,
-                    leading = { IconTile(LocusIcons.Folder) },
-                    trailing = { Icon(LocusIcons.Add, contentDescription = stringResource(R.string.chat_projects_new), tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                )
-            }
-            return@Column
-        }
-        SectionLabel(stringResource(R.string.chat_home_projects), action = stringResource(R.string.chat_home_all), onAction = actions.onOpenProjects)
-        // Runs to the screen's edges, so a card scrolls off the screen rather than being cut at the margin.
-        Shelf(bleed = Spacing.lg) {
-            ShelfAddCard(stringResource(R.string.chat_home_new), contentDescription = stringResource(R.string.chat_projects_new), onClick = actions.onNewProject)
-            projects.take(HOME_PROJECTS).forEach { p ->
-                val line = projectLine(p)
-                ShelfCard(
-                    p.project.name,
-                    onClick = { actions.onOpenProject(p.project.id) },
-                    meta = line.meta,
-                    status = line.status,
-                    statusTone = line.tone,
-                    contentDescription = line.spoken,
-                )
-            }
-        }
-    }
-}
-
-/** A project card's second line, and all of it as TalkBack reads it. */
-private class ProjectLine(val meta: String, val status: String?, val tone: Tone, val spoken: String)
-
-@Composable
-private fun projectLine(p: HomeProject): ProjectLine {
-    val chats = if (p.chats == 0) stringResource(R.string.chat_home_project_no_chats) else pluralStringResource(R.plurals.chat_home_chats, p.chats, p.chats)
-    val (status, tone) = when {
-        p.approvals == 1 -> stringResource(R.string.chat_home_project_needs_approval) to Tone.Caution
-        p.approvals > 1 -> pluralStringResource(R.plurals.chat_home_project_n_need_approval, p.approvals, p.approvals) to Tone.Caution
-        p.running == 1 -> stringResource(R.string.chat_home_working_status) to Tone.Live
-        p.running > 1 -> pluralStringResource(R.plurals.chat_home_project_n_working, p.running, p.running) to Tone.Live
-        else -> null to Tone.Neutral
-    }
-    val meta = if (p.chats == 0) chats else "$chats · ${shortRelativeTime(p.lastActive)}"
-    val spoken = listOfNotNull(
-        stringResource(R.string.chat_home_project_spoken, p.project.name),
-        chats,
-        if (p.chats > 0) stringResource(R.string.chat_home_project_last_active, relativeTime(p.lastActive)) else null,
-        when {
-            p.approvals > 0 -> pluralStringResource(R.plurals.chat_home_project_spoken_approvals, p.approvals, p.approvals)
-            p.running > 0 -> pluralStringResource(R.plurals.chat_home_project_spoken_working, p.running, p.running)
-            else -> null
-        },
-    ).joinToString(", ")
-    return ProjectLine(meta, status, tone, spoken)
 }

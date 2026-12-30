@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -21,8 +22,13 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import dev.locus.core.agent.tools.UserQuestion
+import dev.locus.core.data.needsyou.NeedsYouFeed
+import dev.locus.core.data.needsyou.Waiting
 import dev.locus.core.designsystem.LocusTheme
 import dev.locus.core.model.Conversation
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -31,12 +37,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 /** All chats is a page over Home (docs/design/design-system.md, "Page motion"): Home keeps its place under it, and the back gesture peeks at it. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "w360dp-h480dp-mdpi")
+@Config(sdk = [36], qualifiers = "w360dp-h800dp-mdpi")
 class HomePagesTest {
 
     @get:Rule val compose = createEmptyComposeRule()
@@ -47,6 +51,7 @@ class HomePagesTest {
         ConversationRow(Conversation("c$i", "Chat number $i", "a", "", now - 3_600_000, now - 60_000L * i), running = false, needsApproval = false, providerName = "Anthropic")
     }
     private var state by mutableStateOf(ConversationsUiState.Ready(rows = rows, hasProvider = true))
+    private var feed by mutableStateOf(NeedsYouFeed())
     private val actions = HomeActions(
         onStart = {}, onNewChat = {}, onOpenConversation = {}, onOpenMessage = { _, _ -> }, onDelete = {}, onPin = { _, _ -> },
         onRename = { _, _ -> },
@@ -66,7 +71,7 @@ class HomePagesTest {
         compose.waitForIdle()
     }
 
-    private val home: @Composable () -> Unit = { LocusTheme(darkTheme = false) { ConversationsScreen(state, actions, now = now) } }
+    private val home: @Composable () -> Unit = { LocusTheme(darkTheme = false) { ConversationsScreen(state, actions, now = now, needsYou = feed) } }
 
     @After
     fun closeHost() {
@@ -85,7 +90,7 @@ class HomePagesTest {
     @Test
     fun `Home is where it was left after All chats`() {
         val atTheTop = allChatsRow()
-        compose.onNode(hasScrollToIndexAction()).performTouchInput { swipeUp() }
+        compose.onNode(hasScrollToIndexAction()).performTouchInput { swipeUp(startY = height * 0.6f, endY = height * 0.3f) }
         compose.waitForIdle()
         val left = allChatsRow()
         assertTrue(left < atTheTop, "Home scrolls: $left, from $atTheTop")
@@ -110,7 +115,7 @@ class HomePagesTest {
         working(false)
         assertEquals(atTheTop, projects())
 
-        compose.onNode(hasScrollToIndexAction()).performTouchInput { swipeUp() }
+        compose.onNode(hasScrollToIndexAction()).performTouchInput { swipeUp(startY = height * 0.6f, endY = height * 0.3f) }
         compose.waitForIdle()
         val left = allChatsRow()
         working(true)
@@ -147,5 +152,28 @@ class HomePagesTest {
         assertEquals(1, compose.onAllNodesWithText("Chat number 12").fetchSemanticsNodes().size, "in All chats only")
         back { it.onBackPressed() }
         compose.onNodeWithText("Chat number 1").assertExists()
+    }
+
+    @Test
+    fun `what needs the user comes before the doors, counted, and its chat isn't listed again`() {
+        fun top(text: String) = compose.onNodeWithText(text).getUnclippedBoundsInRoot().top
+        fun asks(i: Int) = Waiting.Question(UserQuestion("c$i", "q$i", "Which one?"), "Chat number $i", redacted = false, since = now)
+        feed = NeedsYouFeed(waiting = listOf(asks(1), asks(2)))
+        compose.waitForIdle()
+        compose.onNodeWithText("2 things need you").assertIsDisplayed()
+        assertTrue(top("Chat number 1") < top("Tasks"), "asked first")
+        assertEquals(1, compose.onAllNodesWithText("Chat number 1").fetchSemanticsNodes().size, "told once")
+        feed = NeedsYouFeed()
+        compose.waitForIdle()
+        assertTrue(top("Chat number 1") > top("Tasks"), "answered: back among the chats")
+    }
+
+    @Test
+    fun `rows name the provider once there's more than one`() {
+        compose.onNodeWithText("Anthropic", substring = true).assertDoesNotExist()
+        state = state.copy(rows = listOf(rows[0], rows[1].copy(providerName = "OpenRouter")))
+        compose.waitForIdle()
+        compose.onNodeWithText("Anthropic", substring = true).assertExists()
+        compose.onNodeWithText("OpenRouter", substring = true).assertExists()
     }
 }

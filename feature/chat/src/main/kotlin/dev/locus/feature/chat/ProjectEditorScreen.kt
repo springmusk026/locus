@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -25,7 +24,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.locus.core.designsystem.SheetFor
@@ -34,10 +32,8 @@ import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.asString
 import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.Banner
-import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.ExpandableRow
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LoadingState
 import dev.locus.core.designsystem.Locus
@@ -60,6 +56,12 @@ import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.accentFor
 import dev.locus.core.model.MemoryScope
 import dev.locus.core.model.ToolPolicy
+import dev.locus.core.designsystem.ShapedIcon
+import dev.locus.core.designsystem.IconShape
+import dev.locus.core.designsystem.RowChevron
+import dev.locus.core.designsystem.JoinedPiece
+import dev.locus.core.designsystem.JoinedList
+import dev.locus.core.designsystem.ChoiceRow
 
 /**
  * Create or edit a project: name, folder (fixed once made), instructions, memory scope, models and
@@ -85,6 +87,7 @@ fun ProjectEditorRoute(
         onBack = back,
         // A project needs a name (its folder defaults from it): Save waits for one, and the field says so.
         actions = { TextButton(onClick = { viewModel.save(onSaved) }, enabled = !state.loading && state.name.isNotBlank()) { Text(stringResource(R.string.chat_projecteditor_save)) } },
+        largeTitle = true,
     ) { padding ->
         if (state.loading) {
             LoadingState(Modifier.padding(padding))
@@ -111,13 +114,13 @@ fun ProjectEditorRoute(
                         supportingText = { Text(stringResource(R.string.chat_projecteditor_folder_help)) },
                     )
                 } else {
-                    CardGroup(Modifier.padding(top = Spacing.sm)) {
-                        ListRow(title = stringResource(R.string.chat_projecteditor_folder), subtitle = state.folder, leading = { Icon(LocusIcons.Folder, null) })
+                    JoinedPiece(0, 1, Modifier.padding(top = Spacing.sm)) {
+                        ListRow(title = stringResource(R.string.chat_projecteditor_folder), subtitle = state.folder, leading = { ShapedIcon(LocusIcons.Folder, tone = Tone.Brand, shape = IconShape.Clover) })
                     }
                 }
             }
 
-            item(key = "instructions-label") { SectionLabel(stringResource(R.string.chat_projecteditor_instructions)) }
+            item(key = "instructions-label") { SectionLabel(stringResource(R.string.chat_projecteditor_instructions), large = true) }
             item(key = "instructions") {
                 // The card is the field, as for the other instructions and prompts in the app.
                 LocusCard {
@@ -132,13 +135,13 @@ fun ProjectEditorRoute(
             // The folder's own AGENTS.md or CLAUDE.md reaches new chats too (docs/design/projects.md).
             item(key = "repo-note") { SectionNote(stringResource(R.string.chat_projecteditor_repo_note), Modifier.padding(top = Spacing.xs)) }
 
-            item(key = "memory-label") { SectionLabel(stringResource(R.string.chat_projecteditor_memory)) }
+            item(key = "memory-label") { SectionLabel(stringResource(R.string.chat_projecteditor_memory), large = true) }
             item(key = "memory") {
-                Segmented(
+                ChoiceRow(
+                    stringResource(R.string.chat_projecteditor_memory),
                     MemoryScope.entries.map { stringResource(it.labelRes) },
                     selected = state.memoryScope.ordinal,
                     onSelect = { viewModel.setMemoryScope(MemoryScope.entries[it]) },
-                    modifier = Modifier.fillMaxWidth(),
                 )
             }
             item(key = "memory-note") {
@@ -151,17 +154,16 @@ fun ProjectEditorRoute(
                 )
             }
 
-            item(key = "model-label") { SectionLabel(stringResource(R.string.chat_projecteditor_models)) }
+            item(key = "model-label") { SectionLabel(stringResource(R.string.chat_projecteditor_models), large = true) }
             item(key = "models") {
-                CardGroup {
-                    ProviderChoice(stringResource(R.string.chat_projecteditor_default_model), stringResource(R.string.chat_projecteditor_default_model_hint), state.providers, state.providerId, state.model) { id, m -> viewModel.setModel(id, m) }
-                    GroupDivider()
-                    ProviderChoice(stringResource(R.string.chat_projecteditor_helper_model), stringResource(R.string.chat_projecteditor_helper_model_hint), state.providers, state.helperProviderId, state.helperModel) { id, m -> viewModel.setHelper(id, m) }
+                JoinedList {
+                    piece { ProviderChoice(stringResource(R.string.chat_projecteditor_default_model), stringResource(R.string.chat_projecteditor_default_model_hint), state.providers, state.providerId, state.model) { id, m -> viewModel.setModel(id, m) } }
+                    piece { ProviderChoice(stringResource(R.string.chat_projecteditor_helper_model), stringResource(R.string.chat_projecteditor_helper_model_hint), state.providers, state.helperProviderId, state.helperModel) { id, m -> viewModel.setHelper(id, m) } }
                 }
             }
 
             // Where commands run: shown while creating too. Choosing a machine saves the new project first.
-            item(key = "remote-label") { SectionLabel(stringResource(R.string.chat_projecteditor_where)) }
+            item(key = "remote-label") { SectionLabel(stringResource(R.string.chat_projecteditor_where), large = true) }
             item(key = "remote") { RemoteBackendRow(state.remoteAlias, state.remoteFolder, onClick = viewModel::openRemoteSheet, busy = state.savingForRemote) }
             item(key = "remote-note") {
                 SectionNote(
@@ -174,25 +176,25 @@ fun ProjectEditorRoute(
                 )
             }
             if (!state.isNew) {
-                item(key = "rules-label") { SectionLabel(stringResource(R.string.chat_projecteditor_rules)) }
+                item(key = "rules-label") { SectionLabel(stringResource(R.string.chat_projecteditor_rules), large = true) }
                 item(key = "rules") {
                     val count = if (state.rulesCount == 0) stringResource(R.string.chat_projecteditor_rules_none)
                     else pluralStringResource(R.plurals.chat_projecteditor_rules_count, state.rulesCount, state.rulesCount)
-                    CardGroup {
+                    JoinedPiece(0, 1) {
                         ListRow(
                             title = stringResource(R.string.chat_rules_title),
                             subtitle = if (state.rulesSuspended > 0) pluralStringResource(R.plurals.chat_projecteditor_rules_suspended, state.rulesSuspended, count, state.rulesSuspended) else count,
-                            leading = { Icon(LocusIcons.Shield, null) },
-                            trailing = { Icon(LocusIcons.ChevronRight, null) },
+                            leading = { ShapedIcon(LocusIcons.Shield, tone = Tone.Brand) },
+                            trailing = { RowChevron() },
                             onClick = { state.project?.id?.let(onOpenRules) },
                         )
                     }
                 }
                 item(key = "rules-note") { SectionNote(stringResource(R.string.chat_projecteditor_rules_note), Modifier.padding(top = Spacing.sm)) }
                 // Undo for commands (docs/design/shell-snapshots.md): off by default, per project.
-                item(key = "snapshots-label") { SectionLabel(stringResource(R.string.chat_projecteditor_snapshots)) }
+                item(key = "snapshots-label") { SectionLabel(stringResource(R.string.chat_projecteditor_snapshots), large = true) }
                 item(key = "snapshots") {
-                    CardGroup {
+                    JoinedPiece(0, 1) {
                         SwitchRow(
                             title = stringResource(R.string.chat_projecteditor_snapshots_title),
                             checked = state.shellSnapshots,
@@ -204,10 +206,10 @@ fun ProjectEditorRoute(
                 }
                 item(key = "snapshots-note") { SectionNote(snapshotsNote(), Modifier.padding(top = Spacing.sm)) }
                 // Which backup models its chats may use (docs/design/fallbacks.md, "Per project and chat"): saved as it changes.
-                item(key = "backups-label") { SectionLabel(stringResource(R.string.chat_projecteditor_backups)) }
+                item(key = "backups-label") { SectionLabel(stringResource(R.string.chat_projecteditor_backups), large = true) }
                 item(key = "backups") { ProjectBackupRow(state.backupUse, state.noBackups, onPick = viewModel::setBackupUse) }
                 item(key = "backups-note") { ProjectBackupNote(state.noBackups) }
-                item(key = "perm-label") { SectionLabel(stringResource(R.string.chat_projecteditor_permissions)) }
+                item(key = "perm-label") { SectionLabel(stringResource(R.string.chat_projecteditor_permissions), large = true) }
                 item(key = "perm-note") {
                     SettingsLink(
                         SettingsDestination.Permissions,
@@ -217,9 +219,8 @@ fun ProjectEditorRoute(
                 }
                 item(key = "tools") {
                     val groups = state.tools.groupBy { accentFor(it.name).first }.toSortedMap(compareBy { it.ordinal })
-                    CardGroup {
-                        groups.entries.forEachIndexed { i, (accent, rows) ->
-                            if (i > 0) GroupDivider()
+                    JoinedList {
+                        groups.forEach { (accent, rows) -> piece {
                             val changed = rows.count { it.own != null }
                             ExpandableRow(
                                 title = accent.name.replace('_', ' '),
@@ -231,22 +232,21 @@ fun ProjectEditorRoute(
                             ) {
                                 rows.forEach { row -> ToolPolicyRow(row, onSet = { p -> if (p == ToolPolicy.ALLOW) confirmWiden = row else viewModel.setToolPolicy(row.name, p) }) }
                             }
-                        }
+                        } }
                     }
                 }
                 if (state.connectors.isNotEmpty()) {
-                    item(key = "connectors-label") { SectionLabel(stringResource(R.string.chat_projecteditor_connectors)) }
+                    item(key = "connectors-label") { SectionLabel(stringResource(R.string.chat_projecteditor_connectors), large = true) }
                     item(key = "connectors") {
-                        CardGroup {
-                            state.connectors.forEachIndexed { i, c ->
-                                if (i > 0) GroupDivider()
+                        JoinedList {
+                            state.connectors.forEach { c -> piece {
                                 SwitchRow(
                                     title = c.name,
                                     checked = c.allowed,
                                     onCheckedChange = { viewModel.setConnectorAllowed(c.id, it) },
                                     subtitle = stringResource(if (c.allowed) R.string.chat_projecteditor_connector_allowed else R.string.chat_projecteditor_connector_denied),
                                 )
-                            }
+                            } }
                         }
                     }
                     item(key = "connectors-note") { SectionNote(stringResource(R.string.chat_projecteditor_connectors_note), Modifier.padding(top = Spacing.sm)) }

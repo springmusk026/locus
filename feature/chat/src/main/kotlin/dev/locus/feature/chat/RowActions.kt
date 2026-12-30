@@ -25,6 +25,8 @@ internal class RowActions(
     val homeShortcut: HomeShortcut? = null,
     /** The chat open beside home in two panes, whose row shows as selected; null one screen at a time. */
     val openId: String? = null,
+    /** Rows say which provider their chat uses: more than one is in use. */
+    val namesProvider: Boolean = false,
 )
 
 /** A chat row's menu (long-press, or its ⋮): pin, add to the home screen, rename, lock, select and delete. [close] closes it. */
