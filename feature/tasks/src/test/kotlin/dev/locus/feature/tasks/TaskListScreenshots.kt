@@ -107,6 +107,21 @@ class TaskListScreenshots : ScreenshotTest() {
         4
     }
 
+    /** Opened on amber and on red: the last result is still there, and a failed run's source says that it's offline. */
+    @Test
+    fun problemsOpened() = show("tasks-list-problems-opened", heightDp = 2700, steps = listOf("Standup prep", "Backup alerts", "Invoices").map { Step.Tap(it) }) {
+        val standup = g.tasks.create("Standup prep", "Before standup, list what I did yesterday.", 60, trigger = TaskTrigger(TriggerSource.CALENDAR))
+        ran(standup, Run(1_500, "Two reviews and the release notes."))
+        g.tasks.setTriggerState(standup, TriggerState(health = TriggerHealth.NO_PERMISSION, message = "Locus can't read the calendar."))
+        val mail = g.tasks.create("Invoices", "Summarise the invoice.", 60, trigger = TaskTrigger(TriggerSource.MAIL))
+        ran(mail, Run(3_000, "Hetzner invoice: €8.21, due 20 Nov."))
+        g.tasks.setTriggerState(mail, TriggerState(health = TriggerHealth.ERROR, message = "The mail server ended the connection.", checkedAt = now - 5 * MINUTE))
+        val alerts = g.tasks.create("Backup alerts", "Say what failed.", 60, trigger = TaskTrigger(TriggerSource.NTFY, topicUrl = "https://ntfy.sh/homelab_alerts_7f3k"))
+        ran(alerts, Run(1, "Failed: The disk on nas.local is full.", TaskRunOutcome.FAILED))
+        g.tasks.setTriggerState(alerts, TriggerState(health = TriggerHealth.OFFLINE, message = "Couldn't reach ntfy.sh: no connection.", checkedAt = now - 10 * MINUTE))
+        3
+    }
+
     /** One of each: running, queued, coming up, waiting, stopped by the user, and paused. */
     @Test
     fun everyGroup() = show("tasks-list-every-group", heightDp = 1500) {
