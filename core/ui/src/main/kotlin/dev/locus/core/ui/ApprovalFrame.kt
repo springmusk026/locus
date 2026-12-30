@@ -22,6 +22,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,7 +38,9 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Dp
@@ -81,8 +84,15 @@ class AskedInView internal constructor(private val scope: CoroutineScope, pinned
     /** The line that says what the chosen answer allows ([AllowFor]). */
     internal val line = AllowedLine()
 
-    /** Whether the answer chosen may be given: all that is asked has been in view, and for a [wider] yes the line that says what it allows still is. */
-    fun mayAnswer(wider: Boolean): Boolean = whole && (!wider || line.shown)
+    /** The height the line and the answers have to be in view together, and where the answers end in the window. */
+    internal var room by mutableIntStateOf(0)
+    internal var answersEnd by mutableFloatStateOf(0f)
+
+    /**
+     * Whether the answer chosen may be given: all that is asked has been in view, and for a [wider] yes the line that says what
+     * it allows still is. Where they are further apart than there is [room] for, having read the line on the way is enough.
+     */
+    fun mayAnswer(wider: Boolean): Boolean = whole && (!wider || line.shown || (above && line.whole && answersEnd - line.bottom >= room))
 
     /** [mayAnswer] is told by the button's words; the wait for the card to stand still isn't. */
     fun answer(wider: Boolean = false, send: () -> Unit) {
@@ -106,7 +116,7 @@ class AskedInView internal constructor(private val scope: CoroutineScope, pinned
 
     /** The line's first part nobody has seen, else its end. */
     internal fun showLine() {
-        scope.launch { line.bringIntoView(if (scroll.viewportSize > 0) scroll.viewportSize * PAGE else Float.MAX_VALUE) }
+        scope.launch { line.bringIntoView((if (above) room else scroll.viewportSize) * PAGE) }
     }
 
     /** Where [text], the line of a [wider] answer or of the plain one, is drawn. */
@@ -177,6 +187,8 @@ fun ApprovalFrame(
         PinnedFrame(inView, parts, tone, index, count, modifier)
     } else {
         val large = largeFont()
+        // What the page it scrolls in has for sure, beside bars, a message box and a keyboard.
+        inView.room = LocalWindowInfo.current.containerSize.height / PAGE_PART
         StateSurface(tone, modifier.standsStill(inView.still), index, count, quietEnd = parts.quietEnd(above = large)) {
             parts.asked(this)
             if (large) toggle?.Above()
@@ -217,6 +229,7 @@ private fun PinnedFrame(inView: AskedInView, parts: FrameParts, tone: Tone, inde
     val low = largeFont() || with(LocalDensity.current) { constraints.maxHeight < LowHeight.roundToPx() }
     // Before the parts below read it, so they have their form from the first frame.
     inView.low = low
+    inView.room = constraints.maxHeight
     var answersHeight by remember(inView, low) { mutableIntStateOf(0) }
     var choiceHeight by remember(inView) { mutableIntStateOf(0) }
     val room = with(LocalDensity.current) { constraints.maxHeight - answersHeight - AskedMin.roundToPx() }
@@ -225,21 +238,28 @@ private fun PinnedFrame(inView: AskedInView, parts: FrameParts, tone: Tone, inde
     SideEffect { inView.above = tight }
     val choice by rememberUpdatedState(parts.choice)
     var choiceTop by remember(inView) { mutableIntStateOf(0) }
-    var grew by remember(inView) { mutableStateOf(false) }
+    // Its height before it was opened; 0 while it wasn't.
+    var closed by remember(inView) { mutableIntStateOf(0) }
+    var said by remember(inView) { mutableStateOf<AnnotatedString?>(null) }
     // One and the same in both places: the choices opened at a large font stay open when their height moves them.
     val choicePart = remember(inView) {
         movableContentOf {
             choice?.let { Column(Modifier.fillMaxWidth().onPlaced { choiceTop = it.positionInParent().y.roundToInt() }.onSizeChanged { size ->
-                grew = choiceHeight in 1..<size.height
+                closed = if (size.height > choiceHeight) choiceHeight else 0
+                said = inView.line.text
                 choiceHeight = size.height
             }) { it() } }
         }
     }
-    // They moved because the user opened them: the card follows, so they aren't out of sight.
-    LaunchedEffect(choiceScrolls) {
-        if (!choiceScrolls || !grew) return@LaunchedEffect
+    // The user opened them: the card follows, so they aren't out of sight. If they don't all fit, from the first one down.
+    LaunchedEffect(choiceScrolls, choiceHeight) {
+        val header = closed
+        if (!choiceScrolls || header == 0) return@LaunchedEffect
         withFrameNanos {}
-        inView.scroll.animateScrollTo(choiceTop)
+        // Another line: it grew because one was chosen, and [AllowFor] shows what that allows.
+        if (inView.line.text != said) return@LaunchedEffect
+        val end = choiceTop + choiceHeight - inView.scroll.viewportSize
+        inView.scroll.animateScrollTo(end.coerceIn(choiceTop, choiceTop + header))
     }
     Column(Modifier.scrollsIf(tight, rememberScrollState())) {
         StateSurface(tone, index = index, count = count, quietEnd = parts.quietEnd(above = low)) {
@@ -340,7 +360,7 @@ fun AllowFor(asked: AskedInView, line: AnnotatedString, reach: String?, choices:
 fun ApprovalButtons(asked: AskedInView, deny: ButtonSpec, allow: ButtonSpec, modifier: Modifier = Modifier, wider: Boolean = false) = JoinedButtons(
     quiet = deny.copy(onClick = { asked.still.answer(deny.onClick) }),
     main = if (asked.mayAnswer(wider)) allow.copy(onClick = { asked.answer(wider, allow.onClick) }) else ButtonSpec(stringResource(R.string.ui_approval_show_rest), asked::showRest),
-    modifier = modifier.padding(top = asked.gap).pressedOnceStill(asked.still),
+    modifier = modifier.padding(top = asked.gap).pressedOnceStill(asked.still).onGloballyPositioned { asked.answersEnd = it.positionInWindow().y + it.size.height },
     mainWeight = if (largeFont()) 1f else ALLOW_WEIGHT,
     stack = false,
 )
@@ -349,6 +369,9 @@ fun ApprovalButtons(asked: AskedInView, deny: ButtonSpec, allow: ButtonSpec, mod
 private const val ALLOW_WEIGHT = 1.6f
 private const val DETAILS_PART = 3
 private const val FORM_FRAMES = 3
+
+/** The part of the window a page that scrolls has at least: one of this many. */
+private const val PAGE_PART = 2
 
 /** What a title, a command, the choice, the answers and Details need. */
 private val LowHeight = Sizes.touchTarget * 8

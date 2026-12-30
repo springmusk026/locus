@@ -35,7 +35,10 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -167,7 +170,7 @@ class StillCardTest {
     }
 
     @Test
-    fun `scrolled by hand it is answered as soon as it rests`() {
+    fun `a card that went away in small steps, as scrolled by hand, waits as well`() {
         val list = ScrollState(0)
         show { Column(Modifier.height(400.dp).verticalScroll(list)) { Spacer(Modifier.height(100.dp)); Card(request("a"), pinned = false); Spacer(Modifier.height(600.dp)) } }
         pass(600)
@@ -179,8 +182,8 @@ class StillCardTest {
         val allow = centre("Allow")
         assertEquals(72f, before.y - allow.y)
         tap(allow)
-        assertEquals(emptyList(), calls, "it still moved")
-        pass(200)
+        assertEquals(emptyList(), calls)
+        pass(600)
         tap(allow)
         assertEquals(listOf("a:true"), calls)
     }
@@ -218,7 +221,10 @@ class StillCardTest {
     @Test
     fun `a screen reader and a keyboard answer after the same wait`() {
         var shown by mutableStateOf(request("a"))
-        show { Column { Card(shown, pinned = false) } }
+        var input: InputModeManager? = null
+        show { input = LocalInputModeManager.current; Column { Card(shown, pinned = false) } }
+        // Buttons take the focus only while keys are used.
+        compose.runOnUiThread { input!!.requestInputMode(InputMode.Keyboard) }
         val menu = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions))
         val allow = { menu.fetchSemanticsNode().config[SemanticsActions.CustomActions].first { it.label == "Allow" }.let { compose.runOnUiThread { it.action() } } }
         allow()

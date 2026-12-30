@@ -52,7 +52,7 @@ import org.robolectric.annotation.Config
 
 /** Home's requests: the oldest first, each in its place while the user looks, and each answered only for itself (docs/design/needs-you.md). */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "w360dp-h1400dp-mdpi")
+@Config(sdk = [36], qualifiers = "w360dp-h2400dp-mdpi")
 class HomeAsksTest {
     @get:Rule val compose = createEmptyComposeRule()
     private var scenario: ActivityScenario<ComponentActivity>? = null
@@ -183,12 +183,15 @@ class HomeAsksTest {
         val home = centre("Allow")
         val dock = compose.onAllNodesWithText("Allow").onLast().getUnclippedBoundsInRoot().let { Offset((it.left + it.right).value / 2, (it.top + it.bottom).value / 2) }
         assertTrue(dock.x > home.x)
+        // By the clock from here on: what moves on screen takes its own time.
+        compose.mainClock.autoAdvance = false
         tap(dock)
         pass(150)
         assertEquals(1, compose.onAllNodesWithText("Always").fetchSemanticsNodes().size - 1, "both show the next one")
         tap(home)
         tap(dock)
         assertEquals(listOf("1:ALLOW"), calls)
+        compose.mainClock.autoAdvance = true
         still()
         tap(centre("Allow"))
         assertEquals(listOf("1:ALLOW", "2:ALLOW"), calls)

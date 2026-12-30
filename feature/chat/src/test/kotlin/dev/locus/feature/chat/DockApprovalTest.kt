@@ -120,7 +120,8 @@ class DockApprovalTest {
         inView("npm test", "Deny")
         compose.onNodeWithText("Always").performScrollTo().performClick()
         compose.waitForIdle()
-        inView("Always", "Deny")
+        // What it would allow comes into view with it.
+        inView("Always allow npm test …", "Deny")
     }
 
     private companion object {

@@ -105,6 +105,7 @@ class CardsStandStillTest {
     }
 
     private val once = AcpPermissionOption("once", "Allow once", AcpOptionKind.ALLOW_ONCE)
+    private val always = AcpPermissionOption("always", "Always allow", AcpOptionKind.ALLOW_ALWAYS)
     private val reject = AcpPermissionOption("no", "Reject", AcpOptionKind.REJECT_ONCE)
     private val never = AcpPermissionOption("never", "Always reject", AcpOptionKind.REJECT_ALWAYS)
 
@@ -113,7 +114,7 @@ class CardsStandStillTest {
         PermissionCard(ExternalPermission(n.toLong(), AcpToolCall("t$n", "ls", AcpToolKind.EXECUTE), options), "Claude") { id, option -> calls += "$id:$option" }
 
     @Test
-    fun `a coding agent's request with two answers`() = answered("Allow" to "once", "Reject" to "no") { Permission(it, listOf(once, reject)) }
+    fun `a coding agent's request with two answers`() = answered("Allow" to "once", "Reject" to "no") { Permission(it, listOf(once, always, reject)) }
 
     @Test
     fun `a coding agent's request with its options as a list`() =

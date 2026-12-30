@@ -6,10 +6,12 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -23,9 +25,11 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -82,18 +86,20 @@ class ApprovalAnswersTest {
         flags = emptySet(), place = place,
     )
 
-    private fun show(pinned: Boolean = false, height: Dp = 500.dp, onDetails: (() -> Unit)? = null) {
+    private fun show(pinned: Boolean = false, height: Dp = 500.dp, direction: LayoutDirection = LayoutDirection.Ltr, onDetails: (() -> Unit)? = null) {
         scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity {
             it.setContent {
                 LocusTheme(darkTheme = false) {
-                    Box(if (pinned) Modifier.heightIn(max = height) else Modifier) {
-                        ApprovalCard(
-                            shown,
-                            onAnswer = { key, allowed -> calls += "answer:$key:$allowed" },
-                            onRemember = { key, answer -> calls += "remember:$key:$answer" },
-                            pinned = pinned,
-                            onDetails = onDetails,
-                        )
+                    CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                        Box(if (pinned) Modifier.heightIn(max = height) else Modifier) {
+                            ApprovalCard(
+                                shown,
+                                onAnswer = { key, allowed -> calls += "answer:$key:$allowed" },
+                                onRemember = { key, answer -> calls += "remember:$key:$answer" },
+                                pinned = pinned,
+                                onDetails = onDetails,
+                            )
+                        }
                     }
                 }
             }
@@ -125,6 +131,7 @@ class ApprovalAnswersTest {
         scenario!!.onActivity { shown = request(callId = "t2") }
         compose.waitForIdle()
         compose.onNodeWithText("Once").assertIsSelected()
+        still()
         tap("Allow")
         assertEquals(listOf("answer:${shown.key}:true"), calls)
     }
@@ -234,9 +241,12 @@ class ApprovalAnswersTest {
         height = 130.dp
         compose.waitForIdle()
         compose.onNodeWithText("This chat").assertIsSelected()
-        // The answers stand under every word now: reaching them is going past it all.
-        compose.onNodeWithText("Allow").assertExists()
-        assertTrue(compose.onNodeWithText("Allow").getUnclippedBoundsInRoot().top > 130.dp)
+        // The answers stand under every word now: reaching them is going past it all, with what This chat allows still in view.
+        assertTrue(compose.onNodeWithText("Deny").getUnclippedBoundsInRoot().top > 130.dp)
+        compose.onNodeWithText("Deny").performScrollTo()
+        compose.waitForIdle()
+        compose.onNodeWithText("Allow").assertIsDisplayed()
+        compose.onNodeWithText("Allow npm test in this chat").assertIsDisplayed()
         height = 500.dp
         compose.waitForIdle()
         compose.onNodeWithText("Allow").assertDoesNotExist()
@@ -329,7 +339,7 @@ class ApprovalAnswersTest {
     @Config(qualifiers = "+ar")
     fun `from right to left the answers and the place are the same`() {
         shown = inFolder("web/\u0645\u0648\u0642\u0639", CallPlace("garden-app", CallMachine.Phone))
-        show(pinned = true)
+        show(pinned = true, direction = LayoutDirection.Rtl)
         val context = ApplicationProvider.getApplicationContext<Context>()
         assertTrue(texts().any { "garden-app" in it && "\u0647\u0630\u0627 \u0627\u0644\u0647\u0627\u062A\u0641" in it }, texts().toString())
         val deny = compose.onNodeWithText(context.getString(R.string.ui_approval_deny)).getBoundsInRoot()

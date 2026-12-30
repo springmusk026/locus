@@ -16,57 +16,53 @@ import dev.locus.core.designsystem.Sizes
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.launch
 
 /**
  * Whether a card that asks for an answer has stood in its place long enough to be answered: half a second from when it comes
- * in, and from every jump after that (docs/design/approvals-waiting.md, "A card stands still first"). Until then its answers
- * look as always and do nothing, whether tapped, pressed on a keyboard or chosen in a screen reader. Moving in small steps, as
- * under a finger that scrolls, it only has to come to rest.
+ * in, and from when it last went somewhere else (docs/design/approvals-waiting.md, "A card stands still first"). Until then its
+ * answers look as always and do nothing, whether tapped, pressed on a keyboard or chosen in a screen reader.
  *
- * Kept by [rememberStillCard]. The card has [standsStill], its answers [pressedOnceStill] and [answer].
+ * Kept by [rememberStillCard]. The card has [standsStill], its answers [pressedOnceStill] and [answer]. [far] is a move that
+ * counts, at once or in small steps.
  */
 @Stable
-class StillCard internal constructor(private val jump: Int) {
-    private val jumps = MutableStateFlow(0)
-    private val steps = MutableStateFlow(0)
+class StillCard internal constructor(private val far: Int) {
+    private val moves = MutableStateFlow(0)
     private var top = UNPLACED
     private var bottom = UNPLACED
-    private var stayed = false
-    private var rests = false
 
-    internal val waits: Boolean get() = !stayed || !rests
+    /** How far it went since it last stood somewhere. */
+    private var gone = 0
+
+    internal var waits = true
+        private set
 
     /** Runs [send] if the card stands still. */
     fun answer(send: () -> Unit) {
         if (!waits) send()
     }
 
-    /** Starts the whole wait again. */
+    /** Starts the wait again. */
     internal fun restart() {
-        stayed = false
-        jumps.value++
+        gone = 0
+        waits = true
+        moves.value++
     }
 
     /** A card that grows or shrinks keeps one edge; only one that went somewhere else moves both. */
     internal fun placed(newTop: Int, newBottom: Int) {
-        val moved = top != UNPLACED && newTop != top && newBottom != bottom
-        val far = abs(newTop - top) >= jump
+        if (top != UNPLACED) gone += listOf(newTop - top, newBottom - bottom).minBy(::abs)
         top = newTop
         bottom = newBottom
-        if (!moved) return
-        rests = false
-        steps.value++
-        if (far) restart()
+        if (abs(gone) >= far) restart()
     }
 
-    internal suspend fun wait() = coroutineScope {
-        launch { jumps.collectLatest { delay(STILL_FOR); stayed = true } }
-        launch { steps.collectLatest { delay(REST_FOR); rests = true } }
+    internal suspend fun wait(): Nothing = moves.collectLatest {
+        delay(STILL_FOR)
+        waits = false
     }
 
     private companion object {
@@ -77,9 +73,9 @@ class StillCard internal constructor(private val jump: Int) {
 /** The state of the card that asks [id]; another one starts its own wait. */
 @Composable
 fun rememberStillCard(id: Any): StillCard {
-    // Far enough to bring another card's button under a finger that hasn't moved.
-    val jump = with(LocalDensity.current) { Sizes.touchTarget.roundToPx() / 2 }
-    val card = remember(id, jump) { StillCard(jump) }
+    // Less than it takes to bring another card's button under a finger that hasn't moved.
+    val far = with(LocalDensity.current) { Sizes.touchTarget.roundToPx() / 2 }
+    val card = remember(id, far) { StillCard(far) }
     LaunchedEffect(card) { card.wait() }
     return card
 }
@@ -100,4 +96,3 @@ fun Modifier.pressedOnceStill(card: StillCard): Modifier = pointerInput(card) {
 
 /** Longer than the second tap of two takes to come. */
 internal val STILL_FOR = 500.milliseconds
-private val REST_FOR = 150.milliseconds

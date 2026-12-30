@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -104,7 +105,8 @@ class AgentVoiceUiTest {
     }
 
     private fun tap(text: String) {
-        val button = compose.onNodeWithText(text).performScrollTo()
+        val button = compose.onNodeWithText(text)
+        if (compose.onAllNodes(hasScrollAction()).fetchSemanticsNodes().isNotEmpty()) button.performScrollTo()
         still()
         button.performClick()
         still()
