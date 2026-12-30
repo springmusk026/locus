@@ -226,8 +226,8 @@ class ScreensTest(unittest.TestCase):
         self.assertEqual(routes, {r for r in self.opened | set(self.left_out) if " " not in r})
 
     def test_every_settings_page(self):
-        source = read("feature", "settings", "src", "main", "kotlin", "dev", "locus", "feature", "settings", "SettingsScreen.kt")
-        pages = set(re.search(r"enum class SettingsPage \{([^}]*)\}", source).group(1).replace(" ", "").split(",")) - {"Hub"}
+        source = read("feature", "settings", "src", "main", "kotlin", "dev", "locus", "feature", "settings", "SettingsPages.kt")
+        pages = set(re.findall(r"^    (\w+)\(R\.string\.", source, re.M)) - {"Hub"}
         self.assertGreater(len(pages), 15)
         listed = {r.removeprefix("Settings page ") for r in self.opened | set(self.left_out) if " " in r}
         self.assertEqual(pages | {"Language"}, listed)  # Language is a sheet
@@ -321,9 +321,9 @@ class TourTest(unittest.TestCase):
 
 class ListTest(unittest.TestCase):
     def test_the_counts_are_read_from_what_the_scripts_print(self):
-        for check, line in (("update-lane", "The update kept everything: 8 things checked."), ("release-opens-every-screen", "41 screens opened.")):
-            self.assertEqual([line.split()[4] if check == "update-lane" else "41"], re.findall(CHECKS[check]["count"]["output"], f"x\n{line}\ny"))
-            self.assertEqual([], re.findall(CHECKS[check]["count"]["output"], "7 of 41 screens opened. Problems:"))
+        for check, line in (("update-lane", "The update kept everything: 8 things checked."), ("release-opens-every-screen", "40 screens opened.")):
+            self.assertEqual([line.split()[4] if check == "update-lane" else "40"], re.findall(CHECKS[check]["count"]["output"], f"x\n{line}\ny"))
+            self.assertEqual([], re.findall(CHECKS[check]["count"]["output"], "7 of 40 screens opened. Problems:"))
 
     def test_the_real_key_is_never_named(self):
         for path in ("tools/release_apks.sh", ".github/workflows/update-test.yml"):

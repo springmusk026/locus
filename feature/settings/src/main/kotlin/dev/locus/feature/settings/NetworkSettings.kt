@@ -1,5 +1,6 @@
 package dev.locus.feature.settings
 
+import androidx.compose.foundation.layout.Box
 import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.rememberTypedSecret
@@ -14,8 +15,6 @@ import dev.locus.core.designsystem.SettingsLink
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -25,7 +24,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.padding
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -37,11 +35,9 @@ import dev.locus.core.data.network.NetworkSettingsRepository
 import dev.locus.core.data.network.SavedNetworkSecrets
 import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.CriticalOutlinedButton
-import dev.locus.core.designsystem.CardGroup
-import dev.locus.core.designsystem.GroupDivider
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.ListRow
-import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.SectionLabel
@@ -64,7 +60,6 @@ import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
 import javax.inject.Inject
-import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.AddRow
 import dev.locus.core.designsystem.RowChevron
 import android.content.res.Resources
@@ -153,18 +148,20 @@ internal fun NetworkSettings(
     val proxy = state.defaults.proxy
 
     SettingsPageScaffold(stringResource(R.string.settings_network_title), onBack) {
-        item { SectionLabel(stringResource(R.string.settings_network_proxy_section), SectionPadding) }
+        item { SectionLabel(stringResource(R.string.settings_network_proxy_section), Modifier.setting(Setting.Proxy), large = true) }
         item {
-            CardGroup {
-                ListRow(
-                    title = proxy?.let { stringResource(R.string.settings_network_proxy_address, it.type.label(), it.host, it.port) } ?: stringResource(R.string.settings_network_no_proxy),
-                    titleMaxLines = 2,
-                    subtitle = stringResource(proxySubtitle(proxy, state.saved)),
-                    subtitleMaxLines = Int.MAX_VALUE,
-                    onClick = { editingProxy = true },
-                    leading = { IconTile(LocusIcons.Server) },
-                    trailing = { RowChevron() },
-                )
+            JoinedList {
+                piece {
+                    ListRow(
+                        title = proxy?.let { stringResource(R.string.settings_network_proxy_address, it.type.label(), it.host, it.port) } ?: stringResource(R.string.settings_network_no_proxy),
+                        titleMaxLines = 2,
+                        subtitle = stringResource(proxySubtitle(proxy, state.saved)),
+                        subtitleMaxLines = Int.MAX_VALUE,
+                        onClick = { editingProxy = true },
+                        leading = { IconTile(LocusIcons.Server) },
+                        trailing = { RowChevron() },
+                    )
+                }
             }
         }
         item {
@@ -176,7 +173,7 @@ internal fun NetworkSettings(
         // The link's text lines up with the note above (its button has an xs inset of its own).
         item { SettingsLink(SettingsDestination.Models, Modifier.padding(start = Spacing.md)) }
 
-        item { SectionLabel(stringResource(R.string.settings_network_certificates_section), SectionPadding) }
+        item { SectionLabel(stringResource(R.string.settings_network_certificates_section), Modifier.setting(Setting.Certificates), large = true) }
         state.message?.let { (message, failed) ->
             item {
                 val text = message.asString()
@@ -190,27 +187,29 @@ internal fun NetworkSettings(
             }
         }
         item {
-            CardGroup {
-                state.defaults.certificates.forEachIndexed { i, cert ->
-                    if (i > 0) GroupDivider(inset = Insets.iconRow)
-                    val users = state.usedBy[cert.id].orEmpty()
-                    ListRow(
-                        title = cert.subject,
-                        subtitle = certificateUse(LocalResources.current, cert, users),
-                        onClick = { openCert = cert.id },
-                        leading = { IconTile(LocusIcons.Shield) },
-                        trailing = {
-                            when {
-                                // A choice the user made, worth noticing, not an error.
-                                cert.allProviders -> StatusPill(stringResource(R.string.settings_network_all_providers), Tone.Caution)
-                                cert.notAfter < System.currentTimeMillis() -> StatusPill(stringResource(R.string.settings_network_expired), Tone.Caution)
-                            }
-                            RowChevron()
-                        },
-                    )
+            JoinedList {
+                state.defaults.certificates.forEach { cert ->
+                    piece {
+                        val users = state.usedBy[cert.id].orEmpty()
+                        ListRow(
+                            title = cert.subject,
+                            subtitle = certificateUse(LocalResources.current, cert, users),
+                            titleMaxLines = 2,
+                            subtitleMaxLines = 2,
+                            onClick = { openCert = cert.id },
+                            leading = { IconTile(LocusIcons.Shield) },
+                            trailing = {
+                                when {
+                                    // A choice the user made, worth noticing, not an error.
+                                    cert.allProviders -> StatusPill(stringResource(R.string.settings_network_all_providers), Tone.Caution)
+                                    cert.notAfter < System.currentTimeMillis() -> StatusPill(stringResource(R.string.settings_network_expired), Tone.Caution)
+                                }
+                                RowChevron()
+                            },
+                        )
+                    }
                 }
-                if (state.defaults.certificates.isNotEmpty()) GroupDivider(inset = Insets.iconRow)
-                AddRow(stringResource(R.string.settings_network_import)) { onImport() }
+                piece { Box(Modifier.setting(Setting.ImportCertificate)) { AddRow(stringResource(R.string.settings_network_import)) { onImport() } } }
             }
         }
         item {
@@ -267,6 +266,10 @@ private fun DefaultProxySheet(proxy: ProxyConfig?, passwordSaved: (ProxyConfig) 
     var saveError by remember { mutableStateOf<UiText?>(null) }
     val config = ProxyConfig(type, host.trim(), port.toIntOrNull() ?: 0, hasCredentials = auth).takeIf { it.isValid }
     val credentialsSaved = config != null && passwordSaved(config)
+    val unsaved = enabled != (proxy != null) || (enabled && (
+        type != (proxy?.type ?: ProxyType.HTTP) || host != proxy?.host.orEmpty() || port != proxy?.port?.toString().orEmpty() ||
+            auth != (proxy?.hasCredentials == true) || user.isNotEmpty() || password.isNotEmpty()
+        ))
     val needsCredentials = auth && !credentialsSaved && user.isEmpty() && password.isEmpty()
     LocusSheet(
         title = stringResource(R.string.settings_network_proxy_section),
@@ -274,6 +277,7 @@ private fun DefaultProxySheet(proxy: ProxyConfig?, passwordSaved: (ProxyConfig) 
         onDismiss = onDismiss,
         action = stringResource(R.string.settings_network_save),
         actionEnabled = !enabled || (config != null && !needsCredentials),
+        unsavedChanges = unsaved,
         problem = saveError?.asString(),
         onAction = {
             saveError = null
@@ -321,12 +325,14 @@ private fun CertificateSheet(
         SupportingText(
             stringResource(R.string.settings_network_cert_check),
         )
-        CardGroup {
-            SwitchRow(
-                title = stringResource(R.string.settings_network_cert_trust_all),
-                checked = cert.allProviders,
-                onCheckedChange = { on -> if (on) confirmAll = true else onSetTrustedByAll(false) },
-            )
+        JoinedList {
+            piece {
+                SwitchRow(
+                    title = stringResource(R.string.settings_network_cert_trust_all),
+                    checked = cert.allProviders,
+                    onCheckedChange = { on -> if (on) confirmAll = true else onSetTrustedByAll(false) },
+                )
+            }
         }
         if (cert.allProviders) {
             Banner(
@@ -372,7 +378,7 @@ private fun Detail(label: String, value: String) {
 }
 
 /** For the Settings hub: "HTTP proxy · 2 certificates", or "Direct". */
-internal fun networkHubSummary(res: Resources, defaults: NetworkDefaults): String {
+internal fun networkSummary(res: Resources, defaults: NetworkDefaults): String {
     val parts = mutableListOf<String>()
     parts += defaults.proxy?.let { res.getString(R.string.settings_network_hub_proxy, it.type.label()) } ?: res.getString(R.string.settings_network_hub_direct)
     val n = defaults.certificates.size

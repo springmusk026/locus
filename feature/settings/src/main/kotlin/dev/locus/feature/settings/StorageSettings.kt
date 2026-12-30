@@ -30,17 +30,13 @@ import dev.locus.core.data.diagnostics.StorageArea
 import dev.locus.core.data.diagnostics.StorageItem
 import dev.locus.core.data.diagnostics.StorageReport
 import dev.locus.core.data.diagnostics.StorageUsage
-import dev.locus.core.designsystem.CardGroup
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.ErrorState
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.InlineSpinner
-import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.ListRow
-import dev.locus.core.designsystem.LoadingState
 import dev.locus.core.designsystem.Locus
-import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
@@ -51,6 +47,7 @@ import dev.locus.core.designsystem.SectionNote
 import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
+import dev.locus.core.designsystem.StateSurface
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.UiText
@@ -213,10 +210,10 @@ internal fun StorageSettings(
     val report = state.report
     val error = state.error
     when {
-        report == null && error != null -> SettingsPageScaffold(stringResource(R.string.settings_storage_title), onBack) {
+        report == null && error != null -> SettingsPageScaffold(stringResource(R.string.settings_storage_title), onBack, ready = false) {
             item { ErrorState(stringResource(R.string.settings_storage_error_title), storageErrorMessage(error), onRetry = onRefresh, modifier = Modifier.padding(top = Spacing.xxl)) }
         }
-        report == null -> SettingsPageScaffold(stringResource(R.string.settings_storage_title), onBack) {
+        report == null -> SettingsPageScaffold(stringResource(R.string.settings_storage_title), onBack, ready = false) {
             item {
                 Column(
                     Modifier.fillMaxWidth().padding(top = Spacing.xxl),
@@ -230,12 +227,11 @@ internal fun StorageSettings(
         }
         else -> SettingsPageScaffold(stringResource(R.string.settings_storage_title), onBack) {
             item { Summary(report, state.measuring, onRefresh) }
-            item { SectionLabel(stringResource(R.string.settings_storage_uses_section), SectionPadding) }
+            item { SectionLabel(stringResource(R.string.settings_storage_uses_section), Modifier.setting(Setting.StorageUse), large = true) }
             item {
-                CardGroup {
-                    report.items.forEachIndexed { i, item ->
-                        if (i > 0) GroupDivider(inset = Insets.iconRow)
-                        AreaRow(item, state.busy, enabled = state.busy == null, onAction = onAction, onOpenModels = onOpenModels, onOpenLinux = onOpenLinux)
+                JoinedList {
+                    report.items.forEach { item ->
+                        piece { AreaRow(item, state.busy, enabled = state.busy == null, onAction = onAction, onOpenModels = onOpenModels, onOpenLinux = onOpenLinux) }
                     }
                 }
             }
@@ -251,7 +247,7 @@ internal fun StorageSettings(
 
 @Composable
 private fun Summary(report: StorageReport, measuring: Boolean, onRefresh: () -> Unit) {
-    LocusCard {
+    StateSurface(Tone.Neutral) {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             Text(stringResource(R.string.settings_storage_locus_uses, LinuxHealth.bytesText(report.locusBytes).asString()), style = LocusType.stateTitle)
             if (report.totalBytes > 0) {

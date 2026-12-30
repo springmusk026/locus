@@ -382,8 +382,8 @@ internal class RemindMe(private val reminders: Reminders, private val zone: () -
             throw ToolException(e.message ?: "Couldn't set the reminder.")
         }
         val notes = buildList {
-            if (!reminders.canNotify()) add("Notifications for Locus are off, so it won't show until the user allows them (Settings → Phone).")
-            if (!reminders.exactTiming()) add("It may show up to about 10 minutes late, since exact alarms aren't allowed (Settings → Phone).")
+            if (!reminders.canNotify()) add("Notifications for Locus are off, so it won't show until the user allows them (Settings → Phone and automation).")
+            if (!reminders.exactTiming()) add("It may show up to about 10 minutes late, since exact alarms aren't allowed (Settings → Phone and automation).")
         }
         val repeats = reminder.repeat?.let { " It repeats ${repeatText(it)}." }.orEmpty()
         return ToolResult("Reminder set for ${reminderTime(reminder.at, zone())} (${zone().id}), id ${reminder.id.take(8)}.$repeats" + notes.joinToString("") { " $it" })

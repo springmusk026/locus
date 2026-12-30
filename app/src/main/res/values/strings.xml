@@ -132,7 +132,7 @@
     <!-- Another app asks Locus to start a task (AutomationActivity.kt). %1$s is the app's name, %2$s what it asked for, in a few words. -->
     <string name="app_automation_off_title">Let other apps start Locus tasks?</string>
     <string name="app_automation_turn_on">Turn on</string>
-    <string name="app_automation_off_message">%1$s asked Locus to %2$s. Automation is off, so apps can\'t start Locus tasks. Turn it on to review this request; you can turn it off again in Settings → Automation.</string>
+    <string name="app_automation_off_message">%1$s asked Locus to %2$s. Automation is off, so apps can\'t start Locus tasks. Turn it on to review this request; you can turn it off again in Settings → Phone and automation.</string>
     <string name="app_automation_request_title">Allow this request?</string>
     <string name="app_automation_from">From %1$s</string>
     <string name="app_automation_run_once">Run once</string>

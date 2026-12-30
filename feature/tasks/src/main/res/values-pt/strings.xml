@@ -204,7 +204,7 @@
     <string name="tasks_reminders_cancelled">Lembrete cancelado: %1$s</string>
     <string name="tasks_reminders_clear">Limpar lembrete: %1$s</string>
     <string name="tasks_reminders_note">Um lembrete é uma notificação do Locus; nada roda quando ele aparece.</string>
-    <string name="tasks_reminders_note_inexact">Um lembrete é uma notificação do Locus; nada roda quando ele aparece. Sem horário exato (Configurações → Telefone), ele pode aparecer até 10 minutos atrasado.</string>
+    <string name="tasks_reminders_note_inexact">Um lembrete é uma notificação do Locus; nada roda quando ele aparece. Sem horário exato (Configurações → Telefone e automação), ele pode aparecer até 10 minutos atrasado.</string>
     <string name="tasks_reminders_shown">Exibido às %1$s</string>
     <string name="tasks_reminders_today">Hoje %1$s</string>
     <string name="tasks_reminders_tomorrow">Amanhã %1$s</string>

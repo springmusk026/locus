@@ -29,11 +29,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import dev.locus.core.designsystem.Banner
-import dev.locus.core.designsystem.CardGroup
-import dev.locus.core.designsystem.GroupDivider
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.InlineSpinner
-import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
@@ -164,7 +162,7 @@ internal fun AutoBackupSheets(controller: AutoBackupController, state: AutoBacku
 
 /** Settings → Backup & restore → Automatic backups (docs/design/backup.md, "Automatic backups"). */
 internal fun LazyListScope.autoBackupSection(state: AutoBackupUiState, actions: AutoBackupActions, enabled: Boolean, unlockProblem: BackupUnlockProblem? = null) {
-    item { SectionLabel(stringResource(R.string.settings_auto_backup_section), SectionPadding) }
+    item { SectionLabel(stringResource(R.string.settings_auto_backup_section), large = true) }
     item { AutoBackupCard(state, actions) }
     unlockProblem(unlockProblem, BackupUnlockPlace.Automatic)
     if (state.enabled && state.otherBackups > 0) item { OtherBackupsNote(state, actions) }
@@ -196,51 +194,58 @@ internal fun LazyListScope.autoBackupSection(state: AutoBackupUiState, actions: 
 
 @Composable
 private fun AutoBackupCard(state: AutoBackupUiState, actions: AutoBackupActions) {
-    CardGroup {
-        SwitchRow(
-            title = stringResource(R.string.settings_auto_backup_switch),
-            checked = state.enabled,
-            onCheckedChange = actions.onSwitch,
-            subtitle = stringResource(if (state.enabled) R.string.settings_auto_backup_switch_on else R.string.settings_auto_backup_switch_off),
-            icon = LocusIcons.Clock,
-        )
-        if (!state.enabled) return@CardGroup
-        GroupDivider(inset = Insets.iconRow)
-        Choice(
-            title = stringResource(R.string.settings_auto_backup_frequency),
-            options = listOf(stringResource(R.string.settings_auto_backup_daily), stringResource(R.string.settings_auto_backup_weekly)),
-            selected = if (state.everyDays >= AutoBackupSettings.WEEKLY) 1 else 0,
-            onSelect = { actions.onEveryDays(if (it == 1) AutoBackupSettings.WEEKLY else AutoBackupSettings.DAILY) },
-        )
-        GroupDivider()
+    JoinedList {
+        piece {
+            SwitchRow(
+                title = stringResource(R.string.settings_auto_backup_switch),
+                modifier = Modifier.setting(Setting.AutoBackup),
+                checked = state.enabled,
+                onCheckedChange = actions.onSwitch,
+                subtitle = stringResource(if (state.enabled) R.string.settings_auto_backup_switch_on else R.string.settings_auto_backup_switch_off),
+                icon = LocusIcons.Clock,
+            )
+        }
+        if (!state.enabled) return@JoinedList
+        piece {
+            Choice(
+                title = stringResource(R.string.settings_auto_backup_frequency),
+                options = listOf(stringResource(R.string.settings_auto_backup_daily), stringResource(R.string.settings_auto_backup_weekly)),
+                selected = if (state.everyDays >= AutoBackupSettings.WEEKLY) 1 else 0,
+                onSelect = { actions.onEveryDays(if (it == 1) AutoBackupSettings.WEEKLY else AutoBackupSettings.DAILY) },
+            )
+        }
         // The whole row opens the picker: a "Change" button beside the name wrapped letter by letter at 200%.
-        ListRow(
-            title = stringResource(R.string.settings_auto_backup_folder),
-            subtitle = state.folderName ?: stringResource(R.string.settings_auto_backup_folder_none),
-            subtitleMaxLines = 2,
-            titleMaxLines = 2,
-            onClick = actions.onPickFolder,
-            leading = { IconTile(LocusIcons.Folder) },
-            trailing = { RowChevron() },
-        )
-        GroupDivider()
-        val numbers = NumberFormat.getIntegerInstance(LocalResources.current.configuration.locales[0])
-        Choice(
-            title = stringResource(R.string.settings_auto_backup_keep),
-            options = AutoBackupSettings.KEEP_CHOICES.map { numbers.format(it) },
-            selected = AutoBackupSettings.KEEP_CHOICES.indexOf(state.keep).coerceAtLeast(0),
-            onSelect = { actions.onKeep(AutoBackupSettings.KEEP_CHOICES[it]) },
-            note = stringResource(R.string.settings_auto_backup_keep_note),
-        )
-        GroupDivider()
-        ListRow(
-            title = stringResource(R.string.settings_auto_backup_password),
-            subtitle = stringResource(R.string.settings_auto_backup_password_subtitle),
-            subtitleMaxLines = 4,
-            onClick = actions.onChangePassword,
-            leading = { IconTile(LocusIcons.Key) },
-            trailing = { RowChevron() },
-        )
+        piece {
+            ListRow(
+                title = stringResource(R.string.settings_auto_backup_folder),
+                subtitle = state.folderName ?: stringResource(R.string.settings_auto_backup_folder_none),
+                subtitleMaxLines = 2,
+                titleMaxLines = 2,
+                onClick = actions.onPickFolder,
+                leading = { IconTile(LocusIcons.Folder) },
+                trailing = { RowChevron() },
+            )
+        }
+        piece {
+            val numbers = NumberFormat.getIntegerInstance(LocalResources.current.configuration.locales[0])
+            Choice(
+                title = stringResource(R.string.settings_auto_backup_keep),
+                options = AutoBackupSettings.KEEP_CHOICES.map { numbers.format(it) },
+                selected = AutoBackupSettings.KEEP_CHOICES.indexOf(state.keep).coerceAtLeast(0),
+                onSelect = { actions.onKeep(AutoBackupSettings.KEEP_CHOICES[it]) },
+                note = stringResource(R.string.settings_auto_backup_keep_note),
+            )
+        }
+        piece {
+            ListRow(
+                title = stringResource(R.string.settings_auto_backup_password),
+                subtitle = stringResource(R.string.settings_auto_backup_password_subtitle),
+                subtitleMaxLines = 4,
+                onClick = actions.onChangePassword,
+                leading = { IconTile(LocusIcons.Key) },
+                trailing = { RowChevron() },
+            )
+        }
     }
 }
 
@@ -287,23 +292,26 @@ private fun AutoBackupProblem(state: AutoBackupUiState, actions: AutoBackupActio
 @Composable
 private fun AutoBackupRun(state: AutoBackupUiState, actions: AutoBackupActions, enabled: Boolean) {
     val running = stringResource(R.string.settings_auto_backup_running)
-    CardGroup(NotePadding) {
-        ListRow(
-            title = stringResource(R.string.settings_auto_backup_last),
-            subtitle = lastRunText(state),
-            subtitleMaxLines = 3,
-            leading = { IconTile(LocusIcons.Clock) },
-        )
-        GroupDivider(inset = Insets.iconRow)
-        ListRow(
-            title = stringResource(R.string.settings_auto_backup_now),
-            subtitle = if (state.running) running else stringResource(R.string.settings_auto_backup_now_subtitle),
-            subtitleMaxLines = 2,
-            onClick = actions.onBackUpNow,
-            enabled = enabled && !state.running,
-            leading = { IconTile(LocusIcons.Import) },
-            trailing = { if (state.running) InlineSpinner(contentDescription = running) else RowChevron() },
-        )
+    JoinedList(NotePadding) {
+        piece {
+            ListRow(
+                title = stringResource(R.string.settings_auto_backup_last),
+                subtitle = lastRunText(state),
+                subtitleMaxLines = 3,
+                leading = { IconTile(LocusIcons.Clock) },
+            )
+        }
+        piece {
+            ListRow(
+                title = stringResource(R.string.settings_auto_backup_now),
+                subtitle = if (state.running) running else stringResource(R.string.settings_auto_backup_now_subtitle),
+                subtitleMaxLines = 2,
+                onClick = actions.onBackUpNow,
+                enabled = enabled && !state.running,
+                leading = { IconTile(LocusIcons.Import) },
+                trailing = { if (state.running) InlineSpinner(contentDescription = running) else RowChevron() },
+            )
+        }
     }
 }
 

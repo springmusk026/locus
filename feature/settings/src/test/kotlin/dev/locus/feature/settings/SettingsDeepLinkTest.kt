@@ -10,11 +10,16 @@ class SettingsDeepLinkTest {
     @Test
     fun `every link opens its own page`() {
         assertEquals(SettingsPage.Hub, settingsPageFor(null))
-        SettingsDestination.entries.filter { it != SettingsDestination.OnDeviceModels }.forEach { d ->
+        // Automation is a part of Phone and automation since 2026-12-30, and on-device models have a screen of their own whose
+        // way in is on Models and network: a link to either opens the page it is on, at that row.
+        val onAnotherPage = mapOf(SettingsDestination.Automation to Setting.Automation, SettingsDestination.OnDeviceModels to Setting.OnDeviceModels)
+        SettingsDestination.entries.forEach { d ->
+            val row = onAnotherPage[d]
+            assertEquals(row, settingFor(d), d.name)
             // Same names on both sides: a destination without a page would silently open the hub.
-            assertEquals(d.name, settingsPageFor(d).name)
+            assertEquals(row?.page?.name ?: d.name, settingsPageFor(d).name)
         }
-        // On-device models is its own screen; a Settings route naming it falls back to its parent.
+        assertEquals(SettingsPage.Phone, settingsPageFor(SettingsDestination.Automation))
         assertEquals(SettingsPage.Models, settingsPageFor(SettingsDestination.OnDeviceModels))
         assertEquals(SettingsPage.Ssh, settingsPageFor(SettingsDestination.Ssh))
         assertEquals(SettingsPage.Diagnostics, settingsPageFor(SettingsDestination.Diagnostics))
@@ -26,6 +31,9 @@ class SettingsDeepLinkTest {
         assertNull(settingsBack(SettingsPage.Hub, start))
         assertEquals(SettingsPage.Hub, settingsBack(SettingsPage.Models, start))
         assertEquals(SettingsPage.Hub, settingsBack(SettingsPage.About, start))
+        // Helper model and extras, and Network, are opened from Models and network since 2026-12-30.
+        assertEquals(SettingsPage.Models, settingsBack(SettingsPage.Extras, start))
+        assertEquals(SettingsPage.Models, settingsBack(SettingsPage.Network, start))
         assertEquals(SettingsPage.About, settingsBack(SettingsPage.Diagnostics, start))
         assertEquals(SettingsPage.Diagnostics, settingsBack(SettingsPage.SelfTest, start))
         assertEquals(SettingsPage.Diagnostics, settingsBack(SettingsPage.Storage, start))
@@ -36,6 +44,8 @@ class SettingsDeepLinkTest {
         assertNull(settingsBack(SettingsPage.Models, start = SettingsPage.Models))
         assertNull(settingsBack(SettingsPage.Ssh, start = SettingsPage.Ssh))
         assertNull(settingsBack(SettingsPage.Diagnostics, start = SettingsPage.Diagnostics))
+        assertNull(settingsBack(SettingsPage.Network, start = SettingsPage.Network))
+        assertNull(settingsBack(SettingsPage.Extras, start = SettingsPage.Extras))
         // Opened on About, Diagnostics is still a step below it.
         assertEquals(SettingsPage.About, settingsBack(SettingsPage.Diagnostics, start = SettingsPage.About))
         assertNull(settingsBack(SettingsPage.About, start = SettingsPage.About))

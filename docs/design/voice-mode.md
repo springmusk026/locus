@@ -386,7 +386,7 @@ Other servers in OpenAI's format may keep the older models and the single `langu
 - [ ] Ask a question: partial text appears, the circle follows your voice, the reply is spoken without code or tables, and it listens again.
 - [ ] Interrupt a long reply by tapping, then by speaking two or more words. Locus's own voice on the speaker doesn't interrupt it.
 - [ ] Start a task with commands: spoken status. Tap and add a note mid-task: "Got it…", and the chat shows it as "Told while working".
-- [ ] With Locus in Spanish (Settings → Language) and Settings → Voice → Language to listen for on "The same as Locus", a command set to Ask: voice says the line in Spanish, "permitir" then "confirmar" approves, and "rechazar" denies.
+- [ ] With Locus in Spanish (Settings → Appearance and language) and Settings → Voice → Language to listen for on "The same as Locus", a command set to Ask: voice says the line in Spanish, "permitir" then "confirmar" approves, and "rechazar" denies.
 - [ ] Language to listen for on "The same as Locus", in a language the phone has no speech model for: voice mode still listens, and the engine line says it listens in its own. The mic in the message box works too.
 - [ ] A long reply in Chinese or Japanese on the speaker: Locus's own voice doesn't interrupt it, saying a short sentence does.
 - [ ] Open voice mode during a call: it is paused, and listens when the call ends.

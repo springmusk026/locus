@@ -14,8 +14,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import dev.locus.core.designsystem.CardGroup
-import dev.locus.core.designsystem.GroupDivider
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.InlineSpinner
 import dev.locus.core.designsystem.ListRow
@@ -72,18 +71,19 @@ private fun TestResults(config: ProviderConfig, state: ConnectionTestState) {
     val live = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
     when (state) {
         ConnectionTestState.Idle -> Unit
-        ConnectionTestState.Running -> CardGroup(live) {
-            ListRow(
-                title = stringResource(R.string.settings_models_test_running),
-                subtitle = stringResource(R.string.settings_models_test_running_note),
-                subtitleMaxLines = 2,
-                leading = { InlineSpinner(contentDescription = null) },
-            )
+        ConnectionTestState.Running -> JoinedList(live) {
+            piece {
+                ListRow(
+                    title = stringResource(R.string.settings_models_test_running),
+                    subtitle = stringResource(R.string.settings_models_test_running_note),
+                    subtitleMaxLines = 2,
+                    leading = { InlineSpinner(contentDescription = null) },
+                )
+            }
         }
-        is ConnectionTestState.Done -> CardGroup(live) {
-            state.report.checks.forEachIndexed { i, check ->
-                if (i > 0) GroupDivider()
-                CheckRow(check, config)
+        is ConnectionTestState.Done -> JoinedList(live) {
+            state.report.checks.forEach { check ->
+                piece { CheckRow(check, config) }
             }
         }
         is ConnectionTestState.NotRun -> ProblemCard(state.problem.asString(), live)
@@ -96,13 +96,15 @@ private fun TestResults(config: ProviderConfig, state: ConnectionTestState) {
 
 @Composable
 private fun ProblemCard(text: String, modifier: Modifier = Modifier) {
-    CardGroup(modifier) {
-        ListRow(
-            title = stringResource(R.string.settings_models_test_not_run),
-            subtitle = text,
-            subtitleMaxLines = Int.MAX_VALUE,
-            leading = { Icon(LocusIcons.Alert, contentDescription = null, tint = Tone.Critical.color(), modifier = Modifier.size(IconSize.medium)) },
-        )
+    JoinedList(modifier) {
+        piece {
+            ListRow(
+                title = stringResource(R.string.settings_models_test_not_run),
+                subtitle = text,
+                subtitleMaxLines = Int.MAX_VALUE,
+                leading = { Icon(LocusIcons.Alert, contentDescription = null, tint = Tone.Critical.color(), modifier = Modifier.size(IconSize.medium)) },
+            )
+        }
     }
 }
 

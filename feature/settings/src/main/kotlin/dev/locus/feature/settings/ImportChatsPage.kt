@@ -8,9 +8,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.locus.core.designsystem.CardGroup
-import dev.locus.core.designsystem.GroupDivider
-import dev.locus.core.designsystem.Insets
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.ProviderBadge
 import dev.locus.core.designsystem.SectionLabel
@@ -65,22 +63,25 @@ internal fun ImportChatsPage(
     onSuggestMemories: () -> Unit = {},
 ) {
     SettingsPageScaffold(stringResource(R.string.settings_import_title), onBack) {
-        item { SectionLabel(stringResource(R.string.settings_import_get_section), SectionPadding) }
+        item { SectionLabel(stringResource(R.string.settings_import_get_section), large = true) }
         item {
-            CardGroup {
-                ListRow(
-                    ChatImportSource.CHATGPT.displayName,
-                    subtitle = stringResource(R.string.settings_import_get_chatgpt),
-                    subtitleMaxLines = Int.MAX_VALUE,
-                    leading = { ProviderBadge(ChatImportSource.CHATGPT.displayName, "", onDevice = false, model = "gpt") },
-                )
-                GroupDivider(inset = Insets.iconRow)
-                ListRow(
-                    ChatImportSource.CLAUDE.displayName,
-                    subtitle = stringResource(R.string.settings_import_get_claude),
-                    subtitleMaxLines = Int.MAX_VALUE,
-                    leading = { ProviderBadge(ChatImportSource.CLAUDE.displayName, "", onDevice = false, model = "claude") },
-                )
+            JoinedList {
+                piece {
+                    ListRow(
+                        ChatImportSource.CHATGPT.displayName,
+                        subtitle = stringResource(R.string.settings_import_get_chatgpt),
+                        subtitleMaxLines = Int.MAX_VALUE,
+                        leading = { ProviderBadge(ChatImportSource.CHATGPT.displayName, "", onDevice = false, model = "gpt") },
+                    )
+                }
+                piece {
+                    ListRow(
+                        ChatImportSource.CLAUDE.displayName,
+                        subtitle = stringResource(R.string.settings_import_get_claude),
+                        subtitleMaxLines = Int.MAX_VALUE,
+                        leading = { ProviderBadge(ChatImportSource.CLAUDE.displayName, "", onDevice = false, model = "claude") },
+                    )
+                }
             }
         }
         item { SectionNote(stringResource(R.string.settings_import_get_note), NotePadding) }

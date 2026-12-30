@@ -717,7 +717,7 @@
     <string name="designsystem_count_over">%1$d+</string>
     <string name="designsystem_budget_tokens_amount">%1$s رمز</string>
     <string name="designsystem_settings">الإعدادات</string>
-    <string name="designsystem_settings_models">النماذج</string>
+    <string name="designsystem_settings_models">النماذج والشبكة</string>
     <string name="designsystem_settings_on_device_models">النماذج على الجهاز</string>
     <string name="designsystem_settings_extras">النموذج المساعد والإضافات</string>
     <string name="designsystem_settings_network">الشبكة</string>
@@ -726,7 +726,7 @@
     <string name="designsystem_settings_battery">البطارية والحرارة</string>
     <string name="designsystem_settings_voice">الصوت</string>
     <string name="designsystem_settings_automation">الأتمتة</string>
-    <string name="designsystem_settings_phone">الهاتف</string>
+    <string name="designsystem_settings_phone">الهاتف والأتمتة</string>
     <string name="designsystem_settings_integrations">عمليات التكامل</string>
     <string name="designsystem_settings_ssh">حواسيب SSH</string>
     <string name="designsystem_settings_logins">بيانات الدخول المحفوظة</string>
