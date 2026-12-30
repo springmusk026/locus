@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,7 +58,7 @@ class DockChoiceTest {
     @get:Rule val compose = createEmptyComposeRule()
     private var scenario: ActivityScenario<ComponentActivity>? = null
     private val calls = mutableListOf<Any>()
-    private var height by mutableStateOf(800)
+    private var height by mutableIntStateOf(800)
     private var request by mutableStateOf(request("0"))
 
     @Before

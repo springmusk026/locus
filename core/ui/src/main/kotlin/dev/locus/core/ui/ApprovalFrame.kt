@@ -62,7 +62,7 @@ import kotlinx.coroutines.launch
  * says"). Kept by [rememberAskedInView], filled by [ApprovalFrame].
  */
 @Stable
-class AskedInView internal constructor(private val scope: CoroutineScope, pinned: Boolean, internal val still: StillCard) {
+class AskedInView internal constructor(private val scope: CoroutineScope, pinned: Boolean, val still: StillCard) {
     internal val scroll = ScrollState(0)
     internal var height by mutableIntStateOf(0)
 

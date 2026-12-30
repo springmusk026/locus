@@ -104,13 +104,13 @@ class HomeAsksTest {
         still()
     }
 
-    private fun wait(ms: Long) {
+    private fun pass(ms: Long) {
         compose.waitForIdle()
         compose.mainClock.advanceTimeBy(ms)
         compose.waitForIdle()
     }
 
-    private fun still() = wait(1500)
+    private fun still() = pass(1500)
 
     private fun top(text: String) = compose.onAllNodesWithText(text).onFirst().getUnclippedBoundsInRoot().top
 
@@ -148,7 +148,7 @@ class HomeAsksTest {
         show()
         val allow = centre("Allow")
         tap(allow)
-        wait(150)
+        pass(150)
         tap(allow)
         assertEquals(listOf("1:ALLOW"), calls)
         still()
@@ -184,7 +184,7 @@ class HomeAsksTest {
         val dock = compose.onAllNodesWithText("Allow").onLast().getUnclippedBoundsInRoot().let { Offset((it.left + it.right).value / 2, (it.top + it.bottom).value / 2) }
         assertTrue(dock.x > home.x)
         tap(dock)
-        wait(150)
+        pass(150)
         assertEquals(1, compose.onAllNodesWithText("Always").fetchSemanticsNodes().size - 1, "both show the next one")
         tap(home)
         tap(dock)

@@ -598,12 +598,7 @@ private fun HomeList(
     LazyColumn(
         Modifier.fillMaxSize(),
         state = rememberSteadyListState(keysAboveDoors(asks, places.heading, connect = !state.hasProvider, remote = remoteModeUntil != null, waiting = waitingChats.isNotEmpty(), tiles = tiles.isNotEmpty())),
-        contentPadding = PaddingValues(
-            start = Spacing.lg,
-            end = Spacing.lg,
-            top = padding.calculateTopPadding() + Spacing.sm,
-            bottom = padding.calculateBottomPadding() + Spacing.lg,
-        ),
+        contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = padding.calculateTopPadding() + Spacing.sm, bottom = padding.calculateBottomPadding() + Spacing.lg),
     ) {
         // No model provider: one card says so on top, and everything that needs none stays below it (#551).
         if (!state.hasProvider) item(key = "connect") { ConnectModelCard(actions, Modifier.padding(bottom = Spacing.md)) }

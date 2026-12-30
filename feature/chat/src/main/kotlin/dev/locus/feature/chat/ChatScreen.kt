@@ -32,6 +32,7 @@ import dev.locus.core.designsystem.SuggestionRow
 import dev.locus.core.designsystem.Motion
 import dev.locus.core.designsystem.LocusFeedbackState
 import dev.locus.core.designsystem.rememberLocusFeedbackState
+import androidx.compose.runtime.key
 import androidx.compose.runtime.setValue
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -3004,7 +3005,7 @@ private fun budgetAnswer(dock: DockActions): (Boolean) -> Unit = { go ->
 
 /** "Paused at the task budget": which limit, what's been used, with Stop and Continue, and Usage & limits under them. */
 @Composable
-private fun BudgetPauseCard(pause: dev.locus.core.data.agent.BudgetPause, meter: dev.locus.core.agent.BudgetMeter?, usage: UsageTarget, onAnswer: (Boolean) -> Unit, modifier: Modifier) = key(pause) {
+internal fun BudgetPauseCard(pause: dev.locus.core.data.agent.BudgetPause, meter: dev.locus.core.agent.BudgetMeter?, usage: UsageTarget, onAnswer: (Boolean) -> Unit, modifier: Modifier) = key(pause) {
     val still = rememberStillCard(pause)
     val haptics = dev.locus.core.designsystem.rememberLocusHaptics()
     StateSurface(Tone.Caution, modifier.standsStill(still), quietEnd = dev.locus.core.ui.rememberOpenUsage() != null) {

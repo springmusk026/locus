@@ -103,7 +103,7 @@ class StillCardTest {
         lift()
     }
 
-    private fun wait(ms: Long) {
+    private fun pass(ms: Long) {
         compose.mainClock.advanceTimeBy(ms)
         compose.waitForIdle()
     }
@@ -117,18 +117,18 @@ class StillCardTest {
         tap(allow)
         tap(deny)
         assertEquals(emptyList(), calls)
-        wait(600)
+        pass(600)
         tap(allow)
         assertEquals(listOf("a:true"), calls)
         // The next one stands where this one stood.
         shown = request("b")
         compose.waitForIdle()
         assertEquals(allow, centre("Allow"))
-        wait(300)
+        pass(300)
         tap(allow)
         tap(deny)
         assertEquals(listOf("a:true"), calls)
-        wait(300)
+        pass(300)
         tap(deny)
         assertEquals(listOf("a:true", "b:false"), calls)
     }
@@ -143,16 +143,16 @@ class StillCardTest {
     fun `a card that moves up because the one above it left waits again`() {
         var asks by mutableStateOf(listOf("a", "b", "c").map(::request))
         show { Column { asks.forEach { key(it.key) { Card(it, pinned = false) } } } }
-        wait(600)
+        pass(600)
         val allow = centre("Allow")
         tap(allow)
         assertEquals(listOf("a:true"), calls)
         asks = asks.drop(1)
         compose.waitForIdle()
-        wait(100)
+        pass(100)
         tap(allow)
         assertEquals(listOf("a:true"), calls)
-        wait(500)
+        pass(500)
         tap(allow)
         assertEquals(listOf("a:true", "b:true"), calls)
     }
@@ -160,7 +160,7 @@ class StillCardTest {
     @Test
     fun `a card that only grows is still the same one, and is answered at once`() {
         show { Column { Card(request("a"), pinned = false) } }
-        wait(600)
+        pass(600)
         tap(centre("Details"))
         tap(centre("Allow"))
         assertEquals(listOf("a:true"), calls)
@@ -170,7 +170,7 @@ class StillCardTest {
     fun `scrolled by hand it is answered as soon as it rests`() {
         val list = ScrollState(0)
         show { Column(Modifier.height(400.dp).verticalScroll(list)) { Spacer(Modifier.height(100.dp)); Card(request("a"), pinned = false); Spacer(Modifier.height(600.dp)) } }
-        wait(600)
+        pass(600)
         val before = centre("Allow")
         repeat(12) {
             scenario!!.onActivity { list.dispatchRawDelta(6f) }
@@ -180,7 +180,7 @@ class StillCardTest {
         assertEquals(72f, before.y - allow.y)
         tap(allow)
         assertEquals(emptyList(), calls, "it still moved")
-        wait(200)
+        pass(200)
         tap(allow)
         assertEquals(listOf("a:true"), calls)
     }
@@ -188,12 +188,12 @@ class StillCardTest {
     private fun heldPress(pinned: Boolean) {
         var shown by mutableStateOf(request("a"))
         show { Box(Modifier.heightIn(max = 500.dp)) { Card(shown, pinned) } }
-        wait(600)
+        pass(600)
         val allow = centre("Allow")
         press(allow)
         shown = request("b")
         compose.waitForIdle()
-        wait(600)
+        pass(600)
         lift()
         assertEquals(emptyList(), calls)
         tap(allow)
@@ -210,7 +210,7 @@ class StillCardTest {
     fun `a press that began before the card stood still doesn't count when it ends`() {
         show { Column { Card(request("a"), pinned = false) } }
         press(centre("Allow"))
-        wait(600)
+        pass(600)
         lift()
         assertEquals(emptyList(), calls)
     }
@@ -224,13 +224,13 @@ class StillCardTest {
         allow()
         compose.onNodeWithText("Allow").performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(emptyList(), calls)
-        wait(600)
+        pass(600)
         allow()
         compose.onNodeWithText("Allow").performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(listOf("a:true", "a:true"), calls)
         shown = request("b")
         compose.waitForIdle()
-        wait(600)
+        pass(600)
         compose.onNodeWithText("Allow").requestFocus()
         compose.onNodeWithText("Allow").performKeyInput { pressKey(Key.Enter) }
         compose.waitForIdle()
@@ -241,15 +241,15 @@ class StillCardTest {
     fun `a question that follows another in its place is answered after half a second`() {
         var shown by mutableStateOf(UserQuestion("c", "q1", "Which branch?", options = listOf("main", "next")))
         show { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopStart) { QuestionCard(shown, { key, answer -> calls += "${key.substringAfter('/')}:${answer.chosen}" }) } }
-        wait(600)
+        pass(600)
         val main = centre("main")
         tap(main)
         shown = UserQuestion("c", "q2", "Which branch?", options = listOf("main", "next"))
         compose.waitForIdle()
-        wait(200)
+        pass(200)
         tap(main)
         assertEquals(listOf("q1:[main]"), calls)
-        wait(400)
+        pass(400)
         tap(main)
         assertEquals(listOf("q1:[main]", "q2:[main]"), calls)
     }
@@ -258,12 +258,12 @@ class StillCardTest {
     fun `picks sent for one question never go to the next`() {
         var shown by mutableStateOf(UserQuestion("c", "q1", "Which?", options = listOf("one", "two"), multi = true))
         show { QuestionCard(shown, { key, answer -> calls += "${key.substringAfter('/')}:${answer.chosen}" }) }
-        wait(600)
+        pass(600)
         tap(centre("one"))
         press(centre("Send"))
         shown = UserQuestion("c", "q2", "Which?", options = listOf("one", "two"), multi = true)
         compose.waitForIdle()
-        wait(600)
+        pass(600)
         lift()
         assertEquals(emptyList(), calls)
     }
@@ -271,8 +271,14 @@ class StillCardTest {
     @Test
     fun `a card with a new one under it hasn't moved, and is answered at once`() {
         var more by mutableStateOf(false)
-        show { Column { Card(request("a"), pinned = false); if (more) Card(request("b"), pinned = false); Spacer(Modifier.fillMaxWidth().height(4.dp)) } }
-        wait(600)
+        show {
+            Column {
+                Card(request("a"), pinned = false)
+                if (more) Card(request("b"), pinned = false)
+                Spacer(Modifier.fillMaxWidth().height(4.dp))
+            }
+        }
+        pass(600)
         val allow = centre("Allow")
         more = true
         compose.waitForIdle()

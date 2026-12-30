@@ -4,6 +4,7 @@ import android.content.res.Resources
 import dev.locus.core.agent.ApprovalPreview
 import dev.locus.core.agent.ApprovalRequest
 import dev.locus.core.agent.CallMachine
+import dev.locus.core.agent.CallPlace
 import dev.locus.core.agent.argumentsOf
 import dev.locus.core.designsystem.directionShown
 import dev.locus.core.designsystem.isolated
@@ -22,12 +23,15 @@ internal data class CommandPlace(val sentence: String?, val rows: List<PlaceRow>
 
 /** [request]'s place; null for any other call, and where its folder isn't one that can be shown as such, which then stays among the call's own rows. */
 internal fun commandPlace(resources: Resources, request: ApprovalRequest): CommandPlace? {
-    if (request.toolName != RUN_COMMAND) return null
     val sent = argumentsOf(request.argumentsJson)?.get(FOLDER)
     val folder = (sent as? JsonPrimitive)?.takeIf { it.isString }?.content
-    if (sent != null && folder.isNullOrEmpty()) return null
-    val machine = request.place?.machine
-    val project = request.place?.project
+    val shows = request.toolName == RUN_COMMAND && (sent == null || !folder.isNullOrEmpty())
+    return if (shows) commandPlace(resources, request.place, folder) else null
+}
+
+private fun commandPlace(resources: Resources, place: CallPlace?, folder: String?): CommandPlace {
+    val machine = place?.machine
+    val project = place?.project
     val sentence = machine?.let { placeSentence(resources, project, it) }
     val chosen = folder?.let { PlaceRow(R.string.ui_approval_fact_folder, shownInLine(it)) }
     val runsOn = machine?.let {
