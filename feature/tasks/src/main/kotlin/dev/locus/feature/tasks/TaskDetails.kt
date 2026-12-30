@@ -37,21 +37,21 @@ import dev.locus.core.designsystem.onContainer
 import dev.locus.core.model.ScheduledTask
 
 /**
- * An opened task: its prompt, schedule, conditions, last result and every action. With [saysProblem] false it's under a
- * surface that already says what went wrong; [offered] are the buttons that surface has. Neither is repeated.
+ * An opened task: its prompt, schedule, conditions, last result and every action, without what its [surface] says and the
+ * buttons it has ([offered]).
  */
 @Composable
-internal fun TaskDetails(row: TaskRowState, modifier: Modifier = Modifier, saysProblem: Boolean = true, offered: Set<TaskButton> = emptySet()) {
+internal fun TaskDetails(row: TaskRowState, modifier: Modifier = Modifier, surface: TaskSays = TaskSays.NOTHING, offered: Set<TaskButton> = emptySet()) {
     val task = row.task
     val delivery = row.item.delivery
     Column(modifier, verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         Text(WorkflowRender.visible(task.prompt), Modifier.fillMaxWidth(), style = LocusType.rowSupporting.copy(textDirection = TextDirection.Content))
         row.item.retirement?.let { TaskRetirementWarning(it, onSwitch = { row.list.onSwitchModel(task) }) }
         // The row says when it runs next, or that it runs: its schedule and how the last run went stand here.
-        if (saysProblem && (row.item.active != null || row.item.saysNextRun)) SupportingText(row.item.statusLine())
-        StartsWith(row, saysProblem)
+        if (surface == TaskSays.NOTHING && (row.item.active != null || row.item.saysNextRun)) SupportingText(row.item.statusLine(row.list.clock))
+        StartsWith(row, surface)
         SupportingText(conditionsText(LocalResources.current, task.conditions))
-        if (saysProblem) LastResult(task)
+        if (surface != TaskSays.LAST_RUN) LastResult(task)
         delivery?.let { DeliveryBlock(it, it.nextAttemptAt?.let { at -> retryText(at, row) }, row.actions.onRetryDelivery) }
         DetailActions(row, offered)
     }
@@ -59,12 +59,17 @@ internal fun TaskDetails(row: TaskRowState, modifier: Modifier = Modifier, saysP
 
 /** What starts it, beyond the schedule its row says: its events and what's wrong with their source, or that it has no set time. */
 @Composable
-private fun StartsWith(row: TaskRowState, saysProblem: Boolean) {
+private fun StartsWith(row: TaskRowState, surface: TaskSays) {
     val task = row.task
     val trigger = task.trigger
     if (trigger != null) {
         SupportingText(triggerDetails(trigger))
-        if (saysProblem && task.enabled) SourceProblem(task, row.calendar.denied, row.calendar.request)
+        when {
+            surface == TaskSays.SOURCE || !task.enabled -> Unit
+            // On red: a line of its own, not a card in a card. The surface names the source and says that it's offline.
+            surface == TaskSays.LAST_RUN -> task.triggerMessage?.let { SupportingText(it) }
+            else -> SourceProblem(task, row.calendar.denied, row.calendar.request)
+        }
     } else if (row.item.timeOfDay == null && runsOnDays(task.intervalMinutes)) {
         // A daily task saved before tasks ran at a time of day: it drifts with each run until it's given one.
         SupportingText(stringResource(R.string.tasks_row_no_time))
