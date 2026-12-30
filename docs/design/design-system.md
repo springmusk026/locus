@@ -175,7 +175,7 @@ Text on a tone's container uses `tone.onContainer()`, never `tone.color()`. In t
 | `code` | `CodeTextStyle`, left to right | Code and command output |
 | `source` | `CodeTextStyle`, by its own first letter | Prompts, templates and Markdown shown or typed as source |
 | `figure` | titleLarge, mono | A figure in a row of figures on a card ("Requests 1.2k") |
-| `heroFigure` | 40sp mono semibold | The one big number a screen is about (Insights' token total) |
+| `heroFigure` | 40sp mono semibold | The one big number a screen is about (Insights' spend, or its tokens without prices) |
 
 `SupportingText(text, style = LocusType.supporting)` is the muted pair, a supporting role in `onSurfaceVariant`. It replaces the 98 hand-written pairs: 42 bodySmall, 21 bodyMedium and 35 MonoCaption, each with onSurfaceVariant.
 

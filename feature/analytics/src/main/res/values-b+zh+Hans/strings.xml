@@ -2,9 +2,11 @@
 <resources>
     <string name="analytics_screen_title">统计</string>
     <string name="analytics_screen_subtitle">根据你的对话在本机统计</string>
+    <string name="analytics_period_label">时间范围</string>
     <string name="analytics_period_week">7 天</string>
     <string name="analytics_period_month">30 天</string>
     <string name="analytics_period_all">全部时间</string>
+    <string name="analytics_two_facts">%1$s · %2$s</string>
     <string name="analytics_empty_title">暂无统计数据</string>
     <string name="analytics_empty_body">在此时间段内与 Locus 对话后，这里会显示令牌用量、响应时间和工具调用。</string>
     <string name="analytics_section_spend">预估花费</string>
@@ -14,7 +16,7 @@
     <string name="analytics_section_sources">令牌去向</string>
     <string name="analytics_section_tools">工具</string>
     <string name="analytics_section_slowest">最慢的工具</string>
-    <string name="analytics_section_slowest_note">统计的是未经询问就运行的调用。</string>
+    <string name="analytics_section_slowest_note">每 20 次调用中最慢一次的耗时，下方为平均值。仅统计无需询问你就运行的调用。</string>
     <string name="analytics_section_chats">最活跃的对话</string>
     <string name="analytics_section_tasks">定时任务</string>
     <string name="analytics_tokens_title">令牌</string>
@@ -26,6 +28,9 @@
     <string name="analytics_tokens_estimated">其中约 %1$s 令牌是 Locus 的估算，对应提供商报告用量前就中断的请求。</string>
     <string name="analytics_tokens_cache_1h">缓存：读取 %1$s · 写入 %2$s（其中 1 小时缓存 %3$s）</string>
     <string name="analytics_tokens_thinking">其中思考 %1$s</string>
+    <string name="analytics_details">令牌详情</string>
+    <string name="analytics_details_show">显示详情</string>
+    <string name="analytics_details_hide">隐藏详情</string>
     <string name="analytics_tokens_chart_day">每日令牌数，共 %1$s</string>
     <string name="analytics_tokens_chart_week">每周令牌数，共 %1$s</string>
     <plurals name="analytics_tokens_caption">
@@ -37,7 +42,6 @@
     <string name="analytics_speed_first_token">首个令牌用时 %1$s</string>
     <string name="analytics_speed_first_token_slowest">首个令牌用时 %1$s · 最慢 5%% 为 %2$s</string>
     <string name="analytics_cost_title">花费</string>
-    <string name="analytics_cost_estimate">预估</string>
     <string name="analytics_cost_today">今天</string>
     <string name="analytics_cost_week">7 天</string>
     <string name="analytics_cost_month">30 天</string>
@@ -50,10 +54,8 @@
     <plurals name="analytics_cost_row_unpriced">
         <item quantity="other">%2$d 项中 %1$d 项无价格</item>
     </plurals>
-    <plurals name="analytics_row_requests_short">
-        <item quantity="other">%1$d 次请求</item>
-    </plurals>
     <string name="analytics_models_via">通过 %1$s</string>
+    <string name="analytics_row_tokens">%1$s 个令牌</string>
     <string name="analytics_share_description">相对最大值的占比</string>
     <string name="analytics_source_chat">对话回复</string>
     <string name="analytics_source_helper">助手</string>
@@ -87,12 +89,6 @@
     <string name="analytics_tools_auto">自动 %1$d</string>
     <string name="analytics_tools_approved">你已批准 %1$d</string>
     <string name="analytics_tools_blocked">已拦截 %1$d</string>
-    <plurals name="analytics_slow_calls">
-        <item quantity="other">%1$s · %2$d 次调用</item>
-    </plurals>
-    <plurals name="analytics_slow_failed">
-        <item quantity="other">%1$d 次失败</item>
-    </plurals>
     <string name="analytics_slow_average">平均 %1$s</string>
     <plurals name="analytics_chats_summary">
         <item quantity="other">%1$s 个令牌 · %2$d 次请求 · %3$d 个工具</item>
@@ -105,11 +101,13 @@
     <string name="analytics_tasks_removed">已移除</string>
     <string name="analytics_chart_week_of">%1$s 当周</string>
     <string name="analytics_chart_today">今天</string>
+    <string name="analytics_chart_busiest">最高：%1$s · %2$s</string>
 
     <!-- Analytics: the spend card's figures and note -->
     <string name="analytics_cost_unknown">未知</string>
     <string name="analytics_cost_note_fetching">正在从 models.dev 获取价格…</string>
     <string name="analytics_cost_note_off">花费根据 models.dev 的公开价格表估算，目前已关闭。开启后会下载这份价格表（约 0.6 MB，每天最多一次）；不会发送任何关于你或你的对话的信息。</string>
+    <string name="analytics_prices_failed_title">价格未能加载</string>
     <string name="analytics_cost_note_failed">无法从 models.dev 下载价格。请检查网络连接后重试。</string>
     <string name="analytics_cost_note_not_loaded">models.dev 的价格尚未加载，因此花费未知。</string>
     <string name="analytics_cost_note_no_price">models.dev 没有列出所用模型的价格，因此花费未知。</string>

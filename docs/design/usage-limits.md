@@ -37,6 +37,8 @@ Added 2026-12-23 (#842): the page was built, but only Insights and the widget le
 | A coding agent's usage sheet, at the end, under its plan | That agent first |
 | A coding agent's error about a limit, between Retry and Open link | That agent first |
 
+The tightest limit is the page's one filled surface, in its state's colour; each provider and agent is a joined list under it, with what couldn't be read said in amber. The look: joined, chosen by the owner from pictures, 2026-12-30 ([design system](design-system.md#look-c-parts)).
+
 Opened for a chat, the page has a **This chat** section under the headline with that provider's card (`UsageLimitsRoute.providerId`) or that coding agent's (`agentId`); the others follow as usual. When the page has nothing for the provider (a model on the phone), the section isn't shown. A coding agent is always there (`UsageLimitsInputs.chatAgent`), and with nothing read its card says why. None of the links reads anything new: they use readings Locus already has, and balances are still read only when the page opens or on Refresh.
 
 ### In a coding agent's chat

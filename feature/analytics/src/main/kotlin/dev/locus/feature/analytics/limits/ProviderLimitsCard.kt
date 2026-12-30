@@ -1,27 +1,21 @@
 package dev.locus.feature.analytics.limits
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import dev.locus.core.designsystem.CodeFont
 import dev.locus.core.data.repository.CostEstimate
+import dev.locus.core.data.usage.BalanceProblem
 import dev.locus.core.data.usage.BalanceView
 import dev.locus.core.data.usage.LimitHit
 import dev.locus.core.data.usage.ProviderLimitsRow
-import dev.locus.core.designsystem.CardGroup
-import dev.locus.core.designsystem.IconSize
-import dev.locus.core.designsystem.InlineSpinner
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.KeyValueRow
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusIcons
@@ -29,13 +23,17 @@ import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Meter
 import dev.locus.core.designsystem.MeterSize
 import dev.locus.core.designsystem.ProviderBadge
+import dev.locus.core.designsystem.SettingsLink
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.compactCount
 import dev.locus.core.designsystem.usdEstimate
 import dev.locus.core.llm.ChatGptErrors
+import dev.locus.core.model.SettingsDestination
 import dev.locus.feature.analytics.R
+import dev.locus.feature.analytics.RowFigure
+import dev.locus.feature.analytics.largeFont
 
 /**
  * One provider on Usage & limits: Locus's spend on it in the last 30 days, then its own balance, the rate limits its
@@ -43,28 +41,36 @@ import dev.locus.feature.analytics.R
  */
 @Composable
 internal fun ProviderLimitsCard(row: ProviderLimitsRow, pricesOn: Boolean, now: Long, name: String, modifier: Modifier = Modifier) {
-    CardGroup(modifier) {
-        val spend = spendText(row.spend, pricesOn)
-        // At large font sizes the amount joins the line under the name instead of squeezing it.
-        val stacked = largeFont()
-        ListRow(
-            title = name,
-            subtitle = if (stacked) "$spend · ${usageLine(row)}" else usageLine(row),
-            leading = { ProviderBadge(name, row.baseUrl, onDevice = false) },
-            trailing = if (stacked) null else ({ Text(spend, style = LocusType.rowTitle.copy(fontFamily = CodeFont.family), maxLines = 1, softWrap = false) }),
-            subtitleMaxLines = Int.MAX_VALUE,
-            titleMaxLines = 2,
-        )
-        Column(Modifier.padding(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            row.hit?.let { HitLine(it, row.plan, now) }
-            when {
-                row.plan -> PlanNote()
-                row.balance is BalanceView.Known -> BalanceBlock(row.balance as BalanceView.Known, name, now)
-                // A server on the user's own network has no balance to speak of.
-                !row.baseUrl.trim().startsWith("http://", ignoreCase = true) -> SupportingText(stringResource(R.string.limits_balance_unsupported, name))
-            }
-            row.rateLimits?.let { RateBlock(it, now) }
+    // What there is to say under the name; a server on the user's own network has no balance to speak of.
+    val balance = row.balance as? BalanceView.Known
+    val noBalance = balance == null && !row.baseUrl.trim().startsWith("http://", ignoreCase = true)
+    JoinedList(modifier) {
+        piece {
+            // At large font sizes the amount joins the line under the name instead of squeezing it.
+            val spend = spendText(row.spend, pricesOn)
+            val stacked = largeFont()
+            ListRow(
+                title = name,
+                subtitle = if (stacked) "$spend · ${usageLine(row)}" else usageLine(row),
+                leading = { ProviderBadge(name, row.baseUrl, onDevice = false) },
+                trailing = if (stacked) null else ({ Text(spend, style = RowFigure, maxLines = 1, softWrap = false) }),
+                subtitleMaxLines = Int.MAX_VALUE,
+                titleMaxLines = 2,
+                strong = true,
+            )
         }
+        val plan = row.hit != null || row.plan
+        if (plan || balance != null || noBalance) piece {
+            Facts {
+                row.hit?.let { HitLine(it, row.plan, now) }
+                when {
+                    row.plan -> PlanNote()
+                    balance != null -> BalanceBlock(balance, name, now)
+                    noBalance -> SupportingText(stringResource(R.string.limits_balance_unsupported, name))
+                }
+            }
+        }
+        row.rateLimits?.let { piece { Facts { RateBlock(it, now) } } }
     }
 }
 
@@ -120,11 +126,9 @@ private fun BalanceBlock(view: BalanceView.Known, name: String, now: Long) {
         state.checking -> Checking(stringResource(R.string.limits_balance_checking))
         reading == null && state.problem == null -> SupportingText(stringResource(R.string.limits_balance_not_checked))
     }
-    val note = listOfNotNull(
-        reading?.let { LimitWords.asOf(context, it.asOf, now) },
-        state.problem?.let { BalanceWords.problem(context, it, name) },
-    ).joinToString(" · ")
-    if (note.isNotEmpty()) SupportingText(note)
+    state.problem?.let { Problem(BalanceWords.problem(context, it, name)) }
+    reading?.let { SupportingText(LimitWords.asOf(context, it.asOf, now)) }
+    if (state.problem == BalanceProblem.NO_KEY) SettingsLink(SettingsDestination.Models)
 }
 
 /** The rate limits the last response stated, with when it came. */
@@ -133,7 +137,7 @@ private fun RateBlock(reading: dev.locus.core.llm.RateLimitReading, now: Long) {
     val context = LocalContext.current
     val lines = BalanceWords.rateLines(context, reading, now)
     if (lines.isEmpty()) return
-    SupportingText(stringResource(R.string.limits_rate_title, LimitWords.asOf(context, reading.at, now)), Modifier.padding(top = Spacing.sm), style = LocusType.label)
+    SupportingText(stringResource(R.string.limits_rate_title, LimitWords.asOf(context, reading.at, now)), style = LocusType.label)
     lines.forEach { Line(it) }
 }
 
@@ -151,17 +155,3 @@ private fun Line(line: BalanceLine) {
 }
 
 private const val CAUTION_FROM = 0.8f
-
-/** Whether text is large enough (150% and up) that a row's trailing amount should move under its title. */
-@Composable
-internal fun largeFont(): Boolean = androidx.compose.ui.platform.LocalDensity.current.fontScale >= LARGE_FONT
-
-private const val LARGE_FONT = 1.5f
-
-@Composable
-internal fun Checking(text: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-        InlineSpinner(size = IconSize.small)
-        SupportingText(text, style = LocusType.rowSupporting)
-    }
-}

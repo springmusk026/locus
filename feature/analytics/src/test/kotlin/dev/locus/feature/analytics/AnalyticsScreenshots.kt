@@ -17,8 +17,10 @@ import dev.locus.core.data.repository.UsageBucket
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.UsageSource
 import dev.locus.core.screenshot.ScreenshotTest
+import dev.locus.core.screenshot.Variant
 import dev.locus.core.screenshot.UtcRule
 import org.junit.Test
+import org.robolectric.annotation.Config
 
 /** Insights: loading, empty, populated with and without prices (docs/design/design-system.md, "Review gate"). */
 class AnalyticsScreenshots : ScreenshotTest() {
@@ -103,7 +105,18 @@ class AnalyticsScreenshots : ScreenshotTest() {
         AnalyticsScreen(state, onBack = {}, onPeriod = {}, onOpenConversation = {})
     }
 
-    @Test fun populated() = snap("analytics", heightDp = 2600, content = screen(AnalyticsUiState(report = report)))
+    @Test fun populated() = snap("analytics", heightDp = 2600, variants = Variant.look + Variant.wide, content = screen(AnalyticsUiState(report = report)))
+
+    @Test
+    @Config(qualifiers = "+ar")
+    fun arabic() = snap(
+        "analytics-ar", heightDp = 2600,
+        variants = listOf(Variant.Light360, Variant.Font200),
+        content = screen(AnalyticsUiState(report = report, agents = agentLines)),
+    )
+
+    @Test
+    fun landscape() = snap("analytics-landscape", heightDp = 360, variants = listOf(Variant.Light700), content = screen(AnalyticsUiState(report = report)))
 
     /** Your picks from Compare models, at the end: one row per pair, how often each answer was kept. */
     @Test
@@ -187,7 +200,7 @@ class AnalyticsScreenshots : ScreenshotTest() {
     fun agents() = snap(
         "analytics-agents",
         heightDp = 3000,
-        variants = listOf(dev.locus.core.screenshot.Variant.Light360, dev.locus.core.screenshot.Variant.Dark360, dev.locus.core.screenshot.Variant.Font200),
+        variants = listOf(Variant.Light360, Variant.Dark360, Variant.Font200),
         content = screen(AnalyticsUiState(report = report, agents = agentLines)),
     )
 

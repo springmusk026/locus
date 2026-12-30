@@ -71,6 +71,14 @@ class CostLabelTest {
         assertNull(costAction(on, catalogLoaded = true, setup = PricesSetup.Idle))
     }
 
+    @Test
+    fun `a spend that has a price isn't said not to have loaded`() {
+        // The list isn't in memory yet in a fresh process, but these requests were priced from it.
+        val some = CostReport(pricesOn = true, month = CostEstimate(usd = 6.0, priced = 134, unpriced = 14), period = CostEstimate(usd = 6.0, priced = 134, unpriced = 14))
+        assertNull(costAction(some, catalogLoaded = false, setup = PricesSetup.Idle))
+        assertTrue(costNote(res, some, catalogLoaded = false)!!.contains("14 of 148 requests"))
+    }
+
     // #320: Insights wrote costs the US way and dates in a fixed order, whatever the language.
     private fun plain(s: String) = s.replace('\u00A0', ' ').replace('\u202F', ' ')
     private val tuesday = 1_794_301_500_000 // 10 November 2026, 09:05 UTC

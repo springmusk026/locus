@@ -93,7 +93,7 @@ class UsageLimitsScreenshots : ScreenshotTest() {
         UsageLimitsScreen(state, onBack = {}, onRefresh = {}, onOpenInsights = {})
     }
 
-    @Test fun full() = snap("usage-limits", heightDp = 2900, content = screen(state(listOf(anthropic, openRouter, chatGpt, deepSeek, moonshot), listOf(claude, codex, antigravity))))
+    @Test fun full() = snap("usage-limits", heightDp = 2900, variants = dev.locus.core.screenshot.Variant.look + dev.locus.core.screenshot.Variant.wide, content = screen(state(listOf(anthropic, openRouter, chatGpt, deepSeek, moonshot), listOf(claude, codex, antigravity))))
 
     /** A provider that needs nothing read yet, and the plan alone. */
     @Test fun plan() = snap("usage-limits-plan", content = screen(state(listOf(chatGpt.copy(hit = null)), emptyList())))
@@ -121,6 +121,14 @@ class UsageLimitsScreenshots : ScreenshotTest() {
     @Test fun fromAgentChatOnComputer() = agentChat("usage-limits-from-agent-chat-computer", claude, host = "mac-mini")
 
     @Test fun fromAgentChatOnComputerUnread() = agentChat("usage-limits-from-agent-chat-computer-unread", codex.copy(quota = null), host = "mac-mini")
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "+ar")
+    fun arabic() = snap(
+        "usage-limits-ar", heightDp = 2900,
+        variants = listOf(dev.locus.core.screenshot.Variant.Light360, dev.locus.core.screenshot.Variant.Font200),
+        content = screen(state(listOf(anthropic, openRouter, chatGpt), listOf(claude, codex))),
+    )
 
     @Test fun empty() = snap("usage-limits-empty", content = screen(state(emptyList(), emptyList())))
 

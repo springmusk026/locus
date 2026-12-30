@@ -2,9 +2,11 @@
 <resources>
     <string name="analytics_screen_title">Estadísticas</string>
     <string name="analytics_screen_subtitle">Contado en este teléfono a partir de tus chats</string>
+    <string name="analytics_period_label">Periodo</string>
     <string name="analytics_period_week">7 días</string>
     <string name="analytics_period_month">30 días</string>
     <string name="analytics_period_all">Todo el tiempo</string>
+    <string name="analytics_two_facts">%1$s · %2$s</string>
     <string name="analytics_empty_title">Aún no hay nada que contar</string>
     <string name="analytics_empty_body">El uso de tokens, los tiempos de respuesta y las llamadas a herramientas aparecerán aquí cuando chatees con Locus en este periodo.</string>
     <string name="analytics_section_spend">Gasto estimado</string>
@@ -14,7 +16,7 @@
     <string name="analytics_section_sources">A dónde fueron los tokens</string>
     <string name="analytics_section_tools">Herramientas</string>
     <string name="analytics_section_slowest">Herramientas más lentas</string>
-    <string name="analytics_section_slowest_note">Medido en llamadas que se ejecutaron sin pedirte permiso.</string>
+    <string name="analytics_section_slowest_note">Lo que tarda la más lenta de cada 20 llamadas, con la media debajo. Solo las que se ejecutaron sin preguntarte.</string>
     <string name="analytics_section_chats">Chats más activos</string>
     <string name="analytics_section_tasks">Tareas programadas</string>
     <string name="analytics_tokens_title">Tokens</string>
@@ -26,6 +28,9 @@
     <string name="analytics_tokens_estimated">Unos %1$s de estos tokens son una estimación de Locus, de solicitudes que se cortaron antes de que el proveedor informara de su uso.</string>
     <string name="analytics_tokens_cache_1h">caché: %1$s leídos · %2$s escritos (%3$s por 1 h)</string>
     <string name="analytics_tokens_thinking">de los cuales %1$s de razonamiento</string>
+    <string name="analytics_details">Detalles de tokens</string>
+    <string name="analytics_details_show">Mostrar detalles</string>
+    <string name="analytics_details_hide">Ocultar detalles</string>
     <string name="analytics_tokens_chart_day">Tokens por día, %1$s en total</string>
     <string name="analytics_tokens_chart_week">Tokens por semana, %1$s en total</string>
     <plurals name="analytics_tokens_caption">
@@ -39,7 +44,6 @@
     <string name="analytics_speed_first_token">Primer token a los %1$s</string>
     <string name="analytics_speed_first_token_slowest">Primer token a los %1$s · 5 %% más lento %2$s</string>
     <string name="analytics_cost_title">Gasto</string>
-    <string name="analytics_cost_estimate">Estimación</string>
     <string name="analytics_cost_today">Hoy</string>
     <string name="analytics_cost_week">7 días</string>
     <string name="analytics_cost_month">30 días</string>
@@ -54,12 +58,8 @@
         <item quantity="many">%1$d de %2$d sin precio</item>
         <item quantity="other">%1$d de %2$d sin precio</item>
     </plurals>
-    <plurals name="analytics_row_requests_short">
-        <item quantity="one">%1$d sol.</item>
-        <item quantity="many">%1$d sol.</item>
-        <item quantity="other">%1$d sol.</item>
-    </plurals>
     <string name="analytics_models_via">vía %1$s</string>
+    <string name="analytics_row_tokens">%1$s tokens</string>
     <string name="analytics_share_description">Proporción respecto al mayor</string>
     <string name="analytics_source_chat">Respuestas del chat</string>
     <string name="analytics_source_helper">Ayudantes</string>
@@ -101,16 +101,6 @@
     <string name="analytics_tools_auto">auto %1$d</string>
     <string name="analytics_tools_approved">aprobadas por ti %1$d</string>
     <string name="analytics_tools_blocked">bloqueadas %1$d</string>
-    <plurals name="analytics_slow_calls">
-        <item quantity="one">%1$s · %2$d llamada</item>
-        <item quantity="many">%1$s · %2$d llamadas</item>
-        <item quantity="other">%1$s · %2$d llamadas</item>
-    </plurals>
-    <plurals name="analytics_slow_failed">
-        <item quantity="one">%1$d con error</item>
-        <item quantity="many">%1$d con error</item>
-        <item quantity="other">%1$d con error</item>
-    </plurals>
     <string name="analytics_slow_average">prom. %1$s</string>
     <plurals name="analytics_chats_summary">
         <item quantity="one">%1$s tokens · %2$d sol. · %3$d herram.</item>
@@ -127,11 +117,13 @@
     <string name="analytics_tasks_removed">Quitada</string>
     <string name="analytics_chart_week_of">Semana del %1$s</string>
     <string name="analytics_chart_today">Hoy</string>
+    <string name="analytics_chart_busiest">El mayor: %1$s · %2$s</string>
 
     <!-- Analytics: the spend card's figures and note -->
     <string name="analytics_cost_unknown">Desconocido</string>
     <string name="analytics_cost_note_fetching">Obteniendo precios de models.dev…</string>
     <string name="analytics_cost_note_off">El gasto se estima con la lista pública de precios de models.dev, que está desactivada. Al activarla se descarga la lista (unos 0,6 MB, como mucho una vez al día); no se envía nada sobre ti ni sobre tus chats.</string>
+    <string name="analytics_prices_failed_title">Los precios no se cargaron</string>
     <string name="analytics_cost_note_failed">No se pudieron descargar los precios de models.dev. Revisa la conexión e inténtalo de nuevo.</string>
     <string name="analytics_cost_note_not_loaded">Los precios de models.dev aún no se cargaron, así que el gasto es desconocido.</string>
     <string name="analytics_cost_note_no_price">models.dev no tiene precio para los modelos usados, así que el gasto es desconocido.</string>
