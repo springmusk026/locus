@@ -45,7 +45,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * "View all in this chat" is a page over everything (docs/design/design-system.md, "Page motion"): the
+ * "All in this chat" is a page over everything (docs/design/design-system.md, "Page motion"): the
  * back gesture peeks at everything as it was, cancelling stays on the chat, letting go widens it once.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -119,6 +119,26 @@ class ActivityPagesTest {
     private fun event(progress: Float) = BackEventCompat(0f, 0f, progress, BackEventCompat.EDGE_LEFT)
 
     @Test
+    fun `opened from Insights on what failed, the filters say so and can be cleared`() {
+        val g = TestGraph(scope)
+        val now = System.currentTimeMillis()
+        runBlocking {
+            g.database.conversationDao.upsert(ConversationEntity("c1", "Invoice parser", "", "", now, now))
+            listOf("ok" to false, "broken" to true).forEach { (id, error) ->
+                g.database.auditDao.insert(AuditEntity(id, "c1", "call-$id", "read_file", "{}", ApprovalDecision.AUTO_ALLOWED.name, "", error, now, now))
+            }
+        }
+        val vm = main.own(ActivityViewModel(ActivityRepository(g.database.auditDao, g.secrets), g.conversations, g.settingsRepository))
+        vm.start(null, failedIn = TimeRange.Week)
+        fun calls(until: Int) = runBlocking { vm.uiState.first { s -> !s.loading && s.days.flatMap { it.runs }.sumOf { it.actions } == until } }
+        val failed = calls(1)
+        assertEquals(ActivityFilters(status = StatusFilter.Failed, range = TimeRange.Week), failed.filters)
+        assertEquals("broken", failed.days.single().runs.single().entries.single().id)
+        vm.clearFilters()
+        assertEquals(ActivityFilters(), calls(2).filters)
+    }
+
+    @Test
     fun `back from a chat's view peeks at everything, cancels, then widens once`() {
         val vm = viewModel()
         var left = 0
@@ -147,7 +167,7 @@ class ActivityPagesTest {
     }
 
     @Test
-    fun `back right after View all in this chat widens the view, it doesn't leave the screen`() {
+    fun `back right after All in this chat widens the view, it doesn't leave the screen`() {
         val vm = viewModel()
         var left = 0
         scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity {

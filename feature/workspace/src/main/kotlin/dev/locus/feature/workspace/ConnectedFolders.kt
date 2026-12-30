@@ -1,12 +1,12 @@
 package dev.locus.feature.workspace
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -19,13 +19,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.data.folders.FolderStatus
-import dev.locus.core.designsystem.AddRow
 import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.ChipVariant
 import dev.locus.core.designsystem.CompactIconButton
 import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.CriticalOutlinedButton
-import dev.locus.core.designsystem.IconTile
+import dev.locus.core.designsystem.IconShape
+import dev.locus.core.designsystem.JoinedList
+import dev.locus.core.designsystem.JoinedPiece
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusIcons
@@ -33,13 +34,13 @@ import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
+import dev.locus.core.designsystem.ShapedIcon
 import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.StatusLine
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.SwitchRow
 import dev.locus.core.designsystem.Tone
-import dev.locus.core.designsystem.cardSegment
 import dev.locus.core.model.ConnectedFolder
 import dev.locus.core.model.ConnectedFolders
 import dev.locus.core.model.Project
@@ -60,7 +61,7 @@ internal fun folderStatus(row: ConnectedFolderRow): Pair<String, Tone> = when (r
 
 /**
  * Workspace → Connected folders, on the workspace's top level (docs/design/connected-folders.md): one
- * row per folder (tap to browse, the settings button for its sheet), and Connect a folder.
+ * piece per folder (tap to browse, the settings button for its sheet), and Connect a folder.
  */
 internal fun LazyListScope.connectedFolders(
     rows: List<ConnectedFolderRow>,
@@ -68,35 +69,41 @@ internal fun LazyListScope.connectedFolders(
     onOpen: (ConnectedFolder) -> Unit,
     onManage: (String) -> Unit,
 ) {
-    item(key = "connected-label") { SectionLabel(stringResource(R.string.workspace_connected_label), Modifier.padding(bottom = Spacing.sm)) }
-    if (rows.isEmpty()) {
-        item(key = "connected-note") {
-            SectionNote(
-                stringResource(R.string.workspace_connected_note),
-                Modifier.padding(bottom = Spacing.sm),
-            )
-        }
+    item(key = "connected-label") {
+        SectionLabel(stringResource(R.string.workspace_connected_label), large = true)
     }
     val count = rows.size + 1
-    rows.forEachIndexed { i, row ->
-        item(key = "connected-${row.folder.id}") {
-            val (status, tone) = folderStatus(row)
+    rows.forEachIndexed { i, row -> item(key = "connected-${row.folder.id}") { JoinedPiece(i, count) { ConnectedRow(row, onOpen, onManage) } } }
+    item(key = "connected-add") {
+        // An offer, as Tasks' ideas are; it explains itself until there's a folder above it.
+        JoinedPiece(rows.size, count, color = MaterialTheme.colorScheme.secondaryContainer) {
             ListRow(
-                title = row.folder.name,
-                modifier = Modifier.cardSegment(i, count),
-                subtitle = row.folder.source.ifEmpty { null },
-                onClick = { onOpen(row.folder) },
-                leading = { IconTile(LocusIcons.Folder) },
-                meta = { StatusLine(status, tone) },
-                trailing = {
-                    CompactIconButton(LocusIcons.Settings, contentDescription = stringResource(R.string.workspace_files_folder_settings, row.folder.name), onClick = { onManage(row.folder.id) })
-                },
+                stringResource(R.string.workspace_connected_add),
+                subtitle = if (rows.isEmpty()) stringResource(R.string.workspace_connected_note) else null,
+                subtitleMaxLines = 8,
+                titleMaxLines = 2,
+                trailing = { Icon(LocusIcons.Add, contentDescription = null) },
+                onClick = onConnect,
+                strong = true,
             )
         }
     }
-    item(key = "connected-add") {
-        Box(Modifier.cardSegment(rows.size, count)) { AddRow(stringResource(R.string.workspace_connected_add), onClick = onConnect) }
-    }
+}
+
+@Composable
+private fun ConnectedRow(row: ConnectedFolderRow, onOpen: (ConnectedFolder) -> Unit, onManage: (String) -> Unit) {
+    val (status, tone) = folderStatus(row)
+    ListRow(
+        title = row.folder.name,
+        subtitle = row.folder.source.ifEmpty { null },
+        onClick = { onOpen(row.folder) },
+        leading = { ShapedIcon(LocusIcons.Folder, tone = Tone.Brand, shape = IconShape.Clover) },
+        meta = { StatusLine(status, tone) },
+        trailing = {
+            CompactIconButton(LocusIcons.Settings, contentDescription = stringResource(R.string.workspace_files_folder_settings, row.folder.name), onClick = { onManage(row.folder.id) })
+        },
+        strong = true,
+    )
 }
 
 /** Names a folder just picked before it's connected. */
@@ -126,21 +133,20 @@ internal fun ConnectFolderSheet(
             isError = name.isNotEmpty() && problem != null,
             supportingText = { Text(if (name.isNotEmpty() && problem != null) problem else stringResource(R.string.workspace_connect_name_hint, name)) },
         )
-        SwitchRow(
-            title = stringResource(R.string.workspace_folder_can_edit),
-            checked = canEdit,
-            onCheckedChange = { canEdit = it },
-            enabled = pending.picked.writable,
-            subtitle = if (pending.picked.writable) {
-                stringResource(R.string.workspace_connect_can_edit_summary)
-            } else {
-                stringResource(R.string.workspace_folder_provider_read_only)
-            },
-        )
-        Banner(
-            stringResource(R.string.workspace_connect_linux_banner),
-            Tone.Info,
-        )
+        JoinedList { piece {
+            SwitchRow(
+                title = stringResource(R.string.workspace_folder_can_edit),
+                checked = canEdit,
+                onCheckedChange = { canEdit = it },
+                enabled = pending.picked.writable,
+                subtitle = if (pending.picked.writable) {
+                    stringResource(R.string.workspace_connect_can_edit_summary)
+                } else {
+                    stringResource(R.string.workspace_folder_provider_read_only)
+                },
+            )
+        } }
+        SectionNote(stringResource(R.string.workspace_connect_linux_banner))
     }
 }
 
@@ -182,21 +188,27 @@ internal fun FolderSheet(
             FolderStatus.PROVIDER_READ_ONLY -> Banner(stringResource(R.string.workspace_folder_provider_read_only), Tone.Caution)
             else -> Unit
         }
-        SwitchRow(
-            title = stringResource(R.string.workspace_folder_can_edit),
-            checked = !folder.readOnly,
-            onCheckedChange = { onSave(folder.copy(readOnly = !it)) },
-            enabled = row.status != FolderStatus.PROVIDER_READ_ONLY,
-            subtitle = stringResource(R.string.workspace_folder_can_edit_summary),
-        )
-        SwitchRow(
-            title = stringResource(R.string.workspace_folder_hidden_title),
-            checked = folder.hiddenWritable,
-            onCheckedChange = { onSave(folder.copy(hiddenWritable = it)) },
-            enabled = !folder.readOnly,
-            subtitle = stringResource(R.string.workspace_folder_hidden_summary),
-        )
-        SectionLabel(stringResource(R.string.workspace_folder_projects))
+        JoinedList {
+            piece {
+                SwitchRow(
+                    title = stringResource(R.string.workspace_folder_can_edit),
+                    checked = !folder.readOnly,
+                    onCheckedChange = { onSave(folder.copy(readOnly = !it)) },
+                    enabled = row.status != FolderStatus.PROVIDER_READ_ONLY,
+                    subtitle = stringResource(R.string.workspace_folder_can_edit_summary),
+                )
+            }
+            piece {
+                SwitchRow(
+                    title = stringResource(R.string.workspace_folder_hidden_title),
+                    checked = folder.hiddenWritable,
+                    onCheckedChange = { onSave(folder.copy(hiddenWritable = it)) },
+                    enabled = !folder.readOnly,
+                    subtitle = stringResource(R.string.workspace_folder_hidden_summary),
+                )
+            }
+        }
+        SectionLabel(stringResource(R.string.workspace_folder_projects), large = true)
         SectionNote(
             if (projects.isEmpty()) {
                 stringResource(R.string.workspace_folder_projects_none)

@@ -2,9 +2,11 @@
 <resources>
     <string name="analytics_screen_title">Estatísticas</string>
     <string name="analytics_screen_subtitle">Contado neste telefone a partir dos seus chats</string>
+    <string name="analytics_period_label">Período</string>
     <string name="analytics_period_week">7 dias</string>
     <string name="analytics_period_month">30 dias</string>
     <string name="analytics_period_all">Todo o período</string>
+    <string name="analytics_two_facts">%1$s · %2$s</string>
     <string name="analytics_empty_title">Nada para contar ainda</string>
     <string name="analytics_empty_body">O uso de tokens, os tempos de resposta e as chamadas de ferramentas aparecem aqui depois que você conversar com o Locus neste período.</string>
     <string name="analytics_section_spend">Gasto estimado</string>
@@ -14,7 +16,7 @@
     <string name="analytics_section_sources">Para onde foram os tokens</string>
     <string name="analytics_section_tools">Ferramentas</string>
     <string name="analytics_section_slowest">Ferramentas mais lentas</string>
-    <string name="analytics_section_slowest_note">Medido em chamadas executadas sem pedir sua permissão.</string>
+    <string name="analytics_section_slowest_note">Quanto leva a mais lenta de cada 20 chamadas, com a média abaixo. Só as que rodaram sem perguntar a você.</string>
     <string name="analytics_section_chats">Chats mais ativos</string>
     <string name="analytics_section_tasks">Tarefas agendadas</string>
     <string name="analytics_tokens_title">Tokens</string>
@@ -26,6 +28,9 @@
     <string name="analytics_tokens_estimated">Cerca de %1$s destes tokens são uma estimativa do Locus, de solicitações interrompidas antes de o provedor informar o uso.</string>
     <string name="analytics_tokens_cache_1h">cache: %1$s lidos · %2$s gravados (%3$s por 1 h)</string>
     <string name="analytics_tokens_thinking">dos quais %1$s de raciocínio</string>
+    <string name="analytics_details">Detalhes dos tokens</string>
+    <string name="analytics_details_show">Mostrar detalhes</string>
+    <string name="analytics_details_hide">Ocultar detalhes</string>
     <string name="analytics_tokens_chart_day">Tokens por dia, %1$s no total</string>
     <string name="analytics_tokens_chart_week">Tokens por semana, %1$s no total</string>
     <plurals name="analytics_tokens_caption">
@@ -39,7 +44,6 @@
     <string name="analytics_speed_first_token">Primeiro token após %1$s</string>
     <string name="analytics_speed_first_token_slowest">Primeiro token após %1$s · 5%% mais lento %2$s</string>
     <string name="analytics_cost_title">Gasto</string>
-    <string name="analytics_cost_estimate">Estimativa</string>
     <string name="analytics_cost_today">Hoje</string>
     <string name="analytics_cost_week">7 dias</string>
     <string name="analytics_cost_month">30 dias</string>
@@ -54,12 +58,8 @@
         <item quantity="many">%1$d de %2$d sem preço</item>
         <item quantity="other">%1$d de %2$d sem preço</item>
     </plurals>
-    <plurals name="analytics_row_requests_short">
-        <item quantity="one">%1$d solic.</item>
-        <item quantity="many">%1$d solic.</item>
-        <item quantity="other">%1$d solic.</item>
-    </plurals>
     <string name="analytics_models_via">via %1$s</string>
+    <string name="analytics_row_tokens">%1$s tokens</string>
     <string name="analytics_share_description">Proporção em relação ao maior</string>
     <string name="analytics_source_chat">Respostas do chat</string>
     <string name="analytics_source_helper">Ajudantes</string>
@@ -76,6 +76,7 @@
     <string name="analytics_tools_calls">Chamadas</string>
     <string name="analytics_tools_succeeded">Bem-sucedidas</string>
     <string name="analytics_tools_failed">Com falha</string>
+    <string name="analytics_tools_see_failed">Ver o que falhou</string>
     <string name="analytics_tools_success_rate">%1$d%%</string>
     <plurals name="analytics_tools_chart_day">
         <item quantity="one">Chamadas de ferramentas por dia: %1$d, %2$d com falha</item>
@@ -101,16 +102,6 @@
     <string name="analytics_tools_auto">auto %1$d</string>
     <string name="analytics_tools_approved">aprovadas por você %1$d</string>
     <string name="analytics_tools_blocked">bloqueadas %1$d</string>
-    <plurals name="analytics_slow_calls">
-        <item quantity="one">%1$s · %2$d chamada</item>
-        <item quantity="many">%1$s · %2$d chamadas</item>
-        <item quantity="other">%1$s · %2$d chamadas</item>
-    </plurals>
-    <plurals name="analytics_slow_failed">
-        <item quantity="one">%1$d com falha</item>
-        <item quantity="many">%1$d com falha</item>
-        <item quantity="other">%1$d com falha</item>
-    </plurals>
     <string name="analytics_slow_average">méd. %1$s</string>
     <plurals name="analytics_chats_summary">
         <item quantity="one">%1$s tokens · %2$d solic. · %3$d ferram.</item>
@@ -127,13 +118,16 @@
     <string name="analytics_tasks_removed">Removida</string>
     <string name="analytics_chart_week_of">Semana de %1$s</string>
     <string name="analytics_chart_today">Hoje</string>
+    <string name="analytics_chart_busiest">O maior: %1$s · %2$s</string>
 
     <!-- Analytics: the spend card's figures and note -->
     <string name="analytics_cost_unknown">Desconhecido</string>
     <string name="analytics_cost_note_fetching">Buscando preços no models.dev…</string>
     <string name="analytics_cost_note_off">O gasto é estimado com a lista pública de preços do models.dev, que está desativada. Ativá-la baixa a lista (cerca de 0,6 MB, no máximo uma vez por dia); nada sobre você ou seus chats é enviado.</string>
+    <string name="analytics_prices_failed_title">Os preços não carregaram</string>
     <string name="analytics_cost_note_failed">Não foi possível baixar os preços do models.dev. Verifique a conexão e tente de novo.</string>
     <string name="analytics_cost_note_not_loaded">Os preços do models.dev ainda não carregaram, então o gasto é desconhecido.</string>
+    <string name="analytics_cost_note_part_loaded">Os preços do models.dev ainda não carregaram, então faltam algumas solicitações.</string>
     <string name="analytics_cost_note_no_price">O models.dev não tem preço para os modelos usados, então o gasto é desconhecido.</string>
     <plurals name="analytics_cost_note_unpriced">
         <item quantity="one">Pelos preços do models.dev. %1$d de %2$d solicitação em 30 dias não tinha preço, então os totais marcados com + são no mínimo esse valor.</item>
@@ -158,7 +152,6 @@
     <string name="analytics_picks_row_description">%1$s escolhida %2$d, %3$s escolhida %4$d</string>
     <string name="analytics_updating">Atualizando…</string>
     <string name="limits_title">Uso e limites</string>
-    <string name="limits_subtitle">Gastos, saldos e limites do plano</string>
     <string name="limits_refresh">Atualizar</string>
     <string name="limits_refreshing">Atualizando</string>
     <string name="limits_open_row">Uso e limites</string>
@@ -166,12 +159,11 @@
     <string name="limits_headline_label">Mais perto de um limite</string>
     <string name="limits_section_chat">Este chat</string>
     <string name="limits_section_providers">Provedores</string>
-    <string name="limits_providers_note">O gasto é a estimativa do Locus para os últimos 30 dias. Saldos e limites de taxa vêm de cada provedor.</string>
     <string name="limits_section_agents">Agentes de código</string>
-    <string name="limits_agents_note">O plano de cada agente conforme a última leitura do Locus, e o que o agente disse que seus turnos custaram nos últimos 30 dias, no próprio plano.</string>
     <string name="limits_empty_title">Nada para mostrar ainda</string>
     <string name="limits_empty_body">Adicione um provedor ou configure um agente de código, e os gastos e limites aparecem aqui.</string>
     <string name="limits_open_insights">Abrir Estatísticas</string>
+    <string name="limits_note">O gasto e os custos dos agentes são dos últimos 30 dias. O gasto é a estimativa do Locus; saldos, limites e custos dos agentes são os que cada provedor ou agente informou por último.</string>
     <string name="limits_spend_unknown">Custo desconhecido</string>
     <string name="limits_no_use">Sem uso nos últimos 30 dias</string>
     <string name="limits_usage_line">30 dias · %1$s tokens · %2$s</string>
@@ -190,7 +182,6 @@
     <string name="limits_exhausted_short">Sem saldo</string>
     <string name="limits_balance_checking">Verificando o saldo…</string>
     <string name="limits_balance_not_checked">Saldo ainda não verificado. Toque em Atualizar para ler.</string>
-    <string name="limits_balance_unsupported">%1$s não tem API de saldo para uma chave comum</string>
     <string name="limits_problem_offline">Não foi possível acessar %1$s</string>
     <string name="limits_problem_key">%1$s recusou a chave</string>
     <string name="limits_problem_unreadable">%1$s respondeu num formato que o Locus não conhece</string>
@@ -199,6 +190,8 @@
     <string name="limits_problem_failed">Não foi possível ler o saldo de %1$s</string>
     <string name="limits_as_of">Às %1$s</string>
     <string name="limits_resets">reinicia %1$s</string>
+    <string name="limits_works_again_at">Volta a funcionar às %1$s</string>
+    <string name="limits_works_again_on">Volta a funcionar em %1$s</string>
     <string name="limits_has_reset">Já reiniciou</string>
     <string name="limits_rate_title">Limites de taxa · %1$s</string>
     <string name="limits_rate_requests">Solicitações</string>
@@ -210,7 +203,6 @@
     <string name="limits_rate_limit">Limite %1$s</string>
     <string name="limits_plan_note">A OpenAI não compartilha o uso do plano do ChatGPT com outros apps. O ChatGPT mostra em Configurações → Uso.</string>
     <string name="limits_plan_open">Abrir uso do ChatGPT</string>
-    <string name="limits_limit_label">Limite</string>
     <string name="limits_reached_at">Atingido às %1$s</string>
     <string name="limits_refused_at">Recusado por limite de uso ou gasto às %1$s</string>
     <string name="limits_reached_short">Limite atingido</string>

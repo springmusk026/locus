@@ -60,7 +60,7 @@ internal fun FilePreview(
             CodeViewer(text, syntaxFor(file.name), modifier, notices)
         file.kind == PreviewKind.Markdown -> MarkdownViewer(text, modifier, notices)
         file.kind == PreviewKind.Web -> Column(modifier.fillMaxSize()) {
-            if (notices.isNotEmpty()) NoticeBanner(notices)
+            if (notices.isNotEmpty()) PreviewNote(notices)
             webNotice(text)?.let { notice ->
                 val context = LocalContext.current
                 val feedback = Locus.feedback

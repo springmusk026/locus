@@ -1,21 +1,20 @@
 package dev.locus.feature.analytics
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
-import dev.locus.core.designsystem.CodeFont
+import androidx.compose.ui.res.stringResource
 import dev.locus.core.data.acp.AgentCatalog
 import dev.locus.core.data.acp.AgentSpend
 import dev.locus.core.data.repository.AnalyticsPeriod
-import dev.locus.core.designsystem.CardGroup
-import dev.locus.core.designsystem.GroupDivider
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.ListRow
-import dev.locus.core.designsystem.LocusType
-import dev.locus.core.designsystem.SupportingText
+import dev.locus.core.designsystem.SectionLabel
+import dev.locus.core.designsystem.SectionNote
+import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.moneyAmount
 import java.time.LocalDate
 import java.time.ZoneId
@@ -43,32 +42,23 @@ internal fun agentCost(amount: Double, currency: String?): String = runCatching 
  * Insights' "Coding agents": what coding agents said their turns cost, on their own plans, apart from Locus's spend
  * (docs/design/external-agents.md, "After a turn"). Nothing while the report loads or no agent reported a cost.
  */
-internal fun androidx.compose.foundation.lazy.LazyListScope.agentSpendSection(state: AnalyticsUiState) {
+internal fun LazyListScope.agentSpendSection(state: AnalyticsUiState) {
     if (state.agents.isEmpty() || state.report == null) return
-    item(key = "agents-label") { dev.locus.core.designsystem.SectionLabel(androidx.compose.ui.res.stringResource(R.string.analytics_section_agents)) }
-    item(key = "agents-note") {
-        dev.locus.core.designsystem.SectionNote(
-            androidx.compose.ui.res.stringResource(R.string.analytics_agents_note),
-            Modifier.padding(start = dev.locus.core.designsystem.Spacing.xs, bottom = dev.locus.core.designsystem.Spacing.sm),
-        )
-    }
-    item(key = "agents") { AgentSpendCard(state.agents) }
+    item(key = "agents-label") { SectionLabel(stringResource(R.string.analytics_section_agents), large = true) }
+    item(key = "agents-note") { SectionNote(stringResource(R.string.analytics_agents_note), Modifier.padding(bottom = Spacing.md)) }
+    item(key = "agents") { AgentSpendList(state.agents) }
 }
 
 /** Each agent's reported cost in the period, with how many turns reported one. */
 @Composable
-internal fun AgentSpendCard(lines: List<AgentSpendLine>, modifier: Modifier = Modifier) {
-    CardGroup(modifier) {
-        lines.forEachIndexed { i, line ->
-            if (i > 0) GroupDivider()
+private fun AgentSpendList(lines: List<AgentSpendLine>) = JoinedList {
+    lines.forEach { line ->
+        piece {
             ListRow(
                 title = line.name,
-                trailing = {
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(agentCost(line.cost, line.currency), style = LocusType.rowTitle.copy(fontFamily = CodeFont.family))
-                        SupportingText(pluralStringResource(R.plurals.analytics_agents_turns, line.turns, line.turns), style = LocusType.mono)
-                    }
-                },
+                subtitle = pluralStringResource(R.plurals.analytics_agents_turns, line.turns, line.turns),
+                trailing = { Text(agentCost(line.cost, line.currency), style = RowFigure) },
+                strong = true,
             )
         }
     }

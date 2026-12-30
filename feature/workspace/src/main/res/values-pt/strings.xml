@@ -5,7 +5,6 @@
     <string name="workspace_files_no_folder_picker">Este telefone não tem seletor de pastas, então não é possível conectar pastas.</string>
     <string name="workspace_files_undo">Desfazer</string>
     <string name="workspace_files_trash_title">Lixeira</string>
-    <string name="workspace_files_trash_subtitle">Arquivos excluídos e sobrescritos</string>
     <string name="workspace_files_preview">Prévia</string>
     <string name="workspace_files_source">Código</string>
     <string name="workspace_files_actions">Ações do arquivo</string>
@@ -19,6 +18,8 @@
     <string name="workspace_files_terminal">Terminal</string>
     <string name="workspace_files_browser">Navegador</string>
     <string name="workspace_files_import">Importar arquivos</string>
+    <string name="workspace_files_import_action">Importar</string>
+    <string name="workspace_files_more">Mais em Espaço de trabalho</string>
     <string name="workspace_files_folder_settings">Configurações de %1$s</string>
     <string name="workspace_files_folder_error_title">Não é possível abrir esta pasta</string>
     <string name="workspace_files_reconnect">Reconectar</string>
@@ -33,6 +34,20 @@
     <string name="workspace_heat_stop_services">Parar serviços</string>
     <string name="workspace_trash_empty_title">A lixeira está vazia</string>
     <string name="workspace_trash_empty_body">Os arquivos que o Locus exclui ou sobrescreve ficam aqui para você poder desfazer as alterações dele.</string>
+    <string name="workspace_trash_note">Ficam guardados até você excluí-los.</string>
+    <string name="workspace_trash_empty_all">Esvaziar lixeira</string>
+    <string name="workspace_trash_empty_all_title">Esvaziar a lixeira?</string>
+    <string name="workspace_trash_empty_all_message">Exclui permanentemente todos os arquivos da lixeira do espaço de trabalho. Depois não poderão ser restaurados, e Desfazer deixa de funcionar para alterações anteriores de arquivos cuja versão antiga era mantida lá.</string>
+    <plurals name="workspace_trash_emptied">
+        <item quantity="one">Lixeira esvaziada: %1$d item excluído.</item>
+        <item quantity="many">Lixeira esvaziada: %1$d itens excluídos.</item>
+        <item quantity="other">Lixeira esvaziada: %1$d itens excluídos.</item>
+    </plurals>
+    <plurals name="workspace_trash_left">
+        <item quantity="one">Excluídos: %2$d. Não foi possível excluir %1$d item, que continua na lixeira.</item>
+        <item quantity="many">Excluídos: %2$d. Não foi possível excluir %1$d itens, que continuam na lixeira.</item>
+        <item quantity="other">Excluídos: %2$d. Não foi possível excluir %1$d itens, que continuam na lixeira.</item>
+    </plurals>
     <string name="workspace_trash_purge_title">Excluir permanentemente?</string>
     <string name="workspace_trash_purge_message">%1$s não poderá ser restaurado depois disso.</string>
     <string name="workspace_trash_reason_overwritten">Versão anterior</string>
@@ -73,18 +88,16 @@
     <string name="workspace_folder_projects_none">Chats fora de projetos veem todas as pastas conectadas. Quando você tiver projetos, poderá vincular esta pasta a eles aqui.</string>
     <string name="workspace_folder_projects_some">Chats fora de projetos veem todas as pastas conectadas. Os chats de um projeto só veem as pastas vinculadas a ele.</string>
     <string name="workspace_folder_pick_again">Selecionar a pasta de novo</string>
-    <string name="workspace_linux_subtitle">Alpine Linux, com seu espaço de trabalho em /workspace</string>
+    <string name="workspace_linux_subtitle">Seu espaço de trabalho fica em /workspace</string>
+    <string name="workspace_linux_row_offer">Não instalado. Adiciona um terminal, Python, Git e mais.</string>
     <string name="workspace_linux_chip_unavailable">Indisponível</string>
-    <string name="workspace_linux_chip_not_installed">Não instalado</string>
     <string name="workspace_linux_chip_ready">Pronto</string>
-    <string name="workspace_linux_chip_failed">Com falha</string>
     <string name="workspace_linux_failed_title">Não foi possível instalar o Linux</string>
     <string name="workspace_linux_working_install">Instalando</string>
     <string name="workspace_linux_working_reinstall">Reinstalando</string>
     <string name="workspace_linux_working_update">Atualizando</string>
     <string name="workspace_linux_update_available_title">O Alpine %1$s está disponível</string>
     <string name="workspace_linux_update_available_message">Você tem o Alpine %1$s. Atualizar mantém sua pasta pessoal e reinstala os pacotes que você adicionou.</string>
-    <string name="workspace_linux_update_review">Atualizar…</string>
     <string name="workspace_linux_update_title">Atualizar o Linux para o Alpine %1$s?</string>
     <string name="workspace_linux_update_sheet_message">Baixa o Alpine Linux %1$s e depois devolve suas coisas. Serviços e terminais em execução param.</string>
     <string name="workspace_linux_update_confirm">Atualizar</string>
@@ -99,7 +112,17 @@
     <string name="workspace_linux_update_loading">Verificando o que você instalou…</string>
     <string name="workspace_linux_update_preview_failed">Não foi possível ler o que você instalou. Sua pasta pessoal continua mantida, e os pacotes que o Linux lista são reinstalados.</string>
     <string name="workspace_linux_report_updated_title">Atualizado para o Alpine %1$s</string>
+    <plurals name="workspace_linux_report_updated_missing">
+        <item quantity="one">Atualizado para o Alpine %2$s, mas falta %1$d pacote</item>
+        <item quantity="many">Atualizado para o Alpine %2$s, mas faltam %1$d pacotes</item>
+        <item quantity="other">Atualizado para o Alpine %2$s, mas faltam %1$d pacotes</item>
+    </plurals>
     <string name="workspace_linux_report_reinstalled_title">Linux reinstalado</string>
+    <plurals name="workspace_linux_report_reinstalled_missing">
+        <item quantity="one">Linux reinstalado, mas falta %1$d pacote</item>
+        <item quantity="many">Linux reinstalado, mas faltam %1$d pacotes</item>
+        <item quantity="other">Linux reinstalado, mas faltam %1$d pacotes</item>
+    </plurals>
     <string name="workspace_linux_report_pending_title">Nem todos os seus pacotes voltaram ainda</string>
     <string name="workspace_linux_report_kept">Sua pasta pessoal foi mantida.</string>
     <string name="workspace_linux_report_back">Reinstalados: %1$s.</string>
@@ -120,7 +143,8 @@
     <string name="workspace_linux_working_remove">Removendo</string>
     <string name="workspace_linux_working_description">%1$s Linux: %2$s</string>
     <string name="workspace_linux_working_note">Você pode sair desta tela; ele continua com uma notificação.</string>
-    <string name="workspace_linux_intro">Permite que o agente e o terminal executem programas aqui: Python, Git, Node.js e qualquer outra coisa do apk. A instalação baixa o Alpine Linux e as ferramentas que você escolher, de alpinelinux.org. Esses programas não vêm do F-Droid nem da versão deste app, e o F-Droid não os verificou. O Locus confere o checksum da imagem do Alpine antes de descompactá-la.</string>
+    <string name="workspace_linux_intro">Adiciona um terminal e permite que o Locus execute programas aqui: Python, Git, Node.js e qualquer outra coisa do apk.</string>
+    <string name="workspace_linux_source_note">A instalação baixa o Alpine Linux e as ferramentas que você escolher, de alpinelinux.org. Esses programas não vêm do F-Droid nem da versão deste app, e o F-Droid não os verificou. O Locus confere o checksum da imagem do Alpine antes de descompactá-la.</string>
     <string name="workspace_linux_tools_to_add">Ferramentas para adicionar</string>
     <plurals name="workspace_linux_install_and_tools">
         <item quantity="one">%1$s e %2$d ferramenta</item>
@@ -129,18 +153,16 @@
     </plurals>
     <string name="workspace_linux_install_note">Continua se você sair desta tela, com uma notificação. O Locus nunca instala o Linux por conta própria.</string>
     <string name="workspace_linux_cancel">Cancelar</string>
-    <string name="workspace_linux_version">Versão</string>
     <string name="workspace_linux_alpine_version">Alpine Linux %1$s</string>
-    <string name="workspace_linux_space_used">Espaço usado</string>
     <string name="workspace_linux_checking">Verificando…</string>
-    <string name="workspace_linux_services">Serviços</string>
-    <string name="workspace_linux_services_none">Nenhum em execução</string>
-    <plurals name="workspace_linux_services_running">
-        <item quantity="one">%1$d em execução</item>
-        <item quantity="many">%1$d em execução</item>
-        <item quantity="other">%1$d em execução</item>
+    <plurals name="workspace_linux_programs_running">
+        <item quantity="one">%1$d programa em execução</item>
+        <item quantity="many">%1$d programas em execução</item>
+        <item quantity="other">%1$d programas em execução</item>
     </plurals>
-    <string name="workspace_linux_service_running">Serviço %1$s, em execução</string>
+    <string name="workspace_linux_programs_none">Nenhum programa em execução</string>
+    <string name="workspace_linux_programs_title">Programas em execução</string>
+    <string name="workspace_linux_used">%1$s usados</string>
     <string name="workspace_linux_service_stop">Parar %1$s</string>
     <string name="workspace_linux_add_tools">Adicionar ferramentas</string>
     <plurals name="workspace_linux_install_tools">
@@ -151,7 +173,6 @@
     <string name="workspace_linux_error_title">Não funcionou</string>
     <string name="workspace_linux_open_terminal">Abrir terminal</string>
     <string name="workspace_linux_health">Saúde e detalhes</string>
-    <string name="workspace_linux_manage">Gerenciar</string>
     <string name="workspace_linux_manage_title">Gerenciar o Linux</string>
     <string name="workspace_linux_repair">Reparar</string>
     <string name="workspace_linux_repair_summary">Reescreve os arquivos de rede e do sistema do Linux e verifica se ele inicia. Seus pacotes e arquivos continuam.</string>
@@ -163,12 +184,11 @@
     <string name="workspace_linux_remove_title">Remover o Linux?</string>
     <string name="workspace_linux_remove_message">Exclui o Linux e tudo o que há nele, incluindo sua pasta pessoal (/root e /home), e para seus serviços e terminais. Os arquivos do espaço de trabalho continuam. Você pode instalá-lo de novo depois.</string>
     <string name="workspace_linux_kill_message">O Android parou %1$s (%2$s). %3$s %4$s</string>
-    <string name="workspace_linux_kill_title">Encerrado pelo Android (limite de processos fantasma)</string>
+    <string name="workspace_linux_kill_title">O Android encerrou um programa do Linux</string>
     <string name="workspace_linux_kill_dismiss">Dispensar</string>
     <string name="workspace_linux_kill_fix">Como corrigir</string>
     <string name="workspace_linux_package_installed">%1$s, instalado</string>
-    <string name="workspace_linux_package_failed">%1$s, %2$s, falhou da última vez: %3$s</string>
-    <string name="workspace_linux_package">%1$s, %2$s</string>
+    <string name="workspace_linux_package_failed_note">Falhou da última vez: %1$s</string>
     <string name="workspace_health_title">Saúde do Linux</string>
     <string name="workspace_health_check_again">Verificar de novo</string>
     <string name="workspace_health_unavailable_title">O Linux não roda neste telefone</string>
@@ -176,7 +196,7 @@
     <string name="workspace_health_installing_progress">%1$s, %2$s</string>
     <string name="workspace_health_not_installed_title">O Linux não está instalado</string>
     <string name="workspace_health_install_failed">A última instalação não foi concluída: %1$s</string>
-    <string name="workspace_health_not_installed_body">Instale pelo cartão do Linux no espaço de trabalho para executar comandos, servidores e o terminal. A saúde dele aparece aqui depois de configurado.</string>
+    <string name="workspace_health_not_installed_body">Instale em Espaço de trabalho → Linux para executar comandos, servidores e o terminal. A saúde dele aparece aqui depois de configurado.</string>
     <string name="workspace_health_set_up">Configurar o Linux</string>
     <string name="workspace_health_no_answer_title">O Linux não respondeu</string>
     <string name="workspace_health_no_answer_message">A verificação de saúde não foi concluída. Tente de novo; se continuar falhando, Reparar reescreve os arquivos de rede e do sistema do Linux e verifica se ele inicia, e seus pacotes e arquivos continuam.</string>
@@ -201,7 +221,6 @@
     <string name="workspace_health_level_ok">OK</string>
     <string name="workspace_health_level_warning">Aviso</string>
     <string name="workspace_health_level_problem">Problema</string>
-    <string name="workspace_health_status">Status: %1$s</string>
     <plurals name="workspace_health_verdict_passed">
         <item quantity="one">%1$d verificação aprovada · verificado %2$s</item>
         <item quantity="many">%1$d verificações aprovadas · verificado %2$s</item>
@@ -278,9 +297,7 @@
     </plurals>
     <string name="workspace_packages_search_yours">Buscar entre os pacotes que você instalou</string>
     <string name="workspace_packages_filter_yours">Instalados por você (%1$d)</string>
-    <string name="workspace_packages_filter_yours_description">Mostrar os pacotes que você instalou, %1$d</string>
     <string name="workspace_packages_filter_all">Todos (%1$d)</string>
-    <string name="workspace_packages_filter_all_description">Mostrar todos os pacotes, incluindo dependências, %1$d</string>
     <string name="workspace_packages_checking_updates">Procurando atualizações nos repositórios do Alpine…</string>
     <string name="workspace_packages_updates_error_title">Não foi possível verificar atualizações</string>
     <string name="workspace_packages_try_again">Tentar de novo</string>
@@ -324,8 +341,8 @@
     <string name="workspace_terminal_installing_title">O Linux está sendo instalado</string>
     <string name="workspace_terminal_not_installed_title">O Linux não está instalado</string>
     <string name="workspace_terminal_installing_body">O terminal abre quando a instalação termina: %1$s</string>
-    <string name="workspace_terminal_failed_body">A última instalação não foi concluída: %1$s Tente de novo pelo cartão do Linux em Espaço de trabalho.</string>
-    <string name="workspace_terminal_not_installed_body">O terminal executa um shell no Alpine Linux do Locus, com seu espaço de trabalho em /workspace. Antes, instale o Linux pelo cartão do Linux em Espaço de trabalho.</string>
+    <string name="workspace_terminal_failed_body">A última instalação não terminou: %1$s Tente de novo em Espaço de trabalho → Linux.</string>
+    <string name="workspace_terminal_not_installed_body">O terminal executa um shell no Alpine Linux do Locus, com seu espaço de trabalho em /workspace. Antes, instale o Linux em Espaço de trabalho.</string>
     <string name="workspace_terminal_see_progress">Ver progresso</string>
     <string name="workspace_terminal_set_up">Configurar o Linux</string>
     <string name="workspace_terminal_none_title">Nenhum terminal aberto</string>

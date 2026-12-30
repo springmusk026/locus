@@ -1,8 +1,6 @@
 package dev.locus.feature.analytics.limits
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -10,24 +8,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import dev.locus.core.designsystem.CodeFont
 import dev.locus.core.data.acp.AgentQuota
 import dev.locus.core.data.acp.AgentQuotas
 import dev.locus.core.data.acp.QuotaProblem
 import dev.locus.core.data.acp.QuotaSupport
 import dev.locus.core.data.acp.QuotaWindow
 import dev.locus.core.data.usage.AgentLimitsRow
-import dev.locus.core.designsystem.CardGroup
-import dev.locus.core.designsystem.KeyValueRow
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusType
-import dev.locus.core.designsystem.Meter
-import dev.locus.core.designsystem.MeterSize
-import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
 import dev.locus.feature.analytics.R
+import dev.locus.feature.analytics.RowFigure
 import dev.locus.feature.analytics.agentCost
+import dev.locus.feature.analytics.largeFont
 
 /**
  * One coding agent on Usage & limits: what it said its turns cost in the last 30 days, then its plan's windows as
@@ -36,25 +31,24 @@ import dev.locus.feature.analytics.agentCost
  */
 @Composable
 internal fun AgentLimitsCard(row: AgentLimitsRow, now: Long, modifier: Modifier = Modifier, host: String? = null) {
-    CardGroup(modifier) {
-        val turns = row.spend.sumOf { it.turns }
-        val costs = row.spend.filter { it.turns > 0 }.map { agentCost(it.cost, it.currency) }
-        val count = if (turns > 0) pluralStringResource(R.plurals.analytics_agents_turns, turns, turns) else stringResource(R.string.limits_agent_no_cost)
-        val stacked = largeFont()
-        ListRow(
-            title = row.name,
-            subtitle = if (stacked && costs.isNotEmpty()) (costs + count).joinToString(" · ") else count,
-            trailing = if (stacked || costs.isEmpty()) null else ({
-                Column(horizontalAlignment = Alignment.End) {
-                    costs.forEach { Text(it, style = LocusType.rowTitle.copy(fontFamily = CodeFont.family), maxLines = 1, softWrap = false) }
-                }
-            }),
-            subtitleMaxLines = Int.MAX_VALUE,
-            titleMaxLines = 2,
-        )
-        Column(Modifier.padding(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            if (host != null && row.support != QuotaSupport.NONE) HostPlan(row, now, host) else Plan(row, now)
+    val turns = row.spend.sumOf { it.turns }
+    val costs = row.spend.filter { it.turns > 0 }.map { agentCost(it.cost, it.currency) }
+    JoinedList(modifier) {
+        piece {
+            val count = if (turns > 0) pluralStringResource(R.plurals.analytics_agents_turns, turns, turns) else stringResource(R.string.limits_agent_no_cost)
+            val stacked = largeFont()
+            ListRow(
+                title = row.name,
+                subtitle = if (stacked && costs.isNotEmpty()) (costs + count).joinToString(" · ") else count,
+                trailing = if (stacked || costs.isEmpty()) null else ({
+                    Column(horizontalAlignment = Alignment.End) { costs.forEach { Text(it, style = RowFigure, maxLines = 1, softWrap = false) } }
+                }),
+                subtitleMaxLines = Int.MAX_VALUE,
+                titleMaxLines = 2,
+                strong = true,
+            )
         }
+        piece { Facts { if (host != null && row.support != QuotaSupport.NONE) HostPlan(row, now, host) else Plan(row, now) } }
     }
 }
 
@@ -83,8 +77,8 @@ private fun Plan(row: AgentLimitsRow, now: Long) {
     val note = listOfNotNull(
         quota?.let { LimitWords.asOf(context, it.asOf, now) },
         quota?.source?.takeIf { it == AgentQuota.Source.CLAUDE_TURN || it == AgentQuota.Source.CODEX_SESSION_FILE }?.let { stringResource(R.string.limits_agent_from_reply, row.name) },
-        state?.problem?.let { problem(it, row.name) },
     ).joinToString(" · ")
+    state?.problem?.let { Problem(problem(it, row.name)) }
     if (note.isNotEmpty()) SupportingText(note)
 }
 
@@ -100,18 +94,14 @@ private fun noPlan(row: AgentLimitsRow): Int = when (row.support) {
 @Composable
 private fun Window(w: QuotaWindow, now: Long) {
     val context = LocalContext.current
-    val tone = LimitWords.tone(w)
     val expired = w.expired(now)
-    val value = listOfNotNull(
+    LimitLine(
+        LimitWords.windowLabel(context, w),
         LimitWords.windowAmount(context, w, now),
-        w.resetsAt?.takeIf { !expired }?.let { stringResource(R.string.limits_resets, LimitWords.resetTime(context, it, now)) },
-    ).joinToString(" · ")
-    val label = LimitWords.windowLabel(context, w)
-    KeyValueRow(label, value, tone = tone.takeIf { it != Tone.Neutral && !expired }, dense = true)
-    val used = w.usedShare
-    if (used != null && !expired) {
-        Meter(used.toFloat(), tone = if (tone == Tone.Neutral) Tone.Brand else tone, size = MeterSize.Small, contentDescription = stringResource(R.string.limits_meter_description, label))
-    }
+        used = w.usedShare?.toFloat()?.takeIf { !expired },
+        tone = if (expired) Tone.Neutral else LimitWords.tone(w),
+        resets = resetLine(context, w.resetsAt?.takeIf { !expired }, now),
+    )
 }
 
 @Composable

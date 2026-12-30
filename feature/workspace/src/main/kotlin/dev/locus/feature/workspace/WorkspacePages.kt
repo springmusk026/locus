@@ -5,13 +5,15 @@ import dev.locus.core.model.ConnectedFolders
 
 /**
  * Which page of the Workspace is showing, for its page motion and predictive back
- * (docs/design/design-system.md, "Page motion"): a [folder], the [trash] (seen from that folder) or an open
- * [file]. A file opened from elsewhere is its file's page while it loads, so loading it doesn't move.
+ * (docs/design/design-system.md, "Page motion"): a [folder], the [trash] (seen from that folder) or an open [file]. A file opened from elsewhere is its file's page while it loads, so loading it doesn't move.
  */
 data class WorkspacePage(val folder: String, val trash: Boolean = false, val file: String? = null) {
     /** How deep the page is: the folder's segments, one more for the trash or a file. Back goes shallower. */
     val depth: Int
         get() = (if (folder == ".") 0 else folder.count { it == '/' } + 1) + (if (trash || file != null) 1 else 0)
+
+    /** One of the app's own pages, with its name large; a folder and a file are the user's. */
+    val own: Boolean get() = file == null && (trash || folder == ".")
 
     companion object {
         fun of(state: WorkspaceUiState): WorkspacePage {
@@ -85,11 +87,14 @@ internal class WorkspaceView(
  */
 internal const val WORKSPACE_SNAPSHOTS = 3
 
-/** What a folder's list does when tapped: open an entry, and at the top Linux's card and the connected folders. */
+/** What a folder's list does when tapped: open an entry, and at the top the tools, Linux and the connected folders. */
 internal class FolderListActions(
     val onOpen: (WorkspaceEntry) -> Unit,
+    val onImport: () -> Unit,
     val onOpenTerminal: () -> Unit,
-    val onOpenHealth: (() -> Unit)?,
+    val onOpenBrowser: () -> Unit,
+    val onOpenTrash: () -> Unit,
+    val onOpenLinux: () -> Unit,
     val onConnect: () -> Unit,
     val onOpenConnected: (dev.locus.core.model.ConnectedFolder) -> Unit,
     val onManage: (String) -> Unit,
