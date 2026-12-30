@@ -426,6 +426,8 @@
     <string name="library_toolchanges_sheet_title_restored">Review tools</string>
     <string name="library_toolchanges_sheet_body_restored">“%1$s” came with a backup, so its tools wait until you approve them. The description is what the AI reads, so it can steer it. Approve only what you expect; it applies to every chat.</string>
     <string name="library_toolchanges_until_approved">Until you approve, chats can\'t call these tools. Removing the server under Connectors stops it entirely.</string>
+    <string name="library_toolchanges_newer_title">The tools changed while you were reading</string>
+    <string name="library_toolchanges_newer_body">Nothing was approved. This is how they are now: read them again from the top before you approve.</string>
     <string name="library_toolchanges_chip_new">New</string>
     <string name="library_toolchanges_chip_hints_changed">Hints changed</string>
     <string name="library_toolchanges_chip_changed">Changed</string>
@@ -597,7 +599,7 @@
         <item quantity="one">%1$d skipped: its note changed meanwhile</item>
         <item quantity="other">%1$d skipped: their notes changed meanwhile</item>
     </plurals>
-    <!-- Library → Skills → Prompts (docs/design/saved-prompts.md). Keep / and + as they are. -->
+    <!-- Library → Prompts (docs/design/saved-prompts.md). Keep / and + as they are. -->
     <string name="library_prompts_note">Text you send often. Type / in an empty composer, or tap + → Insert a prompt, to put one in the box for you to check and send.</string>
     <string name="library_prompts_new">New prompt</string>
     <string name="library_prompts_starters_body">Ready-made ones by role, to add and make your own</string>

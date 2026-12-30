@@ -37,12 +37,15 @@ import androidx.compose.ui.Modifier
 /** The connector [ConnectorsTabState.open] names; closes itself once it's gone (rejected or removed). */
 @Composable
 internal fun ConnectorHost(view: ConnectorsView, ui: ConnectorsTabState, onAddingMcp: (String?) -> Unit, actions: ConnectorActions) {
-    SheetFor(view.connectors.firstOrNull { it.connector.id == ui.open }) { entry ->
+    SheetFor(view.connectors.firstOrNull { it.listKey == ui.open }) { entry ->
         val c = entry.connector
         LocusSheet(c.displayName(LocalResources.current), onDismiss = { ui.open = null }, subtitle = connectorSubtitle(c)) {
-            val pending = view.toolChanges[c.id].orEmpty()
-            if (pending.isNotEmpty()) ToolChangesBanner(pending, onReview = { ui.reviewingTools = c.id })
-            view.partLists[c.id]?.let { PartToolListBanner(it, onCheckAgain = { done -> actions.checkToolsAgain(c.id, done) }) }
+            // What the server lists is about the connector in use, never about a draft that would update it.
+            if (!entry.draft) {
+                val pending = view.toolChanges[c.id].orEmpty()
+                if (pending.isNotEmpty()) ToolChangesBanner(pending, onReview = { ui.reviewingTools = c.id })
+                view.partLists[c.id]?.let { PartToolListBanner(it, onCheckAgain = { done -> actions.checkToolsAgain(c.id, done) }) }
+            }
             c.descriptionText(LocalResources.current).takeIf { it.isNotBlank() }?.let { Text(it, style = LocusType.rowSupporting.directedBy(it)) }
             if (c.local != null) {
                 LocalServerDetails(

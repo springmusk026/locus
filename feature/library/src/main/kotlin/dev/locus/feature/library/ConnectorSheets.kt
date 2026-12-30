@@ -11,6 +11,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
@@ -97,7 +99,7 @@ internal fun ServiceSetupSheets(addingMcp: String?, host: ServiceSetupHost, onAd
 /** What always asks for the Home Assistant server being edited; closes itself once the server is gone. */
 @Composable
 internal fun HomeRulesHost(library: Library, ui: ConnectorsTabState, actions: ConnectorActions) {
-    val server = library.connectors.firstOrNull { it.connector.id == ui.editingRules }?.connector
+    val server = library.connectors.firstOrNull { !it.draft && it.connector.id == ui.editingRules }?.connector
     if (ui.editingRules != null && server == null) LaunchedEffect(ui.editingRules) { ui.editingRules = null }
     SheetFor(server) { c ->
         HomeRulesSheet(c, onSave = { actions.setHomeAssistantRules(c.id, it); ui.editingRules = null }, onDismiss = { ui.editingRules = null })
@@ -315,8 +317,17 @@ internal fun ToolReviewHost(
     // Approved (or the server changed back) while open: nothing left to review.
     if (ui.reviewingTools != null && reviewed == null) LaunchedEffect(ui.reviewingTools) { ui.reviewingTools = null }
     SheetFor(reviewed) { (id, pending) ->
-        val name = library.connectors.firstOrNull { it.connector.id == id }?.connector?.name ?: id
-        McpToolChangesSheet(name, pending, onApprove = { actions.approveTools(id); ui.reviewingTools = null }, onDismiss = { ui.reviewingTools = null })
+        val name = library.connectors.firstOrNull { !it.draft && it.connector.id == id }?.connector?.name ?: id
+        // The list as it was opened stays on screen while it is read: Approve is for that one, and shows a newer one first.
+        var shown by remember(id) { mutableStateOf(pending) }
+        var changed by remember(id) { mutableStateOf(false) }
+        val approve = {
+            when (val newer = actions.approveTools(id, shown)) {
+                null -> ui.reviewingTools = null
+                else -> { shown = newer; changed = true }
+            }
+        }
+        McpToolChangesSheet(name, shown, onApprove = approve, onDismiss = { ui.reviewingTools = null }, changed = changed)
     }
 }
 

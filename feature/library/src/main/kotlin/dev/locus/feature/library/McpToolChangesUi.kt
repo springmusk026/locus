@@ -4,7 +4,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.LocusSheet
@@ -108,9 +110,10 @@ internal fun PartToolListBanner(part: McpListing.Partial, onCheckAgain: (onDone:
  * What changed in [server]'s tools since the user approved them: each tool's description and arguments whole, the old lines
  * red, the new green, and nothing left out however long it is. Approve sits after the last of them. It lets new chats use the
  * tools, and chats already open keep what they had; after a restore it lets every chat use them (docs/design/mcp-connectors.md, "Tool pinning").
+ * [changed]: the server listed other tools while these were read, so nothing was approved and [pending] is the new list.
  */
 @Composable
-internal fun McpToolChangesSheet(server: String, pending: List<PendingTool>, onApprove: () -> Unit, onDismiss: () -> Unit) {
+internal fun McpToolChangesSheet(server: String, pending: List<PendingTool>, onApprove: () -> Unit, onDismiss: () -> Unit, changed: Boolean = false) {
     // A name listed twice is shown but can't be approved (McpToolPinStore.approve skips it).
     val approvable = pending.count { it.change != PendingTool.Change.DUPLICATE }
     val restored = pending.any { it.restored }
@@ -121,6 +124,7 @@ internal fun McpToolChangesSheet(server: String, pending: List<PendingTool>, onA
     ) {
         JoinedList { pending.forEach { tool -> piece { ToolChange(tool) } } }
         SupportingText(stringResource(R.string.library_toolchanges_until_approved))
+        if (changed) Notice(stringResource(R.string.library_toolchanges_newer_body), Tone.Caution, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, title = stringResource(R.string.library_toolchanges_newer_title))
         ReviewButtons(
             onReject = onDismiss, onApprove = onApprove, reject = stringResource(R.string.library_action_not_now),
             approve = pluralStringResource(R.plurals.library_toolchanges_approve, approvable.coerceAtLeast(1)), approveEnabled = approvable > 0,

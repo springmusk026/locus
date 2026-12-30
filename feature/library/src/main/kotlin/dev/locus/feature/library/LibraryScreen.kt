@@ -150,7 +150,7 @@ private fun ConnectorsTab(
         // The connector and the vault secret name being set: by id, so the sheet comes back after a rotation with
         // the key typed so far (kept in memory only), and a sheet closed by one never leaves a key behind (#554).
         secretForState = rememberSaveable { mutableStateOf<List<String>?>(null) }.let { ids ->
-            remember(ids, library.connectors) { SecretForState(ids) { id -> library.connectors.firstOrNull { it.connector.id == id } } }
+            remember(ids, library.connectors) { SecretForState(ids) { key -> library.connectors.firstOrNull { it.listKey == key } } }
         },
         removingState = remember { mutableStateOf<ConnectorEntry?>(null) },
         // The connector whose tool changes are being reviewed.
@@ -247,14 +247,14 @@ internal object McpStep {
     fun templateId(step: String?): String? = step?.takeIf { it.startsWith(TEMPLATE) }?.removePrefix(TEMPLATE)
 }
 
-/** Which connector's key sheet is open, kept as its id and secret name ([ConnectorsTabState.secretFor]). */
+/** Which connector's key sheet is open, kept as its [listKey] and secret name ([ConnectorsTabState.secretFor]). */
 private class SecretForState(
     private val ids: androidx.compose.runtime.MutableState<List<String>?>,
     private val entry: (String) -> ConnectorEntry?,
 ) : androidx.compose.runtime.MutableState<Pair<ConnectorEntry, String>?> {
     override var value: Pair<ConnectorEntry, String>?
         get() = ids.value?.let { (id, secret) -> entry(id)?.let { it to secret } }
-        set(v) { ids.value = v?.let { (e, secret) -> listOf(e.connector.id, secret) } }
+        set(v) { ids.value = v?.let { (e, secret) -> listOf(e.listKey, secret) } }
 
     override fun component1() = value
     override fun component2(): (Pair<ConnectorEntry, String>?) -> Unit = { value = it }

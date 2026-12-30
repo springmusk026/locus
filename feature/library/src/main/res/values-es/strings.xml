@@ -405,6 +405,8 @@
     <string name="library_toolchanges_sheet_title_restored">Revisar herramientas</string>
     <string name="library_toolchanges_sheet_body_restored">“%1$s” vino con una copia de seguridad, así que sus herramientas esperan a que las apruebes. La descripción es lo que lee la IA, así que puede orientarla. Aprueba solo lo que esperas; se aplica a todos los chats.</string>
     <string name="library_toolchanges_until_approved">Hasta que apruebes, los chats no pueden llamar a estas herramientas. Quitar el servidor en Conectores lo detiene por completo.</string>
+    <string name="library_toolchanges_newer_title">Las herramientas cambiaron mientras leías</string>
+    <string name="library_toolchanges_newer_body">No se aprobó nada. Así son ahora: vuelve a leerlas desde el principio antes de aprobarlas.</string>
     <string name="library_toolchanges_chip_new">Nueva</string>
     <string name="library_toolchanges_chip_hints_changed">Indicaciones cambiadas</string>
     <string name="library_toolchanges_chip_changed">Cambiada</string>

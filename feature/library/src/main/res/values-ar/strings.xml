@@ -426,6 +426,8 @@
     <string name="library_toolchanges_sheet_title_restored">مراجعة الأدوات</string>
     <string name="library_toolchanges_sheet_body_restored">جاء «%1$s» من نسخة احتياطية، لذا تنتظر أدواته موافقتك. الوصف هو ما يقرؤه الذكاء الاصطناعي، لذا يمكن أن يوجّهه. لا توافق إلا على ما تتوقعه؛ ويسري ذلك على كل المحادثات.</string>
     <string name="library_toolchanges_until_approved">إلى أن توافق، لا تستطيع المحادثات استدعاء هذه الأدوات. تؤدي إزالة الخادم من «الموصلات» إلى إيقافه بالكامل.</string>
+    <string name="library_toolchanges_newer_title">تغيّرت الأدوات أثناء قراءتك</string>
+    <string name="library_toolchanges_newer_body">لم تتم الموافقة على أي شيء. هذه حالتها الآن: اقرأها من البداية مرة أخرى قبل الموافقة.</string>
     <string name="library_toolchanges_chip_new">جديدة</string>
     <string name="library_toolchanges_chip_hints_changed">تغيّرت التلميحات</string>
     <string name="library_toolchanges_chip_changed">تغيّرت</string>

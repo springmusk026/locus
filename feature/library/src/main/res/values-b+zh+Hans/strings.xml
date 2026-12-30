@@ -391,6 +391,8 @@
     <string name="library_toolchanges_sheet_title_restored">审核工具</string>
     <string name="library_toolchanges_sheet_body_restored">“%1$s”来自备份，因此它的工具要等你批准。描述是 AI 会读取的内容，因此可能会影响 AI 的行为。只批准你预期的内容；批准适用于所有对话。</string>
     <string name="library_toolchanges_until_approved">在你批准之前，对话无法调用这些工具。在“连接器”中移除该服务器可将其完全停用。</string>
+    <string name="library_toolchanges_newer_title">你阅读时工具发生了变化</string>
+    <string name="library_toolchanges_newer_body">尚未批准任何内容。以上是它们现在的样子：批准前请从头再看一遍。</string>
     <string name="library_toolchanges_chip_new">新增</string>
     <string name="library_toolchanges_chip_hints_changed">提示已更改</string>
     <string name="library_toolchanges_chip_changed">已更改</string>

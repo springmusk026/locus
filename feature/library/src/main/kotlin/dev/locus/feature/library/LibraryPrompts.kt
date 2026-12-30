@@ -3,7 +3,6 @@ package dev.locus.feature.library
 import androidx.compose.runtime.setValue
 import dev.locus.core.designsystem.joinedItems
 import dev.locus.core.designsystem.ButtonSpec
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
@@ -15,7 +14,6 @@ import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.RowChevron
 import dev.locus.core.designsystem.SectionNote
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -32,9 +30,7 @@ import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.ui.promptPreview
 import dev.locus.core.agent.prompt.PromptTemplate
 import dev.locus.core.data.repository.PromptRepository
-import dev.locus.core.designsystem.CodeSurface
 import dev.locus.core.designsystem.LocusIcons
-import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.designsystem.asString
@@ -145,7 +141,7 @@ internal fun PromptsTab(viewModel: LibraryPromptsViewModel = hiltViewModel()) {
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     KindPage(add = ButtonSpec(stringResource(R.string.library_prompts_new), { viewModel.open(LibraryPromptSheet.Edit(null)) })) {
         error?.let { item(key = "error") { ActionProblem(it, viewModel::dismissError, Modifier.padding(bottom = Spacing.md)) } }
-        joinedItems(all, key = { it.id }) { prompt ->
+        joinedItems(all, key = { "prompt:${it.id}" }) { prompt ->
             LibraryRow(prompt.name, promptPreview(prompt.text), onClick = { open = prompt.id }, leading = { KindIcon(LibraryKind.PROMPTS, stringResource(R.string.library_prompts_icon)) })
         }
         item(key = "starters") {
@@ -161,7 +157,7 @@ internal fun PromptsTab(viewModel: LibraryPromptsViewModel = hiltViewModel()) {
         item(key = "note") { SectionNote(stringResource(R.string.library_prompts_note), Modifier.padding(top = Spacing.lg)) }
     }
     SheetFor(all.firstOrNull { it.id == open }) { prompt -> 
-        PromptSheet(prompt, first = prompt == all.first(), last = prompt == all.last(), onOpen = viewModel::open, onMove = { viewModel.move(prompt, it) }, onDismiss = { open = null })
+        PromptSheet(prompt, first = prompt == all.firstOrNull(), last = prompt == all.lastOrNull(), onOpen = viewModel::open, onMove = { viewModel.move(prompt, it) }, onDismiss = { open = null })
     }
     PromptSheets(sheet, all, viewModel)
 }
@@ -171,9 +167,7 @@ internal fun PromptsTab(viewModel: LibraryPromptsViewModel = hiltViewModel()) {
 private fun PromptSheet(prompt: SavedPrompt, first: Boolean, last: Boolean, onOpen: (LibraryPromptSheet) -> Unit, onMove: (Int) -> Unit, onDismiss: () -> Unit) {
     val template = remember(prompt.text) { PromptTemplate.parse(prompt.text) }
     LocusSheet(prompt.name, onDismiss, subtitle = promptUses(template).takeIf { !template.isPlain }) {
-        CodeSurface(Modifier.fillMaxWidth()) {
-            SelectionContainer { Text(prompt.text, Modifier.padding(Spacing.md), style = LocusType.source) }
-        }
+        CodeBox(prompt.text)
         SheetActions(onRemove = { onOpen(LibraryPromptSheet.Remove(prompt)) }) {
             if (!first) TextButton(onClick = { onMove(-1) }) { Text(stringResource(R.string.library_prompts_move_up)) }
             if (!last) TextButton(onClick = { onMove(1) }) { Text(stringResource(R.string.library_prompts_move_down)) }

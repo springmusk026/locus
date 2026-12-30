@@ -199,6 +199,9 @@ class LibraryWorkflowsViewModel @Inject constructor(
     }
 }
 
+/** What the list knows a workflow by: a project's, a general and a built-in one can have the same id. */
+private val SavedWorkflow.listKey: String get() = (if (builtIn) "built-in:" else "own:") + key
+
 /** The workflows in Library → Skills, each opening to its steps and actions; nothing while there are none. */
 @Composable
 internal fun WorkflowsCard(viewModel: LibraryWorkflowsViewModel, onOpenChat: (String) -> Unit) {
@@ -211,10 +214,10 @@ internal fun WorkflowsCard(viewModel: LibraryWorkflowsViewModel, onOpenChat: (St
     if (all.isNotEmpty() || error != null) Column {
         error?.let { ActionProblem(it, viewModel::dismissError, Modifier.padding(bottom = Spacing.sm)) }
         JoinedList {
-            all.forEach { saved -> piece { WorkflowRow(saved, saved.projectId?.let { names[it] ?: aProject }, onOpen = { open = saved.workflow.id }) } }
+            all.forEach { saved -> piece { WorkflowRow(saved, saved.projectId?.let { names[it] ?: aProject }, onOpen = { open = saved.listKey }) } }
         }
     }
-    SheetFor(all.firstOrNull { it.workflow.id == open }) { saved -> WorkflowDetails(saved, viewModel, onDismiss = { open = null }) }
+    SheetFor(all.firstOrNull { it.listKey == open }) { saved -> WorkflowDetails(saved, viewModel, onDismiss = { open = null }) }
     WorkflowSheets(viewModel, names, onOpenChat)
 }
 

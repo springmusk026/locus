@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.locus.core.data.mcp.McpTemplate
+import dev.locus.core.data.mcp.PendingTool
 import dev.locus.core.agent.home.Connector
 import dev.locus.core.data.connectors.ConnectionCheck
 import dev.locus.core.data.connectors.ConnectorTemplate
@@ -169,8 +170,17 @@ class LibraryViewModel @Inject constructor(private val repository: LibraryReposi
     /** MCP servers whose last tool listing stopped before the end, and why: said on the server's row. */
     val partToolLists: StateFlow<Map<String, dev.locus.core.data.mcp.McpListing.Partial>> get() = repository.partToolLists
 
-    /** Approves every waiting tool of connector [id]: new chats can use them. */
-    fun approveTools(id: String) = act(UiText.Res(R.string.library_error_approve_tools)) { repository.approveTools(id) }
+    /**
+     * Approves connector [id]'s waiting tools as they were [shown]: new chats can use them. When the server has listed
+     * others since, nothing is approved and the answer is what waits now, to be shown first.
+     */
+    fun approveTools(id: String, shown: List<PendingTool>): List<PendingTool>? {
+        fun newer() = pendingTools.value[id].orEmpty().takeIf { it.toSet() != shown.toSet() }
+        newer()?.let { return it }
+        // Asked again for each try: Try again after an error comes later.
+        act(UiText.Res(R.string.library_error_approve_tools)) { if (newer() == null) repository.approveTools(id, shown.map { it.name }.toSet()) }
+        return null
+    }
 
     private var toolsChecked = false
 

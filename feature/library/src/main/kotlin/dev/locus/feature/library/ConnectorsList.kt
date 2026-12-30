@@ -47,9 +47,12 @@ internal data class ConnectorsTabState(
     var reviewingTools by reviewingToolsState
     var editingRules by editingRulesState
 
-    /** The connector whose details are open, by id. */
+    /** The connector whose details are open, by its [listKey]. */
     var open by openState
 }
+
+/** What the page knows a connector by: a draft that updates one in use has the same id. */
+internal val ConnectorEntry.listKey: String get() = (if (draft) "draft:" else "active:") + connector.id
 
 /** What the Connectors tab asks of [LibraryViewModel]: its parts get these, not the view model. */
 internal class ConnectorActions(
@@ -71,7 +74,7 @@ internal class ConnectorActions(
     val addMcpServer: (name: String, url: String, token: String?, sentAs: Connector.Auth) -> Unit,
     val addLocalMcpServer: (name: String, command: String, args: List<String>, env: List<Pair<String, String>>) -> Unit,
     val setSecret: (connectorId: String, name: String, value: String) -> Unit,
-    val approveTools: (String) -> Unit,
+    val approveTools: (id: String, shown: List<PendingTool>) -> List<PendingTool>?,
     val checkToolsAgain: (String, () -> Unit) -> Unit,
     val removeConnector: (String) -> Unit,
 )
@@ -129,7 +132,7 @@ internal fun ConnectorsPage(view: ConnectorsView, ui: ConnectorsTabState, onAddi
         waiting(waiting)
         if (others.isNotEmpty()) {
             if (waiting.isNotEmpty()) item(key = "in-use") { SectionLabel(stringResource(R.string.library_connectors_in_use), large = true) }
-            joinedItems(others, key = { it.connector.id }) { ConnectorListRow(it, view.partLists[it.connector.id], onOpen = { ui.open = it.connector.id }) }
+            joinedItems(others, key = { it.listKey }) { ConnectorListRow(it, view.partLists[it.connector.id], onOpen = { ui.open = it.listKey }) }
         }
         if (view.connectors.isEmpty()) item(key = "none") { NothingYet(stringResource(R.string.library_connectors_empty_title), stringResource(R.string.library_connectors_intro)) }
         else item(key = "intro") { SectionNote(stringResource(R.string.library_connectors_intro), Modifier.padding(top = Spacing.lg)) }
@@ -154,20 +157,21 @@ private fun connectorWaiting(entry: ConnectorEntry, pending: List<PendingTool>, 
     val c = entry.connector
     val title = c.displayName(LocalResources.current)
     val health = entry.health
-    val open = { ui.open = c.id }
+    val key = entry.listKey
+    val open = { ui.open = key }
     return when {
         entry.draft -> Waiting(
-            c.id, title, stringResource(R.string.library_badge_needs_review), c.descriptionText(LocalResources.current).ifBlank { connectorSubtitle(c) }, LibraryKind.CONNECTORS.icon,
+            key, title, stringResource(R.string.library_badge_needs_review), c.descriptionText(LocalResources.current).ifBlank { connectorSubtitle(c) }, LibraryKind.CONNECTORS.icon,
             stringResource(R.string.library_action_review), open,
         )
         health is LocalMcpHealth.Failed -> Waiting(
-            c.id, title, stringResource(R.string.library_localmcp_failed_label), health.reason.replaceFirstChar { it.uppercase() }, LocusIcons.Alert,
+            key, title, stringResource(R.string.library_localmcp_failed_label), health.reason.replaceFirstChar { it.uppercase() }, LocusIcons.Alert,
             stringResource(R.string.library_action_try_again), open, Tone.Critical,
             // Without its key it can't start; the details have where to add it.
             onAction = { if (entry.hasSecret) actions.startLocalMcp(c.id) else open() },
         )
         else -> Waiting(
-            c.id, title, toolChangesBadge(pending).orEmpty(), toolChangesSummary(pending), LocusIcons.Tool,
+            key, title, toolChangesBadge(pending).orEmpty(), toolChangesSummary(pending), LocusIcons.Tool,
             stringResource(toolReviewAction(pending)), open, onAction = { ui.reviewingTools = c.id },
         )
     }
