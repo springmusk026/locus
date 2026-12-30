@@ -34,20 +34,18 @@ internal fun LazyListScope.taskSections(groups: TaskGroups, list: TaskListAction
         val apart = if (i == 0 && groups.needsYou.isNotEmpty()) Modifier.padding(top = Spacing.md) else Modifier
         FailedTask(rememberTaskRow(item, list), i, groups.failed.size, Modifier.animateItem().then(apart))
     }
-    section(if (groups.onlyQueued) R.string.tasks_section_queued else R.string.tasks_section_running, groups.running, list)
+    section(groups.runningSection, list)
     reminders()
-    section(R.string.tasks_section_coming_up, groups.comingUp, list)
-    section(R.string.tasks_section_waiting, groups.waiting, list)
-    section(if (groups.allPaused) R.string.tasks_list_status_paused else R.string.tasks_section_paused, groups.paused, list)
+    groups.laterSections.forEach { section(it, list) }
 }
 
-private fun LazyListScope.section(@StringRes title: Int, items: List<TaskItem>, list: TaskListActions) {
-    if (items.isEmpty()) return
-    heading(title)
-    joinedItems(items, key = { it.task.id }) { TaskListRow(rememberTaskRow(it, list)) }
+private fun LazyListScope.section(section: TaskSection, list: TaskListActions) {
+    if (section.items.isEmpty()) return
+    heading(section.title)
+    joinedItems(section.items, key = { it.task.id }) { TaskListRow(rememberTaskRow(it, list)) }
 }
 
-internal fun LazyListScope.heading(@StringRes title: Int) = item(key = "heading-$title") { SectionLabel(stringResource(title), Modifier.animateItem(), large = true) }
+internal fun LazyListScope.heading(@StringRes title: Int) = item(key = headingKey(title)) { SectionLabel(stringResource(title), Modifier.animateItem(), large = true) }
 
 /** Tasks to start from, each a tap away from a filled-in sheet. */
 internal fun LazyListScope.ideas(onMorningDigest: () -> Unit, onNewsDigest: () -> Unit) {

@@ -375,6 +375,15 @@ and no reminders, one surface says what a task is and has the button, over the i
   allows it". It isn't worked out from the last run: a Run now moves that but not the schedule.
 - **A row opens in place** as before, with the prompt, conditions, the whole last result, delivery and every action; TalkBack has the actions
   without opening it. The schedule and "ran 2 hours ago", which were the row's line, lead the opened part.
+  An opened task on amber or red leaves out only what its surface says: a failed check or missing access still has the last
+  result, and a failed run still says that its source is offline.
+- **A task changes groups by itself** when a run starts or ends. It stays open, and a question before deleting it stays asked:
+  both are kept by the task's id above the groups, through a rotation too, until it is deleted. The list doesn't follow it
+  (`rememberSteadyListState`): at its top it stays there, and further down the other rows stay where they are.
+- **The words keep up with the clock** (`rememberRunClock`). They are worded again when the screen comes back, when the
+  time, the time zone or the 12/24-hour setting changes, and when one of them next reads differently (`SpokenTimes`): by the
+  minute only with a time less than an hour away, by the half hour within a day, else when a run falls due or at midnight.
+  Nothing runs while the screen isn't visible.
 
 ## Duplicate
 
