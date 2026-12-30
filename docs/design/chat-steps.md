@@ -4,7 +4,7 @@ Chosen by the owner from pictures, 2026-12-30 (the joined look, [design system](
 
 ## The work line
 
-A turn with more than two calls folds to one line, as wide as its words: "Read 1 file, changed 3 files, ran 2 commands". A tap opens the steps as they always were, in a card under it. Shorter turns show their steps in full. Before, the card said "6 steps" with a tile per kind of tool.
+A turn with more than two calls folds to one line, as wide as its words: "Read 1 file, changed 3 files, ran 2 commands". A tap opens the steps as they always were, in a card under it. Shorter turns show their steps in full. Before, the card said "6 steps" with a tile per kind of tool. Each step's icon is a neutral `ShapedIcon`: orange, purple and teal tiles said nothing the icon doesn't, and colour here is a state.
 
 - **What it counts** (`workOf`, `workLine` in `WorkLine.kt`): files read and files changed, each once however often; commands; web searches and pages; the browser. At most three kinds by name, what changed something first, and the rest as "3 other steps". Looking for files (list, find, search) isn't said beside what was read and changed. A step that was declined, failed or hasn't ended isn't said to be done; a command that ended with an error still ran. With nothing to name it's "3 steps". A coding agent's calls count by the kind it gives them (`externalWork`).
 - **What stays in view while it's folded:** how many steps failed, the latest narration, and a kind of check whose last run didn't pass, with its first failing lines. A pass is told by the run's result ([task receipt](task-receipt.md)), its row is among the steps.

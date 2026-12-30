@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.designsystem.ShapedIcon
 import dev.locus.core.model.Verification
 import androidx.compose.ui.text.font.FontWeight
 import androidx.activity.compose.ReportDrawnWhen
@@ -109,7 +110,6 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.locus.core.browser.HandOver
 import dev.locus.core.designsystem.rememberLocalNetworkGate
-import dev.locus.core.designsystem.AccentTile
 import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.CodeTextStyle
 import dev.locus.core.designsystem.GroupDivider
@@ -2373,8 +2373,7 @@ private fun Suggestions(modifier: Modifier, onPick: (String) -> Unit, temporary:
             val text = stringResource(suggestion.text)
             LocusCard(Modifier.entrance(i + 2), onClick = { onPick(text) }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    val (accent, icon) = accentFor(suggestion.tool)
-                    AccentTile(accent, icon, size = IconSize.tileSmall)
+                    ShapedIcon(accentFor(suggestion.tool).second, size = IconSize.tileSmall)
                     Text(text, Modifier.padding(start = Spacing.md), style = LocusType.rowSupporting)
                 }
             }
@@ -2757,7 +2756,7 @@ private fun ToolCallRow(item: ChatItem.ToolCall, running: Boolean) {
     }
     ToolStepRow(
         key = item.key,
-        accent = accentFor(item.name),
+        icon = accentFor(item.name).second,
         label = localizedToolLabel(item.name, item.argumentsJson, done = done),
         muted = refused,
         status = status,
@@ -2796,14 +2795,14 @@ internal sealed interface ToolRowStatus {
 }
 
 /**
- * A step row inside [StepsCard]: the kind's tile, what it did, and its [status]; [extras] show under it
+ * A step row inside [StepsCard]: the kind's icon, what it did, and its [status]; [extras] show under it
  * always (told whether it's open), [details] when tapped open. Locus's tool calls and an external
  * agent's both use it.
  */
 @Composable
 internal fun ToolStepRow(
     key: String,
-    accent: Pair<dev.locus.core.designsystem.Accent, androidx.compose.ui.graphics.vector.ImageVector>,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     muted: Boolean,
     status: ToolRowStatus,
@@ -2826,7 +2825,7 @@ internal fun ToolStepRow(
         verticalArrangement = Arrangement.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            AccentTile(accent.first, accent.second, size = IconSize.large)
+            ShapedIcon(icon, size = IconSize.large)
             Text(
                 if (codeInLabel) codeSpans(label) else AnnotatedString(label),
                 modifier = Modifier.padding(start = Spacing.sm).weight(1f),

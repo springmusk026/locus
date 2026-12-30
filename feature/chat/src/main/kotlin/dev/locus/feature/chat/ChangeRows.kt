@@ -7,11 +7,9 @@ import androidx.compose.foundation.layout.padding
 import android.content.res.Resources
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
 import dev.locus.core.data.repository.TrackedChange
@@ -155,6 +153,7 @@ internal fun ChangeFileRow(change: TrackedChange, items: List<FileMenuItem>, onC
     FileListRow(
         name = name,
         subtitle = changeSubtitle(text, counts.takeIf { large }),
+        roomySubtitle = changeSubtitle(text.copy(folder = wholeFolder(change.path)), counts.takeIf { large }),
         label = label,
         items = items,
         onClick = onClick,
@@ -166,20 +165,17 @@ internal fun ChangeFileRow(change: TrackedChange, items: List<FileMenuItem>, onC
     )
 }
 
-/** "New · garden-app/src/checkout": a changed file is the usual case, so only another tag is said, or a file with no folder's. */
+/**
+ * "New · garden-app/src/checkout": a changed file is the usual case, so only another tag is said, or a file with no
+ * folder's. In one grey: the colours belong to the line counts and to the result above.
+ */
 @Composable
 private fun changeSubtitle(text: ChangeRowText, counts: AnnotatedString?): AnnotatedString {
     val resources = LocalResources.current
-    val colors = Locus.diff
-    val tagColor = when (text.tag) {
-        ChangeTag.NEW -> colors.added
-        ChangeTag.DELETED, ChangeTag.MOVED_AWAY -> colors.removed
-        ChangeTag.MODIFIED, ChangeTag.MOVED, ChangeTag.COPIED, ChangeTag.UNDONE -> Color.Unspecified
-    }
     val quiet = text.tag == ChangeTag.MODIFIED && (text.words != null || text.folder != null)
     // Each part keeps together at a large font: a line breaks only between parts.
     val parts = listOfNotNull(
-        AnnotatedString(unbreakable(changeTagLabel(resources, text.tag)), SpanStyle(color = tagColor)).takeIf { !quiet },
+        AnnotatedString(unbreakable(changeTagLabel(resources, text.tag))).takeIf { !quiet },
         counts,
         text.words?.let { AnnotatedString(unbreakable(it)) },
         text.folder?.let { AnnotatedString(resources.leftToRight(it)) },

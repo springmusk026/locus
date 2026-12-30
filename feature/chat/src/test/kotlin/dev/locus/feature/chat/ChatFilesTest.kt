@@ -53,6 +53,9 @@ class ChatFilesTest {
         assertEquals("…/brain/1f2e", shortFolder("/root/.gemini/antigravity-cli/brain/1f2e/panda.png"))
         assertNull(shortFolder("report.md"))
         assertNull(shortFolder("/workspace/report.md"))
+        assertEquals("garden-app/src/checkout", wholeFolder("/workspace/garden-app/src/checkout/payment.ts"))
+        assertEquals("/root/.gemini/brain", wholeFolder("/root/.gemini/brain/panda.png"))
+        assertNull(wholeFolder("report.md"))
     }
 
     @Test

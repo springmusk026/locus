@@ -1,5 +1,6 @@
 package dev.locus.feature.chat.agents
 
+import dev.locus.core.designsystem.ShapedIcon
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -24,7 +25,6 @@ import dev.locus.core.data.acp.AcpElicitField
 import dev.locus.core.data.acp.AcpElicitValue
 import dev.locus.core.data.acp.AcpElicitation
 import dev.locus.core.data.acp.ExternalQuestion
-import dev.locus.core.designsystem.AccentTile
 import dev.locus.core.designsystem.ActionRow
 import dev.locus.core.designsystem.Emphasis
 import dev.locus.core.designsystem.IconSize
@@ -67,8 +67,7 @@ internal fun ExternalQuestionCard(
         val form = rememberForm(question, suggested, actions.forms)
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (!largeFont()) {
-                val (accent, icon) = accentFor(AgentControlTools.ASK_USER)
-                AccentTile(accent, icon, size = IconSize.tileSmall, modifier = Modifier.padding(end = Spacing.md))
+                ShapedIcon(accentFor(AgentControlTools.ASK_USER).second, Modifier.padding(end = Spacing.md), size = IconSize.tileSmall)
             }
             val title = if (request.mode == AcpElicitation.Mode.URL) R.string.external_link_title else R.string.external_question_title
             Text(stringResource(title, agentName), Modifier.weight(1f), style = LocusType.cardTitle)

@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -96,6 +97,8 @@ internal fun FileListRow(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     nameStyle: TextStyle = LocusType.rowTitle,
+    /** Shown in [subtitle]'s place when it fits on one line (the whole folder). */
+    roomySubtitle: AnnotatedString = subtitle,
     /** At the row's end in place of the ⋮, whose menu then opens with a long press alone. */
     trailing: (@Composable () -> Unit)? = null,
     leading: (@Composable () -> Unit)? = null,
@@ -124,7 +127,7 @@ internal fun FileListRow(
         Column(Modifier.weight(1f).padding(start = if (leading == null) 0.dp else Spacing.md)) {
             // On one line, cut in the middle, so the extension (what kind of file it is) always shows.
             Text(name, style = nameStyle.directedBy(name), maxLines = lines, overflow = if (lines == 1) TextOverflow.MiddleEllipsis else TextOverflow.Ellipsis)
-            SupportingText(subtitle, style = LocusType.rowSupporting, maxLines = lines)
+            RoomyOrShort(roomySubtitle, subtitle, lines)
         }
         Box {
             when {
@@ -133,6 +136,22 @@ internal fun FileListRow(
             }
             FileMenu(menu, items, onDismiss = { menu = false })
         }
+    }
+}
+
+/** [roomy] when it fits on one line, else [short] on up to [lines]. Chosen while measuring, so a row never changes after it's drawn. */
+@Composable
+internal fun RoomyOrShort(roomy: AnnotatedString, short: AnnotatedString, lines: Int) {
+    if (roomy == short) return SupportingText(short, style = LocusType.rowSupporting, maxLines = lines)
+    Layout(
+        content = {
+            SupportingText(roomy, style = LocusType.rowSupporting, maxLines = 1)
+            SupportingText(short, style = LocusType.rowSupporting, maxLines = lines)
+        },
+    ) { (whole, cut), constraints ->
+        val fits = whole.maxIntrinsicWidth(constraints.maxHeight) <= constraints.maxWidth
+        val shown = (if (fits) whole else cut).measure(constraints)
+        layout(shown.width, shown.height) { shown.placeRelative(0, 0) }
     }
 }
 

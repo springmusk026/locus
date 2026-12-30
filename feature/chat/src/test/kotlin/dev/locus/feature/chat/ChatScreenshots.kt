@@ -269,8 +269,30 @@ class ChatScreenshots : ScreenshotTest() {
 
     /** What was drawn for the joined look: a short run whole on one screen, with follow-ups. */
     @Test
-    fun finishedShort() = snap("chat-finished-short", heightDp = 915, variants = Variant.look) {
+    fun finishedShort() = snap("chat-finished-short", heightDp = 1090, variants = Variant.look) {
         Chat(Fx.state(Fx.finishedShort, run = RunState(suggestions = listOf("Commit and push", "Explain the retry fix"))))
+    }
+
+    /** The same run with tests that still fail, ended by an error, with no file changed, and with many. */
+    @Test
+    fun finishedTestsFailed() = snap("chat-finished-tests-failed", heightDp = 1090, variants = Variant.look) {
+        Chat(Fx.state(Fx.shortRun(pass = false)))
+    }
+
+    @Test
+    fun finishedFailed() = snap("chat-finished-failed", heightDp = 1090, variants = Variant.look) {
+        Chat(Fx.state(Fx.shortRun(outcome = TaskOutcome.FAILED), run = RunState(error = "Anthropic returned HTTP 529: Overloaded")))
+    }
+
+    @Test
+    fun finishedNoFiles() = snap("chat-finished-no-files", heightDp = 1090, variants = Variant.look) {
+        Chat(Fx.state(Fx.shortRun(changed = emptyList())))
+    }
+
+    @Test
+    fun finishedManyFiles() = snap("chat-finished-many-files", heightDp = 1090, variants = Variant.look) {
+        val many = (1L..14L).map { Fx.changes[(it % 4).toInt()].copy(id = it, path = "garden-app/src/main/kotlin/com/garden/checkout/payments/Part$it.kt") }
+        Chat(Fx.state(Fx.shortRun(changed = many)))
     }
 
     /** A phone on its side: the window's 480 dp is what's left of it. */

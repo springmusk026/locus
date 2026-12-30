@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.designsystem.ShapedIcon
 import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.ui.NoteText
 import dev.locus.core.designsystem.directedBy
@@ -47,7 +48,6 @@ import dev.locus.core.data.agent.SubagentRunner
 import dev.locus.core.data.agent.SubagentView
 import dev.locus.core.designsystem.TextArea
 import dev.locus.core.designsystem.LocusCard
-import dev.locus.core.designsystem.AccentTile
 import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.CodeTextStyle
 import dev.locus.core.designsystem.Emphasis
@@ -208,8 +208,7 @@ private fun RefusedSpawn(item: ChatItem.ToolCall) {
         verticalArrangement = Arrangement.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            val (accent, icon) = accentFor(item.name)
-            AccentTile(accent, icon, size = IconSize.large)
+            ShapedIcon(accentFor(item.name).second, size = IconSize.large)
             Text(
                 localizedToolLabel(item.name, item.argumentsJson, done = item.result != null),
                 modifier = Modifier.padding(start = Spacing.sm).weight(1f),
@@ -360,8 +359,7 @@ private fun TranscriptCall(entry: Entry.Call) {
         verticalArrangement = Arrangement.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            val (accent, icon) = accentFor(entry.name)
-            AccentTile(accent, icon, size = IconSize.large)
+            ShapedIcon(accentFor(entry.name).second, size = IconSize.large)
             Text(
                 localizedToolLabel(entry.name, entry.argumentsJson, done = entry.result != null),
                 modifier = Modifier.padding(start = Spacing.sm).weight(1f),

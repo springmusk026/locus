@@ -4,13 +4,20 @@ import android.content.ComponentName
 import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -20,17 +27,20 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.text.AnnotatedString
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import dev.locus.core.data.repository.FileEdit
 import dev.locus.core.data.repository.TrackedChange
 import dev.locus.core.designsystem.LocusTheme
+import dev.locus.core.designsystem.Sizes
 import dev.locus.core.model.ReceiptApprovals
 import dev.locus.core.model.ReceiptCheck
 import dev.locus.core.model.ReceiptTokens
 import dev.locus.core.model.TaskOutcome
 import dev.locus.core.model.TaskReceipt
 import dev.locus.core.model.Verification
+import kotlin.test.assertEquals
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -39,7 +49,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import kotlin.test.assertEquals
 
 /** A run's result on screen: what TalkBack hears, what its buttons do, and the one line that moves while it goes on. */
 @RunWith(RobolectricTestRunner::class)
@@ -105,6 +114,18 @@ class RunResultUiTest {
         compose.waitForIdle()
         compose.onNodeWithText("File 2 of 3").assertExists()
         compose.onNode(hasContentDescription("More actions for f2.ts")).assertExists()
+    }
+
+    @Test
+    fun `a folder is shown whole where it fits, and shortened where it doesn't`() {
+        var width by mutableStateOf(Sizes.touchTarget * 6)
+        show { Box(Modifier.width(width)) { RoomyOrShort(AnnotatedString("garden-app/src/checkout"), AnnotatedString("…/src/checkout"), 1) } }
+        compose.onNodeWithText("garden-app/src/checkout").assertIsDisplayed()
+        compose.onNodeWithText("…/src/checkout").assertIsNotDisplayed()
+        width = Sizes.touchTarget * 2
+        compose.waitForIdle()
+        compose.onNodeWithText("garden-app/src/checkout").assertIsNotDisplayed()
+        compose.onNodeWithText("…/src/checkout").assertIsDisplayed()
     }
 
     @Test

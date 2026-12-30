@@ -116,7 +116,7 @@ private fun ExternalToolRow(item: ExternalItem.Tool, working: Boolean, live: Liv
     val hasDetails = call.input != null || texts.isNotEmpty() || diffs.isNotEmpty() || call.locations.size > 1
     ToolStepRow(
         key = item.key,
-        accent = accentFor(call.kind.toolName()),
+        icon = accentFor(call.kind.toolName()).second,
         label = call.title.ifBlank { stringResource(R.string.external_tool_untitled) },
         muted = false,
         status = toolStatus(call, working),
