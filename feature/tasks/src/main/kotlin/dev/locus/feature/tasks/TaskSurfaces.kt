@@ -41,13 +41,17 @@ import dev.locus.core.model.TriggerHealth
 @Composable
 internal fun FailedTask(row: TaskRowState, index: Int, count: Int, modifier: Modifier = Modifier) {
     val whole = index == 0 || row.open
+    val clock = row.list.clock
+    // A source that can't be reached is no failure, but the next event waits for it.
+    val offline = row.task.trigger != null && row.task.triggerHealth == TriggerHealth.OFFLINE
     TaskSurface(
-        row, Tone.Critical, failedLabel(row.task), LocusIcons.Alert.takeIf { index == 0 }, index, count, modifier = modifier, offered = offeredFor(row.task),
+        row, Tone.Critical, failedLabel(row.task, clock), LocusIcons.Alert.takeIf { index == 0 }, index, count,
+        says = if (checkFailed(row.task)) TaskSays.SOURCE else TaskSays.LAST_RUN, modifier = modifier, offered = offeredFor(row.task),
         about = {
             failureReason(row.task)?.let { Reason(it, whole = row.open) }
             if (whole) {
                 SupportingText(
-                    scheduleAndNext(LocalResources.current, row.item.scheduleLine(), row.item.nextAt, row.item.timeOfDay != null, row.list.clock()),
+                    scheduleAndNext(LocalResources.current, if (offline) row.item.statusLine(clock) else row.item.scheduleLine(), row.item.nextAt, row.item.timeOfDay != null, clock),
                     Modifier.padding(top = Spacing.xs), style = LocusType.rowSupporting,
                 )
             }
@@ -66,7 +70,7 @@ private fun offeredFor(task: ScheduledTask): Set<TaskButton> = if (checkFailed(t
 /** A task that can't notice its events until the user allows or sets up its source, on amber, with the button that does. */
 @Composable
 internal fun NeedsYouTask(row: TaskRowState, index: Int, count: Int, modifier: Modifier = Modifier) = TaskSurface(
-    row, Tone.Caution, row.item.statusLine(), row.task.trigger?.source?.icon().takeIf { index == 0 }, index, count, modifier = modifier,
+    row, Tone.Caution, row.item.statusLine(row.list.clock), row.task.trigger?.source?.icon().takeIf { index == 0 }, index, count, TaskSays.SOURCE, modifier = modifier,
     about = {
         val message = row.task.triggerMessage
         if (message != null) Reason(if (asksInSettings(row)) stringResource(R.string.tasks_trigger_calendar_denied, message) else message, whole = true)
@@ -92,6 +96,7 @@ private fun TaskSurface(
     icon: ImageVector?,
     index: Int,
     count: Int,
+    says: TaskSays,
     about: @Composable ColumnScope.() -> Unit,
     modifier: Modifier = Modifier,
     offered: Set<TaskButton> = emptySet(),
@@ -103,7 +108,7 @@ private fun TaskSurface(
     }
     row.item.retirement?.let { TaskRetirementLabel(it, Modifier.padding(top = Spacing.sm)) }
     todo()
-    AnimatedVisibility(row.open) { TaskDetails(row, Modifier.padding(top = Spacing.lg), saysProblem = false, offered = offered) }
+    AnimatedVisibility(row.open) { TaskDetails(row, Modifier.padding(top = Spacing.lg), surface = says, offered = offered) }
 }
 
 @Composable
@@ -113,8 +118,8 @@ private fun Reason(text: String, whole: Boolean) = Text(
 
 /** "Failed 20 minutes ago", "Stopped yesterday", "Check failed 5 minutes ago". */
 @Composable
-private fun failedLabel(task: ScheduledTask): String {
-    val at = failedAt(task)?.let { relativeTimeInSentence(it) }
+private fun failedLabel(task: ScheduledTask, clock: RunClock): String {
+    val at = failedAt(task)?.let { relativeTimeInSentence(it, clock.now) }
     val (with, without) = when {
         checkFailed(task) -> R.string.tasks_failed_check_at to R.string.tasks_failed_check
         task.lastOutcome == TaskRunOutcome.STOPPED -> R.string.tasks_failed_stopped_at to R.string.tasks_failed_stopped

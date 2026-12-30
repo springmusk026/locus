@@ -46,16 +46,22 @@ internal fun StateSurfacePreview() = LookSurface {
         }
         StateSurface(Tone.Critical, index = 1, count = 2) { StateHeader("Price watch", Tone.Critical, label = "Failed yesterday") }
     }
-    Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-        StateTile("Compare hotels", "Reading a page", Tone.Neutral, {}, Modifier.weight(1f).fillMaxHeight()) { WorkingMark() }
-        StateTile("Morning news", "2 hours ago", Tone.Live, {}, Modifier.weight(1f).fillMaxHeight()) { ShapedIcon(LocusIcons.Check, tone = Tone.Live, shape = IconShape.Cookie4, size = Spacing.xxl) }
-    }
+    TilePair("Reading a page", "2 hours ago")
+    TilePair("Working", "Running a command")
     StateSurface(Tone.Brand) {
         Text("New chats use", style = LocusType.label)
         Text("Claude Opus 5.5", style = LocusType.bigValue)
         MainButton("Change model", {}, Modifier.fillMaxWidth().padding(top = Spacing.xl))
     }
 }
+
+/** What runs and what just finished, side by side: the same height with one line on the left and two on the right. */
+@Composable
+private fun TilePair(running: String, finished: String) =
+    Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        StateTile("Compare hotels", running, Tone.Neutral, {}, Modifier.weight(1f).fillMaxHeight()) { WorkingMark() }
+        StateTile("Morning news", finished, Tone.Live, {}, Modifier.weight(1f).fillMaxHeight()) { ShapedIcon(LocusIcons.Check, tone = Tone.Live, shape = IconShape.Cookie4, size = Spacing.xxl) }
+    }
 
 /** Joined lists (a result with its files, rows with shaped icons, offers), the doors, the choice and the buttons. */
 @Composable

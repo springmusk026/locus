@@ -2,12 +2,26 @@ package dev.locus.core.designsystem
 
 import android.content.ComponentName
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -22,12 +36,13 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollToIndexAction
-import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -37,7 +52,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -208,5 +225,127 @@ class LookPartsTest {
     fun `a short window keeps the small title`() {
         show { LocusListScreen("Scheduled tasks", onBack = {}, largeTitle = true) { joinedItems((1..40).toList(), key = { it }) { ListRow("Task $it") } } }
         assertTrue(compose.onNode(isHeading()).getUnclippedBoundsInRoot().bottom <= backArrow().bottom)
+    }
+
+    /** Dragging [page] up reaches its [last] row: a bar that takes the drag itself would keep it out of sight. */
+    private fun assertDragReaches(last: String, page: @Composable () -> Unit) {
+        show(content = page)
+        compose.onAllNodesWithText(last).assertCountEquals(0)
+        repeat(6) { compose.onRoot().performTouchInput { swipeUp() } }
+        compose.waitForIdle()
+        compose.onNodeWithText(last).assertIsDisplayed()
+    }
+
+    @Test
+    fun `a list page with a large title and no back arrow scrolls`() = assertDragReaches("Row 40") {
+        LocusListScreen("Locus", largeTitle = true) { joinedItems((1..40).toList(), key = { it }) { ListRow("Row $it") } }
+    }
+
+    @Test
+    fun `a page of its own with a large title and no back arrow scrolls`() = assertDragReaches("Row 40") {
+        LocusScreen("Locus", largeTitle = true) { bars -> LazyColumn(contentPadding = bars) { items(40) { ListRow("Row ${it + 1}") } } }
+    }
+
+    @Test
+    fun `a list page with a large title and a back arrow scrolls`() = assertDragReaches("Row 40") {
+        LocusListScreen("Tasks", onBack = {}, largeTitle = true) { joinedItems((1..40).toList(), key = { it }) { ListRow("Row $it") } }
+    }
+
+    @Test
+    fun `a tile's text has a second line, and two tiles side by side stay the same height`() {
+        show {
+            Row(Modifier.width(328.dp).height(IntrinsicSize.Min)) {
+                StateTile("Backup", "Reading", Tone.Neutral, {}, Modifier.weight(1f).fillMaxHeight()) { WorkingMark() }
+                StateTile("Morgennachrichten", "Ejecutando un comando", Tone.Live, {}, Modifier.weight(1f).fillMaxHeight()) { WorkingMark() }
+            }
+        }
+        val text = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText("Ejecutando un comando", useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(text)
+        assertEquals(2 to false, text.single().lineCount to text.single().hasVisualOverflow)
+        assertEquals(bounds("Backup").height, bounds("Morgennachrichten").height)
+    }
+
+    /** A list of [rows], each [high], as [rememberSteadyListState] keeps it. */
+    private fun showRows(high: Dp = 100.dp, rows: () -> List<String>): () -> LazyListState {
+        lateinit var state: LazyListState
+        show {
+            val now = rows()
+            state = rememberSteadyListState(now)
+            LazyColumn(Modifier.height(400.dp), state) { items(now, key = { it }) { Text(it, Modifier.height(high)) } }
+        }
+        return { state }
+    }
+
+    private fun scrollTo(state: LazyListState, index: Int, offset: Int = 0) {
+        scenario!!.onActivity { state.requestScrollToItem(index, offset) }
+        compose.waitForIdle()
+    }
+
+    private fun shown(state: LazyListState) = state.layoutInfo.visibleItemsInfo.map { it.key to it.offset }
+
+    @Test
+    fun `at its top a list stays at its top when the first row moves down`() {
+        var rows by mutableStateOf(('a'..'z').map { "$it" })
+        val state = showRows { rows }
+        rows = rows - "a" + "a"
+        compose.waitForIdle()
+        assertEquals("b" to 0, shown(state()).first())
+        rows = listOf("new") + rows
+        compose.waitForIdle()
+        assertEquals("new" to 0, shown(state()).first())
+    }
+
+    @Test
+    fun `scrolled down, the other rows stay where they are when the first one in sight moves away`() {
+        var rows by mutableStateOf(('a'..'z').map { "$it" })
+        val state = showRows { rows }
+        scrollTo(state(), 10, 30)
+        val before = shown(state()).toMap()
+        rows = rows - "k" + "k" // Down.
+        compose.waitForIdle()
+        assertEquals(before["l"], shown(state()).toMap()["l"])
+        rows = listOf("l") + (rows - "l") // Up, out of sight.
+        compose.waitForIdle()
+        assertEquals(before["m"], shown(state()).toMap()["m"])
+        rows = rows - "a"
+        compose.waitForIdle()
+        assertEquals(before["m"], shown(state()).toMap()["m"])
+    }
+
+    @Test
+    fun `one row filling the list doesn't take its neighbour along`() {
+        var rows by mutableStateOf(('a'..'f').map { "$it" })
+        val state = showRows(high = 350.dp) { rows }
+        scrollTo(state(), 1)
+        rows = rows - "b" + "b"
+        compose.waitForIdle()
+        assertEquals(350, shown(state()).toMap()["c"])
+    }
+
+    /** What the content shows, drawn into a picture (a dp is a pixel here). */
+    private fun picture(): Bitmap {
+        lateinit var shot: Bitmap
+        scenario!!.onActivity {
+            val view = it.findViewById<android.view.View>(android.R.id.content)
+            shot = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also { b -> view.draw(Canvas(b).apply { drawColor(Color.WHITE) }) }
+        }
+        return shot
+    }
+
+    @Test
+    fun `the menu's dots are as wide as two of the set's lines`() {
+        show { Icon(LocusIcons.More, "Menu", Modifier.size(240.dp)) } // Ten times its size: a unit is ten pixels.
+        val across = picture().let { p -> (0 until 240).count { x -> Color.luminance(p.getPixel(x, 120)) < 0.5f } }
+        assertTrue(across >= 34, "$across pixels wide")
+    }
+
+    @Test
+    fun `the large title stands right under the bar`() {
+        show { LocusListScreen("Scheduled tasks", onBack = {}, largeTitle = true) { joinedItems((1..4).toList(), key = { it }) { ListRow("Task $it") } } }
+        val title = compose.onNode(isHeading()).getUnclippedBoundsInRoot()
+        val bar = backArrow().bottom + Spacing.sm
+        assertTrue(title.top - bar in 0.dp..4.dp, "the bar ends at $bar, the title starts at ${title.top}")
+        val gap = bounds("Task 1").top - title.bottom // To the row's text, which starts 12 dp inside its piece.
+        assertTrue(gap in 24.dp..32.dp, "$gap under the title")
     }
 }

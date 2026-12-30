@@ -68,7 +68,9 @@ fun LocusScreen(
     largeTitle: Boolean = false,
     content: @Composable (PaddingValues) -> Unit,
 ) {
-    val fold = if (largeTitle && topBar == null && !windowIsShort()) TopAppBarDefaults.exitUntilCollapsedScrollBehavior() else null
+    val large = largeTitle && !windowIsShort()
+    // Without a back arrow the title is the bar, so nothing folds. A fold no bar draws would take every drag from the page.
+    val fold = if (large && topBar == null && onBack != null) TopAppBarDefaults.exitUntilCollapsedScrollBehavior() else null
     Scaffold(
         // TalkBack says the screen's name as it opens, whether Nav3 or a page motion brought it in.
         modifier = modifier.then(if (fold != null) Modifier.nestedScroll(fold.nestedScrollConnection) else Modifier)
@@ -76,7 +78,7 @@ fun LocusScreen(
         containerColor = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = topBar ?: {
-            if (fold != null) LargeTopBar(title, onBack, fold, status, subtitle, actions)
+            if (large) LargeTopBar(title, onBack, fold, status, subtitle, actions)
             else LocusTopBar(title, onBack = onBack, subtitle = subtitle, status = status, actions = actions)
         },
         bottomBar = bottomBar,

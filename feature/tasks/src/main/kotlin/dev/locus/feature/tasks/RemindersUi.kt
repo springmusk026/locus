@@ -39,7 +39,7 @@ internal fun LazyListScope.remindersSection(
 ) {
     if (reminders.isEmpty()) return
     heading(R.string.tasks_reminders_title)
-    joinedItems(reminders, key = { "reminder-${it.id}" }) { r ->
+    joinedItems(reminders, key = ::reminderKey) { r ->
         ListRow(
             title = r.text,
             subtitle = reminderSubtitle(r, now, zone),
@@ -55,7 +55,7 @@ internal fun LazyListScope.remindersSection(
             },
         )
     }
-    item(key = "reminders-note") {
+    item(key = NOTE_KEY) {
         SectionNote(
             stringResource(if (exact) R.string.tasks_reminders_note else R.string.tasks_reminders_note_inexact),
             Modifier.padding(top = Spacing.sm),
@@ -63,6 +63,14 @@ internal fun LazyListScope.remindersSection(
         if (!exact) SettingsLink(SettingsDestination.Phone, Modifier.padding(start = Spacing.md))
     }
 }
+
+private fun reminderKey(r: Reminder) = "reminder-${r.id}"
+
+private const val NOTE_KEY = "reminders-note"
+
+/** The keys of [remindersSection]'s items. */
+internal fun reminderKeys(reminders: List<Reminder>): List<String> =
+    if (reminders.isEmpty()) emptyList() else listOf(headingKey(R.string.tasks_reminders_title)) + reminders.map(::reminderKey) + NOTE_KEY
 
 /**
  * "Today 17:00 · in 2 h", "Tomorrow 09:00", "Tue 10 Nov, 09:00 · snoozed"; "Shown at 17:00" once it has fired. A
