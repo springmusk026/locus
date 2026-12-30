@@ -90,7 +90,9 @@ internal fun dayRows(runs: List<Run>, expanded: Set<String>, full: Set<String>, 
 
 /** [rows] as the joined lists they make: an open run has one of its own, so its calls don't run into the next run. */
 internal fun joinedGroups(rows: List<DayRow>): List<List<DayRow>> = rows.fold(mutableListOf<MutableList<DayRow>>()) { groups, row ->
-    if (groups.isEmpty() || (row is DayRow.Head && (row.expanded || groups.last().last() !is DayRow.Head))) groups += mutableListOf(row) else groups.last() += row
+    val afterClosed = (groups.lastOrNull()?.last() as? DayRow.Head)?.expanded == false
+    val ownList = row is DayRow.Head && (row.expanded || !afterClosed)
+    if (ownList) groups += mutableListOf(row) else groups.last() += row
     groups
 }
 

@@ -83,7 +83,7 @@ private fun TrashRow(entry: TrashEntry, onRestore: () -> Unit, onPurge: () -> Un
 @Composable
 internal fun EmptyTrashAction(onEmpty: () -> Unit) {
     var asking by remember { mutableStateOf(false) }
-    TextButton(onClick = { asking = true }) { Text(stringResource(R.string.workspace_trash_empty_all), color = Locus.colors.critical) }
+    TextButton(onClick = { asking = true }) { Text(stringResource(R.string.workspace_trash_empty_all), color = Locus.colors.onCriticalContainer) }
     SheetWhen(asking) {
         ConfirmSheet(
             title = stringResource(R.string.workspace_trash_empty_all_title),

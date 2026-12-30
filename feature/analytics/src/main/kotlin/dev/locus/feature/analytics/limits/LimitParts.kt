@@ -39,7 +39,7 @@ internal fun LimitLine(label: String, value: String?, used: Float?, tone: Tone, 
     val figure = @Composable {
         when {
             value == null -> Unit
-            tone == Tone.Critical -> Text(value, style = LocusType.rowSupporting, color = Locus.colors.critical)
+            tone == Tone.Critical -> Text(value, style = LocusType.rowSupporting, color = Locus.colors.onCriticalContainer)
             tone == Tone.Caution -> Text(value, style = LocusType.rowSupporting, color = Locus.colors.onCautionContainer)
             else -> Text(value, style = LocusType.rowSupporting)
         }

@@ -92,7 +92,7 @@ private fun spendText(spend: CostEstimate, pricesOn: Boolean): String {
 private fun HitLine(hit: LimitHit, plan: Boolean, now: Long) {
     val context = LocalContext.current
     val at = dev.locus.core.designsystem.formatDateTime(hit.at, dev.locus.core.designsystem.DateSkeleton.TIME)
-    Text(stringResource(if (plan) R.string.limits_reached_at else R.string.limits_refused_at, at), style = LocusType.rowSupporting, color = Locus.colors.critical)
+    Text(stringResource(if (plan) R.string.limits_reached_at else R.string.limits_refused_at, at), style = LocusType.rowSupporting, color = Locus.colors.onCriticalContainer)
     resetLine(context, hit.resetsAt, now)?.let { SupportingText(it) }
 }
 

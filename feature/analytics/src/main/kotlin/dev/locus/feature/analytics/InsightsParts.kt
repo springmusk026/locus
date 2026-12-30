@@ -93,7 +93,7 @@ internal fun FigureRow(vararg figures: Figure, modifier: Modifier = Modifier) {
 @Composable
 private fun FigureColumn(figure: Figure, modifier: Modifier = Modifier) = Column(modifier.semantics(mergeDescendants = true) {}) {
     SupportingText(figure.label, style = LocusType.chip)
-    if (figure.tone == Tone.Critical) Text(figure.value, style = LocusType.figure, color = Locus.colors.critical) else Text(figure.value, style = LocusType.figure)
+    if (figure.tone == Tone.Critical) Text(figure.value, style = LocusType.figure, color = Locus.colors.onCriticalContainer) else Text(figure.value, style = LocusType.figure)
 }
 
 /** A chart's keys, wrapping at a large font instead of breaking a word a letter a line. */

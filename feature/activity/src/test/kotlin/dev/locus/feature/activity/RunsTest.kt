@@ -68,9 +68,11 @@ class RunsTest {
     }
 
     @Test fun `an open run is a list of its own, so its calls don't run into the next run`() {
-        val (first, second, third, fourth) = runs(call("a", 0), call("b", 60 * min), call("c", 120 * min), call("d", 180 * min))
-        fun groups(vararg open: Run) = joinedGroups(dayRows(listOf(first, second, third, fourth), open.map { it.key }.toSet(), emptySet())).map { rows -> rows.map { it.run }.distinct() }
-        assertEquals("closed runs stay one list", listOf(listOf(first, second, third, fourth)), groups())
+        val day = runs(call("a", 0), call("b", 60 * min), call("c", 120 * min), call("d", 180 * min))
+        val (first, second, third) = day
+        val fourth = day.last()
+        fun groups(vararg open: Run) = joinedGroups(dayRows(day, open.map { it.key }.toSet(), emptySet())).map { rows -> rows.map { it.run }.distinct() }
+        assertEquals("closed runs stay one list", listOf(day), groups())
         assertEquals(listOf(listOf(first), listOf(second), listOf(third, fourth)), groups(second))
         assertEquals("two open ones side by side", listOf(listOf(first, second), listOf(third), listOf(fourth)), groups(third, fourth))
         assertEquals(emptyList<List<DayRow>>(), joinedGroups(emptyList()))

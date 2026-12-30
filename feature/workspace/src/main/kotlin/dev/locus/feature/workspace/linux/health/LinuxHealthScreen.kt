@@ -372,7 +372,7 @@ private fun Verdict(checks: List<HealthCheck>, report: LinuxReport, repairing: B
 
 /** What to do about the worst check: its fix, and after a crash also the agent its line tells the person to ask. */
 @Composable
-private fun VerdictButtons(crashed: LinuxEnvironment.ServiceStatus?, fix: ButtonSpec, modifier: Modifier) {
+private fun VerdictButtons(crashed: LinuxEnvironment.ServiceStatus?, fix: ButtonSpec, modifier: Modifier = Modifier) {
     val ask = rememberFixWithAgent(FixRequest.Kind.SERVICE)
     if (crashed == null || ask == null) {
         MainButton(fix.label, fix.onClick, modifier.then(fix.modifier), enabled = fix.enabled, busy = fix.busy)
