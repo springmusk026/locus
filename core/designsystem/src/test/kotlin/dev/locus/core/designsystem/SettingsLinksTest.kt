@@ -58,14 +58,14 @@ class SettingsLinksTest {
     @Test
     fun `a link in translated text opens the page it is given`() {
         show { SettingsLinkIn(SPANISH, destination = SettingsDestination.Battery) }
-        compose.onNodeWithContentDescription("Settings, Battery & heat").performClick()
+        compose.onNodeWithContentDescription("Settings, Battery and heat").performClick()
         assertEquals(listOf(SettingsDestination.Battery), opened)
     }
 
     @Test
     fun `a link in English text still finds its page`() {
         show { SettingsLinkIn(ENGLISH) }
-        compose.onNodeWithContentDescription("Settings, Battery & heat").performClick()
+        compose.onNodeWithContentDescription("Settings, Battery and heat").performClick()
         assertEquals(listOf(SettingsDestination.Battery), opened)
     }
 
@@ -79,14 +79,14 @@ class SettingsLinksTest {
     @Test
     fun `an action for translated text opens the page it is given`() {
         show { SettingsActionFor(SPANISH, destination = SettingsDestination.Battery) }
-        compose.onNodeWithText("Open Battery & heat").performClick()
+        compose.onNodeWithText("Open Battery and heat").performClick()
         assertEquals(listOf(SettingsDestination.Battery), opened)
     }
 
     @Test
     fun `an action for English text still finds its page`() {
         show { SettingsActionFor(ENGLISH) }
-        compose.onNodeWithText("Open Battery & heat").performClick()
+        compose.onNodeWithText("Open Battery and heat").performClick()
         assertEquals(listOf(SettingsDestination.Battery), opened)
     }
 
@@ -95,14 +95,14 @@ class SettingsLinksTest {
         val note = "El coste necesita precios: activa los detalles de modelos (models.dev) en Ajustes → Modelos."
         show { TaskBudgetEditor(TaskBudget(), onChange = {}, costNote = note, costNoteDestination = SettingsDestination.Models) }
         compose.onNodeWithText(note).assertExists()
-        compose.onNodeWithContentDescription("Settings, Models").performClick()
+        compose.onNodeWithContentDescription("Settings, Models and network").performClick()
         assertEquals(listOf(SettingsDestination.Models), opened)
     }
 
     @Test
     fun `an English cost note still leads into its link`() {
         show { TaskBudgetEditor(TaskBudget(), onChange = {}, costNote = "Cost needs model prices: turn on model details (models.dev) in Settings → Models.") }
-        compose.onNodeWithContentDescription("Settings, Models").performClick()
+        compose.onNodeWithContentDescription("Settings, Models and network").performClick()
         assertEquals(listOf(SettingsDestination.Models), opened)
     }
 

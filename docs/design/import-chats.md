@@ -67,7 +67,7 @@ Built (unreleased; not yet tried on the phone or against a live model). Code: `M
 
 **Where.** Library → Memory → **Suggest memories from imported chats**, under Tidy up (and above the empty state when memory has no notes yet). The row shows only when there are imported chats. After an import, the outcome banner in Backup & restore has **Suggest memories**, which opens Library → Memory with the sheet open (only when the helper model can run; otherwise the row there says why). It never runs on its own.
 
-**Availability.** The same helper model as Tidy up (`MemoryTidyRepository.availability`): with no provider the row says "Needs a model" and links to Settings → Models; when the helper can't answer now (on-device, or a provider without its key) it says so and links to Settings → Helper model & extras. The row is disabled then.
+**Availability.** The same helper model as Tidy up (`MemoryTidyRepository.availability`): with no provider the row says "Needs a model" and links to Settings → Models; when the helper can't answer now (on-device, or a provider without its key) it says so and links to Settings → Models and network → Helper model and extras. The row is disabled then.
 
 **Choosing and the estimate.** The sheet opens on all imported chats. **Chats from** (All, ChatGPT, Claude, with counts; shown when there's more than one app) and **Last active** (Any time, Past year, Past 3 months, by the chat's last update in the other app). Under them, what Suggest will send, worked out before anything goes out: "Reads 30 of 1,284 chats, newest first", "In 2 requests to the helper model, about 21,000 tokens in all", and what's left out. Nothing is sent until Suggest.
 

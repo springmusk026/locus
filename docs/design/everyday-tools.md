@@ -127,7 +127,7 @@ Ask doesn't taint anything: the text becomes the user's own draft, which they re
 
 ### Settings switch
 
-Settings → Phone → **Text selection** → "Locus in the text-selection menu". It enables or disables `ProcessTextActivity` (`TextSelectionMenu`) with `DONT_KILL_APP`. Android keeps the state across restarts and updates, and clearing data or reinstalling turns it back on. Locus stores nothing of its own, and the page reads the state again on resume.
+Settings → Phone and automation → **Text selection** → "Locus in the text-selection menu". It enables or disables `ProcessTextActivity` (`TextSelectionMenu`) with `DONT_KILL_APP`. Android keeps the state across restarts and updates, and clearing data or reinstalling turns it back on. Locus stores nothing of its own, and the page reads the state again on resume.
 
 ### Replacing "Ask Locus"
 

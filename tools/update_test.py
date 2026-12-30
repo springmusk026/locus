@@ -80,7 +80,7 @@ def check_note_and_file(phone):
 def open_backup_page(phone):
     phone.home()
     phone.tap("^Settings$")
-    phone.tap("^Backup & restore$", 60, scroll=True)
+    phone.tap("^Backup (&|and) restore$", 60, scroll=True)  # "&" up to 0.6
     phone.wait("^Back up now$")
 
 

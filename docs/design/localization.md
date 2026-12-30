@@ -2,7 +2,7 @@
 
 Status: shipped in main 2026-11-10. Every module's own UI text is in resources and translated into es, pt (Brazilian), zh-Hans and ar; `MissingTranslation` and `ExtraTranslation` are lint errors. Not yet tried on the phone or by native speakers. What is still English is listed under [Still English](#still-english). Code: `AppLocale` and `UiText` (core/designsystem), `LanguageSettings.kt` (feature/settings), `HardcodedTextGuardTest` (core/designsystem), `tools/i18n_check.py`, `androidResources` in `app/build.gradle.kts`, `lint.xml`.
 
-Locus ships in English, Spanish, Portuguese (Brazil), Simplified Chinese and Arabic. The user picks a language for Locus alone in Settings → Language, or in App info → Language on Android 13 and later.
+Locus ships in English, Spanish, Portuguese (Brazil), Simplified Chinese and Arabic. The user picks a language for Locus alone in Settings → Appearance and language, or in App info → Language on Android 13 and later.
 
 ## Languages and folders
 

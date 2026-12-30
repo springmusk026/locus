@@ -109,7 +109,7 @@
     </plurals>
     <string name="app_automation_off_title">允许其他应用启动 Locus 任务？</string>
     <string name="app_automation_turn_on">开启</string>
-    <string name="app_automation_off_message">%1$s 请求 Locus %2$s。自动化已关闭，应用无法启动 Locus 任务。开启后即可查看此请求；你可以随时在“设置 → 自动化”中再次关闭。</string>
+    <string name="app_automation_off_message">%1$s 请求 Locus %2$s。自动化已关闭，应用无法启动 Locus 任务。开启后即可查看此请求；你可以随时在“设置 → 手机与自动化”中再次关闭。</string>
     <string name="app_automation_request_title">允许此请求？</string>
     <string name="app_automation_from">来自 %1$s</string>
     <string name="app_automation_run_once">仅运行一次</string>

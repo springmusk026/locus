@@ -153,7 +153,7 @@
     </plurals>
     <string name="app_automation_off_title">هل تريد السماح للتطبيقات الأخرى ببدء مهام Locus؟</string>
     <string name="app_automation_turn_on">تفعيل</string>
-    <string name="app_automation_off_message">طلب %1$s من Locus ما يلي: %2$s. الأتمتة متوقفة، لذلك لا يمكن للتطبيقات بدء مهام Locus. فعّلها لمراجعة هذا الطلب؛ ويمكنك إيقافها مجددًا من الإعدادات ← الأتمتة.</string>
+    <string name="app_automation_off_message">طلب %1$s من Locus ما يلي: %2$s. الأتمتة متوقفة، لذلك لا يمكن للتطبيقات بدء مهام Locus. فعّلها لمراجعة هذا الطلب؛ ويمكنك إيقافها مجددًا من الإعدادات ← الهاتف والأتمتة.</string>
     <string name="app_automation_request_title">هل تريد السماح بهذا الطلب؟</string>
     <string name="app_automation_from">من %1$s</string>
     <string name="app_automation_run_once">تشغيل مرة واحدة</string>

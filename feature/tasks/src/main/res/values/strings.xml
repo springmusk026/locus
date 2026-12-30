@@ -225,7 +225,7 @@
     <string name="tasks_reminders_cancelled">Reminder cancelled: %1$s</string>
     <string name="tasks_reminders_clear">Clear reminder: %1$s</string>
     <string name="tasks_reminders_note">A reminder is a notification from Locus; nothing runs when it shows.</string>
-    <string name="tasks_reminders_note_inexact">A reminder is a notification from Locus; nothing runs when it shows. Without exact timing (Settings → Phone) it can show up to 10 minutes late.</string>
+    <string name="tasks_reminders_note_inexact">A reminder is a notification from Locus; nothing runs when it shows. Without exact timing (Settings → Phone and automation) it can show up to 10 minutes late.</string>
     <string name="tasks_reminders_shown">Shown at %1$s</string>
     <string name="tasks_reminders_today">Today %1$s</string>
     <string name="tasks_reminders_tomorrow">Tomorrow %1$s</string>

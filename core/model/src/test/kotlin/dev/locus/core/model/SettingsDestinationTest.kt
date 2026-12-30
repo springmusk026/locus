@@ -42,6 +42,26 @@ class SettingsDestinationTest {
     }
 
     @Test
+    fun `the names from before 2026-12-30 still open their page`() {
+        opens(SettingsDestination.Extras, "Choose one in Settings → Helper model & extras.")
+        opens(SettingsDestination.Network, "Change it in Settings → Network.")
+        opens(SettingsDestination.Automation, "You can turn it off again in Settings → Automation.")
+        opens(SettingsDestination.Phone, "They can allow it in Settings → Phone.")
+    }
+
+    @Test
+    fun `a page under another is told from it`() {
+        opens(SettingsDestination.Models, "Add a key in Settings → Models and network.")
+        opens(SettingsDestination.Extras, "Choose one in Settings → Models and network → Helper model and extras for a faster one.")
+        opens(SettingsDestination.Network, "Change it in Settings → Models and network → Network.")
+        opens(SettingsDestination.Phone, "They can allow it in Settings → Phone and automation.")
+        opens(SettingsDestination.Automation, "You chose never to let Tasker start Locus tasks (Settings → Phone and automation → Automation).")
+        opens(SettingsDestination.Battery, "It waits in Settings → Battery and heat.")
+        opens(SettingsDestination.Backup, "Try again from Settings → Backup and restore.")
+        opens(SettingsDestination.SelfTest, "Run it from Settings → About and privacy → Diagnostics → Self-test.")
+    }
+
+    @Test
     fun `other apps' settings and plain mentions open nothing`() {
         opensNothing(null)
         opensNothing("")
