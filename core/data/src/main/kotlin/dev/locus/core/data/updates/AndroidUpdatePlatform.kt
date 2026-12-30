@@ -15,6 +15,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import dagger.hilt.android.AndroidEntryPoint
 import dev.locus.core.data.R
+import dev.locus.core.data.attention.look
 import java.io.File
 import java.security.MessageDigest
 import javax.inject.Inject
@@ -93,7 +94,7 @@ internal class AndroidUpdatePlatform(private val context: Context) : UpdatePlatf
         manager.notify(
             NOTIFICATION_ID,
             NotificationCompat.Builder(context, CHANNEL)
-                .setSmallIcon(R.drawable.ic_stat_agent)
+                .look(context)
                 .setContentTitle(context.getString(R.string.data_notif_update_title, version))
                 .setContentText(context.getString(R.string.data_notif_update_text))
                 .setContentIntent(open)

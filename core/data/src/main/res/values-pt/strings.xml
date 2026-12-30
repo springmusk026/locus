@@ -249,8 +249,8 @@
     <string name="data_notif_channel_questions_description">Perguntas que o agente faz enquanto trabalha, que você pode responder pela notificação.</string>
     <string name="data_notif_channel_continue">Aguardando para continuar</string>
     <string name="data_notif_channel_continue_description">Quando o Android não deixa uma tarefa continuar em segundo plano, toque para retomá-la.</string>
-    <string name="data_notif_channel_finished">Pesquisa concluída</string>
-    <string name="data_notif_channel_finished_description">Quando uma pesquisa que você iniciou termina enquanto o Locus está em segundo plano.</string>
+    <string name="data_notif_channel_finished">Trabalhos concluídos</string>
+    <string name="data_notif_channel_finished_description">Quando uma resposta, uma pesquisa ou uma instalação que você iniciou termina com o Locus em segundo plano.</string>
     <string name="data_notif_channel_tasks">Resultados de tarefas agendadas</string>
     <string name="data_notif_channel_reminders">Lembretes</string>
     <string name="data_notif_channel_reminders_description">Lembretes que você pediu ao Locus para criar</string>

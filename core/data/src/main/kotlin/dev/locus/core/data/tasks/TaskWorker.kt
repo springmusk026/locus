@@ -19,6 +19,7 @@ import dev.locus.core.data.R
 import dev.locus.core.linux.EngineText
 import dev.locus.core.data.agent.OpenChatLink
 import dev.locus.core.data.agent.WakeLockBudget
+import dev.locus.core.data.attention.look
 import dev.locus.core.data.lock.AppLock
 import dev.locus.core.data.lock.LockedNotifications
 import dev.locus.core.data.lock.LockedNotifications.privateWhenLocked
@@ -183,7 +184,7 @@ class TaskWorker @AssistedInject constructor(
         manager.notify(
             link.notificationId,
             NotificationCompat.Builder(applicationContext, CHANNEL)
-                .setSmallIcon(R.drawable.ic_stat_agent)
+                .look(applicationContext, lookOf(title))
                 .setContentTitle(title.asString(applicationContext.resources))
                 .setContentText(shown.lineSequence().firstOrNull { it.isNotBlank() }?.take(120))
                 .setStyle(NotificationCompat.BigTextStyle().bigText(shown))

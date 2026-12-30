@@ -7,6 +7,7 @@ import android.content.res.Resources
 import android.content.pm.ServiceInfo
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
@@ -45,6 +46,7 @@ class GgufDownloadWorker @AssistedInject constructor(
         val total = running?.total
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setColor(ContextCompat.getColor(applicationContext, R.color.ondevice_notice))
             .setContentTitle(res.getString(R.string.ondevice_download_title, name))
             .setContentText(running?.let { GgufDownloadText.progress(res, it) } ?: res.getString(R.string.ondevice_download_starting))
             .setProgress(100, if (running != null && total != null && total > 0) (running.bytes * 100 / total).toInt() else 0, total == null)

@@ -19,6 +19,7 @@ import dev.locus.core.model.TriggerDecision
 import dev.locus.core.model.TriggerSource
 import dev.locus.core.agent.EventNote
 import dev.locus.core.agent.SecretScrubber
+import dev.locus.core.data.attention.NoticeLook
 import dev.locus.core.datastore.SecretStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -614,4 +615,11 @@ internal fun titleText(task: String, outcome: TaskRunOutcome): EngineText = when
     TaskRunOutcome.DONE -> EngineText.Plain(task)
     TaskRunOutcome.FAILED -> EngineText.Res(R.string.data_notif_task_failed, task)
     TaskRunOutcome.STOPPED -> EngineText.Res(R.string.data_notif_task_stopped, task)
+}
+
+/** The colour that goes with a [titleText]: a run the user stopped neither failed nor is done. */
+internal fun lookOf(title: EngineText): NoticeLook = when ((title as? EngineText.Res)?.id) {
+    R.string.data_notif_task_failed -> NoticeLook.FAILED
+    R.string.data_notif_task_stopped -> NoticeLook.LOCUS
+    else -> NoticeLook.DONE
 }

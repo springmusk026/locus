@@ -3,6 +3,7 @@ package dev.locus.core.data.lock
 import android.content.Context
 import androidx.core.app.NotificationCompat
 import dev.locus.core.data.R
+import dev.locus.core.data.attention.look
 import dev.locus.core.model.AppLockSettings
 
 /**
@@ -44,7 +45,7 @@ object LockedNotifications {
     fun NotificationCompat.Builder.privateWhenLocked(context: Context, lock: AppLockSettings, channel: String): NotificationCompat.Builder {
         if (!lock.enabled) return this
         val public = NotificationCompat.Builder(context, channel)
-            .setSmallIcon(R.drawable.ic_stat_agent)
+            .look(context)
             .setContentTitle(context.getString(R.string.data_lock_public_title))
             .setContentText(context.getString(R.string.data_lock_public_text))
             .build()

@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.pm.ServiceInfo
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
@@ -91,6 +92,7 @@ class LinuxSetupWorker @AssistedInject constructor(
         val cancel = WorkManager.getInstance(applicationContext).createCancelPendingIntent(id)
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setColor(ContextCompat.getColor(applicationContext, R.color.data_notice_locus))
             .setContentTitle(resources.getString(R.string.data_linux_notification_title))
             .setContentText(step)
             .setProgress(100, ((fraction ?: 0f) * 100).toInt(), fraction == null)

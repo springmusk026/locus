@@ -1,6 +1,5 @@
 package dev.locus.core.data.attention
 
-import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
@@ -139,7 +138,7 @@ class AttentionNotifier @Inject constructor(
             if (brief) builder.setTimeoutAfter(BRIEF_MILLIS)
             if (item.key in unlockAsked) builder.setSubText(context.getString(R.string.data_notif_open_to_answer))
             val notification = builder
-                .setSmallIcon(R.drawable.ic_stat_agent)
+                .look(context, NoticeLook.WAITING)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setOnlyAlertOnce(true)
                 .setSilent(!alert)
@@ -168,7 +167,7 @@ class AttentionNotifier @Inject constructor(
             manager.notify(
                 TAG, SUMMARY_ID,
                 NotificationCompat.Builder(context, APPROVAL_CHANNEL)
-                    .setSmallIcon(R.drawable.ic_stat_agent)
+                    .look(context, NoticeLook.WAITING)
                     .setContentTitle(title)
                     .setStyle(style.setSummaryText(title))
                     .setGroup(GROUP)
