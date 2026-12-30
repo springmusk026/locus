@@ -27,7 +27,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import dev.locus.core.designsystem.ActionRow
-import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.ChipFlow
 import dev.locus.core.designsystem.ChipVariant
 import dev.locus.core.designsystem.DateSheet
@@ -44,6 +43,7 @@ import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.formatDateTime
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.model.Recurrence
 import dev.locus.core.model.Reminder
 import dev.locus.core.model.ReminderRepeat
@@ -336,15 +336,17 @@ private fun EndFields(draft: RepeatDraft, zone: ZoneId, onPickDate: () -> Unit, 
                 NumberLine(stringResource(R.string.tasks_reminder_after), draft.count, pluralStringResource(R.plurals.tasks_reminder_unit_times, times ?: 2), countProblem) { onChange(draft.copy(count = it)) }
                 countProblem?.let { Problem(it) }
             }
-            RepeatEnd.ON_DATE -> CardGroup {
-                ListRow(
-                    stringResource(R.string.tasks_reminder_until),
-                    subtitle = draft.until?.let { formatDateTime(it.atTime(java.time.LocalTime.NOON).atZone(zone).toInstant().toEpochMilli(), DateSkeleton.FULL_DATE, locale, zone, null) }
-                        ?: stringResource(R.string.tasks_reminder_until_pick),
-                    leading = { IconTile(LocusIcons.Calendar) },
-                    trailing = { RowChevron() },
-                    onClick = onPickDate,
-                )
+            RepeatEnd.ON_DATE -> JoinedList {
+                piece {
+                    ListRow(
+                        stringResource(R.string.tasks_reminder_until),
+                        subtitle = draft.until?.let { formatDateTime(it.atTime(java.time.LocalTime.NOON).atZone(zone).toInstant().toEpochMilli(), DateSkeleton.FULL_DATE, locale, zone, null) }
+                            ?: stringResource(R.string.tasks_reminder_until_pick),
+                        leading = { IconTile(LocusIcons.Calendar) },
+                        trailing = { RowChevron() },
+                        onClick = onPickDate,
+                    )
+                }
             }
         }
     }

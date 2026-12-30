@@ -7,10 +7,8 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.pluralStringResource
-import dev.locus.core.designsystem.SecretContent
 import dev.locus.core.designsystem.PasswordField
 import dev.locus.core.designsystem.IconSize
 import androidx.compose.foundation.layout.Row
@@ -34,13 +32,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import dev.locus.core.data.automation.AutomationContract
 import dev.locus.core.designsystem.Banner
-import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.ChipFlow
 import dev.locus.core.designsystem.ChipVariant
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.InlineSpinner
-import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusChip
@@ -60,6 +55,7 @@ import dev.locus.core.designsystem.color
 import dev.locus.core.designsystem.inlineRes
 import dev.locus.core.designsystem.labelRes
 import dev.locus.core.designsystem.relativeTimeInSentence
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.model.QuietHours
 import dev.locus.core.model.ScheduledTask
 import dev.locus.core.model.SettingsDestination
@@ -299,13 +295,15 @@ internal fun TriggerFields(
         set(trigger.copy(minGapMinutes = TaskTrigger.GAPS[it]))
     }
     SupportingText(stringResource(R.string.tasks_trigger_gap_help))
-    CardGroup {
-        SwitchRow(
-            stringResource(R.string.tasks_trigger_quiet_title),
-            draft.quietOn,
-            { onChange(draft.copy(quietOn = it)) },
-            subtitle = stringResource(R.string.tasks_trigger_quiet_subtitle),
-        )
+    JoinedList {
+        piece {
+            SwitchRow(
+                stringResource(R.string.tasks_trigger_quiet_title),
+                draft.quietOn,
+                { onChange(draft.copy(quietOn = it)) },
+                subtitle = stringResource(R.string.tasks_trigger_quiet_subtitle),
+            )
+        }
     }
     if (draft.quietOn) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
@@ -385,19 +383,20 @@ internal fun HistorySheet(task: ScheduledTask, events: List<TriggerEventRecord>?
             events.isEmpty() -> SupportingText(
                 stringResource(if (task.trigger?.source == TriggerSource.APP) R.string.tasks_history_empty_app else R.string.tasks_history_empty),
             )
-            else -> CardGroup {
-                events.forEachIndexed { i, event ->
-                    if (i > 0) GroupDivider(inset = Insets.iconRow)
-                    val line = eventLine(event).first
-                    val chat = event.conversationId
-                    ListRow(
-                        title = historyTitle(LocalResources.current, event),
-                        onClick = chat?.let { { onOpenChat(it) } },
-                        leading = { EventGlyph(event) },
-                        titleMaxLines = 2,
-                        subtitleMaxLines = 6,
-                        subtitle = listOfNotNull(stringResource(R.string.tasks_history_event_when, line, relativeTimeInSentence(event.receivedAt)), event.detail?.takeIf { it.isNotBlank() && !(event.decision.ran && event.outcome == null) }).joinToString("\n"),
-                    )
+            else -> JoinedList {
+                events.forEach { event ->
+                    piece {
+                        val line = eventLine(event).first
+                        val chat = event.conversationId
+                        ListRow(
+                            title = historyTitle(LocalResources.current, event),
+                            onClick = chat?.let { { onOpenChat(it) } },
+                            leading = { EventGlyph(event) },
+                            titleMaxLines = 2,
+                            subtitleMaxLines = 6,
+                            subtitle = listOfNotNull(stringResource(R.string.tasks_history_event_when, line, relativeTimeInSentence(event.receivedAt)), event.detail?.takeIf { it.isNotBlank() && !(event.decision.ran && event.outcome == null) }).joinToString("\n"),
+                        )
+                    }
                 }
             }
         }

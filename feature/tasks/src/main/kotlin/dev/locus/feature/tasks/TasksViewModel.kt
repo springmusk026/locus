@@ -18,6 +18,7 @@ import dev.locus.core.data.outbox.DeliveryStatus
 import dev.locus.core.data.outbox.RetryResult
 import dev.locus.core.data.tasks.KeepRuns
 import dev.locus.core.data.tasks.RunNowStatus
+import dev.locus.core.data.tasks.ScheduleState
 import dev.locus.core.data.tasks.TaskRepository
 import dev.locus.core.data.tasks.upcomingRuns
 import dev.locus.core.data.tasks.triggers.CalendarReader
@@ -76,11 +77,18 @@ data class TaskItem(
     val delivery: DeliveryStatus? = null,
     /** The model its runs inherit when that model is retiring or switched off on its provider; null otherwise. */
     val retirement: TaskRetirement? = null,
+    /** When its schedule runs it next, at the earliest ([dev.locus.core.data.tasks.ScheduleState]); null for an event task, one that's off, and until WorkManager has said. */
+    val nextAt: Long? = null,
+    /** Its schedule's own run is going. */
+    val scheduleRunning: Boolean = false,
 ) {
-    val running: Boolean get() = run?.active == true
+    val running: Boolean get() = run?.active == true || scheduleRunning
 
     /** Whatever run is under way, Run now first. */
-    val active: RunNowStatus? get() = run?.takeIf { it.active } ?: eventRun?.takeIf { it.active }
+    val active: RunNowStatus? get() = run?.takeIf { it.active } ?: eventRun?.takeIf { it.active } ?: RunNowStatus.RUNNING.takeIf { scheduleRunning }
+
+    /** Whether the run under way is one an event started. */
+    val forEvent: Boolean get() = run?.active != true && eventRun?.active == true
 }
 
 sealed interface TasksUiState {
@@ -616,6 +624,9 @@ class TasksViewModel @Inject constructor(
     private fun runChat(end: dev.locus.core.data.tasks.RunNowState, task: ScheduledTask, since: Long): String? =
         end.report?.conversationId ?: task.lastConversationId?.takeIf { !end.enqueueFailed && (task.lastRunAt ?: 0) >= since }
 
+    /** Where [task]'s schedule stands. An event task's works are checks of its source, not runs, and one that's off has none. */
+    private fun scheduleOf(task: ScheduledTask): Flow<ScheduleState?> = if (task.enabled && !task.eventTriggered) repository.scheduleState(task.id) else flowOf(null)
+
     private fun withRunStatus(tasks: List<TaskItem>): Flow<TasksUiState> =
         if (tasks.isEmpty()) {
             flowOf(TasksUiState.Ready(emptyList()))
@@ -625,7 +636,9 @@ class TasksViewModel @Inject constructor(
                     tasks.map { item ->
                         val task = item.task
                         val eventRuns = if (task.eventTriggered) repository.eventRuns(task.id) else flowOf(null)
-                        combine(repository.runNowStatus(task.id), eventRuns) { run, event -> item.copy(run = run?.takeIf(RunNowStatus::active), eventRun = event) }
+                        combine(repository.runNowStatus(task.id), eventRuns, scheduleOf(task)) { run, event, schedule ->
+                            item.copy(run = run?.takeIf(RunNowStatus::active), eventRun = event, nextAt = schedule?.nextAt, scheduleRunning = schedule?.running == true)
+                        }
                     },
                 ) { it.toList() },
                 // A problem reading the outbox leaves the list as it is, without delivery states.

@@ -240,6 +240,7 @@ The joined look, chosen by the owner from pictures, 2026-12-30. Screens move to 
 - **From 150% font** the header's icon goes, buttons stack with the main one first, a `ChoiceRow` becomes one row that opens and the doors become a list. The parts do this themselves. The page title keeps the bar's size there, and a window under 480dp tall keeps the small bar.
 - **Material's shapes are experimental**, so only `ShapedIcon.kt` opts in to them (`DesignGuardTest`).
 - Draw a screen in this look with `Variant.look`: the usual five and blue on pure black.
+- **A module that has moved stays moved.** `DesignGuardTest`'s `old-look` rule finds a `CardGroup`, `GroupDivider`, `Segmented` or `ShelfCard` in the modules it lists. Moved so far: feature/tasks ([the task list](scheduled-runs.md#the-list)).
 
 ## Components
 
@@ -361,7 +362,7 @@ While the agent works, the line that says what it's doing moves, left to right: 
 | The thinking block's header once some of it shows, with the same time | `WorkingMark` + `ShimmerText` |
 | A side question being answered, a helper's transcript while it runs | `WorkingMark` + `ShimmerText` |
 | A running tool call, a step group still running, a helper or a helper's call running, a verification check running, the checklist's current step and its in-progress item, the remote chip while it syncs or runs | `WorkingMark(compact = true)` |
-| Home's status ("2 working"), a chat row's "Working", the featured card, a project card's working status, a running proposal in Needs you, Tasks' "1 running" | `WorkingStatusLine` |
+| Home's status ("2 working"), a chat row's "Working", the featured card, a project card's working status, a running proposal in Needs you | `WorkingStatusLine` |
 | The composer's Terminal and Browser buttons while a tool uses them | `StatusDot(Tone.Live)` kept: a corner badge on a 36 dp button, too small for a track |
 | Connected/ready/on chips and lines (a connected folder, a service running in Linux, Telegram remote on, a key connected) | `StatusDot`/`LocusChip(dot = true)` kept: something up, not work |
 | Onboarding and Linux setup jobs (installing, checking, signing in) | `StatusLine(Tone.Live)` kept: the app's own setup, not the agent working |

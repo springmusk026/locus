@@ -404,8 +404,8 @@ class ScheduledRun @Inject constructor(
                     if (reason == WorkInfo.STOP_REASON_CANCELLED_BY_APP || turnedOffSince(taskId, task)) releaseCancelled()
                 } else if (reason == WorkInfo.STOP_REASON_CANCELLED_BY_APP || turnedOffSince(taskId, task)) {
                     // Turned off or deleted: nothing will retry this work, so the marker and the record go too.
-                    tasks.recordRun(taskId, chatId, "Stopped: the task was turned off.", TaskRunOutcome.STOPPED)
-                    eventId?.let { tasks.recordEventRun(it, chatId, TaskRunOutcome.STOPPED, "Stopped: the task was turned off.") }
+                    tasks.recordRun(taskId, chatId, TURNED_OFF_SUMMARY, TaskRunOutcome.STOPPED)
+                    eventId?.let { tasks.recordEventRun(it, chatId, TaskRunOutcome.STOPPED, TURNED_OFF_SUMMARY) }
                     releaseCancelled()
                 } else {
                     // An event's run isn't run again (its retry finds the prompt sent): no "next time" for it.
@@ -521,6 +521,9 @@ class ScheduledRun @Inject constructor(
 
         /** What a run the user took over records and, if they left Locus, notifies. */
         const val TAKEN_OVER_SUMMARY = "Stopped: you took over in the chat, so the run stopped after its last step. It runs again at its next time."
+
+        /** A run going when the user turned its task off. */
+        const val TURNED_OFF_SUMMARY = "Stopped: the task was turned off."
 
         /** A run Locus was closed in the middle of (the process died), recorded when its work next starts. */
         const val INTERRUPTED_SUMMARY = "Stopped: Locus was closed before the run finished. It runs again at its next time; the chat has what it found so far."

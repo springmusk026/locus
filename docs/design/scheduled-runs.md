@@ -106,7 +106,7 @@ the work again, and that retry finds the prompt sent and the run recorded (`RunR
 cancellation and the next call landed in the stop handler, which recorded a finished run as "Stopped by Android".
 However it ends, the chat's run state stops saying it's a scheduled run's (`RunState.scheduled`), so the
 widget, waiting chats and the chat itself treat it as the user's chat again (#341).
-Tasks shows "Last run failed" or "Last run stopped" in red on the task's row and over its last result.
+Tasks puts the task on its red surface with "Failed 20 minutes ago" or "Stopped …" and the reason ([The list](#the-list)).
 
 **Reach-me channels.** The result goes to them through `TaskRepository.deliver`: every channel at once, as before, and a channel that fails gets it again later from the outbox, with backoff, a digest when results bunch up and the task's quiet hours honoured; Tasks shows "Not delivered · Retry" meanwhile ([reach-me-channels.md, "Outbox"](reach-me-channels.md#outbox)).
 
@@ -119,7 +119,8 @@ Tasks shows "Last run failed" or "Last run stopped" in red on the task's row and
   (request code from the task id, `FLAG_IMMUTABLE | FLAG_UPDATE_CURRENT`): a newer run replaces the
   older notification and points it at the newer chat, and two tasks never share an intent
   (`TaskResultLink`).
-- **Tasks opens it too.** The task keeps `lastConversationId`; an opened row has "Open last run".
+- **Tasks opens it too.** The task keeps `lastConversationId`; an opened row has "Open last run", and a failed task has
+  "Open the run" without opening it.
 - **Run now shows where it is.** The row says "Queued" (Run now waits for a network connection) or
   "Running now" from the unique run-now work's state. When a Run now started from the screen ends, a
   message says it ran (with Open chat), didn't run because another run was going (the worker returns
@@ -343,6 +344,37 @@ Two ways to start a task from a conversation. Both only fill in the task sheet; 
 - **Edge cases.** A chat deleted before the user saves still gets its task (the save is the user's own) and the mark is harmless; a failed mark write is swallowed after the task exists. A locked chat's card and menu exist only inside the unlocked chat, and the link is taken and cleared when Tasks opens, so nothing from a locked chat is left to read later. A temporary chat works the same. Chats from a project, or from a scheduled run's chat, keep working the same way: the card is the transcript's.
 - **Never automatic.** The model can't save, enable or run a task, change the schedule of one, or see the marks. Scheduled runs it proposes still run read-only, as any task does ([proposals](needs-you.md)).
 
+## The list
+
+The joined look ([Look C parts](design-system.md#look-c-parts)), chosen by the owner from pictures, 2026-12-30. Before, all tasks
+were rows of one card in the order they were made, with New task and the two digests as its last rows. Now
+`TaskGroups` puts each task in exactly one place, in this order:
+
+1. **Needs you**, amber: on, but its source can't be read (`NO_PERMISSION`, `NOT_SET_UP`), with the button that allows
+   the calendar or a link to the page it's set up on.
+2. **Failed**, red, the latest first: on, and its last run failed or stopped, or its source check failed. It says when,
+   why, and the schedule with the next run. **Open the run** and **Run again** are both there; Run again is the main one only
+   when a new try can help (`newTryCanHelp`: not for a missing key, billing, a model that is gone or a request the
+   provider refused). A failed check offers History and Check again. Several are one surface. A run the user ended (took over,
+   or turned the task off) isn't a failure, and a paused task never is.
+3. **Running now** (Waiting to run while all are queued): Run now, an event's run, or the schedule's own run.
+4. **Reminders** ([phone integrations](phone-integrations.md)).
+5. **Coming up**, the soonest first, each with its next run and the first words of what it last found.
+6. **Waiting for an event**, with its source and how that is. One that's offline stays here: it recovers by itself.
+7. **Paused** (All paused).
+8. **Ideas**: the morning and news digests.
+
+Then "3 of 4 on" and what all tasks have in common (read-only, a network, battery and heat, with the link to its settings).
+New task is a button under the list, always in reach; in a window under 480dp tall it is the list's last button. With no tasks
+and no reminders, one surface says what a task is and has the button, over the ideas.
+
+- **Next run.** `TaskWork.scheduleState` reads WorkManager's `WorkInfo.nextScheduleTimeMillis`, the earliest time it may start the work
+  ([WorkInfo.kt](https://raw.githubusercontent.com/androidx/androidx/androidx-main/work/work-runtime/src/main/java/androidx/work/WorkInfo.kt), read 2026-12-30; WorkManager 2.12.0). Android may start it later, so
+  the words say "about" ("Tomorrow at about 7:00", "In about 5 hours"), and one already past says "Due, starts when Android
+  allows it". It isn't worked out from the last run: a Run now moves that but not the schedule.
+- **A row opens in place** as before, with the prompt, conditions, the whole last result, delivery and every action; TalkBack has the actions
+  without opening it. The schedule and "ran 2 hours ago", which were the row's line, lead the opened part.
+
 ## Duplicate
 
 A task's Duplicate (its opened row, and TalkBack's Actions) opens a new task's sheet filled in from it, named "X (copy)"
@@ -386,7 +418,7 @@ Each task has a notify mode (`scheduled_tasks.notifyMode`, a `TaskNotify` name, 
 
 **The decision.** `shouldNotify(mode, outcome, noNews, proposed)` (pure, `NoNews.kt`): anything but a finished run (a failure, a stop, the time limit, a takeover or an interrupted run) always notifies, and so does a run that proposed something in its chat since it started (`ProposalRepository.proposedIn`; if that can't be read it counts as proposed). Otherwise Always notifies, news notifies unless the run said no news, and problems never. The reach-me channels (ntfy, Telegram, Gotify, a webhook) follow the same decision: a quiet run sends neither.
 
-**What a quiet run leaves.** `scheduled_tasks.lastNoNews` is set, and Tasks words the row "no news" in its status line and heads the summary "No news". A run that proposed something is never recorded as no news, whatever it wrote: `ScheduledRun` reads `proposed` before `recordRun` and passes `noNews = reply.noNews && !proposed`. `setLastRun` marks a no-news run's result seen (`lastSeenRunAt`), so it isn't unread in Needs you. A no-news run never replaces an earlier unread result: while the task's result is unread (`lastRunAt` set and `lastSeenRunAt` null or older), the update is skipped, so the unread news stays the task's last result (conversation, summary, time) until it is read. The quiet run's chat is still in the chat list as a run chat. A "Only proposals and failures" run's result is unread as usual.
+**What a quiet run leaves.** `scheduled_tasks.lastNoNews` is set, and Tasks says "No news" as what the task last found, with when in the opened row, and heads the summary "No news". A run that proposed something is never recorded as no news, whatever it wrote: `ScheduledRun` reads `proposed` before `recordRun` and passes `noNews = reply.noNews && !proposed`. `setLastRun` marks a no-news run's result seen (`lastSeenRunAt`), so it isn't unread in Needs you. A no-news run never replaces an earlier unread result: while the task's result is unread (`lastRunAt` set and `lastSeenRunAt` null or older), the update is skipped, so the unread news stays the task's last result (conversation, summary, time) until it is read. The quiet run's chat is still in the chat list as a run chat. A "Only proposals and failures" run's result is unread as usual.
 
 The Home card (`ConversationsViewModel.latestResult`) and the widget (`WidgetFeed.latestTaskRun`) skip tasks whose last run was no news, so a quiet hourly task doesn't push a real result out of either.
 

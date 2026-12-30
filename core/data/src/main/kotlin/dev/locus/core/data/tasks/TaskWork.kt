@@ -99,6 +99,9 @@ interface TaskWork : ScheduleUpkeep {
     /** [taskId]'s latest run-now work as it changes, with its report once it ended; null when there is none. */
     fun runNowState(taskId: String): Flow<RunNowState?>
 
+    /** Where [taskId]'s schedule stands as it changes: a run going, or when the next is due; null when nothing is scheduled. */
+    fun scheduleState(taskId: String): Flow<ScheduleState?>
+
     /**
      * Checks [taskId]'s trigger source every 15 minutes (WorkManager's shortest period), replacing any
      * earlier watch; [needsNetwork] for ntfy and mail (docs/design/event-triggers.md).
@@ -337,6 +340,9 @@ internal class WorkManagerTaskWork(
         work.getWorkInfosForUniqueWorkFlow(runNowName(taskId))
             .map { infos -> infos.lastOrNull()?.let { runNowState(it.state, it.outputData) } }
             .distinctUntilChanged()
+
+    override fun scheduleState(taskId: String): Flow<ScheduleState?> =
+        work.getWorkInfosForUniqueWorkFlow(workName(taskId)).map(::scheduleState).distinctUntilChanged()
 
     private fun workName(id: String) = taskWorkName(id)
 
