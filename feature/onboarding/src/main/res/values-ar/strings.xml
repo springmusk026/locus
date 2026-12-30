@@ -72,7 +72,6 @@
     <string name="onboarding_provider_no_model">لم يُختر أي نموذج</string>
     <string name="onboarding_provider_quick_start_note">هذا كل ما يحتاج إليه Locus. يفتح «بدء سريع» محادثة الآن، وتنتظرك تسمية الوكيل وLinux والحواسيب وعمليات التكامل في الشاشة الرئيسية. أما «الإعداد الكامل» فيمر بها الآن.</string>
     <string name="onboarding_provider_add_another">إضافة نموذج آخر</string>
-    <string name="onboarding_provider_in_use">تستخدم المحادثات الجديدة هذا النموذج</string>
     <string name="onboarding_provider_other">اختيار مزوّد آخر</string>
     <string name="onboarding_provider_change">تغيير</string>
     <string name="onboarding_provider_save">حفظ واستخدام</string>
@@ -220,7 +219,6 @@
     <string name="onboarding_connectors_title">عمليات التكامل</string>
     <string name="onboarding_connectors_body">امنح الوكيل البحث في الويب وخدمات أخرى بمفاتيحك الخاصة، أو اربط خادم MCP. كل ذلك اختياري.</string>
     <string name="onboarding_connectors_connected">تم الإعداد</string>
-    <string name="onboarding_connectors_add_key">إضافة مفتاح</string>
     <string name="onboarding_connectors_mcp_label">خادم MCP</string>
     <string name="onboarding_connectors_mcp_name">الاسم</string>
     <string name="onboarding_connectors_mcp_url">عنوان URL للخادم</string>
@@ -238,6 +236,7 @@
     <string name="onboarding_test_body">رسالة اختبار صغيرة إلى نموذجك، وأمر في Linux إذا كان مثبَّتًا.</string>
     <string name="onboarding_test_model_value">%1$s · %2$s</string>
     <string name="onboarding_test_again">إعادة الاختبار</string>
+    <string name="onboarding_test_now">اختباره الآن</string>
     <string name="onboarding_model_connected">متصل</string>
     <string name="onboarding_model_unchecked">لم يُفحص بعد</string>
     <string name="onboarding_model_waiting">ما زال التنزيل جاريًا</string>

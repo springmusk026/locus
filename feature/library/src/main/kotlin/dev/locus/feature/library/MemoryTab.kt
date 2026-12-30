@@ -60,8 +60,8 @@ private fun memoryTarget(library: Library, key: String?): MemoryTarget? {
 internal fun MemoryTab(
     library: Library,
     viewModel: LibraryViewModel,
-    modifier: Modifier,
     onOpenChat: (String) -> Unit,
+    modifier: Modifier = Modifier,
     suggestNow: Boolean = false,
     about: AboutYouViewModel = hiltViewModel(),
 ) {
@@ -96,7 +96,7 @@ internal fun MemoryTab(
     var openLesson by rememberSaveable { mutableStateOf<String?>(null) }
     val lessons = lessonsWaiting(aboutYou?.lessons.orEmpty(), onOpen = { openLesson = it })
     Column(modifier.fillMaxSize()) {
-        aboutError?.let { ActionProblem(it, onDismiss = about::dismissError) }
+        aboutError?.let { ActionProblem(it, onDismiss = about::dismissError, Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm)) }
         KindPage(Modifier.weight(1f)) {
             val hasNotes = library.memory.isNotEmpty() || library.projectMemory.isNotEmpty()
             if (hasNotes) item(key = "search") { SearchField(query, viewModel.memorySearch::search, stringResource(R.string.library_memory_search), Modifier.padding(bottom = Spacing.md)) }

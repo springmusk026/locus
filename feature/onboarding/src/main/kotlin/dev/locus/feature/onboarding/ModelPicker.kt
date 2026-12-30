@@ -2,12 +2,8 @@ package dev.locus.feature.onboarding
 
 import dev.locus.core.designsystem.RadioRow
 import dev.locus.core.designsystem.JoinedList
-import dev.locus.core.designsystem.LocusIcons
-import dev.locus.core.designsystem.StateHeader
-import dev.locus.core.designsystem.StateSurface
 import dev.locus.core.designsystem.StatusLine
 import dev.locus.core.designsystem.WrappingStatusLine
-import dev.locus.core.designsystem.asString
 import androidx.compose.foundation.selection.selectableGroup
 import dev.locus.core.ui.descriptionText
 import dev.locus.core.ui.text
@@ -38,22 +34,6 @@ import dev.locus.core.ondevice.ModelState
 import dev.locus.core.ui.displayName
 import dev.locus.core.ui.noteText
 import dev.locus.core.ui.providerName
-
-/** The model new chats use. "Connected" only when its key was checked and accepted; anything else says what is known. */
-@Composable
-internal fun SavedModel(provider: ProviderConfig, viewModel: OnboardingViewModel) {
-    val (tone, title) = when (viewModel.modelCheck) {
-        ModelCheck.Connected -> Tone.Live to R.string.onboarding_model_connected
-        ModelCheck.NotChecked -> Tone.Caution to R.string.onboarding_model_unchecked
-        ModelCheck.Rejected -> Tone.Critical to R.string.onboarding_model_failed
-        null -> Tone.Brand to R.string.onboarding_provider_in_use
-    }
-    StateSurface(tone) {
-        StateHeader(stringResource(title), tone, label = modelLine(provider), icon = if (tone == Tone.Live) LocusIcons.Check else LocusIcons.Sparkle)
-        val detail = viewModel.providerSave.run { error ?: result }?.takeIf { viewModel.modelCheck != ModelCheck.Connected }
-        if (detail != null) Text(detail.asString(), Modifier.padding(top = Spacing.md), style = LocusType.rowTitle)
-    }
-}
 
 @Composable
 internal fun SavedProvider(provider: ProviderConfig, isDefault: Boolean, onUse: () -> Unit) = RadioRow(

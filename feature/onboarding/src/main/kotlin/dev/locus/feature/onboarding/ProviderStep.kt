@@ -1,5 +1,6 @@
 package dev.locus.feature.onboarding
 
+import dev.locus.core.designsystem.WrappingStatusLine
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -11,8 +12,6 @@ import dev.locus.core.designsystem.JoinedButtons
 import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.MainButton
-import dev.locus.core.designsystem.StateHeader
-import dev.locus.core.designsystem.StateSurface
 import dev.locus.core.designsystem.asString
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.selection.selectableGroup
@@ -67,7 +66,7 @@ internal fun ColumnScope.ProviderStep(state: OnboardingUiState, viewModel: Onboa
     }
     var adding by rememberSaveable { mutableStateOf(false) }
     StepHeading(stringResource(R.string.onboarding_provider_title_saved), stringResource(R.string.onboarding_provider_quick_start_note))
-    SavedModel(provider, viewModel)
+    ModelSurface(modelOutcome(state, viewModel), state, viewModel)
     if (state.providers.size > 1) {
         StepGroup(stringResource(R.string.onboarding_provider_your_models)) {
             JoinedList(Modifier.selectableGroup()) {
@@ -88,7 +87,7 @@ private fun ColumnScope.ProviderForm(draft: ProviderDraft, state: OnboardingUiSt
     StepHeading(draft.preset.displayName(res), draft.preset.noteText(res))
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
         viewModel.providerSave.error?.let { problem ->
-            StateSurface(Tone.Critical) { StateHeader(problem.asString(), Tone.Critical) }
+            WrappingStatusLine(problem.asString(), Tone.Critical, maxLines = Int.MAX_VALUE)
         }
         if (draft.onDevice) OnDevicePicker(state, viewModel) else RemoteFields(viewModel, localNetwork)
         TextButton(onClick = { viewModel.pickPreset(null) }) { Text(stringResource(R.string.onboarding_provider_other)) }

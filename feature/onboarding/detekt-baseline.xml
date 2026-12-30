@@ -6,13 +6,13 @@
     <ID>LambdaParameterEventTrailing:AgentQuestions.kt:onChange: (String) -&gt; Unit</ID>
     <ID>LongMethod:ProviderStep.kt:@Composable private fun RemoteFields</ID>
     <ID>LongMethod:SetupSteps.kt:@Composable internal fun ColumnScope.ConnectorsStep</ID>
+    <ID>MagicNumber:ModelPicker.kt:1_000_000</ID>
+    <ID>MagicNumber:ModelPicker.kt:1e9</ID>
     <ID>MagicNumber:OnboardingViewModel.kt:OnboardingViewModel$10.0</ID>
     <ID>MagicNumber:OnboardingViewModel.kt:OnboardingViewModel$100</ID>
     <ID>MagicNumber:PersonaTemplates.kt:PersonaFiles$16</ID>
     <ID>MagicNumber:PersonaTemplates.kt:PersonaTemplates$12</ID>
     <ID>MagicNumber:PersonaTemplates.kt:PersonaTemplates$40</ID>
-    <ID>MagicNumber:ModelPicker.kt:1_000_000</ID>
-    <ID>MagicNumber:ModelPicker.kt:1e9</ID>
     <ID>MatchingDeclarationName:OnboardingGate.kt:OnboardingGateViewModel : ViewModel</ID>
     <ID>ModifierMissing:IdentityStep.kt:@Composable fun PersonaRoute</ID>
     <ID>ModifierMissing:OnboardingScreen.kt:@Composable fun OnboardingRoute</ID>
@@ -21,14 +21,44 @@
     <ID>TooGenericExceptionCaught:OnboardingViewModel.kt:OnboardingViewModel$e: Throwable</ID>
     <ID>TooManyFunctions:OnboardingViewModel.kt:OnboardingViewModel : ViewModel</ID>
     <ID>TooManyFunctions:PersonaTemplates.kt:PersonaTemplates</ID>
+    <ID>ViewModelForwarding:DoneStep.kt:ImportRow(viewModel)</ID>
+    <ID>ViewModelForwarding:DoneStep.kt:ModelRow(outcome, state, viewModel)</ID>
+    <ID>ViewModelForwarding:DoneStep.kt:ModelSurface(outcome, state, viewModel)</ID>
+    <ID>ViewModelForwarding:IdentityStep.kt:AboutYou(viewModel, more)</ID>
+    <ID>ViewModelForwarding:IdentityStep.kt:AgentQuestions(viewModel)</ID>
+    <ID>ViewModelForwarding:IdentityStep.kt:IdentityFields(state, viewModel, full = true)</ID>
     <ID>ViewModelForwarding:IdentityStep.kt:PersonaChanges(viewModel)</ID>
+    <ID>ViewModelForwarding:IdentityStep.kt:PersonaPreview(state, viewModel)</ID>
+    <ID>ViewModelForwarding:IdentityStep.kt:PersonaRules(viewModel)</ID>
+    <ID>ViewModelForwarding:LinuxStep.kt:LinuxSurface(linux, setup, viewModel)</ID>
+    <ID>ViewModelForwarding:ModelPicker.kt:DownloadState(m.id, modelState, viewModel)</ID>
+    <ID>ViewModelForwarding:OnboardingScreen.kt:Agreement(viewModel)</ID>
+    <ID>ViewModelForwarding:OnboardingScreen.kt:BottomAction(step, state, viewModel, localNetwork, onFinish)</ID>
+    <ID>ViewModelForwarding:OnboardingScreen.kt:ConnectorsStep(state, viewModel, localNetwork)</ID>
     <ID>ViewModelForwarding:OnboardingScreen.kt:DoneStep(state, viewModel, onOpenWorkspace)</ID>
     <ID>ViewModelForwarding:OnboardingScreen.kt:IdentityFields(state, viewModel)</ID>
+    <ID>ViewModelForwarding:OnboardingScreen.kt:LinuxBottom(state, viewModel)</ID>
     <ID>ViewModelForwarding:OnboardingScreen.kt:LinuxStep(state, viewModel, onOpenWorkspace)</ID>
     <ID>ViewModelForwarding:OnboardingScreen.kt:PrivacyStep(viewModel)</ID>
+    <ID>ViewModelForwarding:OnboardingScreen.kt:ProviderBottom(state, viewModel, localNetwork, onFinish)</ID>
+    <ID>ViewModelForwarding:OnboardingScreen.kt:ProviderStep(state, viewModel, localNetwork)</ID>
+    <ID>ViewModelForwarding:OnboardingScreen.kt:SshStep(state, viewModel, localNetwork)</ID>
     <ID>ViewModelForwarding:OnboardingScreen.kt:TestStep(state, viewModel)</ID>
+    <ID>ViewModelForwarding:ProviderStep.kt:AddressField(draft, viewModel, localNetwork)</ID>
     <ID>ViewModelForwarding:ProviderStep.kt:ChatGptSignInFields(viewModel)</ID>
+    <ID>ViewModelForwarding:ProviderStep.kt:KeyField(draft, viewModel)</ID>
+    <ID>ViewModelForwarding:ProviderStep.kt:ModelFields(draft, viewModel, localNetwork)</ID>
+    <ID>ViewModelForwarding:ProviderStep.kt:ModelSurface(modelOutcome(state, viewModel), state, viewModel)</ID>
     <ID>ViewModelForwarding:ProviderStep.kt:OnDevicePicker(state, viewModel)</ID>
+    <ID>ViewModelForwarding:ProviderStep.kt:PresetList(viewModel)</ID>
+    <ID>ViewModelForwarding:ProviderStep.kt:ProviderForm(draft, state, viewModel, localNetwork)</ID>
     <ID>ViewModelForwarding:ProviderStep.kt:RemoteFields(viewModel, localNetwork)</ID>
+    <ID>ViewModelForwarding:SetupSteps.kt:IntegrationSheet(integration, hasKey, viewModel, localNetwork)</ID>
+    <ID>ViewModelForwarding:SetupSteps.kt:MachineSheet(viewModel, localNetwork, onDismiss = { adding = false })</ID>
+    <ID>ViewModelForwarding:SetupSteps.kt:McpServerSheet(adding, viewModel, localNetwork, onDismiss = { adding = false })</ID>
+    <ID>ViewModelForwarding:TestStep.kt:LinuxRow(state.linux == LinuxStatus.Ready, viewModel)</ID>
+    <ID>ViewModelForwarding:TestStep.kt:ModelSurface(modelOutcome(state, viewModel), state, viewModel)</ID>
+    <ID>ViewModelForwarding:WelcomeSteps.kt:Agreement(viewModel)</ID>
+    <ID>ViewModelForwarding:WelcomeSteps.kt:ProfileSheet(viewModel, onDismiss = { choosing = false })</ID>
   </CurrentIssues>
 </SmellBaseline>

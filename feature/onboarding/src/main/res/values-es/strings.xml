@@ -72,7 +72,6 @@
     <string name="onboarding_provider_no_model">Ningún modelo elegido</string>
     <string name="onboarding_provider_quick_start_note">Es todo lo que Locus necesita. Inicio rápido abre un chat ahora; el nombre de tu agente, Linux, los equipos y las integraciones esperan en Inicio. Configuración completa los recorre ahora.</string>
     <string name="onboarding_provider_add_another">Agregar otro</string>
-    <string name="onboarding_provider_in_use">Los chats nuevos usan este modelo</string>
     <string name="onboarding_provider_other">Elegir otro proveedor</string>
     <string name="onboarding_provider_change">Cambiar</string>
     <string name="onboarding_provider_save">Guardar y usar</string>
@@ -215,7 +214,6 @@
     <string name="onboarding_connectors_title">Integraciones</string>
     <string name="onboarding_connectors_body">Dale al agente búsqueda web y otros servicios con tus propias claves, o conecta un servidor MCP. Todo opcional.</string>
     <string name="onboarding_connectors_connected">Configurado</string>
-    <string name="onboarding_connectors_add_key">Agregar clave</string>
     <string name="onboarding_connectors_mcp_label">Servidor MCP</string>
     <string name="onboarding_connectors_mcp_name">Nombre</string>
     <string name="onboarding_connectors_mcp_url">URL del servidor</string>
@@ -234,6 +232,7 @@
     <string name="onboarding_test_body">Un mensaje de prueba mínimo a tu modelo, y un comando en Linux si está instalado.</string>
     <string name="onboarding_test_model_value">%1$s · %2$s</string>
     <string name="onboarding_test_again">Probar de nuevo</string>
+    <string name="onboarding_test_now">Probar ahora</string>
     <string name="onboarding_model_connected">Conectado</string>
     <string name="onboarding_model_unchecked">Aún sin comprobar</string>
     <string name="onboarding_model_waiting">Aún se está descargando</string>

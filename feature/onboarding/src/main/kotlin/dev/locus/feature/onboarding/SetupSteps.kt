@@ -1,5 +1,6 @@
 package dev.locus.feature.onboarding
 
+import dev.locus.core.designsystem.RowChevron
 import androidx.compose.runtime.rememberUpdatedState
 import dev.locus.core.data.integrations.ReachMeChannel
 import dev.locus.core.ui.ReachMeSheet
@@ -23,7 +24,6 @@ import dev.locus.core.designsystem.UiText
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import dev.locus.core.designsystem.ProseField
 import androidx.compose.material3.Text
@@ -139,11 +139,9 @@ internal fun ConnectorsStep(state: OnboardingUiState, viewModel: OnboardingViewM
                     onClick = { keyFor = integration.id },
                     leading = { IntegrationIcon(integration.id) },
                     subtitleMaxLines = Int.MAX_VALUE,
-                    // A saved key hasn't been tried, so it's set up, not connected; without one the row is an action.
-                    trailing = {
-                        if (hasKey) StatusPill(stringResource(R.string.onboarding_connectors_connected), Tone.Live)
-                        else Text(stringResource(R.string.onboarding_connectors_add_key), style = LocusType.label, color = MaterialTheme.colorScheme.primary)
-                    },
+                    // A saved key hasn't been tried, so it's set up, not connected.
+                    meta = if (hasKey) ({ StatusPill(stringResource(R.string.onboarding_connectors_connected), Tone.Live) }) else null,
+                    trailing = { RowChevron() },
                     strong = true,
                 )
             }

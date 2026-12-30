@@ -90,10 +90,10 @@ fun LibraryRoute(
                 is LibraryUiState.Failed -> ErrorState(stringResource(R.string.library_load_failed_title), s.message.asString(), onRetry = viewModel::retryLoad)
                 is LibraryUiState.Ready -> {
                     val error by viewModel.error.collectAsStateWithLifecycle()
-                    error?.let { ActionProblem(it, onDismiss = viewModel::dismissError) }
+                    error?.let { ActionProblem(it, onDismiss = viewModel::dismissError, Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm)) }
                     Box(Modifier.weight(1f)) {
                         when (kind) {
-                            LibraryKind.MEMORY -> MemoryTab(s.library, viewModel, Modifier, onOpenChat = onOpenChat, suggestNow = suggestMemories)
+                            LibraryKind.MEMORY -> MemoryTab(s.library, viewModel, onOpenChat = onOpenChat, suggestNow = suggestMemories)
                             LibraryKind.SKILLS -> SkillsTab(s.library, viewModel, Modifier, onOpenChat = onOpenChat)
                             LibraryKind.PROMPTS -> PromptsTab()
                             LibraryKind.CONNECTORS -> ConnectorsTab(s.library, viewModel, Modifier, addingMcp, onAddingMcp = { addingMcp = it })
@@ -115,9 +115,9 @@ internal fun waitingCounts(library: Library?, toolChanges: Map<String, List<Pend
 
 /** A Library action that failed: what and why, with Try again when it can be retried. */
 @Composable
-internal fun ActionProblem(error: LibraryError, onDismiss: () -> Unit) {
+internal fun ActionProblem(error: LibraryError, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
     val message = error.message.asString()
-    ProblemSurface(error.title.asString(), message, onDismiss, Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm), onRetry = error.retry) {
+    ProblemSurface(error.title.asString(), message, onDismiss, modifier, onRetry = error.retry) {
         // "… a GitHub token in Settings → Integrations → GitHub": a button that opens it, whatever language the message is in.
         SettingsActionFor(message, error.settings ?: SettingsDestination.inText(message))
     }

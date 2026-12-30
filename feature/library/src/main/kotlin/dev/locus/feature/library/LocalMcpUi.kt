@@ -147,7 +147,7 @@ internal fun ColumnScope.LocalMcpFields(form: LocalMcpForm, linuxInstalled: Bool
     if (!linuxInstalled) {
         Notice(
             stringResource(R.string.library_localmcp_linux_missing_body, stringResource(dev.locus.core.linux.R.string.linux_install_path)),
-            Tone.Caution,
+            Tone.Neutral,
             title = stringResource(R.string.library_localmcp_linux_missing_title),
         )
     }
@@ -195,22 +195,23 @@ internal fun ColumnScope.LocalMcpFields(form: LocalMcpForm, linuxInstalled: Bool
 
 /** A local MCP server's details: how it is, what it runs, its keys, then Start, Stop, Try again and Remove. */
 @Composable
-internal fun ColumnScope.LocalServerDetails(entry: ConnectorEntry, onAddSecret: (String) -> Unit, onStart: () -> Unit, onStop: () -> Unit, onRemove: () -> Unit) {
+internal fun ColumnScope.LocalServerDetails(entry: ConnectorEntry, onAddSecret: (String) -> Unit, onStart: () -> Unit, onStop: () -> Unit, onRemove: () -> Unit, onAddAgain: () -> Unit = {}) {
     val c = entry.connector
     val local = c.local ?: return
     val health = entry.health
-    if (!entry.draft) HealthNote(health)
+    if (!entry.draft) HealthNote(health, onRetry = onStart.takeIf { entry.hasSecret })
     SupportingText(stringResource(if (entry.draft) R.string.library_localmcp_command_draft else R.string.library_localmcp_command_active))
     CodeSurface(Modifier.fillMaxWidth()) {
         Text((listOf(local.command) + local.args.map { "'$it'" }).joinToString(" "), Modifier.padding(Spacing.md), style = LocusType.code)
     }
     // A backup without keys left part of it out (docs/design/backup.md): said the way a missing key is.
-    if (LeftOutOfBackup.inCommand(local)) Notice(stringResource(R.string.library_localmcp_backup_missing), Tone.Caution)
+    if (LeftOutOfBackup.inCommand(local)) Notice(stringResource(R.string.library_localmcp_backup_missing), Tone.Caution) {
+        MainButton(stringResource(R.string.library_connectors_add_mcp), onAddAgain, Modifier.fillMaxWidth().padding(top = Spacing.sm))
+    }
     if (local.env.isNotEmpty()) JoinedList { local.env.forEach { e -> piece { VariableRow(e, missing = e.secret in entry.missingSecrets, onAddSecret) } } }
     if (entry.draft) return
     // Stopping while it starts cancels the start (or stops it as soon as a chat's start finishes).
     val stoppable = health is LocalMcpHealth.Running || health == LocalMcpHealth.Starting
-    if (health is LocalMcpHealth.Failed) MainButton(stringResource(R.string.library_action_try_again), onStart, Modifier.fillMaxWidth(), enabled = entry.hasSecret)
     SheetActions(onRemove) {
         if (health is LocalMcpHealth.Failed) McpFixButton(c, local, health)
         else TextButton(onClick = if (stoppable) onStop else onStart, enabled = stoppable || entry.hasSecret) { Text(stringResource(if (stoppable) R.string.library_localmcp_stop else R.string.library_localmcp_start)) }
@@ -254,7 +255,7 @@ private fun McpFixButton(c: Connector, local: Connector.Local, health: LocalMcpH
 
 /** How the server is; for one that didn't start, why and the end of what it printed. */
 @Composable
-private fun HealthNote(health: LocalMcpHealth?) {
+private fun HealthNote(health: LocalMcpHealth?, onRetry: (() -> Unit)?) {
     when (health) {
         is LocalMcpHealth.Running -> SupportingText(stringResource(R.string.library_localmcp_health_running))
         LocalMcpHealth.Starting -> SupportingText(stringResource(R.string.library_localmcp_health_starting))
@@ -263,6 +264,7 @@ private fun HealthNote(health: LocalMcpHealth?) {
                 SupportingText(stringResource(R.string.library_localmcp_health_stderr), modifier = Modifier.padding(top = Spacing.sm))
                 Text(health.stderrTail.takeLast(STDERR_SHOWN), style = LocusType.code)
             }
+            if (onRetry != null) MainButton(stringResource(R.string.library_action_try_again), onRetry, Modifier.fillMaxWidth().padding(top = Spacing.sm))
         }
         is LocalMcpHealth.Stopped, null -> {
             val reason = (health as? LocalMcpHealth.Stopped)?.reason

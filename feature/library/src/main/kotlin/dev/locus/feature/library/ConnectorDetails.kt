@@ -42,7 +42,7 @@ internal fun ConnectorHost(view: ConnectorsView, ui: ConnectorsTabState, onAddin
         LocusSheet(c.displayName(LocalResources.current), onDismiss = { ui.open = null }, subtitle = connectorSubtitle(c)) {
             val pending = view.toolChanges[c.id].orEmpty()
             if (pending.isNotEmpty()) ToolChangesBanner(pending, onReview = { ui.reviewingTools = c.id })
-            view.partLists[c.id]?.let { PartToolListBanner(it) }
+            view.partLists[c.id]?.let { PartToolListBanner(it, onCheckAgain = { done -> actions.checkToolsAgain(c.id, done) }) }
             c.descriptionText(LocalResources.current).takeIf { it.isNotBlank() }?.let { Text(it, style = LocusType.rowSupporting.directedBy(it)) }
             if (c.local != null) {
                 LocalServerDetails(
@@ -51,6 +51,7 @@ internal fun ConnectorHost(view: ConnectorsView, ui: ConnectorsTabState, onAddin
                     onStart = { actions.startLocalMcp(c.id) },
                     onStop = { actions.stopLocalMcp(c.id) },
                     onRemove = { ui.removing = entry },
+                    onAddAgain = { ui.open = null; onAddingMcp(McpStep.CUSTOM) },
                 )
             } else {
                 RemoteDetails(entry, ui, onAddingMcp, actions)

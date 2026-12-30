@@ -63,7 +63,7 @@ internal fun ModelSurface(outcome: ModelOutcome, state: OnboardingUiState, viewM
             stringResource(outcome.title), outcome.tone, label = provider?.let { modelLine(it) }, icon = outcome.icon,
             trailing = if (outcome == ModelOutcome.Checking) ({ InlineSpinner() }) else null,
         )
-        val said = if (outcome == ModelOutcome.Missing) stringResource(R.string.onboarding_model_missing_body) else viewModel.modelTest.run { error ?: result }?.asString() ?: viewModel.providerSave.error?.asString()
+        val said = if (outcome == ModelOutcome.Missing) stringResource(R.string.onboarding_model_missing_body) else viewModel.modelTest.run { error ?: result }?.asString() ?: viewModel.providerSave.run { error ?: result.takeIf { outcome == ModelOutcome.NotChecked } }?.asString()
         if (said != null) Text(said, Modifier.padding(top = Spacing.md), style = LocusType.rowTitle)
         ModelAction(outcome, provider, onTest = viewModel::testModel, onChange = { viewModel.changeKey(provider) })
     }
@@ -78,7 +78,7 @@ private fun ColumnScope.ModelAction(outcome: ModelOutcome, provider: ProviderCon
         ModelOutcome.Missing -> MainButton(stringResource(R.string.onboarding_provider_title), onChange, main)
         ModelOutcome.Failed -> JoinedButtons(quiet = ButtonSpec(again, onTest), main = ButtonSpec(changeLabel(provider), onChange), main)
         ModelOutcome.Connected -> TextButton(onClick = onTest, Modifier.align(Alignment.End)) { Text(again) }
-        ModelOutcome.NotChecked -> MainButton(again, onTest, main, tonal = true)
+        ModelOutcome.NotChecked -> MainButton(stringResource(R.string.onboarding_test_now), onTest, main, tonal = true)
         ModelOutcome.Checking, ModelOutcome.Waiting -> Unit
     }
 }

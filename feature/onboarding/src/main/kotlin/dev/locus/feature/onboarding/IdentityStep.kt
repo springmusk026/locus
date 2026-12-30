@@ -1,5 +1,6 @@
 package dev.locus.feature.onboarding
 
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.ui.Alignment
 import dev.locus.core.designsystem.ButtonSpec
@@ -41,7 +42,6 @@ import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.MonoCaption
-import dev.locus.core.designsystem.Segmented
 import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.StatusLine
@@ -181,7 +181,9 @@ private fun PersonaEditorSheet(initial: PersonaFiles, start: PersonaFile, onSave
         action = stringResource(R.string.onboarding_identity_editor_done),
         onAction = { onSave(files) },
     ) {
-        Segmented(PersonaFile.entries.map { stringResource(it.titleRes()) }, selected = tab, onSelect = { tab = it }, compact = true, modifier = Modifier.fillMaxWidth())
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            PersonaFile.entries.forEachIndexed { i, f -> Choice(stringResource(f.titleRes()), selected = tab == i) { tab = i } }
+        }
         val file = PersonaFile.entries[tab]
         ProseField(
             files[file],

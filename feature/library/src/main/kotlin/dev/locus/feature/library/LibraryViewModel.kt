@@ -41,7 +41,7 @@ import javax.inject.Inject
 sealed interface SignInStatus {
     /** [label] is the server's name. */
     data class Working(val label: String) : SignInStatus
-    data class Failed(val message: UiText) : SignInStatus
+    data class Failed(val message: UiText, val retry: () -> Unit) : SignInStatus
 }
 
 /** Where a skill import is: fetching, failed, waiting for the user's review, or saved as a draft. */
@@ -183,6 +183,15 @@ class LibraryViewModel @Inject constructor(private val repository: LibraryReposi
         toolsChecked = true
         viewModelScope.launch { ids.forEach { id -> runCatching { repository.checkTools(id) } } }
     }
+
+    /** Lists connector [id]'s tools once more, then [onDone]: the list itself says whether it's whole now. */
+    fun checkToolsAgain(id: String, onDone: () -> Unit) {
+        viewModelScope.launch {
+            runCatching { repository.checkTools(id) }
+            onDone()
+        }
+    }
+
     fun approveAgent(name: String) = act(UiText.Res(R.string.library_error_approve, name)) { repository.approveAgent(name) }
     fun rejectAgent(name: String) = act(UiText.Res(R.string.library_error_reject, name)) { repository.rejectAgent(name) }
     fun removeAgent(name: String) = act(UiText.Res(R.string.library_error_remove, name)) { repository.removeAgent(name) }
@@ -318,7 +327,7 @@ class LibraryViewModel @Inject constructor(private val repository: LibraryReposi
             val problem = result.exceptionOrNull()?.userText(UiText.Res(R.string.library_connectors_sign_in_failed))
             val formOpen = inForm && _setup.value.adding
             if (formOpen) _setup.value = ServiceSetup(error = problem, added = problem == null)
-            _signIn.value = problem?.takeUnless { formOpen }?.let { SignInStatus.Failed(it) }
+            _signIn.value = problem?.takeUnless { formOpen }?.let { SignInStatus.Failed(it, retry = { signingIn(label, block = block) }) }
         }
     }
 

@@ -318,6 +318,7 @@
     <string name="library_mcp_saved_key_title">Usar la clave guardada para %1$s</string>
     <string name="library_mcp_saved_key_subtitle">De Ajustes → Integraciones, en lugar de pegar una</string>
     <string name="library_mcp_saved_key_blocked">La clave guardada de %1$s solo se envía a %2$s. Vuelve a poner esa dirección o pega una clave.</string>
+    <string name="library_mcp_saved_key_address_back">Restaurar la dirección</string>
     <string name="library_mcp_local_runs_inside">Se ejecuta dentro del sistema Linux de Locus cuando un chat lo necesita.</string>
     <string name="library_mcp_local_needs">Requiere %1$s. Locus no lo instala: hazlo una vez con run_command o la terminal de Linux.</string>
     <string name="library_mcp_local_stored">Se guarda cifrada y se entrega solo al proceso de este servidor.</string>

@@ -54,7 +54,7 @@ internal fun ColumnScope.AgentQuestions(viewModel: OnboardingViewModel) {
 }
 
 @Composable
-internal fun AboutYou(viewModel: OnboardingViewModel, more: Boolean) {
+internal fun ColumnScope.AboutYou(viewModel: OnboardingViewModel, more: Boolean) {
     val a = viewModel.answers
     StepGroup(stringResource(R.string.onboarding_identity_about_label)) {
         Field(a.userName, stringResource(R.string.onboarding_identity_user_name), words = true) { v -> viewModel.editAnswers { it.copy(userName = v) } }
@@ -76,7 +76,7 @@ internal fun PersonaRules(viewModel: OnboardingViewModel) {
 }
 
 @Composable
-private fun Choice(label: String, selected: Boolean, onClick: () -> Unit) {
+internal fun Choice(label: String, selected: Boolean, onClick: () -> Unit) {
     LocusChip(label, variant = ChipVariant.Filter, selected = selected, onClick = onClick)
 }
 

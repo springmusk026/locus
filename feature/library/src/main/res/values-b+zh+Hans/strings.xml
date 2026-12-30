@@ -304,6 +304,7 @@
     <string name="library_mcp_saved_key_title">使用已保存的 %1$s 密钥</string>
     <string name="library_mcp_saved_key_subtitle">来自“设置 → 集成”，无需再粘贴</string>
     <string name="library_mcp_saved_key_blocked">已保存的 %1$s 密钥只会发送到 %2$s。请改回该地址，或粘贴一个密钥。</string>
+    <string name="library_mcp_saved_key_address_back">恢复原地址</string>
     <string name="library_mcp_local_runs_inside">在对话需要时，于 Locus 的 Linux 系统内运行。</string>
     <string name="library_mcp_local_needs">需要 %1$s。Locus 不会安装它：请用 run_command 或 Linux 终端安装一次。</string>
     <string name="library_mcp_local_stored">加密保存，仅提供给此服务器的进程。</string>

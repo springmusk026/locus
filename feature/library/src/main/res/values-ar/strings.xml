@@ -339,6 +339,7 @@
     <string name="library_mcp_saved_key_title">استخدام المفتاح المحفوظ لخدمة %1$s</string>
     <string name="library_mcp_saved_key_subtitle">من الإعدادات ← عمليات التكامل، بدلًا من لصق مفتاح</string>
     <string name="library_mcp_saved_key_blocked">لا يُرسل مفتاح %1$s المحفوظ إلا إلى %2$s. أعد ذلك العنوان، أو الصق مفتاحًا بدلًا منه.</string>
+    <string name="library_mcp_saved_key_address_back">إعادة العنوان الأصلي</string>
     <string name="library_mcp_local_runs_inside">يعمل داخل نظام Linux الخاص بتطبيق Locus عندما تحتاج إليه محادثة.</string>
     <string name="library_mcp_local_needs">يلزم %1$s. لا يثبّته Locus: ثبّته مرة واحدة باستخدام run_command أو طرفية Linux.</string>
     <string name="library_mcp_local_stored">يُخزَّن مشفّرًا ولا يُعطى إلا لعملية هذا الخادم.</string>

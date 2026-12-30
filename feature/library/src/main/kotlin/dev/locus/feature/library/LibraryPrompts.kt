@@ -65,10 +65,10 @@ class LibraryPromptsViewModel @Inject constructor(private val repository: Prompt
     val all: StateFlow<List<SavedPrompt>> = repository.all
     private val _sheet = MutableStateFlow<LibraryPromptSheet?>(null)
     val sheet: StateFlow<LibraryPromptSheet?> = _sheet.asStateFlow()
-    private val _error = MutableStateFlow<UiText?>(null)
+    private val _error = MutableStateFlow<LibraryError?>(null)
 
     /** Why the last remove or move failed, shown above the prompts until dismissed. */
-    val error: StateFlow<UiText?> = _error.asStateFlow()
+    val error: StateFlow<LibraryError?> = _error.asStateFlow()
 
     init {
         viewModelScope.launch { repository.refresh() }
@@ -124,7 +124,10 @@ class LibraryPromptsViewModel @Inject constructor(private val repository: Prompt
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _error.value = UiText.Res(R.string.library_prompts_change_failed, prompt.name)
+                _error.value = LibraryError(
+                    UiText.Res(R.string.library_error_save_change), UiText.Res(R.string.library_prompts_change_failed, prompt.name),
+                    retry = { _error.value = null; guarded(prompt, block) },
+                )
             }
         }
     }
@@ -141,7 +144,7 @@ internal fun PromptsTab(viewModel: LibraryPromptsViewModel = hiltViewModel()) {
     val error by viewModel.error.collectAsStateWithLifecycle()
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     KindPage(add = ButtonSpec(stringResource(R.string.library_prompts_new), { viewModel.open(LibraryPromptSheet.Edit(null)) })) {
-        error?.let { item(key = "error") { ProblemSurface(stringResource(R.string.library_error_save_change), it.asString(), viewModel::dismissError, Modifier.padding(bottom = Spacing.md)) } }
+        error?.let { item(key = "error") { ActionProblem(it, viewModel::dismissError, Modifier.padding(bottom = Spacing.md)) } }
         joinedItems(all, key = { it.id }) { prompt ->
             LibraryRow(prompt.name, promptPreview(prompt.text), onClick = { open = prompt.id }, leading = { KindIcon(LibraryKind.PROMPTS, stringResource(R.string.library_prompts_icon)) })
         }

@@ -331,6 +331,7 @@
     <string name="library_mcp_saved_key_title">Use the key saved for %1$s</string>
     <string name="library_mcp_saved_key_subtitle">From Settings → Integrations, instead of pasting one</string>
     <string name="library_mcp_saved_key_blocked">The saved %1$s key only goes to %2$s. Put that address back, or paste a key instead.</string>
+    <string name="library_mcp_saved_key_address_back">Put the address back</string>
     <string name="library_mcp_local_runs_inside">Runs inside Locus\'s Linux system when a chat needs it.</string>
     <string name="library_mcp_local_needs">Needs %1$s. Locus doesn\'t install it: do that once with run_command or the Linux terminal.</string>
     <string name="library_mcp_local_stored">Stored encrypted and given only to this server\'s process.</string>

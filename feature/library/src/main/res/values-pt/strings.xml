@@ -318,6 +318,7 @@
     <string name="library_mcp_saved_key_title">Usar a chave salva para %1$s</string>
     <string name="library_mcp_saved_key_subtitle">De Configurações → Integrações, em vez de colar uma</string>
     <string name="library_mcp_saved_key_blocked">A chave salva de %1$s só é enviada a %2$s. Coloque esse endereço de volta ou cole uma chave.</string>
+    <string name="library_mcp_saved_key_address_back">Restaurar o endereço</string>
     <string name="library_mcp_local_runs_inside">Roda dentro do sistema Linux do Locus quando um chat precisa dele.</string>
     <string name="library_mcp_local_needs">Requer %1$s. O Locus não o instala: faça isso uma vez com run_command ou o terminal do Linux.</string>
     <string name="library_mcp_local_stored">Fica criptografada e é entregue apenas ao processo deste servidor.</string>

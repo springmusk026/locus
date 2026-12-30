@@ -72,7 +72,6 @@
     <string name="onboarding_provider_no_model">未选择模型</string>
     <string name="onboarding_provider_quick_start_note">Locus 只需要这些。“快速开始”会立即打开聊天；智能体的名称、Linux、主机和集成会留在首页。“完整设置”则会现在逐项完成。</string>
     <string name="onboarding_provider_add_another">添加更多</string>
-    <string name="onboarding_provider_in_use">新聊天使用此模型</string>
     <string name="onboarding_provider_other">选择其他提供商</string>
     <string name="onboarding_provider_change">更改</string>
     <string name="onboarding_provider_save">保存并使用</string>
@@ -211,7 +210,6 @@
     <string name="onboarding_connectors_title">集成</string>
     <string name="onboarding_connectors_body">用你自己的密钥为智能体提供网页搜索和其他服务，或连接 MCP 服务器。全部可选。</string>
     <string name="onboarding_connectors_connected">已设置</string>
-    <string name="onboarding_connectors_add_key">添加密钥</string>
     <string name="onboarding_connectors_mcp_label">MCP 服务器</string>
     <string name="onboarding_connectors_mcp_name">名称</string>
     <string name="onboarding_connectors_mcp_url">服务器 URL</string>
@@ -230,6 +228,7 @@
     <string name="onboarding_test_body">向你的模型发送一条简短的测试消息；如果已安装 Linux，还会运行一条命令。</string>
     <string name="onboarding_test_model_value">%1$s · %2$s</string>
     <string name="onboarding_test_again">重新测试</string>
+    <string name="onboarding_test_now">立即测试</string>
     <string name="onboarding_model_connected">已连接</string>
     <string name="onboarding_model_unchecked">尚未检查</string>
     <string name="onboarding_model_waiting">仍在下载</string>

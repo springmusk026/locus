@@ -1,5 +1,9 @@
 package dev.locus.feature.library
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import dev.locus.core.designsystem.JoinedList
@@ -79,7 +83,7 @@ internal fun ToolChangesBanner(pending: List<PendingTool>, onReview: () -> Unit)
  * Gone after a complete listing (docs/design/mcp-connectors.md, "Tool lists in pages").
  */
 @Composable
-internal fun PartToolListBanner(part: McpListing.Partial) {
+internal fun PartToolListBanner(part: McpListing.Partial, onCheckAgain: (onDone: () -> Unit) -> Unit = {}) {
     val text = when (part.why) {
         McpListing.Why.TOOL_CAP -> pluralStringResource(R.plurals.library_toollist_cap, part.read, part.read)
         // Not "the first N tools": N is what 50 pages held, not a limit on tools.
@@ -93,7 +97,11 @@ internal fun PartToolListBanner(part: McpListing.Partial) {
         McpListing.Why.REPEATED_CURSOR -> stringResource(R.string.library_toollist_repeated)
         McpListing.Why.PAGE_FAILED -> stringResource(R.string.library_toollist_failed, part.error.orEmpty())
     }
-    Notice(text, if (part.why == McpListing.Why.PAGE_FAILED) Tone.Caution else Tone.Neutral, title = stringResource(R.string.library_toollist_title))
+    val failed = part.why == McpListing.Why.PAGE_FAILED
+    var checking by remember { mutableStateOf(false) }
+    Notice(text, if (failed) Tone.Caution else Tone.Neutral, title = stringResource(R.string.library_toollist_title)) {
+        if (failed) MainButton(stringResource(R.string.library_action_try_again), { checking = true; onCheckAgain { checking = false } }, Modifier.fillMaxWidth().padding(top = Spacing.sm), busy = checking)
+    }
 }
 
 /**

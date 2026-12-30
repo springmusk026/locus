@@ -72,6 +72,7 @@ internal class ConnectorActions(
     val addLocalMcpServer: (name: String, command: String, args: List<String>, env: List<Pair<String, String>>) -> Unit,
     val setSecret: (connectorId: String, name: String, value: String) -> Unit,
     val approveTools: (String) -> Unit,
+    val checkToolsAgain: (String, () -> Unit) -> Unit,
     val removeConnector: (String) -> Unit,
 )
 
@@ -95,6 +96,7 @@ internal fun LibraryViewModel.connectorActions() = ConnectorActions(
     addLocalMcpServer = ::addLocalMcpServer,
     setSecret = ::setSecret,
     approveTools = ::approveTools,
+    checkToolsAgain = ::checkToolsAgain,
     removeConnector = ::removeConnector,
 )
 
@@ -142,7 +144,7 @@ private fun SignInNote(status: SignInStatus, actions: ConnectorActions) {
         is SignInStatus.Working -> ProgressRow(
             stringResource(R.string.library_connectors_signing_in_title), stringResource(R.string.library_connectors_signing_in_body, status.label), LocusIcons.Globe, actions.cancelSignIn, modifier,
         )
-        is SignInStatus.Failed -> ProblemSurface(stringResource(R.string.library_connectors_sign_in_failed_title), status.message.asString(), actions.dismissSignIn, modifier)
+        is SignInStatus.Failed -> ProblemSurface(stringResource(R.string.library_connectors_sign_in_failed_title), status.message.asString(), actions.dismissSignIn, modifier, onRetry = status.retry)
     }
 }
 

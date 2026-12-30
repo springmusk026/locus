@@ -91,7 +91,6 @@
     <string name="onboarding_provider_no_model">No model chosen</string>
     <string name="onboarding_provider_quick_start_note">That\'s all Locus needs. Quick start opens a chat now; your agent\'s name, Linux, machines and integrations wait on Home. Full setup goes through them now.</string>
     <string name="onboarding_provider_add_another">Add another</string>
-    <string name="onboarding_provider_in_use">New chats use this model</string>
     <string name="onboarding_provider_other">Choose another provider</string>
     <string name="onboarding_provider_change">Change</string>
     <string name="onboarding_provider_save">Save and use</string>
@@ -241,7 +240,6 @@
     <string name="onboarding_connectors_title">Integrations</string>
     <string name="onboarding_connectors_body">Give the agent web search and other services with your own keys, or connect an MCP server. All optional.</string>
     <string name="onboarding_connectors_connected">Set up</string>
-    <string name="onboarding_connectors_add_key">Add key</string>
     <string name="onboarding_connectors_mcp_label">MCP server</string>
     <string name="onboarding_connectors_mcp_name">Name</string>
     <string name="onboarding_connectors_mcp_url">Server URL</string>
@@ -263,6 +261,7 @@
     <string name="onboarding_test_body">A tiny test message to your model, and a command in Linux if it\'s installed.</string>
     <string name="onboarding_test_model_value">%1$s · %2$s</string>
     <string name="onboarding_test_again">Test again</string>
+    <string name="onboarding_test_now">Test it now</string>
     <string name="onboarding_model_connected">Connected</string>
     <string name="onboarding_model_unchecked">Not checked yet</string>
     <string name="onboarding_model_waiting">Still downloading</string>

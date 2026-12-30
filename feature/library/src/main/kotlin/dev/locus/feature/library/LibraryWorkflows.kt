@@ -1,5 +1,6 @@
 package dev.locus.feature.library
 
+import dev.locus.core.designsystem.ChoiceRow
 import dev.locus.core.designsystem.ButtonSpec
 import dev.locus.core.designsystem.IconShape
 import dev.locus.core.designsystem.JoinedButtons
@@ -173,10 +174,10 @@ class LibraryWorkflowsViewModel @Inject constructor(
         }
     }
 
-    private val _error = MutableStateFlow<UiText?>(null)
+    private val _error = MutableStateFlow<LibraryError?>(null)
 
     /** Why the last remove failed, shown above the workflows until dismissed. */
-    val error: StateFlow<UiText?> = _error.asStateFlow()
+    val error: StateFlow<LibraryError?> = _error.asStateFlow()
 
     fun dismissError() { _error.value = null }
 
@@ -188,10 +189,10 @@ class LibraryWorkflowsViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _error.value = UiText.Res(
-                    R.string.library_workflows_remove_failed,
-                    saved.workflow.name,
-                    e.message?.let(UiText::Plain) ?: UiText.Res(R.string.library_workflows_something_wrong),
+                val why = e.message?.let(UiText::Plain) ?: UiText.Res(R.string.library_workflows_something_wrong)
+                _error.value = LibraryError(
+                    UiText.Res(R.string.library_workflows_something_wrong), UiText.Res(R.string.library_workflows_remove_failed, saved.workflow.name, why),
+                    retry = { _error.value = null; remove(saved) },
                 )
             }
         }
@@ -208,7 +209,7 @@ internal fun WorkflowsCard(viewModel: LibraryWorkflowsViewModel, onOpenChat: (St
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     val aProject = stringResource(R.string.library_workflows_a_project)
     if (all.isNotEmpty() || error != null) Column {
-        error?.let { ProblemSurface(stringResource(R.string.library_workflows_something_wrong), it.asString(), viewModel::dismissError, Modifier.padding(bottom = Spacing.sm)) }
+        error?.let { ActionProblem(it, viewModel::dismissError, Modifier.padding(bottom = Spacing.sm)) }
         JoinedList {
             all.forEach { saved -> piece { WorkflowRow(saved, saved.projectId?.let { names[it] ?: aProject }, onOpen = { open = saved.workflow.id }) } }
         }
@@ -340,12 +341,11 @@ internal fun ScheduleSheet(s: LibraryWorkflowSheet.Schedule, viewModel: LibraryW
         actionLabel = stringResource(R.string.library_workflows_schedule),
         extra = {
             Text(stringResource(R.string.library_workflows_how_often), style = LocusType.cardTitle)
-            dev.locus.core.designsystem.Segmented(
+            ChoiceRow(
+                stringResource(R.string.library_workflows_how_often),
                 INTERVALS.map { stringResource(it.shortRes) },
                 selected = dev.locus.core.model.ScheduleIntervals.indexOf(interval),
                 onSelect = { interval = INTERVALS[it].minutes },
-                modifier = Modifier.fillMaxWidth(),
-                compact = true,
             )
             // The research sheet says in its own words what a scheduled run can't do.
             if (research) return@RunWorkflowSheet

@@ -6,3 +6,5 @@
 ### Fixed
 - **A tool review shows everything you approve.** When a server's tools changed, or weren't reviewed after a restore, lines that stayed the same were cut and long texts could be folded. Now every description and argument is there in full, with Approve after the last one.
 - **Setup says Connected only when the key was checked.** An answer Locus couldn't read used to count as fine; now it says the model isn't checked yet. The last step no longer says "is ready" when there's no model or it failed the check, and Change key opens the form for it.
+- **A form keeps what you typed when adding fails.** Adding an MCP server or importing a skill used to close the form first and show the problem on the page. Now the form stays open with the reason in it until it worked.
+- **Problems in Library can be tried again.** A failed import, sign-in, prompt or workflow change only had Dismiss; each has Try again now, and so does a server's tool list that was only read in part.

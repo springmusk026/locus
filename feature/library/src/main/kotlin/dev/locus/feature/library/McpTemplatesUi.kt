@@ -1,5 +1,6 @@
 package dev.locus.feature.library
 
+import dev.locus.core.designsystem.MainButton
 import androidx.compose.runtime.rememberUpdatedState
 import dev.locus.core.designsystem.asString
 import androidx.compose.runtime.LaunchedEffect
@@ -227,7 +228,7 @@ private fun SavedKeyChoice(integration: Integration, template: McpTemplate, form
             Notice(
                 stringResource(R.string.library_mcp_saved_key_blocked, integration.displayName(LocalResources.current), template.host),
                 Tone.Caution,
-            )
+            ) { MainButton(stringResource(R.string.library_mcp_saved_key_address_back), { form.url = template.url }, Modifier.fillMaxWidth().padding(top = Spacing.sm)) }
         } else {
             Text(savedKeyNote(LocalResources.current, integration, template), style = LocusType.supporting)
         }
@@ -243,7 +244,7 @@ private fun ColumnScope.LocalTemplateFields(local: McpTemplate.Local, form: Temp
     if (!linuxInstalled) {
         Notice(
             stringResource(R.string.library_localmcp_linux_missing_body, stringResource(dev.locus.core.linux.R.string.linux_install_path)),
-            Tone.Caution,
+            Tone.Neutral,
             title = stringResource(R.string.library_localmcp_linux_missing_title),
         )
     }
