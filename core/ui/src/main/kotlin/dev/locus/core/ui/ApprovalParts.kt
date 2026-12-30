@@ -94,7 +94,9 @@ fun ApprovalBody(
         if (says.body.isNotBlank()) WholeText(says.body, LocusType.rowSupporting, Modifier.padding(top = Spacing.xs))
         says.command?.let { ApprovalCommand(it, Modifier.padding(top = Spacing.md)) }
         place?.sentence?.let { SupportingText(it, Modifier.padding(top = Spacing.xs), style = LocusType.rowSupporting) }
-        place?.rows?.forEach { KeyValueRow(stringResource(it.label), it.value, dense = true, valueMaxLines = Int.MAX_VALUE) }
+        place?.rows?.takeIf { it.isNotEmpty() }?.let { rows ->
+            Column(Modifier.padding(top = Spacing.xs)) { rows.forEach { KeyValueRow(stringResource(it.label), it.value, dense = true, valueMaxLines = Int.MAX_VALUE) } }
+        }
         ApprovalReasons(says.reasons + listOfNotNull(request.reviewerNote), shown = shown)
         // The reviewer couldn't help: the Settings page that would fix it ("Choose one in Settings → Helper model & extras").
         request.reviewerFix?.let { fix -> SettingsLink(fix.destination, Modifier.padding(top = Spacing.xs), hint = fix.hint) }
