@@ -175,6 +175,8 @@ class ChatStatusRegionTest {
         }
         compose.waitForIdle()
         update(state) { it.copy(run = RunState(running = true, budgetPause = pause)) }
+        // A card takes an answer once it has stood still.
+        compose.mainClock.advanceTimeBy(600)
         compose.onNodeWithText("Stop").performClick()
         compose.waitForIdle()
         assertEquals(listOf(false), answers)
