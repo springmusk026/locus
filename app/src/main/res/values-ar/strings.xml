@@ -99,6 +99,14 @@
         <item quantity="many">%1$d أمرًا بانتظارك</item>
         <item quantity="other">%1$d أمر بانتظارك</item>
     </plurals>
+    <plurals name="widget_needs_you_results">
+        <item quantity="zero">%1$d نتيجة جديدة</item>
+        <item quantity="one">نتيجة جديدة واحدة</item>
+        <item quantity="two">نتيجتان (%1$d) جديدتان</item>
+        <item quantity="few">%1$d نتائج جديدة</item>
+        <item quantity="many">%1$d نتيجة جديدة</item>
+        <item quantity="other">%1$d نتيجة جديدة</item>
+    </plurals>
     <string name="widget_needs_you_nothing">لا شيء بانتظارك</string>
     <string name="widget_needs_you_loading">جارٍ التحميل…</string>
     <string name="widget_needs_you_failed">تعذّر التحقق مما ينتظرك. انقر لفتح Locus.</string>
@@ -155,7 +163,6 @@
     <string name="app_automation_turn_on">تفعيل</string>
     <string name="app_automation_off_message">طلب %1$s من Locus ما يلي: %2$s. الأتمتة متوقفة، لذلك لا يمكن للتطبيقات بدء مهام Locus. فعّلها لمراجعة هذا الطلب؛ ويمكنك إيقافها مجددًا من الإعدادات ← الأتمتة.</string>
     <string name="app_automation_request_title">هل تريد السماح بهذا الطلب؟</string>
-    <string name="app_automation_from">من %1$s</string>
     <string name="app_automation_run_once">تشغيل مرة واحدة</string>
     <string name="app_automation_asked">طلب %1$s من Locus ما يلي: %2$s.</string>
     <string name="app_automation_note">يعمل الطلب في محادثة جديدة ويخضع لموافقاتك المعتادة. يتعامل Locus مع ما أرسله التطبيق على أنه غير موثوق، لذلك يُطلب إذنك أولًا قبل أي إجراء قد يرسل شيئًا إلى خارج الهاتف أو يغيّر شيئًا خارجه.</string>

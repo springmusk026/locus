@@ -1,10 +1,7 @@
 package dev.locus
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -17,11 +14,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.data.automation.AutomationRequest
 import dev.locus.core.data.automation.Caller
+import dev.locus.core.designsystem.ActionRow
+import dev.locus.core.designsystem.ButtonSpec
+import dev.locus.core.designsystem.JoinedButtons
+import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.R as DesignR
 import dev.locus.core.designsystem.SectionNote
+import dev.locus.core.designsystem.Spacing
+import dev.locus.core.designsystem.StateHeader
+import dev.locus.core.designsystem.StateSurface
 import dev.locus.core.designsystem.SupportingText
+import dev.locus.core.designsystem.Tone
 
 /** What the sheet shows: the request, who asked, whether automation is still off, and whether the answer leaves Locus. */
 internal data class AutomationPrompt(val request: AutomationRequest, val caller: Caller, val off: Boolean, val answerGoesOut: Boolean)
@@ -40,42 +45,36 @@ internal class AutomationAnswers(
 internal fun AutomationSheet(p: AutomationPrompt, answers: AutomationAnswers) {
     val who = p.caller.shown
     if (p.off) {
-        LocusSheet(
-            title = stringResource(R.string.app_automation_off_title),
-            onDismiss = answers.decline,
-            action = stringResource(R.string.app_automation_turn_on),
-            onAction = answers.turnOn,
-        ) {
-            Text(stringResource(R.string.app_automation_off_message, who, p.request.summary), style = LocusType.rowSupporting)
-            TextButton(onClick = answers.decline) { Text(stringResource(DesignR.string.common_not_now)) }
+        LocusSheet(title = stringResource(R.string.app_automation_off_title), onDismiss = answers.decline) {
+            Text(stringResource(R.string.app_automation_off_message, who, p.request.summary), style = LocusType.body)
+            JoinedButtons(
+                quiet = ButtonSpec(stringResource(DesignR.string.common_not_now), answers.decline),
+                main = ButtonSpec(stringResource(R.string.app_automation_turn_on), answers.turnOn),
+            )
         }
         return
     }
-    LocusSheet(
-        title = stringResource(R.string.app_automation_request_title),
-        subtitle = stringResource(R.string.app_automation_from, who),
-        onDismiss = answers.decline,
-        action = stringResource(R.string.app_automation_run_once),
-        onAction = answers.runOnce,
-    ) {
-        Text(stringResource(R.string.app_automation_asked, who, p.request.summary), style = LocusType.rowSupporting)
-        requestTexts(p.request).forEach { (name, text) -> RequestText(name, text) }
+    LocusSheet(title = stringResource(R.string.app_automation_request_title), onDismiss = answers.decline) {
+        // Another app waits for an answer: amber, as every request in Locus.
+        StateSurface(Tone.Caution) {
+            StateHeader(stringResource(R.string.app_automation_asked, who, p.request.summary), Tone.Caution, icon = LocusIcons.Plug)
+            requestTexts(p.request).forEach { (name, text) -> RequestText(name, text) }
+            JoinedButtons(
+                quiet = ButtonSpec(stringResource(R.string.app_automation_deny), answers.decline),
+                main = ButtonSpec(stringResource(R.string.app_automation_run_once), answers.runOnce),
+                modifier = Modifier.padding(top = Spacing.lg),
+            )
+        }
         SectionNote(stringResource(R.string.app_automation_note))
         if (p.answerGoesOut) SectionNote(stringResource(R.string.app_automation_answer_note))
-        Choices(named = p.caller.packageName != null, answers)
-        if (p.caller.packageName == null) SupportingText(stringResource(R.string.app_automation_unknown_caller))
-    }
-}
-
-/** Don't allow, and for an app Android named also Never and Always allow. They wrap at a large font. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun Choices(named: Boolean, answers: AutomationAnswers) {
-    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        TextButton(onClick = answers.decline) { Text(stringResource(R.string.app_automation_deny)) }
-        if (named) {
-            TextButton(onClick = answers.never) { Text(stringResource(R.string.app_automation_never), color = MaterialTheme.colorScheme.error) }
-            TextButton(onClick = answers.always) { Text(stringResource(R.string.app_automation_always)) }
+        // Only for an app Android named: these answer every later request of its.
+        if (p.caller.packageName != null) {
+            ActionRow {
+                TextButton(onClick = answers.never) { Text(stringResource(R.string.app_automation_never), color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = answers.always) { Text(stringResource(R.string.app_automation_always)) }
+            }
+        } else {
+            SupportingText(stringResource(R.string.app_automation_unknown_caller))
         }
     }
 }

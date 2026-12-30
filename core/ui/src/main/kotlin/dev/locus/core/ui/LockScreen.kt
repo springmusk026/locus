@@ -5,12 +5,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -21,16 +21,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.IconSize
-import dev.locus.core.designsystem.InlineSpinner
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusScreen
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.SecretContent
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
@@ -38,6 +36,8 @@ import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.model.DeviceAuthOutcome
 import dev.locus.core.designsystem.R as DesignR
+import dev.locus.core.designsystem.StateSurface
+import dev.locus.core.designsystem.directedBy
 
 /** What the lock screen is in front of: all of Locus, or one locked chat. */
 enum class LockScreenKind { App, Chat }
@@ -77,7 +77,7 @@ fun LockScreen(
             LocusMark(Modifier.padding(bottom = Spacing.xl))
             Text(
                 title,
-                style = LocusType.stateTitle,
+                style = LocusType.pageTitle.directedBy(title),
                 textAlign = TextAlign.Center,
                 modifier = Modifier.semantics { heading() },
             )
@@ -89,11 +89,12 @@ fun LockScreen(
             )
             val unlock = stringResource(R.string.ui_lock_unlock)
             // While the prompt is up the spinner stands in for the label; the button still says what it is.
-            Button(onClick = onUnlock, enabled = !busy, modifier = Modifier.padding(top = Spacing.xl).then(if (busy) Modifier.semantics { contentDescription = unlock } else Modifier)) {
-                if (busy) InlineSpinner() else Text(unlock)
-            }
+            MainButton(
+                stringResource(R.string.ui_lock_unlock), onUnlock,
+                Modifier.padding(top = Spacing.xxl).widthIn(max = Sizes.readable).fillMaxWidth(), busy = busy,
+            )
             lockMessage(outcome)?.let { message ->
-                Banner(stringResource(message), Tone.Caution, Modifier.padding(top = Spacing.xl).widthIn(max = Sizes.readable))
+                StateSurface(Tone.Caution, Modifier.padding(top = Spacing.lg).widthIn(max = Sizes.readable)) { Text(stringResource(message), style = LocusType.body) }
             }
         }
     }
