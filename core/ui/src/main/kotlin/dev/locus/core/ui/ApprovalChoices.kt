@@ -12,18 +12,19 @@ import dev.locus.core.agent.ApprovalRequest
 import dev.locus.core.agent.ApprovalScope
 import dev.locus.core.designsystem.InlineCode
 import dev.locus.core.designsystem.directionShown
+import dev.locus.core.designsystem.isolated
 import dev.locus.core.designsystem.leftToRight
 import dev.locus.core.model.ApprovalScopeKind
 
 /*
- * What the approval card's `Allow | ▾` offers and what it shows of a command (docs/design/remembered-approvals.md,
+ * How long the approval card may allow something and what it shows of a command (docs/design/remembered-approvals.md,
  * "Choices on the card"). Pure, so the choices are tested without drawing the card.
  */
 
 /**
- * The menu under Allow, in order: allow in this chat and always (what [ApprovalRequest.remember] offers), then the
- * site for the rest of the task ([ApprovalRequest.siteForTask]). Empty, so Allow is a plain button, when nothing may
- * be remembered or the card can't be answered any more.
+ * The wider allows beside Once, in order: allow in this chat and always (what [ApprovalRequest.remember] offers), then the
+ * site for the rest of the task ([ApprovalRequest.siteForTask]). Empty when nothing may be remembered or the
+ * card can't be answered any more.
  */
 internal fun allowChoices(request: ApprovalRequest, answerable: Boolean): List<ApprovalAnswer> {
     if (!answerable) return emptyList()
@@ -34,6 +35,39 @@ internal fun allowChoices(request: ApprovalRequest, answerable: Boolean): List<A
         }
         if (request.siteForTask != null) add(ApprovalAnswer.ALLOW_SITE_FOR_TASK)
     }
+}
+
+/** The card's choice, Once first; Once alone is none. */
+internal fun answerChoices(request: ApprovalRequest): List<ApprovalAnswer> = listOf(ApprovalAnswer.ALLOW) + allowChoices(request, answerable = true)
+
+/** A choice's name on its button. */
+@Composable
+internal fun allowName(choice: ApprovalAnswer): String = stringResource(
+    when (choice) {
+        ApprovalAnswer.ALLOW_FOR_CHAT -> R.string.ui_approval_this_chat
+        ApprovalAnswer.ALLOW_ALWAYS -> R.string.ui_approval_always
+        ApprovalAnswer.ALLOW_SITE_FOR_TASK -> R.string.ui_approval_this_task
+        else -> R.string.ui_approval_once
+    },
+)
+
+/** The line over the choice: what [chosen] allows. For Once, what the choice is about. */
+@Composable
+internal fun allowedLine(chosen: ApprovalAnswer, request: ApprovalRequest): AnnotatedString {
+    val scope = request.remember?.scope
+    return when {
+        chosen != ApprovalAnswer.ALLOW -> allowChoiceLabel(chosen, request)
+        scope != null -> scopeText(R.string.ui_approval_allow_scope, scope)
+        else -> AnnotatedString(stringResource(R.string.ui_approval_allow_scope, LocalResources.current.leftToRight(directionShown(request.siteForTask.orEmpty()))))
+    }
+}
+
+/** Where and how long "Always" counts: in the chats of the request's project, or those outside projects ([dev.locus.core.agent.ApprovalScopes.applicable]). */
+@Composable
+internal fun alwaysReach(request: ApprovalRequest): String {
+    val place = request.place ?: return stringResource(R.string.ui_approval_always_reach)
+    val project = place.project ?: return stringResource(R.string.ui_approval_always_reach_no_project)
+    return stringResource(R.string.ui_approval_always_reach_project, LocalResources.current.isolated(directionShown(project)))
 }
 
 /** [summaryWithoutCommand] with the command as the line has it: its direction characters shown, and isolated in a right-to-left language. */
@@ -59,7 +93,7 @@ internal fun summaryWithoutCommand(summary: String, command: String): String {
     return if (head.isEmpty()) rest.trimStart('\n') else head + rest
 }
 
-/** A menu item's words: "Allow `npm test …` in this chat", "Always allow `npm test …`", "Allow api.example.com for the rest of this task". */
+/** A wider allow in full: "Allow `npm test …` in this chat", "Always allow `npm test …`", "Allow api.example.com for the rest of this task". */
 @Composable
 internal fun allowChoiceLabel(choice: ApprovalAnswer, request: ApprovalRequest): AnnotatedString {
     val scope = request.remember?.scope

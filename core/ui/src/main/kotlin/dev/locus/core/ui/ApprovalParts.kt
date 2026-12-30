@@ -63,9 +63,8 @@ import dev.locus.core.model.UnseenText
  */
 
 /**
- * The card's first stop: who asks or what became of it ([context], small), the action ([title], bold) and [byline].
- * TalkBack reads it as one, with the card's answers in its Actions menu ([actions]). [tool] draws its tile, except at
- * a large font, where the words get the tile's width.
+ * The card's first stop: who asks or what became of it ([context]), the action ([title]) and [byline]. TalkBack reads it as
+ * one, with the card's answers in its Actions menu ([actions]). [tool] picks the icon.
  */
 @Composable
 fun ApprovalHeader(
@@ -75,26 +74,15 @@ fun ApprovalHeader(
     byline: String? = null,
     tool: String? = null,
     actions: List<CustomAccessibilityAction> = emptyList(),
-) {
-    val tile = tool != null && !largeFont()
-    // Centred on a title of one line; a taller one starts level with the tile.
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-        if (tile) {
-            val (accent, icon) = accentFor(tool.orEmpty())
-            AccentTile(accent, icon, size = IconSize.tileSmall)
-        }
-        Column(
-            Modifier.weight(1f)
-                .then(if (tile) Modifier.padding(start = Spacing.md).defaultMinSize(minHeight = IconSize.tileSmall) else Modifier)
-                .semantics(mergeDescendants = true) { if (actions.isNotEmpty()) customActions = actions },
-            verticalArrangement = Arrangement.Center,
-        ) {
-            context?.let { SupportingText(it, style = LocusType.rowSupporting) }
-            Text(title, style = LocusType.cardTitle)
-            byline?.let { SupportingText(it, style = LocusType.rowSupporting) }
-        }
-    }
-}
+    tone: Tone = Tone.Caution,
+) = StateHeader(
+    title,
+    tone,
+    modifier.semantics(mergeDescendants = true) { if (actions.isNotEmpty()) customActions = actions },
+    label = context,
+    below = byline,
+    icon = tool?.let { accentFor(it).second },
+)
 
 /**
  * Everything [request] asks, whole: its [ApprovalHeader], the rest of the action, the command, why it asks, what the
@@ -108,31 +96,22 @@ fun ApprovalBody(
     byline: String? = null,
     actions: List<CustomAccessibilityAction> = emptyList(),
     diffHighlighter: DiffHighlighter? = null,
+    tone: Tone = Tone.Caution,
 ) {
     val resources = LocalResources.current
+    val place = remember(request, resources) { placeLine(resources, request) }
     val says = remember(request, resources) { approvalSays(resources, request) }
     val shown = remember(request) { shownTexts(request) }
     Column(modifier.fillMaxWidth()) {
-        ApprovalHeader(says.title, context = context, byline = byline, tool = request.toolName, actions = actions)
+        ApprovalHeader(says.title, context = context, byline = byline, tool = request.toolName, actions = actions, tone = tone)
         if (says.body.isNotBlank()) WholeText(says.body, LocusType.rowSupporting, Modifier.padding(top = Spacing.xs))
-        says.command?.let { ApprovalCommand(it, Modifier.padding(top = Spacing.sm)) }
+        says.command?.let { ApprovalCommand(it, Modifier.padding(top = Spacing.md)) }
+        place?.let { SupportingText(it, Modifier.padding(top = Spacing.xs), style = LocusType.rowSupporting) }
         ApprovalReasons(says.reasons + listOfNotNull(request.reviewerNote), shown = shown)
         // The reviewer couldn't help: the Settings page that would fix it ("Choose one in Settings → Helper model & extras").
         request.reviewerFix?.let { fix -> SettingsLink(fix.destination, Modifier.padding(top = Spacing.xs), hint = fix.hint) }
-        request.preview?.let { preview -> ApprovalPreviewRows(preview, diffHighlighter = diffHighlighter) }
+        request.preview?.let { preview -> ApprovalPreviewRows(if (place == null) preview else preview.withoutFolder(), diffHighlighter = diffHighlighter) }
     }
-}
-
-/**
- * Scrolls a card into view so that it's read from its first line: whole where it fits, else its start at the top. (A
- * card taller than its room would otherwise stop at whichever end is nearer.) Each step waits a frame: a request
- * made before the card is laid out goes nowhere.
- */
-internal suspend fun BringIntoViewRequester.bringStartIntoView() {
-    withFrameNanos {}
-    bringIntoView()
-    withFrameNanos {}
-    bringIntoView(Rect(0f, 0f, 1f, 1f))
 }
 
 /**
@@ -148,14 +127,10 @@ fun ApprovalReasons(reasons: List<String>, modifier: Modifier = Modifier, shown:
     }
 }
 
-/** A command the call runs, whole and as sent: mono on the code surface, selectable. */
+/** A command the call runs, whole and as sent: in the code font, selectable. */
 @Composable
 fun ApprovalCommand(command: String, modifier: Modifier = Modifier) {
-    CodeSurface(modifier.fillMaxWidth()) {
-        SelectionContainer {
-            WholeText(directionShown(command.trimEnd()), LocusType.code, Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs))
-        }
-    }
+    SelectionContainer(modifier) { WholeText(directionShown(command.trimEnd()), LocusType.command) }
 }
 
 /**
@@ -224,36 +199,3 @@ private fun PreviewRow(label: String, value: String, outward: Boolean) {
 }
 
 private const val BESIDE_CHARS = 80
-
-/**
- * Deny: a tap denies at once; with [onDenyWithReason], a long press opens the reason sheet (TalkBack
- * offers it as the button's long-press action). Drawn as Material's outlined button, which has no long
- * press of its own: the same shape, outline, colour, text style, padding and 48dp target.
- */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-@Composable
-fun DenyButton(onDeny: () -> Unit, modifier: Modifier = Modifier, onDenyWithReason: (() -> Unit)? = null, label: String = stringResource(R.string.ui_approval_deny)) {
-    if (onDenyWithReason == null) {
-        OutlinedButton(onClick = onDeny, modifier = modifier) { Text(label) }
-        return
-    }
-    val longLabel = stringResource(R.string.ui_approval_deny_reason)
-    androidx.compose.material3.Surface(
-        modifier = modifier.minimumInteractiveComponentSize(),
-        shape = ButtonDefaults.outlinedShape,
-        color = Color.Transparent,
-        contentColor = ButtonDefaults.outlinedButtonColors().contentColor,
-        border = ButtonDefaults.outlinedButtonBorder(enabled = true),
-    ) {
-        Row(
-            Modifier
-                .combinedClickable(role = Role.Button, onLongClickLabel = longLabel, onLongClick = onDenyWithReason, onClick = onDeny)
-                .defaultMinSize(minWidth = ButtonDefaults.MinWidth, minHeight = ButtonDefaults.MinHeight)
-                .padding(ButtonDefaults.ContentPadding),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ProvideTextStyle(LocusType.label) { Text(label) }
-        }
-    }
-}

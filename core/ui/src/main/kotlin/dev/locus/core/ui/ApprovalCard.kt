@@ -1,58 +1,54 @@
 package dev.locus.core.ui
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.text.KeyboardOptions
-import dev.locus.core.designsystem.ProseField
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import dev.locus.core.agent.DenyReason
-import dev.locus.core.designsystem.ConfirmSheet
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import dev.locus.core.agent.ApprovalAnswer
 import dev.locus.core.agent.ApprovalRequest
+import dev.locus.core.agent.DenyReason
 import dev.locus.core.agent.MemoryChange
+import dev.locus.core.designsystem.ButtonSpec
+import dev.locus.core.designsystem.ChoiceRow
 import dev.locus.core.designsystem.CodeSurface
-import dev.locus.core.designsystem.Emphasis
+import dev.locus.core.designsystem.ConfirmSheet
+import dev.locus.core.designsystem.JoinedButtons
 import dev.locus.core.designsystem.KeyValueRow
-import dev.locus.core.designsystem.Locus
-import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusSheet
-import dev.locus.core.designsystem.LocusSplitButton
+import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.ProseField
 import dev.locus.core.designsystem.SheetFor
-import dev.locus.core.designsystem.SplitButtonItem
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
-import dev.locus.core.designsystem.codeSpans
 import dev.locus.core.designsystem.directionShown
+import dev.locus.core.designsystem.onContainer
 
 /**
- * The one decision the user has to make right now; caution-toned so it can't be missed. Shown above the
- * chat's composer and at the bottom of the full-screen browser, for the same request
- * ([dev.locus.core.data.agent.RunState.approvals]): answering in either resolves it everywhere.
+ * The one decision the user has to make right now, on the amber that only a waiting request has. The same card in the chat's
+ * dock, on Home, and at the bottom of the full-screen browser, for the same request
+ * ([dev.locus.core.data.agent.RunState.approvals]): answering in one resolves it everywhere.
  *
- * [onDetails] opens the call's arguments somewhere else (the browser's sheet, over the page); left null,
- * Details expands them inside the card, as in the chat.
+ * What is asked stands first, whole; then how long to allow it, where it may be remembered; then Deny and Allow
+ * ([ApprovalFrame] keeps them in view where the height is limited). [onDetails] opens the call's details somewhere else (the
+ * browser's sheet, over the page); left null, Details opens them inside the card.
  */
 @Composable
 fun ApprovalCard(
@@ -61,20 +57,21 @@ fun ApprovalCard(
     onRemember: (String, ApprovalAnswer) -> Unit,
     modifier: Modifier = Modifier,
     onDetails: (() -> Unit)? = null,
-    /** Needs you (docs/design/needs-you.md): the line over the action instead of which helper asks ("Morning inbox proposes"). */
+    /** Needs you (docs/design/needs-you.md): the line over the action instead of which helper asks ("Morning inbox proposes", the chat's name). */
     title: String? = null,
-    /** Muted, under the action: which chat asks, or when a proposal was made and until when it can run. */
+    /** Muted, under the action: when a proposal was made and until when it can run. */
     byline: String? = null,
     /** The answer buttons' labels instead of Allow and Deny (Approve and Decline for a proposal). */
     allowLabel: String? = null,
     denyLabel: String? = null,
-    /** False for a card that can't be answered any more (an expired proposal): no answer buttons, no "Don't ask again". */
+    /** False for a card that can't be answered any more (an expired proposal): no answers, and a plain surface, since nothing waits. */
     answerable: Boolean = true,
-    /** The caution outline; off for a card that no longer needs the user. */
-    outlined: Boolean = true,
-    /** Scrolls the card's start into view when it appears, so it's read from the action on: in the chat's dock, not in a list the user scrolls. */
-    bringIntoView: Boolean = true,
-    /** Under the answers, or in their place on a card that can't be answered: Needs you's Dismiss. */
+    /** In a place of limited height: what is asked scrolls, the answers stay in view ([ApprovalFrame]). */
+    pinned: Boolean = false,
+    /** Several requests in a list are one surface: this card's place among them. */
+    index: Int = 0,
+    count: Int = 1,
+    /** Beside Details: Needs you's Dismiss. */
     footer: (@Composable () -> Unit)? = null,
     /**
      * Deny with a short reason the agent reads ("Don't email them, use Slack"): a long press on Deny opens
@@ -98,95 +95,121 @@ fun ApprovalCard(
             )
         }
     }
-    val caution = Locus.colors.caution
     // One set of handlers for the buttons and TalkBack's actions on the title, so the two can't drift apart.
     val labels = (allowLabel ?: stringResource(R.string.ui_approval_allow)) to (denyLabel ?: stringResource(R.string.ui_approval_deny))
     val answer = { allowed: Boolean -> if (allowed) haptics.confirm() else haptics.reject(); onAnswer(request.key, allowed) }
     val rememberChoice = { a: ApprovalAnswer -> haptics.confirm(); onRemember(request.key, a) }
     val openReason = onDenyWithReason?.let { { reasonSheet = true } }
+    val opensHere = showDetails && onDetails == null
     val toggleDetails = { onDetails?.invoke() ?: run { showDetails = !showDetails } }
+    val inView = rememberAskedInView(request.key, pinned)
     val a11yActions = approvalCardCustomActions(
-        ApprovalCardA11yActions(request, answerable, labels.first, labels.second, answer, rememberChoice, openReason, showDetails && onDetails == null, toggleDetails),
+        ApprovalCardA11yActions(
+            request, answerable, labels.first, labels.second, answer, rememberChoice, openReason, opensHere, toggleDetails,
+            showRest = if (inView.whole) null else inView::showMore,
+        ),
     )
-    // The caution outline marks it; no glow, which would be decoration on top.
-    val card = remember { BringIntoViewRequester() }
-    LaunchedEffect(request.callId) { if (bringIntoView) card.bringStartIntoView() }
-    LocusCard(modifier.bringIntoViewRequester(card), outline = if (outlined) caution.copy(alpha = Emphasis.toneOutline) else null) {
-        // The answers and Details as TalkBack actions on the header, the card's first stop (#689).
-        ApprovalBody(
-            request,
-            // A helper's request says which helper is asking.
-            context = title ?: request.origin?.let { stringResource(R.string.ui_approval_origin_wants, it.label) },
-            byline = byline,
-            actions = a11yActions,
-            diffHighlighter = diffHighlighter,
-        )
-        // With notifications off, the next approval would go unnoticed while Locus is in the background.
-        if (answerable) NotificationsOffLine(Modifier.padding(top = Spacing.xs))
-        if (onDetails == null) {
-            AnimatedVisibility(showDetails) {
-                Column(Modifier.padding(top = Spacing.sm)) { ApprovalArguments(request) }
-            }
+    val detailsButton = @Composable {
+        TextButton(onClick = toggleDetails, contentPadding = PaddingValues(horizontal = Spacing.sm)) {
+            Text(stringResource(if (opensHere) R.string.ui_approval_hide_details else R.string.ui_approval_details))
         }
-        val details = @Composable {
-            TextButton(onClick = toggleDetails, contentPadding = PaddingValues(horizontal = Spacing.sm)) {
-                Text(stringResource(if (showDetails && onDetails == null) R.string.ui_approval_hide_details else R.string.ui_approval_details))
-            }
-        }
-        if (!answerable) {
-            Row(Modifier.fillMaxWidth().padding(top = Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
-                details()
-                Box(Modifier.weight(1f))
-                footer?.invoke()
+    }
+    // At a large font Details stands with what is asked, so the answers under it leave the command its room.
+    val detailsAbove = largeFont() && answerable
+    ApprovalFrame(
+        inView,
+        modifier,
+        tone = if (answerable) Tone.Caution else Tone.Neutral,
+        pinned = pinned,
+        index = index,
+        count = count,
+        details = if (detailsAbove || opensHere) {
+            {
+                if (detailsAbove) detailsButton()
+                if (opensHere) ApprovalDetails(request, Modifier.padding(top = Spacing.sm))
             }
         } else {
-            // A new request starts with its menu closed: one left open must not offer the next call's "Always allow".
-            key(request.key) {
-                ApprovalAnswers(
-                    request,
-                    labels = labels,
-                    details = details,
-                    onAnswer = answer,
-                    onRemember = rememberChoice,
-                    onDenyWithReason = openReason,
-                )
-            }
-            footer?.invoke()
-        }
-        // Where nothing can be remembered, one line says why, so a missing "Allow in this chat" isn't a mystery.
-        if (request.remember == null) {
-            request.rememberNote?.let { note ->
-                // Locus's own words, with `python3` and the like in the code font.
-                SupportingText(codeSpans(note), modifier = Modifier.padding(start = Spacing.sm, top = Spacing.xs))
+            null
+        },
+        asked = {
+            ApprovalBody(
+                request,
+                // A helper's request says which helper is asking.
+                context = title ?: request.origin?.let { stringResource(R.string.ui_approval_origin_wants, it.label) },
+                byline = byline,
+                // The answers and Details as TalkBack actions on the header, the card's first stop (#689).
+                actions = a11yActions,
+                diffHighlighter = diffHighlighter,
+                tone = if (answerable) Tone.Caution else Tone.Neutral,
+            )
+            // With notifications off, the next approval would go unnoticed while Locus is in the background.
+            if (answerable) NotificationsOffLine(Modifier.padding(top = Spacing.xs))
+        },
+    ) {
+        if (answerable) ApprovalAnswers(request, labels, inView, answer, rememberChoice, openReason)
+        if (!detailsAbove || footer != null) {
+            FlowRow(Modifier.fillMaxWidth().padding(top = Spacing.xs), horizontalArrangement = Arrangement.Center) {
+                if (!detailsAbove) detailsButton()
+                footer?.invoke()
             }
         }
     }
 }
 
 /**
- * The card's answers: Details, Deny (outlined; a long press gives a reason) and `Allow | ▾`, whose menu holds what may
- * be remembered ([allowChoices]: this chat, always, the site for the rest of the task; docs/design/remembered-approvals.md).
- * In a row when they fit; stacked full width otherwise ([AnswersLayout]).
+ * How long to allow it, where it may be remembered ([allowChoices]; docs/design/remembered-approvals.md), then Deny (a long
+ * press gives a reason) and Allow. Once is what every new request starts with, whatever was chosen on the last one. The line
+ * over the choice names what would be allowed, in full before a wider one counts. Until all of what is asked has been in
+ * view, Allow shows the rest of it instead.
  */
 @Composable
 private fun ApprovalAnswers(
     request: ApprovalRequest,
     labels: Pair<String, String>,
-    details: @Composable () -> Unit,
+    asked: AskedInView,
     onAnswer: (Boolean) -> Unit,
     onRemember: (ApprovalAnswer) -> Unit,
     onDenyWithReason: (() -> Unit)?,
 ) {
+    val choices = remember(request) { answerChoices(request) }
+    var picked by remember(request.key) { mutableStateOf(ApprovalAnswer.ALLOW) }
+    // One the request no longer offers is no choice.
+    val chosen = picked.takeIf { it in choices } ?: ApprovalAnswer.ALLOW
+    if (choices.size > 1) AllowFor(request, choices, chosen) { picked = it }
     val (allow, deny) = labels
-    val items = allowChoices(request, answerable = true).map { choice -> SplitButtonItem(allowChoiceLabel(choice, request)) { onRemember(choice) } }
-    val menuLabel = stringResource(R.string.ui_approval_more_choices)
-    AnswersLayout(
-        modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm),
-        details = details,
-        deny = { DenyButton(onDeny = { onAnswer(false) }, onDenyWithReason = onDenyWithReason, label = deny) },
-        allow = { LocusSplitButton(allow, { onAnswer(true) }, menuLabel, items = items) },
+    val main = when {
+        !asked.whole -> ButtonSpec(stringResource(R.string.ui_approval_show_rest), asked::showMore)
+        chosen == ApprovalAnswer.ALLOW -> ButtonSpec(allow, { onAnswer(true) })
+        else -> ButtonSpec(if (chosen == ApprovalAnswer.ALLOW_ALWAYS) stringResource(R.string.ui_approval_allow_always) else allow, { onRemember(chosen) })
+    }
+    JoinedButtons(
+        quiet = ButtonSpec(deny, { onAnswer(false) }, longClickLabel = onDenyWithReason?.let { stringResource(R.string.ui_approval_deny_reason) }, onLongClick = onDenyWithReason),
+        main = main,
+        modifier = Modifier.padding(top = Spacing.lg),
+        mainWeight = if (largeFont()) 1f else ALLOW_WEIGHT,
+        // Side by side at every size: neither answer is ever out of sight.
+        stack = false,
     )
 }
+
+@Composable
+private fun AllowFor(request: ApprovalRequest, choices: List<ApprovalAnswer>, chosen: ApprovalAnswer, onChoose: (ApprovalAnswer) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(top = Spacing.lg)) {
+        Text(allowedLine(chosen, request), style = LocusType.label, color = Tone.Caution.onContainer())
+        if (chosen == ApprovalAnswer.ALLOW_ALWAYS) SupportingText(alwaysReach(request), style = LocusType.rowSupporting)
+        ChoiceRow(
+            label = stringResource(R.string.ui_approval_allow_for),
+            choices = choices.map { allowName(it) },
+            selected = choices.indexOf(chosen),
+            onSelect = { onChoose(choices[it]) },
+            modifier = Modifier.padding(top = Spacing.sm),
+            tone = Tone.Caution,
+        )
+    }
+}
+
+/** Allow against Deny: the wider one, with room for "Always allow". */
+private const val ALLOW_WEIGHT = 1.6f
 
 /**
  * The approval card's Details as a sheet, where the card sits over something the user is looking at (the
@@ -199,7 +222,7 @@ fun ApprovalDetailsSheet(request: ApprovalRequest, onDismiss: () -> Unit, diffHi
         // The sheet gives its content the title's left edge already.
         Column(Modifier.fillMaxWidth().padding(bottom = Spacing.xl)) {
             ApprovalBody(request, context = request.origin?.let { stringResource(R.string.ui_approval_asked_by, it.label) }, diffHighlighter = diffHighlighter)
-            Column(Modifier.padding(top = Spacing.sm)) { ApprovalArguments(request) }
+            ApprovalDetails(request, Modifier.padding(top = Spacing.sm))
         }
     }
 }

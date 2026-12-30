@@ -20,11 +20,13 @@ internal class ApprovalCardA11yActions(
     /** Details' label: "Hide details" while the card shows them. */
     val detailsShown: Boolean,
     val onDetails: () -> Unit,
+    /** Scrolls on while the card hasn't shown all of what it asks: it takes the place of every yes; null once it has. */
+    val showRest: (() -> Unit)? = null,
 )
 
 /**
- * TalkBack's Actions menu for the approval card, so the answers need no hunting through the card: Allow, the Allow
- * menu's choices ([allowChoices], in its order and words), Deny, Deny with a reason, then Details. Mirrors the
+ * TalkBack's Actions menu for the approval card, so the answers need no hunting through the card: Allow, the wider
+ * allows ([allowChoices], each in full), Deny, Deny with a reason, then Details. Mirrors the
  * buttons: no answers on a card that can't be answered, and Details reads as its button does.
  */
 @Composable
@@ -32,10 +34,15 @@ internal fun approvalCardCustomActions(card: ApprovalCardA11yActions): List<Cust
     val choices = allowChoices(card.request, card.answerable).map { choice -> choice to allowChoiceLabel(choice, card.request).text }
     val denyReason = stringResource(R.string.ui_approval_deny_reason)
     val details = stringResource(if (card.detailsShown) R.string.ui_approval_hide_details else R.string.ui_approval_details)
+    val rest = stringResource(R.string.ui_approval_show_rest)
     return buildList {
         if (card.answerable) {
-            add(CustomAccessibilityAction(card.allowLabel) { card.onAnswer(true); true })
-            choices.forEach { (choice, label) -> add(CustomAccessibilityAction(label) { card.onRemember(choice); true }) }
+            if (card.showRest != null) {
+                add(CustomAccessibilityAction(rest) { card.showRest.invoke(); true })
+            } else {
+                add(CustomAccessibilityAction(card.allowLabel) { card.onAnswer(true); true })
+                choices.forEach { (choice, label) -> add(CustomAccessibilityAction(label) { card.onRemember(choice); true }) }
+            }
             add(CustomAccessibilityAction(card.denyLabel) { card.onAnswer(false); true })
             card.onDenyWithReason?.let { open -> add(CustomAccessibilityAction(denyReason) { open(); true }) }
         }
