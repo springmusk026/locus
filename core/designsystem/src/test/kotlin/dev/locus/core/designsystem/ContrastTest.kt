@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import org.junit.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
@@ -114,6 +115,38 @@ class ContrastTest {
             }
         }.filter { it.second < AA }
         assertTrue(failures.isEmpty(), "Below WCAG AA ($AA:1):\n" + failures.joinToString("\n") { "${it.first} is ${"%.2f".format(it.second)}:1" })
+    }
+
+    /**
+     * Text on a state's fill ([Tone.fill]): in Locus's own colours, on pure black, and with a wallpaper's accents and greys,
+     * a pale and a loud one among them. Icons in their shapes and the chosen one of a [ChoiceRow] are read on the state's
+     * solid colour.
+     */
+    @Test
+    fun textOnEveryFillMeetsAa() {
+        val failures = LookThemes.all.flatMap { (theme, scheme, status) ->
+            val on = Tone.entries.flatMap { tone ->
+                val fill = stateFill(tone, scheme, status).compositeOver(scheme.background)
+                fillTexts(tone, scheme, status).map { "$theme: text on $tone" to contrast(it, fill) } +
+                    // A choice that isn't taken sits on a card on the fill.
+                    ("$theme: a choice on $tone" to contrast(scheme.onSurface, status.card.compositeOver(fill)))
+            }
+            val solid = listOf(status.live, status.caution, status.critical).map { "$theme: an icon in its shape" to contrast(scheme.background, it) }
+            on + solid + listOf(
+                "$theme: onPrimary on primary" to contrast(scheme.onPrimary, scheme.primary),
+                "$theme: offers" to contrast(scheme.onSurface, scheme.secondaryContainer),
+                "$theme: offers' second line" to contrast(scheme.onSurfaceVariant, scheme.secondaryContainer),
+            )
+        }.filter { it.second < AA }
+        assertTrue(failures.isEmpty(), "Below WCAG AA ($AA:1):\n" + failures.joinToString("\n") { "${it.first} is ${"%.2f".format(it.second)}:1" })
+    }
+
+    /** With Locus's own colours a fill is exactly the state's: fitting only moves it for a wallpaper that needs it. */
+    @Test
+    fun ownColoursNeedNoFitting() {
+        for ((theme, scheme, status) in LookThemes.all.take(3)) {
+            assertEquals(listOf(status.liveFill, status.cautionFill, status.criticalFill), listOf(Tone.Live, Tone.Caution, Tone.Critical).map { stateFill(it, scheme, status) }, theme)
+        }
     }
 
     companion object {

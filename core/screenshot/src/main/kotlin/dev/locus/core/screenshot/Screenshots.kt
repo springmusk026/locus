@@ -25,6 +25,7 @@ import dev.locus.core.designsystem.LocusTheme
 import dev.locus.core.designsystem.FixWithAgentLinks
 import dev.locus.core.designsystem.ProvideFixWithAgent
 import dev.locus.core.designsystem.ProvideSettingsLinks
+import dev.locus.core.model.AppearanceSettings
 import java.io.File
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
@@ -60,12 +61,22 @@ private const val FOLD_OUTER_HEIGHT_DP = 640
  * for the screens that change there (docs/design/adaptive-layout.md). The [foldable] ones have a height of their own
  * ([heightDp]); the others take [ScreenshotTest.snap]'s.
  */
-enum class Variant(val id: String, val widthDp: Int, val dark: Boolean, val fontScale: Float, val heightDp: Int? = null) {
+enum class Variant(
+    val id: String,
+    val widthDp: Int,
+    val dark: Boolean,
+    val fontScale: Float,
+    val heightDp: Int? = null,
+    val appearance: AppearanceSettings = AppearanceSettings(),
+) {
     Light360("360-light", 360, dark = false, fontScale = 1f),
     Dark360("360-dark", 360, dark = true, fontScale = 1f),
     Light411("411-light", 411, dark = false, fontScale = 1f),
     Dark411("411-dark", 411, dark = true, fontScale = 1f),
     Font200("360-light-font200", 360, dark = false, fontScale = 2f),
+
+    /** Material You's blue (Android's own, with no wallpaper) on pure black: the colours of the joined look on both at once. */
+    BlueOnBlack("360-blue-on-black", widthDp = 360, dark = true, fontScale = 1f, appearance = AppearanceSettings(pureBlack = true, dynamicColor = true)),
     Light700("700-light", MEDIUM_WIDTH_DP, dark = false, fontScale = 1f),
     Light1280("1280-light", EXPANDED_WIDTH_DP, dark = false, fontScale = 1f),
     Dark1280("1280-dark", EXPANDED_WIDTH_DP, dark = true, fontScale = 1f),
@@ -77,6 +88,9 @@ enum class Variant(val id: String, val widthDp: Int, val dark: Boolean, val font
     companion object {
         /** What every [ScreenshotTest.snap] renders unless it asks for others. */
         val phone: List<Variant> = listOf(Light360, Dark360, Light411, Dark411, Font200)
+
+        /** [phone] and [BlueOnBlack]: for a screen in the joined look, whose colours fill whole surfaces. */
+        val look: List<Variant> = phone + BlueOnBlack
 
         /** Medium and expanded widths. */
         val wide: List<Variant> = listOf(Light700, Light1280, Dark1280)
@@ -155,7 +169,7 @@ abstract class ScreenshotTest {
             ) {
                 // Settings links as in the app (tappable, so drawn enabled); a tap goes nowhere. "Fix with …" on failures
                 // as the app offers it, with a coding agent ready (docs/design/fix-with-agent.md).
-                LocusTheme(darkTheme = v.dark) { ProvideSettingsLinks({}) { ProvideFixWithAgent(SCREENSHOT_FIX_LINKS) { content() } } }
+                LocusTheme(v.appearance, darkTheme = v.dark) { ProvideSettingsLinks({}) { ProvideFixWithAgent(SCREENSHOT_FIX_LINKS) { content() } } }
             }
             // Only a drawn image is checked: without record or verify, nothing was rendered.
             // A review render (another folder, another density) only reports: the baseline counts 1x renders.
