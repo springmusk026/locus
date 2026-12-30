@@ -38,9 +38,9 @@
     <string name="browser_control_user_title">التحكم معك</string>
     <string name="browser_control_user_waiting">ينتظرك Locus. لا يرى شيئًا من هذه الصفحة إلى أن تعيد التحكم إليه، ولا يرى أبدًا ما تكتبه.</string>
     <string name="browser_control_user_paused">توقف Locus مؤقتًا في هذه الصفحة. لا يرى شيئًا منها إلى أن تعيد التحكم إليه، ولا يرى أبدًا ما تكتبه.</string>
-    <string name="browser_control_user_hand_back">إعادة التحكم</string>
+    <string name="browser_control_user_hand_back">إعادة التحكم إلى Locus</string>
     <string name="browser_control_agent_title">يتصفح Locus الآن</string>
-    <string name="browser_control_agent_message">تولَّ التحكم للتمرير أو الكتابة أو تسجيل الدخول بنفسك. ينتظر Locus إلى أن تعيد التحكم إليه.</string>
+    <string name="browser_control_agent_message">تولَّ التحكم للكتابة أو تسجيل الدخول.</string>
     <string name="browser_control_agent_take_over">تولّي التحكم</string>
     <string name="browser_security_secure">اتصال آمن</string>
     <string name="browser_security_not_secure">غير آمن: يمكن للآخرين على الشبكة قراءة ما ترسله هنا.</string>

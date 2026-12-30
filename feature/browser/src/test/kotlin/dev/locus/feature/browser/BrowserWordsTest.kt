@@ -67,6 +67,14 @@ class BrowserWordsTest {
     }
 
     @Test
+    fun `with the page in the person's hands it says what Locus sees, and how to give it back`() {
+        show(BrowserUi(page.copy(userControl = true), agentRunning = true))
+        compose.onNodeWithText("You have control").assertIsDisplayed()
+        compose.onNodeWithText("It sees nothing of it", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Hand back to Locus").assertIsDisplayed()
+    }
+
+    @Test
     fun `a page over plain http says others can read what's sent`() {
         show(BrowserUi(page.copy(url = "http://neverssl.com/")))
         compose.onNodeWithText("Not secure", substring = true).assertIsDisplayed()

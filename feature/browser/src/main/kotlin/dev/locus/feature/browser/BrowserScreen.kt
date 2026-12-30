@@ -12,10 +12,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
@@ -30,6 +33,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -86,6 +90,7 @@ import dev.locus.core.designsystem.Stroke
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.fill
+import dev.locus.core.designsystem.onContainer
 import dev.locus.core.designsystem.rememberLocusFeedbackState
 import dev.locus.core.ui.ApprovalCard
 import dev.locus.core.ui.QuestionCard
@@ -284,14 +289,18 @@ internal fun BrowserScreen(
     SheetFor((sheets.clearing to sheets.clearError).takeIf { sheets.confirmClear }) { (clearing, error) -> ClearDataSheet(clearing, error, sheets, actions, feedback) }
 }
 
-/** Under the bar for as long as the page is open: in words, not by the pill's triangle alone. */
+/** Under the bar for as long as the page is open: in words, and on the state's colour so it isn't taken for part of the page. */
 @Composable
-private fun NotSecureLine() = Text(
-    stringResource(R.string.browser_security_not_secure),
-    Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.sm),
-    style = LocusType.supporting,
-    color = Locus.colors.onCautionContainer,
-)
+private fun NotSecureLine() = Surface(color = Tone.Caution.fill()) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.sm),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(LocusIcons.Alert, contentDescription = null, tint = Tone.Caution.onContainer())
+        Text(stringResource(R.string.browser_security_not_secure), style = LocusType.rowSupporting)
+    }
+}
 
 /** Once per refusal: a download the page or the user started and that wasn't saved (#572). */
 @Composable
@@ -334,15 +343,19 @@ private fun ControlPanel(ui: BrowserUi, onTakeOver: () -> Unit, onHandBack: () -
 }
 
 /**
- * One state of [ControlPanel] with its one button. What Locus waits for ([Tone.Caution]) is a request like an approval;
- * the others, and every one in a short window, are a line at the bottom, so the page keeps the room.
+ * One state of [ControlPanel] with its one button: a card like an approval's while the page is the person's. "Locus is
+ * browsing" asks nothing, so it's a line at the bottom; so is every state in a short window and over the keyboard, where
+ * the page needs the room.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Control(tone: Tone, title: String, message: String, action: String, onClick: () -> Unit) {
     val modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md)
-    if (tone == Tone.Caution && LocalConfiguration.current.screenHeightDp >= SHORT_WINDOW_DP) {
+    val roomy = LocalConfiguration.current.screenHeightDp >= SHORT_WINDOW_DP && !WindowInsets.isImeVisible
+    if (tone != Tone.Neutral && roomy) {
         StateSurface(tone, modifier) {
-            StateHeader(title, tone, icon = LocusIcons.Tap)
+            // The accent's own icon shape doesn't show on the accent's surface; the neutral one does.
+            StateHeader(title, if (tone == Tone.Brand) Tone.Neutral else tone, icon = LocusIcons.Tap)
             Text(message, Modifier.padding(top = Spacing.md), style = LocusType.rowSupporting)
             MainButton(action, onClick, Modifier.fillMaxWidth().padding(top = Spacing.lg))
         }
