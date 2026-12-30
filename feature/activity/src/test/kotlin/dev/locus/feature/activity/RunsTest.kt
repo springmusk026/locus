@@ -67,6 +67,22 @@ class RunsTest {
         )
     }
 
+    @Test fun `an open run is a list of its own, so its calls don't run into the next run`() {
+        val (first, second, third, fourth) = runs(call("a", 0), call("b", 60 * min), call("c", 120 * min), call("d", 180 * min))
+        fun groups(vararg open: Run) = joinedGroups(dayRows(listOf(first, second, third, fourth), open.map { it.key }.toSet(), emptySet())).map { rows -> rows.map { it.run }.distinct() }
+        assertEquals("closed runs stay one list", listOf(listOf(first, second, third, fourth)), groups())
+        assertEquals(listOf(listOf(first), listOf(second), listOf(third, fourth)), groups(second))
+        assertEquals("two open ones side by side", listOf(listOf(first, second), listOf(third), listOf(fourth)), groups(third, fourth))
+        assertEquals(emptyList<List<DayRow>>(), joinedGroups(emptyList()))
+    }
+
+    @Test fun `in a deleted chat's own view an open run ends with its calls`() {
+        val run = runs(call("a", 0)).single().let { it.copy(chat = it.chat.copy(exists = false)) }
+        fun last(inChat: Boolean) = dayRows(listOf(run), setOf(run.key), emptySet(), inChat).last()
+        assertEquals(DayRow.Foot(run), last(inChat = false))
+        assertEquals(DayRow.Call(run, run.entries.single()), last(inChat = true))
+    }
+
     @Test fun `a long run shows its last 40 calls and says how many came before, until asked for all`() {
         val run = runs(*Array(43) { call("a", it * 1_000L) }).single()
         val short = dayRows(listOf(run), setOf(run.key), emptySet())

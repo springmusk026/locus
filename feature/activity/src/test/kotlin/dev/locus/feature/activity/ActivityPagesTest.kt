@@ -45,7 +45,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * "View all in this chat" is a page over everything (docs/design/design-system.md, "Page motion"): the
+ * "All in this chat" is a page over everything (docs/design/design-system.md, "Page motion"): the
  * back gesture peeks at everything as it was, cancelling stays on the chat, letting go widens it once.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -147,7 +147,7 @@ class ActivityPagesTest {
     }
 
     @Test
-    fun `back right after View all in this chat widens the view, it doesn't leave the screen`() {
+    fun `back right after All in this chat widens the view, it doesn't leave the screen`() {
         val vm = viewModel()
         var left = 0
         scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity {

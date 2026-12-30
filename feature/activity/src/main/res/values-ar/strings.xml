@@ -43,7 +43,7 @@
     <string name="activity_filters_range">الفترة</string>
     <string name="activity_filters_range_today">اليوم</string>
     <string name="activity_filters_range_week">7 أيام</string>
-    <string name="activity_filters_range_all">الكل</string>
+    <string name="activity_filters_range_all">كل الوقت</string>
     <string name="activity_filters_kind_files">الملفات</string>
     <string name="activity_filters_kind_web">الويب</string>
     <string name="activity_filters_kind_linux">Linux وSSH</string>
@@ -68,7 +68,7 @@
         <item quantity="many">عرض %1$d إجراءً سابقًا</item>
         <item quantity="other">عرض %1$d إجراء سابق</item>
     </plurals>
-    <string name="activity_run_view_all">عرض الكل في هذه المحادثة</string>
+    <string name="activity_run_view_all">الكل في هذه المحادثة</string>
     <string name="activity_run_open_chat">فتح المحادثة</string>
     <string name="activity_run_collapse">طي</string>
     <string name="activity_run_expand">توسيع</string>

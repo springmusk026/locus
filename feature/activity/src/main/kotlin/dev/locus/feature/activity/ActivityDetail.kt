@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -15,12 +14,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import dev.locus.core.designsystem.AccentTile
 import dev.locus.core.designsystem.Emphasis
-import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.ShapedIcon
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
@@ -30,11 +28,11 @@ import dev.locus.core.designsystem.durationLabel
 import dev.locus.core.designsystem.localizedToolLabel
 import dev.locus.core.model.ApprovalDecision
 import dev.locus.core.model.AuditEntry
-import java.text.DateFormat
-import java.util.Date
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
+import java.text.DateFormat
+import java.util.Date
 
 /** One call in full: what it was given, what came back, and who decided. */
 @Composable
@@ -48,8 +46,7 @@ internal fun DetailSheet(entry: AuditEntry, chat: RunChat, onDismiss: () -> Unit
         onAction = onOpenChat,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            val (accent, icon) = accentFor(entry.toolName)
-            AccentTile(accent, icon, size = IconSize.large)
+            ShapedIcon(accentFor(entry.toolName).second)
             SupportingText(entry.toolName, Modifier.weight(1f).padding(horizontal = Spacing.sm), style = LocusType.mono)
             LocusChip(stringResource(decisionText(entry)), tone = decisionPill(entry)?.second ?: Tone.Neutral)
         }

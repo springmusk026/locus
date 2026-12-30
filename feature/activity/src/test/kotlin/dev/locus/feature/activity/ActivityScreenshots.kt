@@ -72,7 +72,7 @@ class ActivityScreenshots : ScreenshotTest() {
             audit("c1", "run_command", """{"command":"./gradlew test"}""", ApprovalDecision.REMEMBERED_ALLOWED, "BUILD SUCCESSFUL in 41s", now - 20 * minute, ms = 41_000)
             audit("c1", "git_commit", """{"message":"Stream invoices instead of loading them whole"}""", ApprovalDecision.REVIEWER_ALLOWED, "Committed 3 files", now - 12 * minute, ms = 600)
             audit("c1", "run_command", """{"command":"git push origin main"}""", ApprovalDecision.USER_DENIED, "You declined", now - 10 * minute, ms = 15_000)
-            audit("c1", "memory_save", """{"text":"The invoice parser lives in projects/invoice-parser and uses Gradle."}""", ApprovalDecision.AUTO_ALLOWED, "Saved", now - 6 * minute, ms = 40)
+            audit("c1", "memory_save", """{"topic":"Invoice parser","text":"The invoice parser lives in projects/invoice-parser and uses Gradle."}""", ApprovalDecision.AUTO_ALLOWED, "Saved", now - 6 * minute, ms = 40)
             // Earlier, in the trip chat.
             audit("c2", "web_search", """{"query":"Lisbon March weather average"}""", ApprovalDecision.AUTO_ALLOWED, "10 results", now - day - 60 * minute, ms = 1_900)
             audit("c2", "browser_open", """{"url":"https://www.booking.com/city/pt/lisbon.html"}""", ApprovalDecision.USER_APPROVED, "Opened", now - day - 55 * minute, ms = 6_000)

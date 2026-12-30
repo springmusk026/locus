@@ -85,7 +85,7 @@ data class ActivityUiState(
     val scopeTitle: UiText? = null,
     /** Whether the chat this view is limited to is still known (so it can be opened); false once it's deleted. */
     val scopeChatKnown: Boolean = false,
-    /** Whether the scope came from inside this screen ("View all in this chat"), so Back widens it again. */
+    /** Whether the scope came from inside this screen ("All in this chat"), so Back widens it again. */
     val scopedHere: Boolean = false,
     val days: List<DaySection> = emptyList(),
     val hasMore: Boolean = false,
@@ -134,7 +134,7 @@ class ActivityViewModel @Inject constructor(
 
     fun loadMore() = limit.update { it + PAGE }
 
-    /** "View all in this chat": the same screen, limited to one conversation. */
+    /** "All in this chat": the same screen, limited to one conversation. */
     fun showChat(conversationId: String) {
         scope.value = Scope(conversationId, here = true)
         limit.value = PAGE
@@ -181,7 +181,7 @@ class ActivityViewModel @Inject constructor(
 
     /**
      * Whether back widens a chat's view opened inside this screen, from the moment it's asked for:
-     * [ActivityUiState.scopedHere] waits for that chat's entries, so right after "View all in this chat"
+     * [ActivityUiState.scopedHere] waits for that chat's entries, so right after "All in this chat"
      * back would otherwise leave the screen.
      */
     val backToEverything: StateFlow<Boolean> = shownScope.map { it.here }.stateIn(viewModelScope, SharingStarted.Eagerly, false)

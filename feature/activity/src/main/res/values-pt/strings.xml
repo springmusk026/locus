@@ -32,7 +32,7 @@
     <string name="activity_filters_range">Período</string>
     <string name="activity_filters_range_today">Hoje</string>
     <string name="activity_filters_range_week">7 dias</string>
-    <string name="activity_filters_range_all">Tudo</string>
+    <string name="activity_filters_range_all">Todo o período</string>
     <string name="activity_filters_kind_files">Arquivos</string>
     <string name="activity_filters_kind_web">Web</string>
     <string name="activity_filters_kind_linux">Linux e SSH</string>
@@ -52,7 +52,7 @@
         <item quantity="many">Mostrar %1$d ações anteriores</item>
         <item quantity="other">Mostrar %1$d ações anteriores</item>
     </plurals>
-    <string name="activity_run_view_all">Ver tudo neste chat</string>
+    <string name="activity_run_view_all">Tudo neste chat</string>
     <string name="activity_run_open_chat">Abrir chat</string>
     <string name="activity_run_collapse">Recolher</string>
     <string name="activity_run_expand">Expandir</string>

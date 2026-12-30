@@ -1,7 +1,9 @@
 package dev.locus.feature.activity
 
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Icon
@@ -51,7 +53,7 @@ fun ActivityRoute(
     var detail by remember { mutableStateOf<Pair<AuditEntry, Run>?>(null) }
     // Runs whose whole timeline is showing, past the first [RUN_PREVIEW] calls.
     var fullRuns by remember { mutableStateOf(emptySet<String>()) }
-    // A chat's view opened here ("View all in this chat") is a page over everything: the back gesture peeks
+    // A chat's view opened here ("All in this chat") is a page over everything: the back gesture peeks
     // at everything as it was and widens it on release (docs/design/design-system.md, "Page motion"). Back
     // is the screen's from the moment the chat's view is asked for; the page moves once its entries arrive.
     val backHere by viewModel.backToEverything.collectAsStateWithLifecycle()
@@ -73,10 +75,9 @@ fun ActivityRoute(
         title,
         // A chat's view is named once the chat is known.
         opensAs = if (live.loading && (conversationId != null || task != null)) "" else title,
-        // A chat's name is a thing the user opened, not a page of the app.
-        largeTitle = live.conversationId == null,
+        largeTitle = true,
         onBack = if (backHere) viewModel::showEverything else onBack,
-        status = { TopStatus(live) },
+        status = topStatus(live)?.let { { StatusLine(it, Tone.Neutral) } },
         actions = {
             val id = live.conversationId
             val exists = live.days.firstOrNull()?.runs?.firstOrNull()?.chat?.exists ?: live.scopeChatKnown
@@ -111,7 +112,10 @@ fun ActivityRoute(
                 }
                 state.days.forEach { day ->
                     item(key = "day:${day.label}", contentType = "day") { SectionLabel(day.label.asString(), large = true) }
-                    joinedItems(dayRows(day.runs, state.expanded, fullRuns), key = { it.key }) { DayRowContent(it, inChat = state.conversationId != null, rows) }
+                    joinedGroups(dayRows(day.runs, state.expanded, fullRuns, inChat = state.conversationId != null)).forEachIndexed { i, group ->
+                        if (i > 0) item(key = "${group.first().key}:gap", contentType = "gap") { Spacer(Modifier.height(Spacing.md)) }
+                        joinedItems(group, key = { it.key }) { DayRowContent(it, inChat = state.conversationId != null, rows) }
+                    }
                 }
                 if (state.hasMore) {
                     item(key = "more", contentType = "more") {
@@ -132,23 +136,16 @@ fun ActivityRoute(
     }
 }
 
+/** How much happened, in the bar; null when there's nothing to say, so the bar keeps no room for it. */
 @Composable
-private fun TopStatus(state: ActivityUiState) {
-    if (state.conversationId != null) {
-        if (state.totalInScope > 0) {
-            StatusLine(pluralStringResource(R.plurals.activity_top_status_chat, state.totalInScope, state.totalInScope), Tone.Neutral)
-        }
-        return
+private fun topStatus(state: ActivityUiState): String? {
+    val total = if (state.conversationId != null) state.totalInScope else state.today.total
+    val failed = state.today.failed
+    return when {
+        total == 0 -> null
+        state.conversationId != null -> pluralStringResource(R.plurals.activity_top_status_chat, total, total)
+        // A failed call is routine for an agent (a file that wasn't there yet), so the words say it; the runs below mark them.
+        failed > 0 -> pluralStringResource(R.plurals.activity_top_status_today_failed, total, total, failed)
+        else -> pluralStringResource(R.plurals.activity_top_status_today, total, total)
     }
-    val today = state.today
-    if (today.total == 0) return
-    // A failed call is routine for an agent (a file that wasn't there yet), so the words say it; the runs below mark them.
-    StatusLine(
-        if (today.failed > 0) {
-            pluralStringResource(R.plurals.activity_top_status_today_failed, today.total, today.total, today.failed)
-        } else {
-            pluralStringResource(R.plurals.activity_top_status_today, today.total, today.total)
-        },
-        Tone.Neutral,
-    )
 }
