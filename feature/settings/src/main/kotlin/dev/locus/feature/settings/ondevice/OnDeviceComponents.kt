@@ -270,6 +270,7 @@ internal fun UrlSheet(onCheck: (String) -> Unit, onDismiss: () -> Unit) {
         action = stringResource(R.string.settings_ondevice_url_check),
         actionEnabled = ok,
         onAction = { onCheck(url.trim()) },
+        unsavedChanges = url.isNotBlank(),
     ) {
         OutlinedTextField(
             value = url,

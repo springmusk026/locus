@@ -27,6 +27,7 @@ import dev.locus.core.designsystem.LocusTheme
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.ProviderConfig
 import dev.locus.core.model.SettingsDestination
+import dev.locus.feature.settings.ondevice.UrlSheet
 import dev.locus.core.model.SshHost
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -187,6 +188,13 @@ class SettingsFormsTest {
         }
         tap(context.getString(R.string.settings_pnet_header_add))
         type("X-Team")
+        asksFirst()
+    }
+
+    @Test
+    fun `an address to download a model from isn't lost`() {
+        show { UrlSheet(onCheck = {}, onDismiss = {}) }
+        type("https://example.org/model.gguf")
         asksFirst()
     }
 

@@ -7,4 +7,4 @@
 - **Settings has fewer pages, and a new look.** Helper model and Network are now in Models and network, Language is in Appearance and language, and Phone and Automation are one page. Links from other screens still open the right place. A row shows a colour only when it needs you.
 
 ### Fixed
-- **Forms in Settings no longer lose what you typed.** The proxy, SSH machine, saved login, integration key, helper model, helper prompt and extra header forms closed without asking when you went back or tapped outside. They now ask first, and "Make default" keeps a provider's form open with your changes.
+- **Forms in Settings no longer lose what you typed.** The proxy, SSH machine, saved login, integration key, helper model, helper prompt, extra header and model address forms closed without asking when you went back or tapped outside. They now ask first, and "Make default" keeps a provider's form open with your changes.
