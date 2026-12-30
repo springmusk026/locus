@@ -30,6 +30,7 @@ import dev.locus.core.model.TaskRecord
 import dev.locus.core.model.TokenUsage
 import dev.locus.core.model.ToolRisk
 import dev.locus.core.screenshot.ScreenshotTest
+import dev.locus.core.screenshot.Variant
 import dev.locus.feature.chat.Fx.msg
 import org.junit.Test
 
@@ -252,7 +253,21 @@ class ChatScreenshots : ScreenshotTest() {
     }
 
     @Test
-    fun approval() = snap("chat-approval") {
+    fun approval() = snap("chat-approval", variants = Variant.look) { CommandWaits() }
+
+    /** A phone on its side, and the height its keyboard leaves upright. */
+    @Test
+    fun approvalLandscape() = snap("chat-approval-landscape", heightDp = 360, variants = listOf(Variant.Light700)) { CommandWaits() }
+
+    @Test
+    fun approvalLow() = snap("chat-approval-low", heightDp = 480, variants = listOf(Variant.Light360, Variant.Font200)) { CommandWaits() }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "+ar")
+    fun approvalArabic() = snap("chat-approval-arabic", variants = listOf(Variant.Light360)) { CommandWaits() }
+
+    @Composable
+    private fun CommandWaits() {
         val request = ApprovalRequest(
             conversationId = "c",
             callId = "t3",
@@ -262,6 +277,7 @@ class ChatScreenshots : ScreenshotTest() {
             argumentsJson = """{"command":"cd garden-app && npm test 2>&1 | tail -30"}""",
             remember = RememberOffer(ApprovalScope("run_command", ApprovalScopeKind.COMMAND, "npm test", "npm test …"), always = true),
             flags = emptySet(),
+            place = dev.locus.core.agent.CallPlace("garden-app", null),
         )
         Chat(Fx.state(waitingItems, run = RunState(running = true, step = 7, approvals = listOf(request)), todos = Fx.runningTodos))
     }

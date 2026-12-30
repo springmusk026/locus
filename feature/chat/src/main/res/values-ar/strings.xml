@@ -133,10 +133,12 @@
     <string name="chat_receipt_outcome_refused">رفض النموذج</string>
     <string name="chat_receipt_outcome_step_limit">تم بلوغ حد الخطوات</string>
     <string name="chat_receipt_outcome_interrupted">انقطع</string>
-    <string name="chat_parked_title">متوقفة — بانتظار موافقتك</string>
     <string name="chat_parked_byline">توقفت المهمة هنا وتستمر عندما تجيب. تنتظر حتى %1$s.</string>
     <string name="chat_parked_expired_title">انتهت صلاحية الموافقة</string>
     <string name="chat_parked_expired_byline">لم يُجب أحد خلال 7 أيام، لذا لم يُشغَّل.</string>
+    <string name="chat_parked_title">بانتظار موافقتك</string>
+    <string name="chat_parked_end">إنهاء المهمة</string>
+    <string name="external_permission_after">طلبات أخرى بعد هذا: %1$d</string>
     <string name="chat_receipt_outcome_parked">بانتظار موافقتك</string>
     <string name="chat_receipt_outcome_parked_before">توقف مؤقتًا بانتظار موافقتك</string>
     <string name="chat_receipt_cost_unknown_short">التكلفة غير معروفة</string>
@@ -560,7 +562,6 @@
     <string name="chat_hand_over_ended_failed">تعذّر على Locus التأكد من تعبئة الرمز. افتح الصفحة للتحقق.</string>
     <string name="chat_hand_over_open_page">فتح الصفحة</string>
     <string name="chat_hand_over_open_chat">فتح المحادثة</string>
-    <string name="chat_screen_open">فتح</string>
     <string name="chat_screen_editing_body">ينشئ الإرسال فرعًا جديدًا؛ وتبقى الرسالة الأصلية وردودها. أغلق التعديل لإرسالها كرسالة جديدة بدلًا من ذلك.</string>
     <string name="chat_screen_editing_title">تعديل رسالة</string>
     <string name="chat_screen_stop_editing">إيقاف التعديل</string>
@@ -714,25 +715,6 @@
     <string name="chat_home_delete">حذف</string>
     <string name="chat_home_rename_title">إعادة تسمية المحادثة</string>
     <string name="chat_home_rename_save">حفظ</string>
-    <plurals name="chat_home_needs_approval">
-        <item quantity="zero">%1$d إجراء يحتاج إلى موافقتك</item>
-        <item quantity="one">إجراء واحد يحتاج إلى موافقتك</item>
-        <item quantity="two">إجراءان (%1$d) يحتاجان إلى موافقتك</item>
-        <item quantity="few">%1$d إجراءات تحتاج إلى موافقتك</item>
-        <item quantity="many">%1$d إجراءً يحتاج إلى موافقتك</item>
-        <item quantity="other">%1$d إجراء يحتاج إلى موافقتك</item>
-    </plurals>
-    <plurals name="chat_home_working">
-        <item quantity="zero">يعمل على %1$d محادثة</item>
-        <item quantity="one">يعمل على محادثة واحدة</item>
-        <item quantity="two">يعمل على محادثتين (%1$d)</item>
-        <item quantity="few">يعمل على %1$d محادثات</item>
-        <item quantity="many">يعمل على %1$d محادثة</item>
-        <item quantity="other">يعمل على %1$d محادثة</item>
-    </plurals>
-    <string name="chat_home_ready_model">جاهز · %1$s</string>
-    <string name="chat_home_ready">جاهز</string>
-    <string name="chat_home_no_model">لا نموذج متصل</string>
     <string name="chat_home_pinned">المثبَّتة</string>
     <string name="chat_home_recent">الأخيرة</string>
     <string name="chat_home_recent_files">الملفات الأخيرة</string>
@@ -742,7 +724,6 @@
     <string name="chat_home_remote_description">وضع التحكم عن بُعد عبر Telegram مفعّل حتى %1$s. يفتح الإعدادات، عمليات التكامل.</string>
     <string name="chat_home_all_chats">كل المحادثات</string>
     <string name="chat_home_workspace">مساحة العمل</string>
-    <string name="chat_home_waiting_approval">بانتظار موافقتك</string>
     <string name="chat_home_thinking">يفكّر</string>
     <string name="chat_home_library">المكتبة</string>
     <plurals name="chat_home_notes">
@@ -838,7 +819,6 @@
     <string name="chat_home_setup_eyebrow">إكمال الإعداد\u00A0·\u00A0المتبقي\u00A0%1$d</string>
     <string name="chat_home_projects">المشاريع</string>
     <string name="chat_home_projects_hint">محادثات لها مجلدها وذاكرتها الخاصة</string>
-    <string name="chat_home_new">جديد</string>
     <string name="chat_home_project_no_chats">لا محادثات بعد</string>
     <string name="chat_home_project_needs_approval">يحتاج إلى موافقة</string>
     <plurals name="chat_home_project_n_need_approval">
@@ -2170,14 +2150,6 @@
         <item quantity="many">%1$d محادثة بانتظارك</item>
         <item quantity="other">%1$d محادثة بانتظارك</item>
     </plurals>
-    <plurals name="chat_waiting_more_title">
-        <item quantity="zero">%1$d محادثة أخرى بانتظارك</item>
-        <item quantity="one">محادثة أخرى بانتظارك</item>
-        <item quantity="two">محادثتان أخريان (%1$d) بانتظارك</item>
-        <item quantity="few">%1$d محادثات أخرى بانتظارك</item>
-        <item quantity="many">%1$d محادثة أخرى بانتظارك</item>
-        <item quantity="other">%1$d محادثة أخرى بانتظارك</item>
-    </plurals>
     <string name="chat_waiting_named">«%1$s»</string>
     <string name="chat_waiting_locked">محادثة مقفلة</string>
     <string name="chat_waiting_untitled">محادثة بلا عنوان</string>
@@ -2189,7 +2161,6 @@
     <string name="chat_waiting_kind_budget">متوقفة مؤقتًا عند ميزانيتها</string>
     <string name="chat_waiting_kind_sign_in">تحتاج إلى تسجيل دخولك</string>
     <string name="chat_waiting_kind_browser">بانتظارك في المتصفح</string>
-    <string name="chat_needs_you_title">بانتظارك</string>
     <plurals name="chat_home_needs_you">
         <item quantity="zero">%1$d أمر بانتظارك</item>
         <item quantity="one">أمر واحد بانتظارك</item>
@@ -2211,7 +2182,6 @@
     <string name="chat_needs_you_agent_sign_in_title">تسجيل الدخول إلى %1$s</string>
     <string name="chat_needs_you_agent_sign_in">تُرسَل رسالتك بمجرد تسجيل دخولك</string>
     <string name="chat_needs_you_proposes">اقتراح من %1$s</string>
-    <string name="chat_needs_you_proposed">اقتراح سابق من %1$s</string>
     <plurals name="chat_needs_you_expires_in">
         <item quantity="zero">اقتُرح %2$s · تنتهي صلاحيته خلال %1$d يوم</item>
         <item quantity="one">اقتُرح %2$s · تنتهي صلاحيته خلال يوم واحد (%1$d)</item>

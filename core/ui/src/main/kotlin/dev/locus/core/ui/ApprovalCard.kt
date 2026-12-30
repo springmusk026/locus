@@ -26,20 +26,16 @@ import dev.locus.core.agent.ApprovalRequest
 import dev.locus.core.agent.DenyReason
 import dev.locus.core.agent.MemoryChange
 import dev.locus.core.designsystem.ButtonSpec
-import dev.locus.core.designsystem.ChoiceRow
 import dev.locus.core.designsystem.CodeSurface
 import dev.locus.core.designsystem.ConfirmSheet
-import dev.locus.core.designsystem.JoinedButtons
 import dev.locus.core.designsystem.KeyValueRow
 import dev.locus.core.designsystem.LocusSheet
-import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.ProseField
 import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.directionShown
-import dev.locus.core.designsystem.onContainer
 
 /**
  * The one decision the user has to make right now, on the amber that only a waiting request has. The same card in the chat's
@@ -109,13 +105,12 @@ fun ApprovalCard(
             showRest = if (inView.whole) null else inView::showMore,
         ),
     )
+    val detailsAbove = (largeFont() || inView.low) && answerable
     val detailsButton = @Composable {
-        TextButton(onClick = toggleDetails, contentPadding = PaddingValues(horizontal = Spacing.sm)) {
+        TextButton(onClick = toggleDetails, contentPadding = if (detailsAbove) PaddingValues(end = Spacing.sm) else PaddingValues(horizontal = Spacing.sm)) {
             Text(stringResource(if (opensHere) R.string.ui_approval_hide_details else R.string.ui_approval_details))
         }
     }
-    // At a large font Details stands with what is asked, so the answers under it leave the command its room.
-    val detailsAbove = largeFont() && answerable
     ApprovalFrame(
         inView,
         modifier,
@@ -123,6 +118,7 @@ fun ApprovalCard(
         pinned = pinned,
         index = index,
         count = count,
+        quietEnd = !detailsAbove || footer != null,
         details = if (detailsAbove || opensHere) {
             {
                 if (detailsAbove) detailsButton()
@@ -141,6 +137,7 @@ fun ApprovalCard(
                 actions = a11yActions,
                 diffHighlighter = diffHighlighter,
                 tone = if (answerable) Tone.Caution else Tone.Neutral,
+                low = inView.low,
             )
             // With notifications off, the next approval would go unnoticed while Locus is in the background.
             if (answerable) NotificationsOffLine(Modifier.padding(top = Spacing.xs))
@@ -175,41 +172,26 @@ private fun ApprovalAnswers(
     var picked by remember(request.key) { mutableStateOf(ApprovalAnswer.ALLOW) }
     // One the request no longer offers is no choice.
     val chosen = picked.takeIf { it in choices } ?: ApprovalAnswer.ALLOW
-    if (choices.size > 1) AllowFor(request, choices, chosen) { picked = it }
-    val (allow, deny) = labels
-    val main = when {
-        !asked.whole -> ButtonSpec(stringResource(R.string.ui_approval_show_rest), asked::showMore)
-        chosen == ApprovalAnswer.ALLOW -> ButtonSpec(allow, { onAnswer(true) })
-        else -> ButtonSpec(if (chosen == ApprovalAnswer.ALLOW_ALWAYS) stringResource(R.string.ui_approval_allow_always) else allow, { onRemember(chosen) })
-    }
-    JoinedButtons(
-        quiet = ButtonSpec(deny, { onAnswer(false) }, longClickLabel = onDenyWithReason?.let { stringResource(R.string.ui_approval_deny_reason) }, onLongClick = onDenyWithReason),
-        main = main,
-        modifier = Modifier.padding(top = Spacing.lg),
-        mainWeight = if (largeFont()) 1f else ALLOW_WEIGHT,
-        // Side by side at every size: neither answer is ever out of sight.
-        stack = false,
-    )
-}
-
-@Composable
-private fun AllowFor(request: ApprovalRequest, choices: List<ApprovalAnswer>, chosen: ApprovalAnswer, onChoose: (ApprovalAnswer) -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(top = Spacing.lg)) {
-        Text(allowedLine(chosen, request), style = LocusType.label, color = Tone.Caution.onContainer())
-        if (chosen == ApprovalAnswer.ALLOW_ALWAYS) SupportingText(alwaysReach(request), style = LocusType.rowSupporting)
-        ChoiceRow(
-            label = stringResource(R.string.ui_approval_allow_for),
+    if (choices.size > 1) {
+        AllowFor(
+            allowedLine(chosen, request),
+            reach = if (chosen == ApprovalAnswer.ALLOW_ALWAYS) alwaysReach(request) else null,
             choices = choices.map { allowName(it) },
-            selected = choices.indexOf(chosen),
-            onSelect = { onChoose(choices[it]) },
-            modifier = Modifier.padding(top = Spacing.sm),
-            tone = Tone.Caution,
+            chosen = choices.indexOf(chosen),
+            onChoose = { picked = choices[it] },
         )
     }
+    val (allow, deny) = labels
+    ApprovalButtons(
+        asked,
+        deny = ButtonSpec(deny, { onAnswer(false) }, longClickLabel = onDenyWithReason?.let { stringResource(R.string.ui_approval_deny_reason) }, onLongClick = onDenyWithReason),
+        allow = when (chosen) {
+            ApprovalAnswer.ALLOW -> ButtonSpec(allow, { onAnswer(true) })
+            ApprovalAnswer.ALLOW_ALWAYS -> ButtonSpec(stringResource(R.string.ui_approval_allow_always), { onRemember(chosen) })
+            else -> ButtonSpec(allow, { onRemember(chosen) })
+        },
+    )
 }
-
-/** Allow against Deny: the wider one, with room for "Always allow". */
-private const val ALLOW_WEIGHT = 1.6f
 
 /**
  * The approval card's Details as a sheet, where the card sits over something the user is looking at (the

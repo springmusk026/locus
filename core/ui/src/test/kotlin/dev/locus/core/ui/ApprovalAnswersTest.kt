@@ -1,0 +1,256 @@
+package dev.locus.core.ui
+
+import android.content.ComponentName
+import android.content.Context
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import dev.locus.core.agent.ApprovalAnswer
+import dev.locus.core.agent.ApprovalRequest
+import dev.locus.core.agent.ApprovalScope
+import dev.locus.core.agent.CallPlace
+import dev.locus.core.agent.RememberOffer
+import dev.locus.core.designsystem.LocusTheme
+import dev.locus.core.model.ApprovalScopeKind
+import dev.locus.core.model.ToolRisk
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+/** How long to allow it, and that a yes counts only for what was in view (docs/design/remembered-approvals.md, "Choices on the card"). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "w360dp-h640dp")
+class ApprovalAnswersTest {
+    @get:Rule
+    val compose = createEmptyComposeRule()
+
+    private var scenario: ActivityScenario<ComponentActivity>? = null
+    private val calls = mutableListOf<String>()
+    private var shown by mutableStateOf(request())
+
+    @Before
+    fun registerHost() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        shadowOf(context.packageManager).addActivityIfNotPresent(ComponentName(context, ComponentActivity::class.java))
+    }
+
+    @After
+    fun closeHost() {
+        scenario?.close()
+    }
+
+    private fun request(always: Boolean = true, callId: String = "t1", command: String = "npm test", place: CallPlace? = null) = ApprovalRequest(
+        conversationId = "c", callId = callId, toolName = "run_command", risk = ToolRisk.EXECUTE, summary = "Run: $command",
+        argumentsJson = """{"command":"${command.replace("\n", "\\n")}"}""",
+        remember = RememberOffer(ApprovalScope("run_command", ApprovalScopeKind.COMMAND, "npm test", "npm test"), always),
+        flags = emptySet(), place = place,
+    )
+
+    private fun show(pinned: Boolean = false, height: Dp = 500.dp, onDetails: (() -> Unit)? = null) {
+        scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity {
+            it.setContent {
+                LocusTheme(darkTheme = false) {
+                    Box(if (pinned) Modifier.heightIn(max = height) else Modifier) {
+                        ApprovalCard(
+                            shown,
+                            onAnswer = { key, allowed -> calls += "answer:$key:$allowed" },
+                            onRemember = { key, answer -> calls += "remember:$key:$answer" },
+                            pinned = pinned,
+                            onDetails = onDetails,
+                        )
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    private fun tap(text: String) {
+        compose.onNodeWithText(text).performClick()
+        compose.waitForIdle()
+    }
+
+    private fun titleActions(): List<String> =
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions)).fetchSemanticsNode().config[SemanticsActions.CustomActions].map { it.label }
+
+    @Test
+    fun `every new card starts at Once, whatever the last one was allowed for`() {
+        show()
+        compose.onNodeWithText("Once").assertIsSelected()
+        tap("Always")
+        compose.onNodeWithText("Always").assertIsSelected()
+        scenario!!.onActivity { shown = request(callId = "t2") }
+        compose.waitForIdle()
+        compose.onNodeWithText("Once").assertIsSelected()
+        tap("Allow")
+        assertEquals(listOf("answer:${shown.key}:true"), calls)
+    }
+
+    @Test
+    fun `Always says what and where before it counts, and choosing it allows nothing yet`() {
+        shown = request(place = CallPlace("garden-app", null))
+        show()
+        tap("Always")
+        compose.onNodeWithText("Always allow npm test").assertIsDisplayed()
+        compose.onNodeWithText("in every chat of garden-app", substring = true).assertExists()
+        assertEquals(emptyList(), calls)
+        tap("Always allow")
+        assertEquals(listOf("remember:${shown.key}:${ApprovalAnswer.ALLOW_ALWAYS}"), calls)
+    }
+
+    @Test
+    fun `this chat is remembered for this chat`() {
+        show()
+        tap("This chat")
+        compose.onNodeWithText("Allow npm test in this chat").assertIsDisplayed()
+        tap("Allow")
+        assertEquals(listOf("remember:${shown.key}:${ApprovalAnswer.ALLOW_FOR_CHAT}"), calls)
+    }
+
+    @Test
+    fun `a choice that may not be remembered isn't there`() {
+        shown = request(always = false)
+        show()
+        compose.onNodeWithText("Always").assertDoesNotExist()
+        compose.onNodeWithText("This chat").assertExists()
+        scenario!!.onActivity { shown = request().copy(remember = null) }
+        compose.waitForIdle()
+        compose.onNodeWithText("Once").assertDoesNotExist()
+        compose.onNodeWithText("Allow").assertExists()
+    }
+
+    private val script = (1..60).joinToString("\n") { "step $it" }
+
+    @Test
+    fun `with the answers pinned, a yes comes only after all of it was in view`() {
+        shown = request(command = script)
+        show(pinned = true)
+        compose.onNodeWithText("Allow").assertDoesNotExist()
+        compose.onNodeWithText("Deny").assertIsDisplayed()
+        // Nor through TalkBack's menu on the title.
+        assertEquals(listOf("Show the rest", "Deny", "Details"), titleActions())
+        repeat(20) { if (compose.onAllNodes(hasText("Show the rest")).fetchSemanticsNodes().isNotEmpty()) tap("Show the rest") }
+        assertEquals(emptyList(), calls, "showing the rest answers nothing")
+        tap("Allow")
+        assertEquals(listOf("answer:${shown.key}:true"), calls)
+    }
+
+    @Test
+    fun `scrolling to the end by hand counts as well, and the next request starts unseen`() {
+        shown = request(command = script)
+        show(pinned = true)
+        repeat(12) { compose.onAllNodes(hasScrollAction()).onFirst().performTouchInput { swipeUp() } }
+        compose.waitForIdle()
+        compose.onNodeWithText("Allow").assertExists()
+        scenario!!.onActivity { shown = request(callId = "t2", command = script) }
+        compose.waitForIdle()
+        compose.onNodeWithText("Allow").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a short request needs no scrolling`() {
+        show(pinned = true)
+        compose.onNodeWithText("Allow").assertIsDisplayed()
+    }
+
+    private fun answersInside(height: Dp) {
+        listOf("Deny", "Allow").forEach { label ->
+            val bounds = compose.onNodeWithText(label).getBoundsInRoot()
+            assertTrue(bounds.top >= 0.dp && bounds.bottom <= height && bounds.bottom > bounds.top, "$label at $bounds in $height")
+        }
+    }
+
+    @Test
+    fun `command, choice, Deny and Allow stay in view with Details open at 200 percent`() {
+        RuntimeEnvironment.setFontScale(2f)
+        show(pinned = true, height = 560.dp)
+        tap("Details")
+        answersInside(560.dp)
+        compose.onNodeWithText("npm test").assertIsDisplayed()
+        compose.onNodeWithText("Once").assertIsDisplayed()
+    }
+
+    @Test
+    fun `where the answers leave no room for the request, the card scrolls as one and keeps the choice made`() {
+        shown = request(command = script)
+        var height by mutableStateOf(500.dp)
+        scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity {
+            it.setContent {
+                LocusTheme(darkTheme = false) {
+                    Box(Modifier.heightIn(max = height)) { ApprovalCard(shown, { _, _ -> }, { _, _ -> }, pinned = true) }
+                }
+            }
+        }
+        compose.waitForIdle()
+        tap("This chat")
+        height = 220.dp
+        compose.waitForIdle()
+        compose.onNodeWithText("This chat").assertIsSelected()
+        // The answers stand under every word now: reaching them is going past it all.
+        compose.onNodeWithText("Allow").assertExists()
+        assertTrue(compose.onNodeWithText("Allow").getUnclippedBoundsInRoot().top > 220.dp)
+        height = 500.dp
+        compose.waitForIdle()
+        compose.onNodeWithText("Allow").assertDoesNotExist()
+    }
+
+    @Test
+    fun `Details say in words where it runs and why it asks, and show what the words leave out as sent`() {
+        shown = request(place = CallPlace("garden-app", "pi")).copy(argumentsJson = """{"command":"npm test","cwd":"web"}""")
+        show()
+        tap("Details")
+        listOf("Runs on", "pi", "Folder", "web", "This tool is set to ask first", "run_command").forEach { compose.onNodeWithText(it).assertExists() }
+        compose.onAllNodes(hasText("cwd", substring = true)).fetchSemanticsNodes().let { assertEquals(0, it.size, "said in words, not twice") }
+        scenario!!.onActivity { shown = shown.copy(argumentsJson = """{"command":"npm test","cwd":"web","timeout":90}""") }
+        compose.waitForIdle()
+        assertTrue(compose.onAllNodes(hasText("timeout", substring = true)).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test
+    fun `why it asks is left out where Locus doesn't know it`() {
+        shown = request().copy(flags = null)
+        show()
+        tap("Details")
+        compose.onNodeWithText("Why it asks").assertDoesNotExist()
+    }
+
+    @Test
+    fun `the card says where a command runs under it`() {
+        shown = request(place = CallPlace("garden-app", null))
+        show()
+        val texts = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true).fetchSemanticsNodes().flatMap { it.config[SemanticsProperties.Text] }.map { it.text }
+        assertTrue(texts.any { "garden-app" in it && "on this phone" in it }, texts.toString())
+    }
+}

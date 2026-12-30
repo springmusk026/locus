@@ -1,5 +1,9 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.designsystem.StateSurface
+import dev.locus.core.designsystem.StateHeader
+import dev.locus.core.designsystem.JoinedButtons
+import dev.locus.core.designsystem.ButtonSpec
 import dev.locus.core.designsystem.directedBy
 import android.content.res.Resources
 import androidx.compose.ui.platform.LocalResources
@@ -9,7 +13,6 @@ import dev.locus.core.designsystem.WorkingMark
 import dev.locus.core.designsystem.WorkingStatusLine
 import dev.locus.core.designsystem.descriptionRes
 import dev.locus.core.designsystem.labelRes
-import dev.locus.core.ui.largeFont
 import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.ContextRing
 import dev.locus.core.designsystem.Emphasis
@@ -45,7 +48,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.minimumInteractiveComponentSize
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -82,6 +84,7 @@ import dev.locus.core.model.TodoItem
 import dev.locus.core.model.TodoStatus
 import dev.locus.core.model.ToolGroup
 import kotlinx.coroutines.delay
+import dev.locus.core.designsystem.Tone
 
 /** Which composer sheet is open. */
 /** [Agents]: the model sheet with its Coding agents card first (`/acp`). */
@@ -276,25 +279,16 @@ internal fun PlanCard(
     /** Opens the model sheet to pick the model that runs the plan; null where it isn't offered. */
     onRunWith: (() -> Unit)? = null,
 ) {
-    val brand = MaterialTheme.colorScheme.primary
-    // While it waits, the brand outline marks it; no glow on top.
-    LocusCard(outline = brand.copy(alpha = Emphasis.toneOutline).takeIf { actionable }) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(LocusIcons.Note, contentDescription = null, tint = brand, modifier = Modifier.size(IconSize.medium))
-            SupportingText(
-                stringResource(R.string.chat_plan_label),
-                Modifier.padding(start = Spacing.sm).weight(1f),
-                style = LocusType.label,
-            )
-            val status = when (item.status) {
-                PlanStatus.Waiting -> if (actionable) null else stringResource(R.string.chat_plan_not_run)
-                PlanStatus.Approved -> approvedStatus(item)
-                PlanStatus.Answered -> stringResource(R.string.chat_plan_changed)
-            }
-            if (status != null) SupportingText(status, style = LocusType.chip)
-        }
-        Text(item.plan.title, Modifier.padding(top = Spacing.xs), style = LocusType.stateTitle.directedBy(item.plan.title))
-        Column(Modifier.padding(top = Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+    val status = when (item.status) {
+        PlanStatus.Waiting -> if (actionable) null else stringResource(R.string.chat_plan_not_run)
+        PlanStatus.Approved -> approvedStatus(item)
+        PlanStatus.Answered -> stringResource(R.string.chat_plan_changed)
+    }
+    // Amber only while it waits for an answer.
+    val tone = if (actionable) Tone.Caution else Tone.Neutral
+    StateSurface(tone, quietEnd = actionable) {
+        StateHeader(item.plan.title, tone, label = listOfNotNull(stringResource(R.string.chat_plan_label), status).joinToString(" · "), icon = LocusIcons.Note)
+        Column(Modifier.padding(top = Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             item.plan.steps.forEachIndexed { i, step ->
                 Row {
                     SupportingText("${i + 1}.", Modifier.widthIn(min = Spacing.xl), style = LocusType.mono.copy(fontSize = LocusType.rowSupporting.fontSize))
@@ -304,20 +298,13 @@ internal fun PlanCard(
         }
         item.plan.notes?.let { notes -> Box(Modifier.padding(top = Spacing.sm)) { ThoughtMarkdown(notes) } }
         if (actionable && onRunWith != null && chatModel.isNotBlank()) PlanRunRow(chatModel, runWith, onRunWith)
-        if (actionable && largeFont()) {
-            // Stacked at a large font, full width, so "Approve and run" never breaks inside its button.
-            Column(Modifier.fillMaxWidth().padding(top = Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                Button(onClick = onApprove, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.chat_plan_approve)) }
-                OutlinedButton(onClick = onEdit, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.chat_plan_edit)) }
-                TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.chat_plan_cancel)) }
-            }
-        } else if (actionable) {
-            Row(Modifier.fillMaxWidth().padding(top = Spacing.md), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onCancel, contentPadding = PaddingValues(horizontal = Spacing.sm)) { Text(stringResource(R.string.chat_plan_cancel)) }
-                Box(Modifier.weight(1f))
-                OutlinedButton(onClick = onEdit) { Text(stringResource(R.string.chat_plan_edit)) }
-                Button(onClick = onApprove, modifier = Modifier.padding(start = Spacing.sm)) { Text(stringResource(R.string.chat_plan_approve)) }
-            }
+        if (actionable) {
+            JoinedButtons(
+                quiet = ButtonSpec(stringResource(R.string.chat_plan_edit), onEdit),
+                main = ButtonSpec(stringResource(R.string.chat_plan_approve), onApprove),
+                modifier = Modifier.padding(top = Spacing.lg),
+            )
+            TextButton(onClick = onCancel, Modifier.align(Alignment.CenterHorizontally)) { Text(stringResource(R.string.chat_plan_cancel)) }
         }
     }
 }

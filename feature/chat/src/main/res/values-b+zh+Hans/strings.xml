@@ -134,10 +134,12 @@
     <string name="chat_receipt_outcome_refused">模型拒绝</string>
     <string name="chat_receipt_outcome_step_limit">已达步数上限</string>
     <string name="chat_receipt_outcome_interrupted">已中断</string>
-    <string name="chat_parked_title">已暂存 — 等待你的批准</string>
     <string name="chat_parked_byline">任务停在这里，你回答后继续。等待至 %1$s。</string>
     <string name="chat_parked_expired_title">批准已过期</string>
     <string name="chat_parked_expired_byline">7 天内无人回答，所以没有执行。</string>
+    <string name="chat_parked_title">等待你的批准</string>
+    <string name="chat_parked_end">结束任务</string>
+    <string name="external_permission_after">之后还有 %1$d 个请求</string>
     <string name="chat_receipt_outcome_parked">等待你的批准</string>
     <string name="chat_receipt_outcome_parked_before">曾暂停以等你批准</string>
     <string name="chat_receipt_cost_unknown_short">费用未知</string>
@@ -434,7 +436,6 @@
     <string name="chat_hand_over_ended_failed">Locus 无法确认验证码是否已填入。请打开页面检查。</string>
     <string name="chat_hand_over_open_page">打开页面</string>
     <string name="chat_hand_over_open_chat">打开对话</string>
-    <string name="chat_screen_open">打开</string>
     <string name="chat_screen_editing_body">发送会创建新分支；原消息及其回复会保留。关闭则改为作为新消息发送。</string>
     <string name="chat_screen_editing_title">正在编辑消息</string>
     <string name="chat_screen_stop_editing">停止编辑</string>
@@ -568,15 +569,6 @@
     <string name="chat_home_delete">删除</string>
     <string name="chat_home_rename_title">重命名对话</string>
     <string name="chat_home_rename_save">保存</string>
-    <plurals name="chat_home_needs_approval">
-        <item quantity="other">有 %1$d 个操作需要你批准</item>
-    </plurals>
-    <plurals name="chat_home_working">
-        <item quantity="other">正在处理 %1$d 个对话</item>
-    </plurals>
-    <string name="chat_home_ready_model">就绪 · %1$s</string>
-    <string name="chat_home_ready">就绪</string>
-    <string name="chat_home_no_model">未连接模型</string>
     <string name="chat_home_pinned">已置顶</string>
     <string name="chat_home_recent">最近</string>
     <string name="chat_home_recent_files">最近的文件</string>
@@ -586,7 +578,6 @@
     <string name="chat_home_remote_description">Telegram 远程模式已开启，直到 %1$s。打开“设置”中的“集成”。</string>
     <string name="chat_home_all_chats">所有对话</string>
     <string name="chat_home_workspace">工作区</string>
-    <string name="chat_home_waiting_approval">等待你批准</string>
     <string name="chat_home_thinking">思考中</string>
     <string name="chat_home_library">资料库</string>
     <plurals name="chat_home_notes">
@@ -662,7 +653,6 @@
     <string name="chat_home_setup_eyebrow">完成设置\u00A0·\u00A0还剩\u00A0%1$d\u00A0项</string>
     <string name="chat_home_projects">项目</string>
     <string name="chat_home_projects_hint">拥有独立文件夹和记忆的对话</string>
-    <string name="chat_home_new">新建</string>
     <string name="chat_home_project_no_chats">还没有对话</string>
     <string name="chat_home_project_needs_approval">需要批准</string>
     <plurals name="chat_home_project_n_need_approval">
@@ -1654,9 +1644,6 @@
     <plurals name="chat_waiting_title">
         <item quantity="other">有 %1$d 个对话在等你</item>
     </plurals>
-    <plurals name="chat_waiting_more_title">
-        <item quantity="other">还有 %1$d 个对话在等你</item>
-    </plurals>
     <string name="chat_waiting_named">“%1$s”</string>
     <string name="chat_waiting_locked">一个已锁定的对话</string>
     <string name="chat_waiting_untitled">一个无标题对话</string>
@@ -1668,7 +1655,6 @@
     <string name="chat_waiting_kind_budget">已因预算暂停</string>
     <string name="chat_waiting_kind_sign_in">需要你登录</string>
     <string name="chat_waiting_kind_browser">需要你在浏览器中操作</string>
-    <string name="chat_needs_you_title">待你处理</string>
     <plurals name="chat_home_needs_you">
         <item quantity="other">%1$d 项待你处理</item>
     </plurals>
@@ -1685,7 +1671,6 @@
     <string name="chat_needs_you_agent_sign_in_title">登录 %1$s</string>
     <string name="chat_needs_you_agent_sign_in">登录后即会发送你的消息</string>
     <string name="chat_needs_you_proposes">%1$s 提议</string>
-    <string name="chat_needs_you_proposed">%1$s 曾提议</string>
     <plurals name="chat_needs_you_expires_in">
         <item quantity="other">提议于 %2$s · %1$d 天后过期</item>
     </plurals>

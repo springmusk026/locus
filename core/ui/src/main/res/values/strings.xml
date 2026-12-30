@@ -37,8 +37,6 @@
     <string name="ui_approval_allow_in_chat">Allow %1$s in this chat</string>
     <!-- %1$s as above. -->
     <string name="ui_approval_always_allow">Always allow %1$s</string>
-    <!-- The chevron beside Allow that opens a menu of the two above and "Allow … for the rest of this task", as TalkBack reads it. -->
-    <string name="ui_approval_more_choices">More ways to allow</string>
     <!-- %1$s is the helper's name. -->
     <string name="ui_approval_asked_by">Asked by %1$s</string>
     <!-- %1$s is a host name. -->

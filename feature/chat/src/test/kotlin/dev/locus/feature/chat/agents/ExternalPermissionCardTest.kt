@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
@@ -14,11 +15,12 @@ import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import dev.locus.core.data.acp.AcpLocation
@@ -31,6 +33,9 @@ import dev.locus.core.data.acp.ExternalAgentSession
 import dev.locus.core.data.acp.ExternalPermission
 import dev.locus.core.data.acp.cut
 import dev.locus.core.designsystem.LocusTheme
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -39,9 +44,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
 /** A coding agent's approval is Locus's own card: the action as title, everything it would do whole, and only the agent's options as answers. */
 @RunWith(RobolectricTestRunner::class)
@@ -206,12 +208,36 @@ class ExternalPermissionCardTest {
     fun `Allow is allow once, always is a second step, and refusing is the agent's reject once`() {
         show(AcpToolCall("t", "ls", AcpToolKind.EXECUTE))
         compose.onAllNodesWithText("Always allow").assertCountEquals(0)
-        compose.onNodeWithText("Allow once").performScrollTo().performClick()
+        compose.onNodeWithText("Allow").performScrollTo().performClick()
         compose.onNodeWithText("Reject").performScrollTo().performClick()
-        compose.onNodeWithContentDescription("More ways to allow").performScrollTo().performClick()
+        compose.onNodeWithText("Always").performScrollTo().performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Always allow").performClick()
+        assertEquals<List<String?>>(listOf("once", "no"), answers, "choosing Always answers nothing yet")
+        compose.onAllNodesWithText("Always allow").onLast().performScrollTo().performClick()
         assertEquals<List<String?>>(listOf("once", "no", "always"), answers)
+    }
+
+    @Test
+    fun `in the dock a long command keeps the answers in view, and Allow waits until all of it was seen`() {
+        val script = (1..80).joinToString("\n") { "echo step $it" }
+        val call = AcpToolCall("t", "Run a script", AcpToolKind.EXECUTE, input = """{"command":${kotlinx.serialization.json.JsonPrimitive(script)}}""")
+        scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity {
+            it.setContent {
+                LocusTheme(darkTheme = false) {
+                    Column(Modifier.height(500.dp)) { PermissionCard(ExternalPermission(1, call, listOf(once, always, reject)), "Claude", pinned = true) { _, option -> answers += option } }
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("Reject").assertIsDisplayed()
+        compose.onNodeWithText("Allow").assertDoesNotExist()
+        repeat(12) {
+            if (compose.onAllNodesWithText("Show the rest").fetchSemanticsNodes().isNotEmpty()) compose.onNodeWithText("Show the rest").assertIsDisplayed().performClick()
+            compose.mainClock.advanceTimeBy(1_000)
+            compose.waitForIdle()
+        }
+        compose.onNodeWithText("Allow").assertIsDisplayed().performClick()
+        assertEquals<List<String?>>(listOf("once"), answers)
     }
 
     @Test

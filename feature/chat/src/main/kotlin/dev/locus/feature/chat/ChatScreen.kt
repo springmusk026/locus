@@ -1,5 +1,9 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.designsystem.StateSurface
+import dev.locus.core.designsystem.StateHeader
+import dev.locus.core.designsystem.JoinedButtons
+import dev.locus.core.designsystem.ButtonSpec
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.ui.text.style.TextDirection
 import dev.locus.core.designsystem.SheetFor
@@ -23,9 +27,7 @@ import dev.locus.core.designsystem.WorkingStatusLine
 import dev.locus.core.designsystem.WorkingMark
 import dev.locus.core.designsystem.SuggestionRow
 import dev.locus.core.designsystem.Motion
-import dev.locus.core.designsystem.LocusFeedbackHost
 import dev.locus.core.designsystem.LocusFeedbackState
-import dev.locus.core.designsystem.ProvideLocusFeedback
 import dev.locus.core.designsystem.rememberLocusFeedbackState
 import androidx.compose.runtime.setValue
 import androidx.compose.animation.AnimatedVisibility
@@ -42,12 +44,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.wrapContentHeight
-import dev.locus.core.designsystem.BottomDock
-import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.relocation.BringIntoViewRequester
 import android.content.res.Resources
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.semantics.semantics
 import dev.locus.core.designsystem.AccentTileStack
@@ -55,27 +52,20 @@ import dev.locus.core.designsystem.ChatSizes
 import dev.locus.core.designsystem.CodeSurface
 import dev.locus.core.designsystem.CompactIconButton
 import dev.locus.core.designsystem.Emphasis
-import dev.locus.core.designsystem.FloatingIconButton
 import dev.locus.core.designsystem.IconSize
-import dev.locus.core.designsystem.SideOrBelow
 import dev.locus.core.designsystem.LocusChip
-import dev.locus.core.designsystem.LocusTopBar
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.SupportingText
-import dev.locus.core.designsystem.InlineCode
 import dev.locus.core.designsystem.codeSpans
 import dev.locus.core.designsystem.UserBubbleShape
 import dev.locus.core.designsystem.inTranscript
-import dev.locus.core.designsystem.container
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.onLongClick
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -87,8 +77,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -98,8 +86,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -108,8 +94,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -125,19 +109,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.locus.core.agent.ApprovalRequest
 import dev.locus.core.browser.HandOver
 import dev.locus.core.designsystem.rememberLocalNetworkGate
 import dev.locus.core.designsystem.AccentTile
 import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.CodeTextStyle
 import dev.locus.core.designsystem.GroupDivider
-import dev.locus.core.designsystem.FloatingLayer
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusIcons
@@ -1896,18 +1876,23 @@ private fun ChatDock(
         ImportedDock(imported, state.createdAt, dock.onContinueImported)
         return
     }
-    // While an approval or a question waits, the transcript matters less than answering it: the cards
-    // get more of the height, and the card scrolls its own buttons into view (a large font).
+    // While something waits for the user, the transcript matters less than answering it: the cards get more of the height.
+    val approval = state.pendingApproval != null || state.run.parked?.expired == true
     ChatDockFrame(
         follower,
         onJumpToLatest,
-        waiting = state.pendingApproval != null || state.pendingQuestion != null,
+        waiting = approval || state.pendingQuestion != null || state.browserHandoff != null || state.run.budgetPause != null,
         cards = { DockCards(state, ui, dock) },
         composer = { ChatComposer(state, ui, index, dock) },
+        request = if (approval) ({ DockApproval(state, dock) }) else null,
     )
 }
 
-/** The cards above the composer: the run's banners, edits, approvals and questions, then follow-ups. */
+@Composable
+private fun DockApproval(state: ChatUiState, dock: DockActions) =
+    DockApprovalCard(state.pendingApproval, state.run.parked, dock.onAnswer, dock.onRemember, dock.onDenyWithReason, dock.controls.dismissParked, dockBannerModifier())
+
+/** The cards above the composer: the run's banners, edits and questions, then follow-ups. */
 @Composable
 private fun DockCards(state: ChatUiState, ui: ChatScreenState, dock: DockActions) {
     val bannerModifier = dockBannerModifier()
@@ -1919,7 +1904,6 @@ private fun DockCards(state: ChatUiState, ui: ChatScreenState, dock: DockActions
         EditingBanners(ui)
         ReviewerBlockChips(state.run.reviewerBlocks, dock.controls.runAnyway, dock.controls.dismissReviewerBlock, bannerModifier)
         state.run.budgetPause?.let { pause -> BudgetPauseCard(pause, state.run.budget, state.usageTarget(), budgetAnswer(dock), bannerModifier) }
-        DockApprovalCard(state.pendingApproval, state.run.parked, dock.onAnswer, dock.onRemember, dock.onDenyWithReason, dock.controls.dismissParked, bannerModifier)
         state.pendingQuestion?.let { QuestionCard(it, dock.onAnswerQuestion, bannerModifier) }
         dock.aside?.takeIf { it.open }?.let { thread ->
             SideQuestionCard(thread, running = state.run.running, onDismiss = dock.asideActions.dismiss, onClear = dock.asideActions.clear, modifier = bannerModifier)
@@ -2120,7 +2104,8 @@ private fun ChatComposer(state: ChatUiState, ui: ChatScreenState, index: Transcr
         prompts = dock.prompts,
         mentions = dock.composerTools.mentions,
         commands = commands,
-        dock = state.todos?.takeIf { todos -> state.run.running || todos.any { it.status != dev.locus.core.model.TodoStatus.COMPLETED } }?.let { todos ->
+        // Not over a request that waits: the height is the request's (docs/design/approvals-waiting.md).
+        dock = state.todos?.takeIf { state.pendingApproval == null }?.takeIf { todos -> state.run.running || todos.any { it.status != dev.locus.core.model.TodoStatus.COMPLETED } }?.let { todos ->
             { ChecklistStrip(todos, running = state.run.running) }
         },
     )
@@ -3014,14 +2999,18 @@ private fun budgetAnswer(dock: DockActions): (Boolean) -> Unit = { go ->
     dock.controls.answerBudget(go)
 }
 
-/** "Paused at the task budget": which limit, what's been used, with Usage & limits, Stop and Continue under it. */
+/** "Paused at the task budget": which limit, what's been used, with Stop and Continue, and Usage & limits under them. */
 @Composable
 private fun BudgetPauseCard(pause: dev.locus.core.data.agent.BudgetPause, meter: dev.locus.core.agent.BudgetMeter?, usage: UsageTarget, onAnswer: (Boolean) -> Unit, modifier: Modifier) {
     val haptics = dev.locus.core.designsystem.rememberLocusHaptics()
-    Banner(budgetPauseText(LocalResources.current, pause.message, meter, pause.reached), Tone.Caution, modifier, title = stringResource(R.string.chat_screen_budget_paused), actionsBelow = true) {
+    StateSurface(Tone.Caution, modifier, quietEnd = dev.locus.core.ui.rememberOpenUsage() != null) {
+        StateHeader(stringResource(R.string.chat_screen_budget_paused), Tone.Caution, icon = LocusIcons.Gauge)
+        Text(budgetPauseText(LocalResources.current, pause.message, meter, pause.reached), Modifier.padding(vertical = Spacing.md), style = LocusType.rowSupporting)
+        JoinedButtons(
+            quiet = ButtonSpec(stringResource(R.string.chat_screen_stop), { haptics.reject(); onAnswer(false) }),
+            main = ButtonSpec(stringResource(R.string.chat_screen_continue), { haptics.confirm(); onAnswer(true) }),
+        )
         UsageAction(usage)
-        TextButton(onClick = { haptics.reject(); onAnswer(false) }) { Text(stringResource(R.string.chat_screen_stop)) }
-        Button(onClick = { haptics.confirm(); onAnswer(true) }) { Text(stringResource(R.string.chat_screen_continue)) }
     }
 }
 

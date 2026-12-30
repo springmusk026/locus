@@ -20,41 +20,90 @@ import dev.locus.core.model.ApprovalScopeKind
 import dev.locus.core.model.ToolRisk
 import dev.locus.core.screenshot.ScreenshotTest
 import dev.locus.core.screenshot.Step
+import dev.locus.core.screenshot.Variant
 import org.junit.Test
 
 /**
- * The approval card's answers (docs/design/remembered-approvals.md, "Choices on the card"): `Allow | ▾` with what may
- * be remembered in its menu, Deny outlined, Details, and a call's command in the code font, at the phone variants
- * (light, dark, 200% font). The chat's own approval screenshots show the card in the dock.
+ * The approval card (docs/design/approvals-waiting.md, "What the card says"): what is asked, how long to allow it, Deny and
+ * Allow, Details, for each kind of request. The chat's own approval screenshots show it in the dock.
  */
 class ApprovalCardScreenshots : ScreenshotTest() {
 
-    /** A command that may be remembered here and always: the menu closed. */
+    /** A command that may be remembered here and always: Once is chosen. */
     @Test
-    fun command() = snap("approval-card-command", heightDp = HEIGHT) { Card(commandRequest) }
+    fun command() = snap("approval-card-command", heightDp = HEIGHT, variants = Variant.look) { Card(commandRequest) }
 
-    /**
-     * The same with its menu open (a tap on the chevron). A render can't draw the menu's popup window, so here it
-     * opens in place under the button, as `LocusSplitButton` draws it in previews; on the phone it floats over the card.
-     */
     @Test
-    fun commandMenu() = snapAfter("approval-card-command-menu", listOf(Step.Tap(MENU)), heightDp = HEIGHT) { Card(commandRequest) }
+    @org.robolectric.annotation.Config(qualifiers = "+ar")
+    fun commandArabic() = snap("approval-card-command-arabic", heightDp = HEIGHT, variants = Variant.look) { Card(commandRequest) }
 
-    /** A file at the top of the workspace: only this chat may be remembered, so the menu has one item. */
+    /** Always chosen: what it allows and where, before it counts. */
+    @Test
+    fun commandAlways() = snapAfter("approval-card-command-always", listOf(Step.Tap("Always")), heightDp = HEIGHT, variants = Variant.look - Variant.Font200) { Card(commandRequest) }
+
+    /** At a large font the choice is one row that opens. */
+    @Test
+    fun commandChoices() = snapAfter("approval-card-command-choices", listOf(Step.Tap("Once")), heightDp = 1000, variants = listOf(Variant.Font200)) { Card(commandRequest) }
+
+    /** Details: the facts in words, then nothing left to show as the tool gave it. */
+    @Test
+    fun commandDetails() = snapAfter("approval-card-command-details", listOf(Step.Tap("Details")), heightDp = 1000, variants = Variant.look) { Card(commandRequest) }
+
+    /** In the chat's dock, with a script longer than its room: the answers stay, Allow shows the rest first. */
+    @Test
+    fun pinned() = snap("approval-card-pinned", heightDp = HEIGHT, variants = Variant.look) { Pinned() }
+
+    /** With the keyboard open: what is left of the dock. */
+    @Test
+    fun pinnedLow() = snap("approval-card-pinned-low", heightDp = 400, variants = Variant.look) { Pinned() }
+
+    /** Several requests in a list are one surface. */
+    @Test
+    fun joined() = snap("approval-card-joined", heightDp = LONG, variants = Variant.look) {
+        Page {
+            listOf(commandRequest, siteRequest, emailRequest).forEachIndexed { i, r ->
+                ApprovalCard(r, onAnswer = { _, _ -> }, onRemember = { _, _ -> }, index = i, count = 3)
+            }
+        }
+    }
+
+    /** A file at the top of the workspace: only this chat may be remembered, so there is no Always. */
     @Test
     fun chatOnly() = snap("approval-card-chat-only", heightDp = HEIGHT) { Card(chatOnlyRequest) }
 
-    @Test
-    fun chatOnlyMenu() = snapAfter("approval-card-chat-only-menu", listOf(Step.Tap(MENU)), heightDp = HEIGHT) { Card(chatOnlyRequest) }
-
-    /** A tainted run opening a site it chose: allow that site for the rest of the task, the longest item. */
+    /** A tainted run opening a site it chose: that site for the rest of the task. */
     @Test
     fun siteForTask() = snap("approval-card-site-for-task", heightDp = HEIGHT) { Card(siteRequest) }
 
+    /** Each kind of file change, a note to memory and a message: the parts they add. */
     @Test
-    fun siteForTaskMenu() = snapAfter("approval-card-site-for-task-menu", listOf(Step.Tap(MENU)), heightDp = HEIGHT) { Card(siteRequest) }
+    fun fileChange() = snap("approval-card-file-change", heightDp = LONG, variants = Variant.look) {
+        Card(
+            request("edit_file", "Edit src/theme.css", """{"path":"src/theme.css","old_text":"a","new_text":"b"}""", risk = ToolRisk.WRITE).copy(
+                preview = ApprovalPreview(
+                    emptyList(),
+                    diff = dev.locus.core.agent.FileDiff(
+                        "src/theme.css", dev.locus.core.agent.FileDiff.State.CHANGE,
+                        listOf("@@ -1,3 +1,3 @@", " :root {", "-  --accent: #3355ff;", "+  --accent: #0a7f5a;", " }"), added = 1, removed = 1,
+                    ),
+                ),
+            ),
+        )
+    }
 
-    /** Nothing may be remembered: Allow is a plain button, and one line says why. */
+    @Test
+    fun memory() = snap("approval-card-memory", heightDp = LONG, variants = Variant.look) {
+        Card(
+            request("memory_write", "Save a note about the garden app", "{}", risk = ToolRisk.WRITE).copy(
+                preview = ApprovalPreview(
+                    emptyList(),
+                    memory = dev.locus.core.agent.MemoryChange(dev.locus.core.agent.MemoryChange.Kind.REPLACE, "garden app", summary = "Runs on Node 22", content = "The garden app runs on Node 22 and deploys from main.", replacedSummary = "Runs on Node 20"),
+                ),
+            ),
+        )
+    }
+
+    /** Nothing may be remembered: no choice, and Details say why. */
     @Test
     fun noRemember() = snap("approval-card-no-remember", heightDp = HEIGHT) {
         Card(
@@ -141,7 +190,6 @@ class ApprovalCardScreenshots : ScreenshotTest() {
                 byline = "Proposed 2 hours ago · expires in 6 days",
                 allowLabel = "Approve",
                 denyLabel = "Decline",
-                bringIntoView = false,
             )
         }
     }
@@ -157,8 +205,6 @@ class ApprovalCardScreenshots : ScreenshotTest() {
                 title = "Expired — this approval waited 7 days",
                 byline = "The task stopped here and won't run this step.",
                 answerable = false,
-                outlined = false,
-                bringIntoView = false,
                 footer = { TextButton(onClick = {}) { Text("Dismiss") } },
             )
         }
@@ -181,7 +227,7 @@ class ApprovalCardScreenshots : ScreenshotTest() {
         }
     }
 
-    /** Deny with a reason on: Deny is the long-pressable outlined button, drawn like the plain one. */
+    /** Deny with a reason on: a long press on Deny, drawn like the plain one. */
     @Test
     fun denyWithReason() = snap("approval-card-deny-with-reason", heightDp = HEIGHT) {
         Page {
@@ -221,6 +267,11 @@ class ApprovalCardScreenshots : ScreenshotTest() {
     }
 
     @Composable
+    private fun Pinned() = Page {
+        ApprovalCard(longReasonRequest, onAnswer = { _, _ -> }, onRemember = { _, _ -> }, pinned = true, onDenyWithReason = { _, _ -> })
+    }
+
+    @Composable
     private fun Page(content: @Composable () -> Unit) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.padding(Spacing.lg)) { content() }
@@ -237,7 +288,7 @@ class ApprovalCardScreenshots : ScreenshotTest() {
     private val commandRequest = request(
         "run_command", "Run: npm test -- --watch=false", """{"command":"npm test -- --watch=false"}""",
         remember = RememberOffer(ApprovalScope("run_command", ApprovalScopeKind.COMMAND, "npm test", "npm test\u00A0…"), always = true),
-    )
+    ).copy(place = dev.locus.core.agent.CallPlace("garden-app", null))
 
     private val chatOnlyRequest = request(
         "write_file", "Create notes.md (412 characters)", """{"path":"notes.md","content":"# Notes"}""", risk = ToolRisk.WRITE,
@@ -314,6 +365,5 @@ class ApprovalCardScreenshots : ScreenshotTest() {
     private companion object {
         const val HEIGHT = 640
         const val LONG = 1300
-        const val MENU = "More ways to allow"
     }
 }

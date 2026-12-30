@@ -1,24 +1,16 @@
 package dev.locus.core.ui
 
+import dev.locus.core.designsystem.StateHeader
 import dev.locus.core.designsystem.directedBy
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -26,24 +18,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import dev.locus.core.agent.ApprovalPreview
 import dev.locus.core.agent.ApprovalRequest
-import dev.locus.core.designsystem.AccentTile
-import dev.locus.core.designsystem.CodeSurface
 import dev.locus.core.designsystem.DiffHighlighter
-import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.KeyValueRow
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusType
@@ -97,13 +82,15 @@ fun ApprovalBody(
     actions: List<CustomAccessibilityAction> = emptyList(),
     diffHighlighter: DiffHighlighter? = null,
     tone: Tone = Tone.Caution,
+    /** Little height ([AskedInView.low]): the words have it, without the icon. */
+    low: Boolean = false,
 ) {
     val resources = LocalResources.current
     val place = remember(request, resources) { placeLine(resources, request) }
     val says = remember(request, resources) { approvalSays(resources, request) }
     val shown = remember(request) { shownTexts(request) }
     Column(modifier.fillMaxWidth()) {
-        ApprovalHeader(says.title, context = context, byline = byline, tool = request.toolName, actions = actions, tone = tone)
+        ApprovalHeader(says.title, context = context, byline = byline, tool = request.toolName.takeIf { !low }, actions = actions, tone = tone)
         if (says.body.isNotBlank()) WholeText(says.body, LocusType.rowSupporting, Modifier.padding(top = Spacing.xs))
         says.command?.let { ApprovalCommand(it, Modifier.padding(top = Spacing.md)) }
         place?.let { SupportingText(it, Modifier.padding(top = Spacing.xs), style = LocusType.rowSupporting) }
@@ -127,10 +114,10 @@ fun ApprovalReasons(reasons: List<String>, modifier: Modifier = Modifier, shown:
     }
 }
 
-/** A command the call runs, whole and as sent: in the code font, selectable. */
+/** A command the call runs, or its input ([style]), whole and as sent: in the code font, selectable. */
 @Composable
-fun ApprovalCommand(command: String, modifier: Modifier = Modifier) {
-    SelectionContainer(modifier) { WholeText(directionShown(command.trimEnd()), LocusType.command) }
+fun ApprovalCommand(command: String, modifier: Modifier = Modifier, style: TextStyle = LocusType.command) {
+    SelectionContainer(modifier) { WholeText(directionShown(command.trimEnd()), style) }
 }
 
 /**

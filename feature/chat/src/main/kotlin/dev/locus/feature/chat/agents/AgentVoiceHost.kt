@@ -2,10 +2,10 @@ package dev.locus.feature.chat.agents
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -209,7 +209,7 @@ private fun voiceCard(
     val question = state.questions.firstOrNull { it.waiting } ?: state.questions.firstOrNull()
     val waiting = queuedRows(state).filter { it.item.steer == ExternalQueued.Steer.LOCAL }
     return when {
-        permission != null -> ({ PermissionCard(permission, agentName, actions.onAnswer) })
+        permission != null -> ({ PermissionCard(permission, agentName, onAnswer = actions.onAnswer) })
         question != null -> ({ ExternalQuestionCard(question, agentName, actions.questions, suggested = suggested[question.id]) })
         waiting.isNotEmpty() -> ({ VoiceWaiting(waiting.first(), waiting.size, agentName, actions.queue.sendNow) })
         else -> null

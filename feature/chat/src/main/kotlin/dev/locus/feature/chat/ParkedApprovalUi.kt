@@ -13,7 +13,7 @@ import dev.locus.core.ui.ApprovalCard
 
 /**
  * The chat's approval card in the dock (docs/design/approvals-waiting.md). A card whose run parked says so ("Parked —
- * waiting for your approval", until when it waits) and offers Dismiss beside its answers; Allow, Deny and Deny with a
+ * until when it waits) and offers to end the task beside its answers; Allow, Deny and Deny with a
  * reason answer it as any card, and resume the task. Once it expired, the card stays, unanswerable, until dismissed.
  */
 @Composable
@@ -26,17 +26,18 @@ internal fun DockApprovalCard(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val dismiss = @Composable { TextButton(onClick = onDismiss) { Text(stringResource(R.string.chat_needs_you_dismiss)) } }
+    val dismiss = @Composable { label: Int -> TextButton(onClick = onDismiss) { Text(stringResource(label)) } }
     when {
         pending != null && parked != null && !parked.expired && pending.key == parked.request.key -> ApprovalCard(
             pending, onAnswer, onRemember, modifier,
             title = stringResource(R.string.chat_parked_title),
             byline = stringResource(R.string.chat_parked_byline, expiryDate(parked.expiresAt)),
-            footer = dismiss,
+            pinned = true,
+            footer = { dismiss(R.string.chat_parked_end) },
             onDenyWithReason = onDenyWithReason,
             diffHighlighter = ChatDiffHighlighter,
         )
-        pending != null -> ApprovalCard(pending, onAnswer, onRemember, modifier, onDenyWithReason = onDenyWithReason, diffHighlighter = ChatDiffHighlighter)
+        pending != null -> ApprovalCard(pending, onAnswer, onRemember, modifier, pinned = true, onDenyWithReason = onDenyWithReason, diffHighlighter = ChatDiffHighlighter)
         parked?.expired == true -> ApprovalCard(
             parked.request,
             onAnswer = { _, _ -> },
@@ -45,9 +46,8 @@ internal fun DockApprovalCard(
             title = stringResource(R.string.chat_parked_expired_title),
             byline = stringResource(R.string.chat_parked_expired_byline),
             answerable = false,
-            outlined = false,
-            bringIntoView = false,
-            footer = dismiss,
+            pinned = true,
+            footer = { dismiss(R.string.chat_needs_you_dismiss) },
         )
     }
 }

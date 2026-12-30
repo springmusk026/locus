@@ -2,20 +2,16 @@ package dev.locus.feature.chat.agents
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -24,21 +20,17 @@ import dev.locus.core.data.acp.AcpElicitField
 import dev.locus.core.data.acp.AcpElicitValue
 import dev.locus.core.data.acp.AcpElicitation
 import dev.locus.core.data.acp.ExternalQuestion
-import dev.locus.core.designsystem.AccentTile
-import dev.locus.core.designsystem.ActionRow
-import dev.locus.core.designsystem.Emphasis
-import dev.locus.core.designsystem.IconSize
-import dev.locus.core.designsystem.LocusCard
+import dev.locus.core.designsystem.ButtonSpec
+import dev.locus.core.designsystem.JoinedButtons
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.Spacing
-import dev.locus.core.designsystem.WrappingStatusLine
+import dev.locus.core.designsystem.StateSurface
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
-import dev.locus.core.designsystem.accentFor
-import dev.locus.core.model.AgentControlTools
+import dev.locus.core.designsystem.WrappingStatusLine
+import dev.locus.core.ui.QuestionHeader
 import dev.locus.core.ui.QuestionText
-import dev.locus.core.ui.QuestionToggle
-import dev.locus.core.ui.largeFont
 import dev.locus.feature.chat.R
 
 /**
@@ -55,27 +47,14 @@ internal fun ExternalQuestionCard(
     /** Values filled in by voice mode (a spoken answer): shown in the fields, which the user can still change. */
     suggested: VoiceSuggestion? = null,
 ) {
-    val brand = androidx.compose.material3.MaterialTheme.colorScheme.primary
-    LocusCard(
-        Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.xs),
-        glow = brand,
-        outline = brand.copy(alpha = Emphasis.toneOutline),
-    ) {
+    StateSurface(Tone.Caution, Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.xs)) {
         val request = question.request
         var collapsed by rememberSaveable(question.id) { mutableStateOf(false) }
         // Kept outside the card: a collapsed card, or a turned phone, keeps what was filled in.
         val form = rememberForm(question, suggested, actions.forms)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (!largeFont()) {
-                val (accent, icon) = accentFor(AgentControlTools.ASK_USER)
-                AccentTile(accent, icon, size = IconSize.tileSmall, modifier = Modifier.padding(end = Spacing.md))
-            }
-            val title = if (request.mode == AcpElicitation.Mode.URL) R.string.external_link_title else R.string.external_question_title
-            Text(stringResource(title, agentName), Modifier.weight(1f), style = LocusType.cardTitle)
-            QuestionToggle(collapsed, onToggle = { collapsed = !collapsed })
-        }
+        val title = stringResource(if (request.mode == AcpElicitation.Mode.URL) R.string.external_link_title else R.string.external_question_title, agentName)
         val message = request.message.ifBlank { request.title.orEmpty() }
-        if (message.isNotBlank()) QuestionText(message, lines = 8, collapsed = collapsed)
+        QuestionHeader(title, message, collapsed, onToggle = { collapsed = !collapsed })
         request.description?.takeIf { !collapsed && it.isNotBlank() && it != message }?.let { QuestionText(it, lines = 4, collapsed = false, style = LocusType.supporting) }
         when {
             collapsed -> Unit
@@ -192,9 +171,7 @@ private fun LinkBody(question: ExternalQuestion, agentName: String, actions: Ext
     }
     if (question.opened) {
         SupportingText(stringResource(R.string.external_link_waiting, agentName), Modifier.padding(top = Spacing.sm))
-        ActionRow(Modifier.padding(top = Spacing.sm), contentPadding = PaddingValues()) {
-            OutlinedButton(onClick = { actions.onDone(question.id) }) { Text(stringResource(R.string.external_link_done)) }
-        }
+        MainButton(stringResource(R.string.external_link_done), { actions.onDone(question.id) }, Modifier.fillMaxWidth().padding(top = Spacing.lg))
         return@Column
     }
     if (!request.openable) {
@@ -221,22 +198,14 @@ private fun LinkBody(question: ExternalQuestion, agentName: String, actions: Ext
     )
 }
 
-/** Not now, Decline, then the filled [primary]; stacked full width at a large font, as the permission card. */
+/** Decline beside the filled [primary], as Deny and Allow; Not now under them. */
 @Composable
 private fun QuestionButtons(primary: String, onPrimary: () -> Unit, onDecline: (() -> Unit)?, onNotNow: () -> Unit) {
     val haptics = dev.locus.core.designsystem.rememberLocusHaptics()
     val send = { haptics.confirm(); onPrimary() }
-    if (largeFont()) {
-        Column(Modifier.fillMaxWidth().padding(top = Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            Button(onClick = send, modifier = Modifier.fillMaxWidth()) { Text(primary) }
-            onDecline?.let { OutlinedButton(onClick = it, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.external_question_decline)) } }
-            TextButton(onClick = onNotNow, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.external_question_not_now)) }
-        }
-    } else {
-        ActionRow(Modifier.padding(top = Spacing.sm), contentPadding = PaddingValues()) {
-            TextButton(onClick = onNotNow) { Text(stringResource(R.string.external_question_not_now)) }
-            onDecline?.let { OutlinedButton(onClick = it) { Text(stringResource(R.string.external_question_decline)) } }
-            Button(onClick = send) { Text(primary) }
-        }
+    Column(Modifier.fillMaxWidth().padding(top = Spacing.lg), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (onDecline == null) MainButton(primary, send, Modifier.fillMaxWidth())
+        else JoinedButtons(quiet = ButtonSpec(stringResource(R.string.external_question_decline), onDecline), main = ButtonSpec(primary, send))
+        TextButton(onClick = onNotNow) { Text(stringResource(R.string.external_question_not_now)) }
     }
 }

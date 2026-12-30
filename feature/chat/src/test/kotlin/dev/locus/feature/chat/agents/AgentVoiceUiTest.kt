@@ -177,7 +177,7 @@ class AgentVoiceUiTest {
         show {
             VoiceScreen(
                 VoicePhase.TapScreen("Allowing needs a tap."), 0f, VoiceEngine("On-device recognition", true, ""), null, {}, { _, _ -> }, {},
-                VoiceExtras(agentName = claude.name, card = { PermissionCard(permission, claude.name, actions.onAnswer) }),
+                VoiceExtras(agentName = claude.name, card = { PermissionCard(permission, claude.name, onAnswer = actions.onAnswer) }),
             )
         }
         compose.onNodeWithText("Allow once").performScrollTo().performClick()

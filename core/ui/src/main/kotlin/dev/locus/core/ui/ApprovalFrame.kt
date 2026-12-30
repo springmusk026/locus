@@ -2,13 +2,14 @@ package dev.locus.core.ui
 
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.animateScrollBy
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -23,14 +24,24 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import dev.locus.core.designsystem.ButtonSpec
+import dev.locus.core.designsystem.ChoiceRow
+import dev.locus.core.designsystem.JoinedButtons
+import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Sizes
+import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.StateSurface
+import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
+import dev.locus.core.designsystem.onContainer
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Whether everything a card asks has been in view: a yes counts only then (docs/design/approvals-waiting.md, "What the card
@@ -46,6 +57,10 @@ class AskedInView internal constructor(private val scope: CoroutineScope, pinned
 
     /** The answers stand under every word, so whoever reaches them went past it all. */
     internal var above by mutableStateOf(!pinned)
+
+    /** Little height, as over an open keyboard, or a large font: Details then follows what is asked, so the answers leave that the room. */
+    var low by mutableStateOf(false)
+        internal set
 
     val whole: Boolean get() = above || read
     internal val laidOut: Boolean get() = height > 0 && scroll.viewportSize > 0
@@ -86,7 +101,8 @@ fun rememberAskedInView(id: Any, pinned: Boolean): AskedInView {
  * [pinned] is for a place of limited height (the chat's dock, the browser's): what is asked and Details scroll, each in its
  * own part, and the answers stay in view under them, with the keyboard open too. A yes to words nobody has seen is not
  * possible there: until the end of [asked] has been in view, [AskedInView.whole] is false and the answers offer to show the
- * rest instead. Where even the answers have no room (a phone on its side with its keyboard), the card scrolls as one.
+ * rest instead. Where the answers leave no room for a line or two of what they answer (a phone on its side with its
+ * keyboard), the card scrolls as one, the answers last.
  */
 @Composable
 fun ApprovalFrame(
@@ -96,47 +112,60 @@ fun ApprovalFrame(
     pinned: Boolean = false,
     index: Int = 0,
     count: Int = 1,
+    /** The answers end in a text button, whose own height is room enough under it. */
+    quietEnd: Boolean = false,
     details: (@Composable ColumnScope.() -> Unit)? = null,
     asked: @Composable ColumnScope.() -> Unit,
     answers: @Composable ColumnScope.() -> Unit,
 ) {
-    val whole: @Composable ColumnScope.() -> Unit = {
-        asked()
-        details?.invoke(this)
-        answers()
-    }
     if (!pinned) {
-        StateSurface(tone, modifier, index, count, content = whole)
+        StateSurface(tone, modifier, index, count, quietEnd) {
+            asked()
+            details?.invoke(this)
+            answers()
+        }
         return
     }
     BoxWithConstraints(modifier) {
-        val tight = maxHeight < PinnedMin
-        SideEffect { inView.above = tight }
-        if (tight) {
-            Column(Modifier.verticalScroll(rememberScrollState())) { StateSurface(tone, index = index, count = count, content = whole) }
-        } else {
-            StateSurface(tone, index = index, count = count) {
+        var answersHeight by remember(inView) { mutableIntStateOf(0) }
+        val tight = with(LocalDensity.current) { constraints.maxHeight - answersHeight < AskedMin.roundToPx() }
+        val low = largeFont() || with(LocalDensity.current) { constraints.maxHeight < LowHeight.roundToPx() }
+        SideEffect {
+            inView.above = tight
+            inView.low = low
+        }
+        val card = rememberScrollState()
+        // The same parts in both, so a choice made is kept when the keyboard comes or goes.
+        Column(if (tight) Modifier.verticalScroll(card) else Modifier) {
+            StateSurface(tone, index = index, count = count, quietEnd = quietEnd) {
                 AskedOverDetails(
-                    Modifier.weight(1f, fill = false),
+                    if (tight) Modifier else Modifier.weight(1f, fill = false),
                     asked = {
-                        Box(Modifier.verticalScroll(inView.scroll)) { Column(Modifier.fillMaxWidth().onSizeChanged { inView.height = it.height }, content = asked) }
+                        Column(if (tight) Modifier else Modifier.verticalScroll(inView.scroll)) {
+                            Column(Modifier.fillMaxWidth().onSizeChanged { inView.height = it.height }, content = asked)
+                            // No height for two parts: Details follow in the same one.
+                            if (low) details?.invoke(this)
+                        }
                     },
-                    details = details?.let { more -> { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), content = more) } },
+                    details = details?.takeIf { !low }?.let { more ->
+                        { Column(Modifier.fillMaxWidth().then(if (tight) Modifier else Modifier.verticalScroll(rememberScrollState())), content = more) }
+                    },
                 )
-                answers()
+                Column(Modifier.fillMaxWidth().onSizeChanged { answersHeight = it.height }, content = answers)
             }
         }
     }
 }
 
-/** [details] get what [asked] leaves, and at least a third of the height; both are only as tall as they need. */
+/** [details] get what [asked] leaves, and at least a third of a limited height; both are only as tall as they need. */
 @Composable
 private fun AskedOverDetails(modifier: Modifier, asked: @Composable () -> Unit, details: (@Composable () -> Unit)?) {
     Layout(contents = listOf(asked, details ?: {}), modifier = modifier) { (askedPart, detailsPart), constraints ->
         val loose = constraints.copy(minHeight = 0)
         val more = detailsPart.firstOrNull()
-        val first = askedPart.first().measure(if (more == null) loose else loose.copy(maxHeight = loose.maxHeight - loose.maxHeight / DETAILS_PART))
-        val second = more?.measure(loose.copy(maxHeight = loose.maxHeight - first.height))
+        val limited = constraints.hasBoundedHeight
+        val first = askedPart.first().measure(if (more == null || !limited) loose else loose.copy(maxHeight = loose.maxHeight - loose.maxHeight / DETAILS_PART))
+        val second = more?.measure(if (limited) loose.copy(maxHeight = loose.maxHeight - first.height) else loose)
         layout(first.width, first.height + (second?.height ?: 0)) {
             first.placeRelative(0, 0)
             second?.placeRelative(0, first.height)
@@ -144,8 +173,36 @@ private fun AskedOverDetails(modifier: Modifier, asked: @Composable () -> Unit, 
     }
 }
 
+/**
+ * How long to allow it: [line] says what the chosen one allows, [reach] where a wider one counts. The choices themselves are
+ * short ([choices]).
+ */
+@Composable
+fun AllowFor(line: AnnotatedString, reach: String?, choices: List<String>, chosen: Int, onChoose: (Int) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(top = Spacing.lg)) {
+        Text(line, style = LocusType.label, color = Tone.Caution.onContainer())
+        reach?.let { SupportingText(it, style = LocusType.rowSupporting) }
+        ChoiceRow(stringResource(R.string.ui_approval_allow_for), choices, chosen, onChoose, Modifier.padding(top = Spacing.sm), tone = Tone.Caution)
+    }
+}
+
+/** Deny and Allow side by side at every size, so neither is ever out of sight. Until all of what is asked was in view, [allow] shows the rest of it instead. */
+@Composable
+fun ApprovalButtons(asked: AskedInView, deny: ButtonSpec, allow: ButtonSpec) = JoinedButtons(
+    quiet = deny,
+    main = if (asked.whole) allow else ButtonSpec(stringResource(R.string.ui_approval_show_rest), asked::showMore),
+    modifier = Modifier.padding(top = Spacing.lg),
+    mainWeight = if (largeFont()) 1f else ALLOW_WEIGHT,
+    stack = false,
+)
+
+/** Allow against Deny: the wider one, with room for "Always allow". */
+private const val ALLOW_WEIGHT = 1.6f
 private const val DETAILS_PART = 3
 private val SETTLE = 500.milliseconds
 
-/** The answers with a line or two of what they answer. */
-private val PinnedMin = Sizes.touchTarget * 5
+/** What a title, a command, the choice, the answers and Details need. */
+private val LowHeight = Sizes.touchTarget * 8
+
+/** The card's own edges, a title and a line of what is asked. */
+private val AskedMin = Sizes.touchTarget * 2 + Spacing.sm

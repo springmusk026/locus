@@ -1,5 +1,10 @@
 package dev.locus.feature.chat.voice
 
+import dev.locus.core.ui.rememberAskedInView
+import dev.locus.core.ui.ApprovalFrame
+import dev.locus.core.ui.ApprovalButtons
+import dev.locus.core.designsystem.ButtonSpec
+import androidx.compose.foundation.layout.ColumnScope
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -72,17 +77,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.locus.core.ui.AnswersLayout
 import dev.locus.core.ui.ApprovalBody
 import dev.locus.core.ui.ApprovalReasons
-import dev.locus.core.ui.DenyButton
 import dev.locus.core.agent.ApprovalRequest
-import dev.locus.core.designsystem.Emphasis
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocalAppInFront
-import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusScreen
@@ -390,10 +391,10 @@ internal fun VoiceScreen(
     sending: VoiceSending = VoiceSending(),
 ) {
     val card = extras.card
-    // At a large font the screen scrolls, and so it does with an approval waiting, whose card is as long as what it asks.
-    val large = scrolls(extras) || approval != null
-    // What is asked stands first then, so nothing that is heard or said meanwhile moves its buttons.
-    val askedFirst = approval != null || (large && extras.asking)
+    // What is asked, by the chat or a coding agent, stands first, so nothing that is heard or said meanwhile moves its buttons.
+    val askedFirst = approval != null || extras.asking
+    // At a large font the screen scrolls, and so it does with a request waiting, whose card is as long as what it asks.
+    val large = scrolls(extras) || askedFirst
     LocusScreen(title = stringResource(R.string.chat_voice_title), subtitle = engine.label, onBack = onExit) { bars ->
         val insets = screenContentPadding(bars).withoutBottomGap()
         val scroll = rememberScrollState()
@@ -409,7 +410,7 @@ internal fun VoiceScreen(
             AskedFirst(approval, phase, onAnswer, card.takeIf { askedFirst })
             PhaseShown(
                 phase, level, approval, extras, sending, onTap, onExit,
-                compact = askedFirst || extras.asking || (large && card != null),
+                compact = askedFirst || (large && card != null),
                 modifier = when {
                     askedFirst -> Modifier.padding(vertical = Spacing.md).neverShorter(approval?.key)
                     large -> Modifier.padding(vertical = Spacing.md)
@@ -655,13 +656,16 @@ private fun Modifier.neverShorter(key: Any?): Modifier {
 @Composable
 private fun VoiceApprovalCard(request: ApprovalRequest, phase: VoicePhase, onAnswer: (String, Boolean) -> Unit) {
     val reason = VoiceApprovals.tapReason(request, rememberVoiceWords())
-    LocusCard(Modifier.padding(top = Spacing.lg).fillMaxWidth(), outline = Locus.colors.caution.copy(alpha = Emphasis.toneOutline)) {
+    val inView = rememberAskedInView(request.key, pinned = false)
+    val asked: @Composable ColumnScope.() -> Unit = {
         ApprovalBody(request, diffHighlighter = dev.locus.feature.chat.ChatDiffHighlighter)
         if (reason != null) ApprovalReasons(listOf(stringResource(R.string.chat_voice_cannot_answer, reason)))
-        AnswersLayout(
-            deny = { DenyButton(onDeny = { onAnswer(request.key, false) }, label = stringResource(R.string.chat_voice_deny)) },
-            allow = { Button(onClick = { onAnswer(request.key, true) }) { Text(stringResource(R.string.chat_voice_allow)) } },
-            modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm),
+    }
+    ApprovalFrame(inView, Modifier.padding(top = Spacing.lg), asked = asked) {
+        ApprovalButtons(
+            inView,
+            deny = ButtonSpec(stringResource(R.string.chat_voice_deny), { onAnswer(request.key, false) }),
+            allow = ButtonSpec(stringResource(R.string.chat_voice_allow), { onAnswer(request.key, true) }),
         )
         if (reason == null) {
             SupportingText(stringResource(if (phase is VoicePhase.TapApproval) R.string.chat_voice_unclear else R.string.chat_voice_say), Modifier.padding(top = Spacing.sm))

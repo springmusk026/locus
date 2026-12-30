@@ -18,9 +18,11 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -30,11 +32,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.IntState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -52,10 +55,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.locus.core.designsystem.BottomDock
 import dev.locus.core.designsystem.FloatingIconButton
 import dev.locus.core.designsystem.FloatingLayer
+import dev.locus.core.designsystem.LocalDetailPane
 import dev.locus.core.designsystem.LocusFeedbackHost
 import dev.locus.core.designsystem.LocusFeedbackState
 import dev.locus.core.designsystem.LocusIcons
-import dev.locus.core.designsystem.LocalDetailPane
 import dev.locus.core.designsystem.LocusScreen
 import dev.locus.core.designsystem.LocusTopBar
 import dev.locus.core.designsystem.ProvideLocusFeedback
@@ -65,9 +68,9 @@ import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.centringInset
 import dev.locus.core.designsystem.container
 import dev.locus.core.ui.largeFont
-import kotlinx.coroutines.delay
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 /*
  * The frame every chat shares (docs/design/unified-agent-chats.md, "One frame"): Locus's chat and a coding agent's
@@ -147,10 +150,11 @@ internal fun ChatHeader(
 
 /**
  * The band under the transcript: "jump to latest" at its top edge while the user reads further up and something
- * new arrived, then the chat's [cards] (banners, questions, approvals), then the [composer]. The cards scroll
- * within at most ~45% of the height the chat has above the keyboard (60% while a question or approval [waiting] for an
+ * new arrived, then the chat's [cards] (banners, questions), its [request] for an approval, then the [composer]. The cards
+ * scroll within at most ~45% of the height the chat has above the keyboard (75% while something is [waiting] for an
  * answer), and within what the composer leaves, so on a small phone, in landscape, at a large font or under the reading
- * bar they can't push it off screen. [BottomDock] keeps all of it above the keyboard and the navigation bar.
+ * bar they can't push it off screen. A [request] keeps its answers in view itself ([dev.locus.core.ui.ApprovalFrame]): it
+ * gets that height, and the cards a small share of it. [BottomDock] keeps all of it above the keyboard and the navigation bar.
  */
 @Composable
 internal fun ChatDockFrame(
@@ -159,12 +163,13 @@ internal fun ChatDockFrame(
     waiting: Boolean,
     cards: @Composable ColumnScope.() -> Unit,
     composer: @Composable () -> Unit,
+    request: (@Composable () -> Unit)? = null,
 ) {
     FloatingLayer {
         BottomDock {
             // As wide as the transcript at most, in the middle of a wide pane (docs/design/adaptive-layout.md).
             val room = remember { mutableIntStateOf(0) }
-            Column(Modifier.widthIn(max = Sizes.contentMax).align(Alignment.CenterHorizontally).measuresRoom(room)) {
+            Column(Modifier.widthIn(max = Sizes.contentMax).align(Alignment.CenterHorizontally).measuresRoom(room, under = Sizes.touchTarget * (if (largeFont()) 2 else 1) + Spacing.sm)) {
                 AnimatedVisibility(
                     visible = follower != null && follower.hasUnseen && !follower.following,
                     enter = fadeIn() + expandVertically(),
@@ -175,18 +180,29 @@ internal fun ChatDockFrame(
                     }
                 }
                 // Weighted, so the composer is measured first.
-                Column(Modifier.weight(1f, fill = false).shareOf(room, if (waiting) WAITING_SHARE else CARDS_SHARE).verticalScroll(rememberScrollState()), content = cards)
+                Column(Modifier.weight(1f, fill = false).shareOf(room, if (waiting) WAITING_SHARE else CARDS_SHARE)) {
+                    Column(Modifier.shareOf(room, if (request != null) BESIDE_REQUEST_SHARE else 1f).verticalScroll(rememberScrollState()), content = cards)
+                    request?.invoke()
+                }
                 composer()
             }
         }
     }
 }
 
-/** Puts the height there is to lay out in into [room]: the chat's own, whatever is above it, without its keyboard. */
-private fun Modifier.measuresRoom(room: MutableIntState) = layout { measurable, constraints ->
-    if (constraints.hasBoundedHeight) room.intValue = constraints.maxHeight
-    val placeable = measurable.measure(constraints)
-    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+/**
+ * Puts the height there is to lay out in into [room]: the chat's own, whatever is above it, without its keyboard. The dock
+ * stays [under] the chat's header, which is taller at a large font: Back stays in reach over a long request.
+ */
+@Composable
+private fun Modifier.measuresRoom(room: MutableIntState, under: Dp): Modifier {
+    val status = WindowInsets.statusBars.getTop(LocalDensity.current)
+    return layout { measurable, constraints ->
+        val own = if (constraints.hasBoundedHeight) constraints.copy(maxHeight = (constraints.maxHeight - under.roundToPx() - status).coerceAtLeast(constraints.minHeight)) else constraints
+        if (own.hasBoundedHeight) room.intValue = own.maxHeight
+        val placeable = measurable.measure(own)
+        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    }
 }
 
 /** At most [share] of [room]. */
@@ -196,7 +212,8 @@ private fun Modifier.shareOf(room: IntState, share: Float) = layout { measurable
 }
 
 private const val CARDS_SHARE = 0.45f
-private const val WAITING_SHARE = 0.6f
+private const val WAITING_SHARE = 0.75f
+private const val BESIDE_REQUEST_SHARE = 0.15f
 
 /** Shown when the user has scrolled up and something new arrived below. */
 @Composable

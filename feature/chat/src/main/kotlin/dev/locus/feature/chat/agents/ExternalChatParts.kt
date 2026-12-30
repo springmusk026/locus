@@ -9,8 +9,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -19,8 +19,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import dev.locus.core.data.acp.AgentAttachments
 import dev.locus.core.data.acp.AgentBrief
-import dev.locus.core.data.acp.AttachRefusal
 import dev.locus.core.data.acp.AgentPlace
+import dev.locus.core.data.acp.AttachRefusal
 import dev.locus.core.data.acp.ExternalChatState
 import dev.locus.core.data.acp.ExternalWhere
 import dev.locus.core.designsystem.Banner
@@ -71,8 +71,11 @@ internal fun ExternalDock(
             }
             dock.attachNotice?.let { AttachNoticeBanner(header.spec.name, it, actions.onDismissAttachNotice) }
             PhaseBanner(header, state, actions, dock.sheets)
-            state.permissions.forEach { p -> PermissionCard(p, header.spec.name, actions.onAnswer) }
             state.questions.forEach { q -> ExternalQuestionCard(q, header.spec.name, actions.questions) }
+        },
+        // One at a time, the oldest first; the card says how many come after it.
+        request = state.permissions.firstOrNull()?.let { p ->
+            { PermissionCard(p, header.spec.name, pinned = true, after = state.permissions.size - 1, onAnswer = actions.onAnswer) }
         },
         composer = {
             ExternalComposer(
