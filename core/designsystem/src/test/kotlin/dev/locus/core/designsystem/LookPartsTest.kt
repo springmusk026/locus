@@ -30,6 +30,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -358,5 +359,25 @@ class LookPartsTest {
         val p = picture()
         val colours = (0 until ChartSize.Regular.height.value.toInt()).map { p.getPixel(p.width / 2, it) }.toSet()
         assertEquals(1, colours.size, "$colours")
+    }
+
+    @Test
+    fun `the user's own choice shows its icon's shape on the surface`() {
+        show { StateSurface(Tone.Brand) { StateHeader("Claude Opus", Tone.Brand, icon = LocusIcons.Check) } }
+        val p = picture()
+        val y = Spacing.xl.value.toInt() + IconSize.hero.value.toInt() / 2
+        val (surface, shape) = p.getPixel(4, y) to p.getPixel(Spacing.xl.value.toInt() + 8, y)
+        val (light, dark) = listOf(surface, shape).map { Color.luminance(it) + 0.05f }.sortedDescending()
+        assertTrue(light / dark >= 3f, "${light / dark}:1")
+    }
+
+    @Test
+    fun `a banner is filled with its state`() {
+        var fill = 0
+        show {
+            fill = Tone.Critical.fill().toArgb()
+            Banner("Your key was rejected.", Tone.Critical, title = "Key rejected")
+        }
+        assertEquals(fill, picture().getPixel(180, 6))
     }
 }

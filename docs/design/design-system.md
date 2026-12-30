@@ -126,7 +126,7 @@ These replace the 20 ad hoc alphas, which ranged from 0.035 to 0.85.
 | `hairline` | 0.08 | A divider drawn in a tone's colour |
 | `neutralContainer` | 0.10 | The neutral tone's chip fill |
 | `toneContainer` | 0.14 | A tone's container (`Tone.container()`) |
-| `toneOutline` | 0.35 | A tone's outline on a card that needs attention (`Banner`) |
+| `toneOutline` | 0.35 | A tone's outline on a card that needs attention |
 | `series` | 0.4 | A chart's quieter series in the same hue as the main one (tokens in beside out), or neutral bars on `onSurface` |
 | `disabled` | 0.38 | Content of a control that can't be used (Material's own value) |
 | `muted` | 0.6 | De-emphasised content that must stay readable |
@@ -290,10 +290,10 @@ The joined look, chosen by the owner from pictures, 2026-12-30. Screens move to 
 | Progress or usage | `Meter` | `fraction` 0..1, or null for indeterminate. The tone comes from the level by default (brand, then caution from 80%, critical from 95%). Sizes: `Hairline` 2, `Small` 4, `Medium` 6, `Large` 8. TalkBack reads it as a progress bar with a percentage. |
 | Something working in place | `InlineSpinner` | 20dp in the content colour. Add a description if nothing beside it says what's loading. |
 | A screen that's loading | `LoadingState` | Shows nothing for 300ms, then a spinner |
-| Locus or a chat is locked | `LockScreen` (core/ui) | The app's mark in its moss tile, a title, Unlock, and a caution `Banner` after a failed attempt; nothing behind it is composed and the window is secure while it shows. `AppLockGate` and `ChatLockGate` put it in front of content ([app lock](app-lock.md)). |
+| Locus or a chat is locked | `LockScreen` (core/ui) | The app's mark in its moss tile, a page title, a wide Unlock, and a caution `StateSurface` after a failed attempt; nothing behind it is composed and the window is secure while it shows. `AppLockGate` and `ChatLockGate` put it in front of content ([app lock](app-lock.md)). |
 | A screen with nothing in it | `EmptyState` | Title, one sentence, an optional action |
 | A screen that couldn't load | `ErrorState` | What went wrong and Try again. `retrying` shows a spinner. The message is announced. `tone = Caution` and an `action` for a wall the user can work around rather than a failure (a gated model: "Search for …"). |
-| A problem that persists, inline | `Banner(tone = Critical/Caution)` | With actions. Actions under the text wrap onto a second line when they don't fit (200% font), never squeezing a label to a letter a line. |
+| A problem that persists, inline | `Banner(tone = Critical/Caution)` | A small surface filled with its state, like a `StateSurface` for one sentence. With actions. Actions under the text wrap onto a second line when they don't fit (200% font), never squeezing a label to a letter a line. |
 | A step the user put off (Quick start's skipped setup) | `SetupCard` | Plain card, no tone: a tinted tile, an eyebrow ("Finish setting up · 3 left"), title, body, one `TextButton` and a dismiss button in the header. The card itself isn't tappable. One at a time on Home (docs/design/onboarding-quick-start.md); the backup reminder shares that place and goes first (docs/design/backup.md). |
 | A yes or no question | `ConfirmSheet` | Instead of `AlertDialog`. Its answers are `JoinedButtons`. `tone = Critical` for destructive actions; `busy`, `error`, and `content` for a field. Swiping it away means Cancel. |
 | A sheet that opens and closes | `SheetFor(value) { }`, `SheetWhen(open) { }` | Around every sheet that a state shows: it slides away when that state is cleared. See [How a sheet comes and goes](#how-a-sheet-comes-and-goes). |

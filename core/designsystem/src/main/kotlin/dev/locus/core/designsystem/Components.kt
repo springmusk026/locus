@@ -469,7 +469,7 @@ fun StatusLine(text: String, tone: Tone, modifier: Modifier = Modifier) {
 }
 
 /**
- * A banner that needs the user: tinted edge and corner glow in the tone, actions on the right, or
+ * A banner that needs the user: a small surface filled with its state, actions on the right, or
  * under the text with [actionsBelow]. Its text is never cut short: a warning is read whole. Actions
  * move under text that is longer than two short lines, or at a large font, so the text keeps its width.
  * [onDismiss] adds a close button at the header's end.
@@ -485,7 +485,6 @@ fun Banner(
     onDismiss: (() -> Unit)? = null,
     actions: (@Composable RowScope.() -> Unit)? = null,
 ) {
-    val color = tone.color()
     // Dismiss sits in the header, at the top end, never alone on a row under the actions.
     val dismiss = @Composable {
         if (onDismiss != null) {
@@ -493,48 +492,50 @@ fun Banner(
         }
     }
     val below = actionsBelow || (actions != null && (text.length > BANNER_SIDE_ACTION_CHARS || LocalDensity.current.fontScale > 1.3f))
-    LocusCard(modifier, glow = color, outline = color.copy(alpha = Emphasis.toneOutline)) {
-        val body = @Composable { textModifier: Modifier ->
-            Column(textModifier, verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
-                if (title != null) Text(title, style = MaterialTheme.typography.titleSmall.directedBy(title))
-                Text(
-                    text,
-                    style = MaterialTheme.typography.bodyMedium.directedBy(text),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        if (below) {
-            if (onDismiss != null) {
-                Row(verticalAlignment = Alignment.Top) {
-                    body(Modifier.weight(1f).padding(top = Spacing.xs))
-                    dismiss()
-                }
-            } else {
-                body(Modifier.fillMaxWidth())
-            }
-            if (actions != null) {
-                // Wraps onto a second line rather than squeezing a label to a letter a line (200% font).
-                FlowRow(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                ) { actions() }
-            }
-        } else {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                body(Modifier.weight(1f))
-                // Sized to the buttons' own (intrinsic) width, so actions that ask for the full width (a FlowRow with
-                // fillMaxWidth) can't take the row before the text is measured: a backup banner's message was left one
-                // letter wide. The text keeps everything else.
-                if (actions != null) {
-                    Row(
-                        Modifier.padding(start = Spacing.sm).width(IntrinsicSize.Max),
-                        verticalAlignment = Alignment.CenterVertically,
-                        content = actions,
+    JoinedPiece(0, 1, modifier, color = tone.fill()) {
+        Column(Modifier.padding(CardPadding)) {
+            val body = @Composable { textModifier: Modifier ->
+                Column(textModifier, verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
+                    if (title != null) Text(title, style = MaterialTheme.typography.titleSmall.directedBy(title))
+                    Text(
+                        text,
+                        style = MaterialTheme.typography.bodyMedium.directedBy(text),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                dismiss()
+            }
+            if (below) {
+                if (onDismiss != null) {
+                    Row(verticalAlignment = Alignment.Top) {
+                        body(Modifier.weight(1f).padding(top = Spacing.xs))
+                        dismiss()
+                    }
+                } else {
+                    body(Modifier.fillMaxWidth())
+                }
+                if (actions != null) {
+                    // Wraps onto a second line rather than squeezing a label to a letter a line (200% font).
+                    FlowRow(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) { actions() }
+                }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    body(Modifier.weight(1f))
+                    // Sized to the buttons' own (intrinsic) width, so actions that ask for the full width (a FlowRow with
+                    // fillMaxWidth) can't take the row before the text is measured: a backup banner's message was left one
+                    // letter wide. The text keeps everything else.
+                    if (actions != null) {
+                        Row(
+                            Modifier.padding(start = Spacing.sm).width(IntrinsicSize.Max),
+                            verticalAlignment = Alignment.CenterVertically,
+                            content = actions,
+                        )
+                    }
+                    dismiss()
+                }
             }
         }
     }

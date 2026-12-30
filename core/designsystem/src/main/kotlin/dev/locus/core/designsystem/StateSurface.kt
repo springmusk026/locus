@@ -63,7 +63,7 @@ internal fun fillTexts(tone: Tone, scheme: ColorScheme, status: StatusColors): L
     Tone.Live -> listOf(status.onLiveContainer, scheme.primary)
     Tone.Caution -> listOf(status.onCautionContainer, scheme.primary)
     Tone.Critical -> listOf(status.onCriticalContainer, scheme.primary)
-    Tone.Info -> listOf(status.onInfoContainer)
+    Tone.Info -> listOf(status.onInfoContainer, scheme.primary)
     Tone.Brand -> listOf(scheme.onPrimaryContainer)
     Tone.Neutral -> listOf(scheme.onSurface)
 }
