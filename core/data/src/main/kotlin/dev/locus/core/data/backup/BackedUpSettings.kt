@@ -7,6 +7,7 @@ import kotlinx.serialization.descriptors.StructureKind
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.encodeToJsonElement
@@ -15,7 +16,7 @@ import kotlinx.serialization.json.encodeToJsonElement
  * A backup's `settings.json` as this version can read it (docs/design/backup.md, "Permissions in a backup"). A setting
  * it doesn't know, or a value it can't read, is left out and [unknown] says so: the rest still restores. In what grants
  * a permission ([PERMISSIONS]) a detail it doesn't know leaves the whole item out, since the detail may be a limit; of a
- * project's permissions, what blocks or asks is kept.
+ * project's permissions, what blocks or asks is kept, and of a list of connectors that can't be read in full, what can.
  */
 internal class BackedUpSettings private constructor(val settings: AppSettings, val unknown: Boolean) {
     companion object {
@@ -65,15 +66,18 @@ internal class BackedUpSettings private constructor(val settings: AppSettings, v
 
         /** Each project's permissions: with something unknown in them, only what blocks or asks. */
         private fun projects(value: JsonObject): JsonObject = JsonObject(
-            value.mapNotNull { (id, policy) ->
-                val known = if (runCatching { STRICT.decodeFromJsonElement<ProjectPolicy>(policy) }.isSuccess) policy else restrictions(policy)
-                known?.let { id to it }
+            value.map { (id, policy) ->
+                id to if (runCatching { STRICT.decodeFromJsonElement<ProjectPolicy>(policy) }.isSuccess) policy else restrictions(policy)
             }.toMap(),
         )
 
-        private fun restrictions(policy: JsonElement): JsonElement? =
-            parts(policy) { part -> runCatching { LENIENT.decodeFromJsonElement<ProjectPolicy>(part) }.isSuccess }
-                ?.let { STRICT.encodeToJsonElement(LENIENT.decodeFromJsonElement<ProjectPolicy>(it).restricted()) }
+        private fun restrictions(policy: JsonElement): JsonElement {
+            val known = parts(policy) { part -> runCatching { LENIENT.decodeFromJsonElement<ProjectPolicy>(part) }.isSuccess }
+                ?.let { LENIENT.decodeFromJsonElement<ProjectPolicy>(it).restricted() } ?: ProjectPolicy()
+            // A list that is there but can't be read allows no connector: null would allow every one.
+            val listed = policy !is JsonObject || policy["allowedConnectors"].let { it != null && it != JsonNull }
+            return STRICT.encodeToJsonElement(if (listed && known.allowedConnectors == null) known.copy(allowedConnectors = emptySet()) else known)
+        }
 
         /** [value] without the parts of it that can't be read. */
         private fun parts(value: JsonElement, reads: (JsonElement) -> Boolean): JsonElement? {

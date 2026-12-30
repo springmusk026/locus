@@ -346,7 +346,9 @@
     <string name="library_localmcp_command_active">Comando, ejecutado en /workspace dentro de Linux:</string>
     <string name="library_localmcp_key_missing">Clave aún sin agregar</string>
     <string name="library_localmcp_backup_missing">Parte de este comando no estaba en la copia de seguridad y aparece como REMOVED. Vuelve a añadir el servidor con el mismo nombre y el comando completo.</string>
+    <string name="library_localmcp_backup_missing_draft">Parte de este comando no estaba en la copia de seguridad y aparece como REMOVED, así que no se puede aprobar. Vuelve a añadir el servidor con el mismo nombre y el comando completo. Este desaparecerá entonces.</string>
     <string name="library_localmcp_key_saved">Clave guardada en este teléfono</string>
+    <string name="library_localmcp_key_saved_draft">Recibe la clave guardada “%1$s”</string>
     <string name="library_localmcp_stop">Detener</string>
     <string name="library_localmcp_start">Iniciar</string>
     <string name="library_localmcp_health_running">En ejecución. Se detiene tras 10 minutos de inactividad y junto con Locus, y vuelve a iniciarse cuando un chat lo necesita.</string>

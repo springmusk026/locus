@@ -82,7 +82,7 @@ class ProviderAccess @Inject constructor(
         // Saved keys locked (an unusable Keystore key, or before the first unlock): say so, not "no key".
         val locked = if (provider.signsIn || provider.requiresKey) secrets.unavailableReason() else null
         return when {
-            // The settings were changed outside Locus: no key goes to an address the user hasn't checked.
+            // The settings were changed outside Locus, or a backup brought another address: no key goes to an address the user hasn't checked.
             provider.addressUnconfirmed -> ProviderProblem.unconfirmed(provider)
             locked != null -> ProviderProblem(locked, VaultTexts.text(locked))
             provider.signsIn -> if (provider.id in chatGpt.signedIn.first()) null else ProviderProblem(
@@ -135,8 +135,8 @@ class ProviderAccess @Inject constructor(
 
     /** The provider's models; [typedKey] is a key typed in the editor but not saved yet. */
     suspend fun listModels(config: ProviderConfig, typedKey: String?): List<RemoteModel> {
-        // A key the user just typed goes where they're looking; a saved one waits for the address to be confirmed.
-        if (config.addressUnconfirmed && typedKey == null) throw LlmException(ProviderProblem.unconfirmed(config).english)
+        // A key the user just typed goes where they're looking; a saved one, and saved headers, wait for the address to be confirmed.
+        if (config.addressUnconfirmed && (typedKey == null || config.network.headerNames.isNotEmpty())) throw LlmException(ProviderProblem.unconfirmed(config).english)
         val credential = if (config.signsIn) bearer(config.id).token() else typedKey ?: apiKey(config.id)
         val client = clients.clientFor(config)
         return withScrubbedErrors(errorsOf(secrets, config, client, listOf(credential, typedKey))) { ModelLister.list(client.http, config, credential) }
@@ -196,7 +196,7 @@ private fun errorsOf(secrets: SecretStore, config: ProviderConfig, client: Provi
 data class ProviderProblem(val english: String, val text: EngineText) {
     companion object {
         fun unconfirmed(provider: ProviderConfig) = ProviderProblem(
-            "${provider.name}'s settings were changed outside Locus, so its key isn't sent until you check its address (${provider.baseUrl}) and save it in Settings → Models.",
+            "${provider.name}'s settings came from a backup or were changed outside Locus, so its key isn't sent until you check its address (${provider.baseUrl}) and save it in Settings → Models.",
             EngineText.Res(R.string.data_provider_unconfirmed, provider.name, provider.baseUrl),
         )
     }

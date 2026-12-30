@@ -80,5 +80,7 @@ private val COUNTED = mapOf(
     PermissionKind.AGENT_INSTRUCTIONS to R.plurals.settings_backup_allows_agent_instructions,
     PermissionKind.CONNECTOR_TOOLS to R.plurals.settings_backup_allows_connector_tools,
     PermissionKind.FOLDERS to R.plurals.settings_backup_allows_folders,
+    PermissionKind.PROVIDER_PROXIES to R.plurals.settings_backup_allows_provider_proxies,
     PermissionKind.CERTIFICATES to R.plurals.settings_backup_allows_certificates,
+    PermissionKind.PROVIDER_CERTIFICATES to R.plurals.settings_backup_allows_provider_certificates,
 )

@@ -573,6 +573,8 @@
     <string name="settings_ssh_host_key_hint">Check this matches the server (ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub). Locus will refuse any other key.</string>
     <string name="settings_ssh_checking">Checking…</string>
     <string name="settings_ssh_check">Check host key</string>
+    <string name="settings_ssh_pill_check_key">Check host key</string>
+    <string name="settings_ssh_key_unconfirmed">This machine came from a backup or was changed outside Locus. Check its address and host key: Locus won\'t log in until you trust it and save.</string>
     <string name="settings_ssh_remove">Remove machine</string>
     <string name="settings_ssh_remove_title">Remove %1$s?</string>
     <string name="settings_ssh_remove_message">Its saved key or password and the host key you trusted are deleted from this phone, and the agent can\'t reach it. To use it again, add it again and check its host key. Coding-agent chats that run on it stay readable, but can\'t go on.</string>
@@ -972,11 +974,15 @@
     <string name="settings_backup_restore_confirm">Restore and restart</string>
     <string name="settings_backup_allows_title">This backup allows without asking</string>
     <string name="settings_backup_allows_switch">Also restore these permissions</string>
-    <string name="settings_backup_allows_switch_text">When this is off, remembered answers, added coding agents, SSH links and the default proxy are left out. Rules, connector tools and connectors that run a command wait for your review, and tasks stay off until you turn them on. What the backup blocks or asks about is always restored.</string>
+    <string name="settings_backup_allows_switch_text">When this is off, tools ask as usual. Remembered answers, added coding agents, SSH links and proxies are left out. The safety reviewer, tasks, tasks from other apps, Telegram and instructions for coding agents stay off until you turn them on. Rules, connector tools and connectors that run a command wait for your review. Connected folders are read-only, and no provider uses the certificates until you choose them. What the backup blocks or asks about is always restored. Proxies and certificates already in use on this phone stay in use.</string>
     <string name="settings_backup_allows_reviewer">The safety reviewer may answer for you</string>
     <string name="settings_backup_allows_automation">Other apps may start tasks</string>
     <string name="settings_backup_allows_telegram">Telegram may approve actions or start tasks</string>
     <string name="settings_backup_allows_proxy">A default proxy for model providers</string>
+    <plurals name="settings_backup_allows_provider_proxies">
+        <item quantity="one">%1$d provider with a proxy of its own</item>
+        <item quantity="other">%1$d providers with a proxy of their own</item>
+    </plurals>
     <plurals name="settings_backup_allows_tools">
         <item quantity="one">%1$d tool set to Allow</item>
         <item quantity="other">%1$d tools set to Allow</item>
@@ -1024,6 +1030,10 @@
     <plurals name="settings_backup_allows_certificates">
         <item quantity="one">%1$d certificate trusted for all providers</item>
         <item quantity="other">%1$d certificates trusted for all providers</item>
+    </plurals>
+    <plurals name="settings_backup_allows_provider_certificates">
+        <item quantity="one">%1$d provider that trusts certificates of its own</item>
+        <item quantity="other">%1$d providers that trust certificates of their own</item>
     </plurals>
     <string name="settings_backup_unknown_title">Some settings won\'t be restored</string>
     <string name="settings_backup_unknown_text">This version of Locus doesn\'t know them, so they are left out.</string>
@@ -1152,8 +1162,9 @@
     <string name="settings_remove_failed">Couldn\'t remove it. Try again.</string>
     <string name="settings_models_name">Name</string>
     <string name="settings_models_base_url">Base URL</string>
-    <string name="settings_models_address_changed">This address was changed outside Locus. Check it: Locus won\'t send your key until you save.</string>
-    <string name="settings_models_address_changed_no_key">This address was changed outside Locus. Check it: Locus won\'t contact it until you save.</string>
+    <string name="settings_models_address_changed">This address came from a backup or was changed outside Locus. Check it: Locus won\'t send your key until you save.</string>
+    <string name="settings_models_address_changed_no_key">This address came from a backup or was changed outside Locus. Check it: Locus won\'t contact it until you save.</string>
+    <string name="settings_models_signin_unconfirmed">This provider came from a backup or was changed outside Locus. Locus won\'t use your sign-in until you save. It goes only to api.openai.com.</string>
     <string name="settings_models_api_key_saved">API key (saved — type to replace)</string>
     <string name="settings_models_api_key">API key</string>
     <string name="settings_models_backup_keys_saved">Backup keys (saved — type to replace)</string>

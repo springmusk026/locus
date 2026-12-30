@@ -367,7 +367,9 @@
     <string name="library_localmcp_command_active">الأمر، يُشغَّل في \u200e/workspace داخل Linux:</string>
     <string name="library_localmcp_key_missing">لم يُضَف المفتاح بعد</string>
     <string name="library_localmcp_backup_missing">لم يكن جزء من هذا الأمر في النسخة الاحتياطية ويظهر بالكلمة REMOVED. أضف الخادم مرة أخرى بالاسم نفسه وبالأمر كاملًا.</string>
+    <string name="library_localmcp_backup_missing_draft">لم يكن جزء من هذا الأمر في النسخة الاحتياطية ويظهر بالكلمة REMOVED، لذلك لا يمكن الموافقة عليه. أضف الخادم مرة أخرى بالاسم نفسه وبالأمر كاملًا، وعندها يختفي هذا.</string>
     <string name="library_localmcp_key_saved">المفتاح محفوظ على هذا الهاتف</string>
+    <string name="library_localmcp_key_saved_draft">يحصل على المفتاح المحفوظ «%1$s»</string>
     <string name="library_localmcp_stop">إيقاف</string>
     <string name="library_localmcp_start">تشغيل</string>
     <string name="library_localmcp_health_running">قيد التشغيل. يتوقف بعد 10 دقائق من الخمول ومع توقف Locus، ويبدأ من جديد عندما تحتاج إليه محادثة.</string>

@@ -5,6 +5,7 @@ import dev.locus.core.model.FileTrees
 import dev.locus.core.model.ChatScopeSpec
 import dev.locus.core.model.MemoryScope
 import dev.locus.core.model.ServiceAddress
+import dev.locus.core.model.outsideLabel
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -1070,6 +1071,9 @@ data class Connector(
 
     val isLocalMcp: Boolean get() = kind == "mcp" && local != null
 
+    /** [name] as a person sees it: on one line, without hidden characters, not too long ([outsideLabel]); the id when nothing is left. */
+    val shownName: String get() = outsideLabel(name, MAX_SHOWN_NAME).ifEmpty { id }
+
     /** Every vault secret this connector needs: its auth secret, or its local server's env secrets. */
     val secretNames: List<String> get() = when {
         local != null -> local.env.map { it.secret }.distinct()
@@ -1186,7 +1190,8 @@ data class Connector(
         const val USER_INFO = "baseUrl can't contain a user name or password: name a secret in auth and the user enters it in Library → Connectors."
 
         private val ID = Regex("^[a-z0-9]+(-[a-z0-9]+)*$")
-        private const val MAX_ID = 48
+        internal const val MAX_ID = 48
+        private const val MAX_SHOWN_NAME = 60
 
         /** Whether [id] can be a connector's id. Ids are file names, so nothing else ever becomes a path. */
         fun isId(id: String): Boolean = id.length <= MAX_ID && ID.matches(id)

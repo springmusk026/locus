@@ -5,7 +5,9 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.driver.bundled.SQLITE_OPEN_READWRITE
 import androidx.sqlite.execSQL
 import dev.locus.core.data.tasks.triggers.TriggerState
+import dev.locus.core.datastore.SecretStore
 import dev.locus.core.model.TaskTrigger
+import dev.locus.core.model.TriggerSource
 import java.io.File
 
 /**
@@ -13,16 +15,18 @@ import java.io.File
  * (docs/design/backup.md, "Restore"). A backup is a snapshot, and its trigger cursors are where the tasks
  * stood then: kept, the first check after the restore would hand every ntfy message and mail since the
  * backup to the task again, starting runs for events that were handled already. [TriggerState.restarted]
- * moves each cursor to [now] instead. A backup from before triggers has no such column and is left alone.
+ * moves each cursor to [now] instead. An ntfy topic's access token stays with the server this phone has the task on:
+ * otherwise the task asks the user to check it ([TriggerState.tokenUnconfirmed]). A backup from before triggers has no
+ * such column and is left alone.
  * It runs on the staged copy, with the bundled SQLite Room uses, like [RestoredProposals].
  */
 class RestoredTriggers(private val driver: BundledSQLiteDriver = BundledSQLiteDriver()) {
-    /** Restarts [file]'s triggers at [now]; returns how many tasks it changed. Nothing is written when none has a trigger. */
-    fun restart(file: File, now: Long): Int {
+    /** Restarts [file]'s triggers at [now] on [phone]; returns how many tasks it changed. Nothing is written when none has a trigger. */
+    internal fun restart(file: File, now: Long, phone: ThisPhone = ThisPhone()): Int {
         val connection = driver.open(file.path, SQLITE_OPEN_READWRITE)
         try {
             connection.execSQL("PRAGMA trusted_schema = OFF")
-            val changes = if (connection.hasTriggerColumns()) connection.restarted(now) else emptyList()
+            val changes = if (connection.hasTriggerColumns()) connection.restarted(now, phone) else emptyList()
             if (changes.isNotEmpty()) connection.write(changes)
             return changes.size
         } finally {
@@ -34,15 +38,21 @@ class RestoredTriggers(private val driver: BundledSQLiteDriver = BundledSQLiteDr
     }
 
     /** Each task with a trigger, with its state started over at [now]. */
-    private fun SQLiteConnection.restarted(now: Long): List<Pair<String, String>> {
+    private fun SQLiteConnection.restarted(now: Long, phone: ThisPhone): List<Pair<String, String>> {
         val rows = prepare("SELECT id, triggerJson, triggerStateJson FROM scheduled_tasks WHERE triggerJson IS NOT NULL").use { s ->
             buildList { while (s.step()) add(Triple(s.getText(0), s.getText(1), if (s.isNull(2)) null else s.getText(2))) }
         }
         return rows.mapNotNull { (id, triggerJson, stateJson) ->
             val trigger = TaskTrigger.fromJson(triggerJson) ?: return@mapNotNull null
-            id to TriggerState.fromJson(stateJson).restarted(trigger.source, now).toJson()
+            val state = TriggerState.fromJson(stateJson).restarted(trigger.source, now)
+            val compared = trigger.source == TriggerSource.NTFY && phone.mayHave(SecretStore.triggerToken(id))
+            id to state.copy(tokenUnconfirmed = if (compared) !phone.hasTask(id, trigger) else state.tokenUnconfirmed).toJson()
         }
     }
+
+    /** Whether this phone has the task [id] on [trigger]'s server, its token confirmed for it. */
+    private fun ThisPhone.hasTask(id: String, trigger: TaskTrigger): Boolean =
+        tasks.any { it.id == id && !it.tokenUnconfirmed && trigger.sameServer(it.trigger) }
 
     /** Writes [changes] in one transaction. */
     private fun SQLiteConnection.write(changes: List<Pair<String, String>>) {

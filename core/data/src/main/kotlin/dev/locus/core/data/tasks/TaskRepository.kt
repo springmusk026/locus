@@ -24,6 +24,7 @@ import dev.locus.core.model.TaskRunOutcome
 import dev.locus.core.model.TaskTrigger
 import dev.locus.core.model.TriggerDecision
 import dev.locus.core.model.TriggerEventRecord
+import dev.locus.core.model.TriggerHealth
 import dev.locus.core.model.TriggerSource
 import dev.locus.core.model.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
@@ -181,15 +182,12 @@ class TaskRepository(
             if (dao.setDefinition(task.id, task.title, task.prompt, task.intervalMinutes, task.requiresCharging, task.unmeteredOnly, task.batteryNotLow) == 0) return@locked false
             // Applied after the task's next run, and at the next start-up (RunRetention).
             setRunSettings(id, keepRuns, notify)
-            // A changed trigger starts again from now (a new cursor); an unchanged one keeps where its source stands.
-            val json = trigger?.toJson()
-            val changed = json != old.triggerJson
             if (dropToken) setToken(id, "")
-            if (changed) restartTrigger(id, trigger)
+            val checkSource = saveTrigger(old, trigger)
             setToken(id, newToken)
             val newTime = timeOfDay?.takeIf { trigger == null && task.intervalMinutes % TaskTiming.DAY_MINUTES == 0L && it != slots.dailySlot(id)?.minuteOfDay }
             if (task.enabled) {
-                schedule(task.copy(triggerJson = json), checkNow = changed || token != null, timeOfDay = newTime)
+                schedule(task.copy(triggerJson = trigger?.toJson()), checkNow = checkSource || token != null, timeOfDay = newTime)
             } else if (newTime != null) {
                 // Off: the time waits for it to be turned on.
                 work.cancel(id, timeOfDay = newTime)
@@ -199,10 +197,22 @@ class TaskRepository(
         }
     }
 
-    /** Saves an edited trigger, which starts from now: a new cursor. */
-    private suspend fun restartTrigger(id: String, trigger: TaskTrigger?) {
-        dao.setTrigger(id, trigger?.toJson())
-        trigger?.let { dao.setTriggerState(id, initialState(it)) }
+    /**
+     * Saves the trigger of an edited task: a changed one starts from now (a new cursor), an unchanged one keeps where its
+     * source stands. The user has seen the topic, so its access token may go there ([TriggerState.tokenUnconfirmed]).
+     * Whether the source should be checked straight away.
+     */
+    private suspend fun saveTrigger(old: ScheduledTaskEntity, trigger: TaskTrigger?): Boolean {
+        val json = trigger?.toJson()
+        val state = TriggerState.fromJson(old.triggerStateJson)
+        val changed = json != old.triggerJson
+        if (changed) {
+            dao.setTrigger(old.id, json)
+            trigger?.let { dao.setTriggerState(old.id, initialState(it)) }
+        } else if (state.tokenUnconfirmed) {
+            dao.setTriggerState(old.id, state.copy(tokenUnconfirmed = false, health = TriggerHealth.WAITING, message = null).toJson())
+        }
+        return changed || state.tokenUnconfirmed
     }
 
     /** Whether [trigger] takes the task off the server its access token was saved for: another one, or no ntfy topic, never gets it. */
@@ -607,7 +617,7 @@ internal fun ScheduledTaskEntity.toModel(): ScheduledTask {
     )
     if (task.trigger == null) return task
     val state = TriggerState.fromJson(triggerStateJson)
-    return task.copy(triggerHealth = state.health, triggerMessage = state.message, triggerCheckedAt = state.checkedAt)
+    return task.copy(triggerHealth = state.health, triggerMessage = state.message, triggerCheckedAt = state.checkedAt, tokenUnconfirmed = state.tokenUnconfirmed)
 }
 
 /** A stored event as the history shows it; null for a row a newer version wrote that this one can't read. */

@@ -214,7 +214,13 @@ internal fun TriggerFields(
                 label = stringResource(if (draft.keepsToken) R.string.tasks_trigger_ntfy_token_saved else R.string.tasks_trigger_ntfy_token_optional),
                 placeholder = stringResource(if (draft.keepsToken) R.string.tasks_trigger_ntfy_token_keep else R.string.tasks_trigger_ntfy_token_placeholder),
                 // A copy starts without the other task's token: the field says so until one is typed.
-                supportingText = stringResource(if (draft.copied?.tokenLeftOut == true && draft.token.isBlank()) R.string.tasks_trigger_ntfy_token_not_copied else R.string.tasks_trigger_ntfy_token_help),
+                supportingText = stringResource(
+                    when {
+                        draft.copied?.tokenLeftOut == true && draft.token.isBlank() -> R.string.tasks_trigger_ntfy_token_not_copied
+                        draft.tokenUnconfirmed && draft.keepsToken && draft.token.isBlank() -> R.string.tasks_trigger_ntfy_token_check
+                        else -> R.string.tasks_trigger_ntfy_token_help
+                    },
+                ),
             )
             if (draft.keepsToken && draft.token.isBlank()) {
                 TextButton(onClick = { onChange(draft.copy(clearToken = true)) }) { Text(stringResource(R.string.tasks_trigger_ntfy_token_remove), color = Locus.colors.critical) }
@@ -456,20 +462,22 @@ internal fun triggerDetails(trigger: TaskTrigger): String {
 @Composable
 internal fun SourceProblem(task: ScheduledTask, calendarDenied: Boolean, onAllowCalendar: () -> Unit) {
     val message = task.triggerMessage ?: return
-    if (task.triggerHealth == TriggerHealth.NO_PERMISSION) {
-        CalendarAccessBanner(message, calendarDenied, onAllowCalendar)
-        return
+    when {
+        task.triggerHealth == TriggerHealth.NO_PERMISSION -> CalendarAccessBanner(message, calendarDenied, onAllowCalendar)
+        // After a restore (docs/design/backup.md): the next step is the task's own form.
+        task.tokenUnconfirmed && task.triggerHealth == TriggerHealth.NOT_SET_UP ->
+            Banner(stringResource(R.string.tasks_trigger_problem_token_text), Tone.Caution, title = stringResource(R.string.tasks_trigger_problem_token))
+        else -> Banner(
+            message,
+            task.triggerHealth.tone(),
+            title = stringResource(
+                when (task.triggerHealth) {
+                    TriggerHealth.OFFLINE -> R.string.tasks_trigger_problem_unreachable
+                    TriggerHealth.NOT_SET_UP -> R.string.tasks_trigger_problem_not_set_up
+                    else -> R.string.tasks_trigger_problem_check_failed
+                },
+            ),
+            actionsBelow = true,
+        ) { SettingsLinkIn(message) }
     }
-    Banner(
-        message,
-        task.triggerHealth.tone(),
-        title = stringResource(
-            when (task.triggerHealth) {
-                TriggerHealth.OFFLINE -> R.string.tasks_trigger_problem_unreachable
-                TriggerHealth.NOT_SET_UP -> R.string.tasks_trigger_problem_not_set_up
-                else -> R.string.tasks_trigger_problem_check_failed
-            },
-        ),
-        actionsBelow = true,
-    ) { SettingsLinkIn(message) }
 }

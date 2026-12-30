@@ -180,12 +180,14 @@ class NtfyEvents(
         if (results != null && results.equals(url, ignoreCase = true)) {
             return Poll.Problem(TriggerHealth.ERROR, "This is the topic Locus sends task results to, so every result would start the task again. Use another topic.")
         }
+        val access = token(taskId)
+        if (state.tokenUnconfirmed && access != null) return Poll.Problem(TriggerHealth.NOT_SET_UP, "Check the topic's access token in the task.")
         val since = state.cursor ?: (now / 1000).toString()
         val body = try {
             val response = http.get("$url/json") {
                 parameter("poll", "1")
                 parameter("since", since)
-                token(taskId)?.let { header("Authorization", "Bearer $it") }
+                access?.let { header("Authorization", "Bearer $it") }
             }
             when (val code = response.status.value) {
                 in 200..299 -> response.bodyAsText()

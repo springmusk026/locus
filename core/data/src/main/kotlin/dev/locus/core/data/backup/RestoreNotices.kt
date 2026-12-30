@@ -5,7 +5,7 @@ import javax.inject.Inject
 
 /**
  * What the restore notice tells the user after a start (docs/design/backup.md, "Telling the user"): a restore that
- * didn't finish, scheduled tasks that couldn't be set up again, and restored connectors something was left out of.
+ * didn't finish, scheduled tasks that couldn't be set up again, and restored connectors something was left out of or that wait for a review.
  * Each is kept until it's dismissed. [BackupRestoreNotices] is the app's.
  */
 interface RestoreNotices {
@@ -27,7 +27,10 @@ interface RestoreNotices {
      */
     fun missingConnectors(): Flow<List<String>?>
 
-    /** The user has seen the notice naming them. */
+    /** The names of the restored connectors that wait for the user's review because they run a command; else like [missingConnectors]. */
+    fun waitingConnectors(): Flow<List<String>?>
+
+    /** The user has seen the notice naming either. */
     suspend fun dismissMissingConnectors()
 }
 
@@ -42,6 +45,8 @@ class BackupRestoreNotices @Inject constructor(private val backup: BackupManager
     override suspend fun dismissRescheduleFailure() = backup.dismissRescheduleFailure()
 
     override fun missingConnectors(): Flow<List<String>?> = backup.missingConnectors()
+
+    override fun waitingConnectors(): Flow<List<String>?> = backup.waitingConnectors()
 
     override suspend fun dismissMissingConnectors() = backup.dismissMissingConnectors()
 }

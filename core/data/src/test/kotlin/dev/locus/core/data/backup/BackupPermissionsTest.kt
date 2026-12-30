@@ -1,5 +1,6 @@
 package dev.locus.core.data.backup
 
+import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.AppSettings
 import dev.locus.core.model.ApprovalScopeKind
 import dev.locus.core.model.ConnectedFolder
@@ -11,7 +12,10 @@ import dev.locus.core.model.NetworkDefaults
 import dev.locus.core.model.ProjectPolicy
 import dev.locus.core.model.ProjectRemote
 import dev.locus.core.model.ProjectRule
+import dev.locus.core.model.ProviderConfig
+import dev.locus.core.model.ProviderNetwork
 import dev.locus.core.model.ProxyConfig
+import dev.locus.core.model.ProxyMode
 import dev.locus.core.model.ProxyType
 import dev.locus.core.model.RememberedApproval
 import dev.locus.core.model.ReviewerMode
@@ -50,6 +54,12 @@ class BackupPermissionsTest {
         automationCallers = mapOf("one.app" to true, "other.app" to false),
         automationSigners = mapOf("one.app" to "sha"),
         telegramRemote = TelegramRemoteSettings(approvals = true, inbound = true),
+        providers = listOf(
+            ProviderConfig(
+                "p", "P", ApiFormat.OPENAI_CHAT, "https://api.example/v1", "m",
+                network = ProviderNetwork(listOf("X-Team"), allowAuthOverride = true, proxyMode = ProxyMode.CUSTOM, proxy = ProxyConfig(ProxyType.HTTP, "own.example", 8080), certificateIds = listOf("c")),
+            ),
+        ),
         network = NetworkDefaults(ProxyConfig(ProxyType.HTTP, "proxy.example", 3128), listOf(TrustedCertificate("c", "pem", "Office CA", "sha", 0, allProviders = true))),
         planRunConfirmed = true,
         compareConfirmed = true,
@@ -75,6 +85,8 @@ class BackupPermissionsTest {
         assertEquals(listOf(edit.copy(suspended = true, restored = true), block), held.projectRules["p"])
         assertEquals(false, held.automationCallers["other.app"])
         assertEquals(McpToolPins(mapOf("srv" to mapOf("search" to McpToolPin(""))), restored = setOf("srv")), held.mcpToolPins)
+        // Its headers stay as they are: they go to the provider's own address.
+        assertEquals(ProviderNetwork(listOf("X-Team"), allowAuthOverride = true, proxyMode = ProxyMode.DIRECT), held.providers.single().network)
         assertEquals(everything.network.certificates.map { it.copy(allProviders = false) }, held.network.certificates)
         assertEquals(AppSettings().run { listOf(planRunConfirmed, compareConfirmed, linuxConsentVersion, externalAgentsExplained) },
             held.run { listOf(planRunConfirmed, compareConfirmed, linuxConsentVersion, externalAgentsExplained) })
@@ -133,6 +145,19 @@ class BackupPermissionsTest {
             mapOf("p" to ProjectPolicy(mapOf("run_command" to ToolPolicy.DENY), allowedConnectors = setOf("github")), "q" to ProjectPolicy(mapOf("x" to ToolPolicy.ALLOW), setOf("x"))),
             read("""{"projectPolicies":{"p":{$policy,"onlyAtHome":true},"q":{"toolPolicies":{"x":"ALLOW"},"widened":["x"]}}}""").projectPolicies,
         )
+    }
+
+    @Test
+    fun `a project's connector list this version can't read lets it use only the connectors that can be read`() {
+        fun connectors(policy: String) = assertNotNull(BackedUpSettings.read("""{"projectPolicies":{"p":$policy}}""")).also { assertTrue(it.unknown, policy) }
+            .settings.projectPolicies.getValue("p").allowedConnectors
+        assertEquals(setOf("github"), connectors("""{"allowedConnectors":["github",{"id":"linear"}]}"""))
+        listOf(
+            """{"allowedConnectors":{"only":["github"]}}""", """{"allowedConnectors":"github"}""", """{"allowedConnectors":[{"id":"github"}]}""",
+            """{"allowedConnectors":7,"toolPolicies":{"run_command":"DENY"}}""", "[]", "null", "\"github\"",
+        ).forEach { assertEquals(emptySet(), connectors(it), it) }
+        // No list at all is every connector, as it is on the phone.
+        listOf("""{"onlyAtHome":true}""", """{"allowedConnectors":null,"onlyAtHome":true}""").forEach { assertNull(connectors(it), it) }
     }
 
     @Test

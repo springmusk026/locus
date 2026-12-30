@@ -324,7 +324,7 @@ class McpClients @Inject constructor(
     fun trusted(id: String): Boolean = home.connector(id)?.let { McpTemplates.official(it) != null } ?: false
 
     /** [id]'s name as the user sees it in Library ("Home Assistant"), or the id made readable when it's gone. */
-    fun displayName(id: String): String = home.connector(id)?.name?.takeIf { it.isNotBlank() } ?: McpNames.humanize(id)
+    fun displayName(id: String): String = home.connector(id)?.takeIf { it.name.isNotBlank() }?.shownName ?: McpNames.humanize(id)
 
     /** [id]'s always-confirm rules when it's a Home Assistant server ([HomeAssistantSafety]); null otherwise. */
     fun homeAssistantRules(id: String): Connector.HomeAssistantRules? =

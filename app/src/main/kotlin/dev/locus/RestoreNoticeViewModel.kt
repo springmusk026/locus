@@ -1,5 +1,6 @@
 package dev.locus
 
+import androidx.annotation.PluralsRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -7,6 +8,7 @@ import dev.locus.core.data.backup.BackupRestoreNotices
 import dev.locus.core.data.backup.RestoreNotices
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.model.SettingsDestination
+import dev.locus.core.ui.R as UiR
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,7 +19,7 @@ import javax.inject.Inject
 /**
  * Tells the user, once, that a restore didn't finish at startup and was rolled back, that the
  * restored scheduled tasks couldn't be set up again, or that restored connectors miss details a
- * backup without keys left out (docs/design/backup.md). Each record is kept until they dismiss the message.
+ * backup without keys left out or wait for a review (docs/design/backup.md). Each record is kept until they dismiss the message.
  */
 @HiltViewModel
 class RestoreNoticeViewModel internal constructor(private val notices: RestoreNotices) : ViewModel() {
@@ -30,6 +32,7 @@ class RestoreNoticeViewModel internal constructor(private val notices: RestoreNo
     private var restoreMessage: UiText? = null
     private var tasksMessage: UiText? = null
     private var connectorsMessage: UiText? = null
+    private var waitingMessage: UiText? = null
 
     /** The page the restore message names (Backup & restore after a rollback), for its link. */
     var destination: SettingsDestination? = null
@@ -64,7 +67,15 @@ class RestoreNoticeViewModel internal constructor(private val notices: RestoreNo
         viewModelScope.launch {
             runCatching {
                 notices.missingConnectors().collect { names ->
-                    connectorsMessage = names?.takeIf { it.isNotEmpty() }?.let(::connectors)
+                    connectorsMessage = names?.takeIf { it.isNotEmpty() }?.let { connectors(R.plurals.app_restore_connectors_missing, it) }
+                    show()
+                }
+            }
+        }
+        viewModelScope.launch {
+            runCatching {
+                notices.waitingConnectors().collect { names ->
+                    waitingMessage = names?.takeIf { it.isNotEmpty() }?.let { connectors(R.plurals.app_restore_connectors_waiting, it) }
                     show()
                 }
             }
@@ -72,17 +83,18 @@ class RestoreNoticeViewModel internal constructor(private val notices: RestoreNo
     }
 
     private fun show() {
-        _message.update { listOfNotNull(restoreMessage, tasksMessage, connectorsMessage).ifEmpty { null } }
+        _message.update { listOfNotNull(restoreMessage, tasksMessage, connectorsMessage, waitingMessage).ifEmpty { null } }
     }
 
     fun dismiss() {
         _message.value = null
         val hadRestore = restoreMessage != null
         val hadTasks = tasksMessage != null
-        val hadConnectors = connectorsMessage != null
+        val hadConnectors = connectorsMessage != null || waitingMessage != null
         restoreMessage = null
         tasksMessage = null
         connectorsMessage = null
+        waitingMessage = null
         viewModelScope.launch {
             if (hadRestore) runCatching { notices.dismissRestoreFailure() }
             if (hadTasks) runCatching { notices.dismissRescheduleFailure() }
@@ -94,12 +106,13 @@ class RestoreNoticeViewModel internal constructor(private val notices: RestoreNo
         /** Names shown before "and N more". */
         const val SHOWN_NAMES = 3
 
-        /** "Some details of these connectors weren't in the backup: Brave, Zap. …", a long list cut to [SHOWN_NAMES]. */
-        fun connectors(names: List<String>): UiText {
-            val shown = names.take(SHOWN_NAMES).joinToString()
+        /** [message] about the connectors [names]: "… weren't in the backup: “Brave”, “Zap”. …", a long list cut to [SHOWN_NAMES]. */
+        fun connectors(@PluralsRes message: Int, names: List<String>): UiText {
+            val quoted = names.take(SHOWN_NAMES).map { UiText.Res(UiR.string.ui_text_action_quote, it) }
+            val shown = quoted.reduce { list, name -> UiText.Res(R.string.app_restore_connectors_join, list, name) }
             val more = names.size - SHOWN_NAMES
-            val list = if (more > 0) UiText.Plural(R.plurals.app_restore_connectors_more, more, shown, more) else UiText.Plain(shown)
-            return UiText.Plural(R.plurals.app_restore_connectors_missing, names.size, list)
+            val list = if (more > 0) UiText.Plural(R.plurals.app_restore_connectors_more, more, shown, more) else shown
+            return UiText.Plural(message, names.size, list)
         }
     }
 }

@@ -1,5 +1,6 @@
 package dev.locus.core.data.backup
 
+import dev.locus.core.datastore.SecretStore
 import kotlinx.serialization.json.Json
 import dev.locus.core.testing.TestVault
 import android.app.Application
@@ -120,7 +121,8 @@ class BackupRoundTripTest {
         val after = other.reopened("this phone").contents()
         assertEquals(before.tables.getValue("messages"), after.tables.getValue("messages"))
         assertEquals(noSeals(before.agentHome), noSeals(after.agentHome))
-        assertEquals(bobs.vault, after.vault)
+        // Beside Bob's keys, only that each connector key has had its address looked up.
+        assertEquals(bobs.vault + (SecretStore.CONNECTOR_ORIGINS_MIGRATED to "1"), after.vault)
         assertEquals(bobs.workspace, after.workspace)
         assertEquals(bobs.beside.filterKeys { it == "project.json" }, after.beside, "the workspace stayed, and so does what describes it")
     }

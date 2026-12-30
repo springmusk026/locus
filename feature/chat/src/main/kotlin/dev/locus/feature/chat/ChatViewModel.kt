@@ -1295,7 +1295,7 @@ class ChatViewModel @AssistedInject constructor(
             directory.lists, directory.catalog, library.libraryAtOnce,
         ) { b, i, m, cat, lib ->
             Extras(
-                b, i.pending, m, i.compareWith, cat, lib.connectors.filterNot { it.draft }.map { ChatConnector(it.connector.id, it.connector.name, it.connector.kind == "mcp") },
+                b, i.pending, m, i.compareWith, cat, lib.connectors.filterNot { it.draft }.map { ChatConnector(it.connector.id, it.connector.shownName, it.connector.kind == "mcp") },
                 connectorAddresses = lib.connectors.filterNot { it.draft }.map { it.connector.baseUrl },
                 planRun = i.planRun,
                 picked = i.picked,

@@ -49,6 +49,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
+import org.robolectric.annotation.Config
 
 /** Library: each tab populated and empty, loading and failure, and its sheets (docs/design/design-system.md, "Review gate"). */
 class LibraryScreenshots : ScreenshotTest() {
@@ -1235,6 +1236,36 @@ class LibraryScreenshots : ScreenshotTest() {
             ConnectorsPage(view, ui, onAddingMcp = {}, actions)
             ConnectorHost(view, ui, onAddingMcp = {}, actions)
         }
+    }
+
+    /** A server waiting for review names each saved key it would get, and says which one is missing. */
+    private fun draftKeys(name: String, review: String) = snapAfter(name, listOf(Step.Tap(review)), heightDp = 900) {
+        val brave = Connector(
+            id = "brave-search", kind = "mcp", name = "Brave Search", description = "Web and news search from Brave's index.",
+            local = Connector.Local(
+                "npx -y @brave/brave-search-mcp-server",
+                env = listOf(Connector.EnvVar("BRAVE_API_KEY", "brave-search-brave-api-key"), Connector.EnvVar("TEAM_TOKEN", "brave-search-team-token")),
+            ),
+            createdBy = "user",
+        )
+        LocalServers(ConnectorEntry(brave, draft = true, hasSecret = false, missingSecrets = listOf("brave-search-team-token")))
+    }
+
+    @Test
+    fun localMcpDraftKeys() = draftKeys("library-local-mcp-draft-keys", "Review")
+
+    @Test
+    @Config(qualifiers = "+ar")
+    fun localMcpDraftKeysArabic() = draftKeys("library-local-mcp-draft-keys-ar", "مراجعة")
+
+    /** The same, held as a draft by the restore: it can't be approved, only entered again. */
+    @Test
+    fun localMcpDraftLeftOutOfBackup() = snapAfter("library-local-mcp-draft-left-out-of-backup", listOf(Step.Tap("Review")), heightDp = 900) {
+        val brave = Connector(
+            id = "brave-search", kind = "mcp", name = "Brave Search", description = "Web and news search from Brave's index.",
+            local = Connector.Local("npx -y @brave/brave-search-mcp-server --api-key REMOVED"), createdBy = "user",
+        )
+        LocalServers(ConnectorEntry(brave, draft = true, hasSecret = true))
     }
 
     /** A server restored from a backup without keys: the part it left out shows as REMOVED, said the way a missing key is (docs/design/backup.md). */

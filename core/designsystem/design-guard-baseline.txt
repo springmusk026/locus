@@ -82,7 +82,7 @@ state-colour-text	feature/onboarding/src/main/kotlin/dev/locus/feature/onboardin
 state-colour-text	feature/onboarding/src/main/kotlin/dev/locus/feature/onboarding/ProviderStep.kt	1
 state-colour-text	feature/onboarding/src/main/kotlin/dev/locus/feature/onboarding/SetupSteps.kt	2
 state-colour-text	feature/settings/src/main/kotlin/dev/locus/feature/settings/IntegrationsSettings.kt	1
-state-colour-text	feature/settings/src/main/kotlin/dev/locus/feature/settings/ModelsSettings.kt	5
+state-colour-text	feature/settings/src/main/kotlin/dev/locus/feature/settings/ModelsSettings.kt	4
 state-colour-text	feature/settings/src/main/kotlin/dev/locus/feature/settings/SavedLoginsSettings.kt	2
 state-colour-text	feature/settings/src/main/kotlin/dev/locus/feature/settings/SshSettings.kt	1
 state-colour-text	feature/tasks/src/main/kotlin/dev/locus/feature/tasks/ReminderRepeatUi.kt	2
