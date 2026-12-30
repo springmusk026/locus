@@ -43,12 +43,12 @@ def page(tap, text, name, **more):
 
 
 SETTINGS = [
-    page("Models and network", "^Model details$", "Models", low=True, title="^Models and network$", inside=[
+    page("Models and network", "^Providers$", "Models", title="^Models and network$", inside=[
+        page("Helper model and extras", "^Chat extras$", "Extras"),
+        page("Network", "^Default proxy$", "Network"),
         Screen("^On-device models$", "^Discover$", "OnDeviceModelsRoute", low=True, title="^On-device models$", inside=[
             Screen("^Search Hugging Face$", "^Model name, e.g. qwen 2b$", "OnDeviceSearchRoute"),
         ]),
-        page("Helper model and extras", "^Chat extras$", "Extras"),
-        page("Network", "^Default proxy$", "Network"),
     ]),
     page("Agent", "^Custom instructions$", "Agent", title="^Agent$", inside=[
         Screen("^Agent identity$", "^How should it talk[?]$", "PersonaRoute", low=True),
@@ -64,7 +64,7 @@ SETTINGS = [
         page("Language", "^Español$", "Language"),
     ]),
     page("Backup and restore", "^Back up now$", "Backup"),
-    page("About and privacy", "^Telegram channel$", "About", low=True, title="^About and privacy$", inside=[
+    page("About and privacy", "^Where your data goes$", "About", title="^About and privacy$", inside=[
         page("Where your data goes", "^AI models$", "Privacy"),
         page("Diagnostics", "^Tools$", "Diagnostics", title="^Diagnostics$", inside=[
             page("Self-test", "^Checks$", "SelfTest"),
