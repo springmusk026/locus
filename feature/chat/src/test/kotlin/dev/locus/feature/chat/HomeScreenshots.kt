@@ -5,6 +5,7 @@ import dev.locus.core.agent.ApprovalFlag
 import dev.locus.core.agent.ApprovalPreview
 import dev.locus.core.agent.ApprovalRequest
 import dev.locus.core.agent.BudgetLimit
+import dev.locus.core.agent.CallMachine
 import dev.locus.core.agent.CallPlace
 import dev.locus.core.agent.tools.UserQuestion
 import dev.locus.core.data.agent.BudgetPause
@@ -471,7 +472,7 @@ class HomeScreenshots : ScreenshotTest() {
         needsYou = NeedsYouFeed(
             waiting = listOf(
                 Waiting.Approval(
-                    ApprovalRequest("c0", "a0", "run_command", ToolRisk.EXECUTE, "Run: git push origin main --follow-tags", """{"command":"git push origin main --follow-tags"}""", flags = emptySet(), place = CallPlace("garden-app", null)),
+                    ApprovalRequest("c0", "a0", "run_command", ToolRisk.EXECUTE, "Run: git push origin main --follow-tags", """{"command":"git push origin main --follow-tags"}""", flags = emptySet(), place = CallPlace("garden-app", CallMachine.Phone)),
                     "Ship garden-app 2.4", redacted = false, since = 3,
                 ),
             ),

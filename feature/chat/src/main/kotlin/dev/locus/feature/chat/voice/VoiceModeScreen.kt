@@ -49,6 +49,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -654,7 +655,7 @@ private fun Modifier.neverShorter(key: Any?): Modifier {
  * [VoiceApprovals] allows it, and why not otherwise. What voice hears next is under the buttons, which stay where they are.
  */
 @Composable
-private fun VoiceApprovalCard(request: ApprovalRequest, phase: VoicePhase, onAnswer: (String, Boolean) -> Unit) {
+private fun VoiceApprovalCard(request: ApprovalRequest, phase: VoicePhase, onAnswer: (String, Boolean) -> Unit) = key(request.key) {
     val reason = VoiceApprovals.tapReason(request, rememberVoiceWords())
     val inView = rememberAskedInView(request.key, pinned = false)
     val asked: @Composable ColumnScope.() -> Unit = {

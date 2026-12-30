@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -60,6 +61,7 @@ import dev.locus.core.ui.ApprovalReasons
 import dev.locus.core.ui.FileDiffRows
 import dev.locus.core.ui.NotificationsOffLine
 import dev.locus.core.ui.prettyJson
+import dev.locus.core.ui.pressedOnceStill
 import dev.locus.core.model.ApprovalLineText
 import dev.locus.core.model.ApprovalPhrase
 import dev.locus.feature.chat.ChatDiffHighlighter
@@ -73,7 +75,7 @@ import dev.locus.core.ui.R as UiR
  * is [pinned]; [after] more requests wait behind it.
  */
 @Composable
-internal fun PermissionCard(permission: ExternalPermission, agentName: String, pinned: Boolean = false, after: Int = 0, onAnswer: (Long, String?) -> Unit) {
+internal fun PermissionCard(permission: ExternalPermission, agentName: String, pinned: Boolean = false, after: Int = 0, onAnswer: (Long, String?) -> Unit) = key(permission.id) {
     val call = permission.call
     val asks = remember(call) { PermissionAsks.of(call) }
     // An input Locus can't list field by field is open from the start: nothing is allowed unseen.
@@ -83,7 +85,7 @@ internal fun PermissionCard(permission: ExternalPermission, agentName: String, p
     val fixed = pinned && answers.two != null
     val inView = rememberAskedInView(permission.id, fixed)
     // Once on every new request, whatever was chosen on the last one.
-    var always by remember(permission.options.map { it.id }, inView) { mutableStateOf(false) }
+    var always by remember(permission.options.map { it.id }) { mutableStateOf(false) }
     val answer = { option: AcpPermissionOption -> onAnswer(permission.id, option.id) }
     val place = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.xs)
     val card = @Composable { modifier: Modifier ->
@@ -119,7 +121,7 @@ private fun ColumnScope.Asked(
         byline = if (after > 0) stringResource(R.string.external_permission_after, after) else null,
         tool = call.kind.toolName().takeIf { !inView.low },
         // A yes only once all of it was in view, for TalkBack's menu too.
-        actions = answers.all.filter { inView.whole || it.first.kind?.allows == false }.map { (option, label) -> CustomAccessibilityAction(label) { onAnswer(option); true } } +
+        actions = answers.all.filter { inView.whole || it.first.kind?.allows == false }.map { (option, label) -> CustomAccessibilityAction(label) { inView.still.answer { onAnswer(option) }; true } } +
             listOfNotNull(if (inView.whole) null else CustomAccessibilityAction(showRest) { inView.showMore(); true }),
     )
     // Whole, with its `code` as code: what's asked is read in full before it's allowed.
@@ -227,7 +229,7 @@ private fun PermissionChoice(options: PermissionOptions, wider: Pair<AcpPermissi
 private fun PermissionAnswers(options: PermissionOptions, inView: AskedInView, always: Boolean, onAnswer: (AcpPermissionOption) -> Unit) {
     val two = options.two
     if (two == null) {
-        OptionList(options.all, onAnswer)
+        OptionList(options.all, onAnswer = { inView.still.answer { onAnswer(it) } }, Modifier.pressedOnceStill(inView.still))
         return
     }
     val (once, reject) = two
@@ -237,13 +239,13 @@ private fun PermissionAnswers(options: PermissionOptions, inView: AskedInView, a
         wider != null -> stringResource(UiR.string.ui_approval_allow_always)
         else -> stringResource(UiR.string.ui_approval_allow)
     }
-    ApprovalButtons(inView, deny = ButtonSpec(reject.second, { onAnswer(reject.first) }), allow = ButtonSpec(allow, { onAnswer((wider ?: once).first) }))
+    ApprovalButtons(inView, deny = ButtonSpec(reject.second, { onAnswer(reject.first) }), allow = ButtonSpec(allow, { onAnswer((wider ?: once).first) }), wider = wider != null)
 }
 
 @Composable
-private fun OptionList(options: List<Pair<AcpPermissionOption, String>>, onAnswer: (AcpPermissionOption) -> Unit) {
+private fun OptionList(options: List<Pair<AcpPermissionOption, String>>, onAnswer: (AcpPermissionOption) -> Unit, modifier: Modifier = Modifier) {
     val primary = (options.firstOrNull { it.first.kind == AcpOptionKind.ALLOW_ONCE } ?: options.firstOrNull { it.first.kind?.allows == true })?.first
-    Column(Modifier.fillMaxWidth().padding(top = Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+    Column(modifier.fillMaxWidth().padding(top = Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         options.sortedBy { stackOrder(it.first, primary) }.forEach { (option, label) ->
             MainButton(label, { onAnswer(option) }, Modifier.fillMaxWidth(), tonal = option != primary)
         }

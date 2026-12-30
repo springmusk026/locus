@@ -96,6 +96,20 @@ class AgentVoiceUiTest {
         scenario?.close()
     }
 
+    /** Until the cards have stood still long enough to be answered. */
+    private fun still() {
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(700)
+        compose.waitForIdle()
+    }
+
+    private fun tap(text: String) {
+        val button = compose.onNodeWithText(text).performScrollTo()
+        still()
+        button.performClick()
+        still()
+    }
+
     private fun show(content: @Composable () -> Unit) {
         scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity { it.setContent { LocusTheme(darkTheme = false) { content() } } }
         compose.waitForIdle()
@@ -180,7 +194,7 @@ class AgentVoiceUiTest {
                 VoiceExtras(agentName = claude.name, card = { PermissionCard(permission, claude.name, onAnswer = actions.onAnswer) }),
             )
         }
-        compose.onNodeWithText("Allow once").performScrollTo().performClick()
+        tap("Allow once")
         assertEquals<List<Pair<Long, String?>>>(listOf(5L to "once"), answers)
     }
 
@@ -194,7 +208,7 @@ class AgentVoiceUiTest {
         }
         compose.onAllNodesWithContentDescription("Tap to answer").assertCountEquals(0)
         compose.onNodeWithText("Tap “Pay” on shop.example").performScrollTo()
-        compose.onNodeWithText("Allow").performScrollTo().performClick()
+        tap("Allow")
         assertEquals(listOf(true), answers)
         assertEquals(0, taps)
     }
@@ -236,7 +250,7 @@ class AgentVoiceUiTest {
                 VoiceExtras(agentName = claude.name, card = { ExternalQuestionCard(database, claude.name, actions.questions, suggested = suggested) }),
             )
         }
-        compose.onNodeWithText("Send").performScrollTo().performClick()
+        tap("Send")
         compose.waitForIdle()
         assertEquals(1, sent.size)
         val content = (sent.single() as AcpElicitAnswer.Accept).content
@@ -254,11 +268,11 @@ class AgentVoiceUiTest {
         assertEquals("SQLite", agent.fill(questionKey(database), "SQLite"))
         compose.waitForIdle()
         // The user changes it on the card, then says the same answer again.
-        compose.onNodeWithText("PostgreSQL").performClick()
+        tap("PostgreSQL")
         compose.waitForIdle()
         assertEquals("SQLite", agent.fill(questionKey(database), "SQLite"))
         compose.waitForIdle()
-        compose.onNodeWithText("Send").performClick()
+        tap("Send")
         compose.waitForIdle()
         assertEquals(AcpElicitValue.Text("sqlite"), (sent.single() as AcpElicitAnswer.Accept).content["question_0"])
     }

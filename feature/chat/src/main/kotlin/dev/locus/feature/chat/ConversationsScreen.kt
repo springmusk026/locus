@@ -592,11 +592,12 @@ private fun HomeList(
     val chatActions = remember(rowActions, chats) { rowActions.copy(namesProvider = namesProvider(pinned + recent)) }
     val tiles = remember(chats, needsYou, state) { homeTiles(chats.working, needsYou.results, state.counts.latestResult, state.rows) }
     var allProposals by rememberSaveable { mutableStateOf(false) }
-    val asks = needsYouAsks(needsYou, needsYouActions, now, allProposals).map { it.key }
+    val places = remember { AskPlaces() }
+    val asks = places.order(needsYouAsks(needsYou, needsYouActions, now, allProposals)).map { it.key }
     val offer = homeOffer(state, offerBackup, waiting = needsYou.asksUser() || waitingChats.isNotEmpty())
     LazyColumn(
         Modifier.fillMaxSize(),
-        state = rememberSteadyListState(keysAboveDoors(asks, connect = !state.hasProvider, remote = remoteModeUntil != null, waiting = waitingChats.isNotEmpty(), tiles = tiles.isNotEmpty())),
+        state = rememberSteadyListState(keysAboveDoors(asks, places.heading, connect = !state.hasProvider, remote = remoteModeUntil != null, waiting = waitingChats.isNotEmpty(), tiles = tiles.isNotEmpty())),
         contentPadding = PaddingValues(
             start = Spacing.lg,
             end = Spacing.lg,
@@ -609,7 +610,7 @@ private fun HomeList(
         // Remote mode keeps a connection to Telegram open (battery), so home says so while it's on.
         remoteModeUntil?.let { until -> item(key = "remote-mode") { RemoteModeStatus(until, Modifier.padding(bottom = Spacing.md)) } }
         // What needs the user, from every chat and every scheduled or triggered run (docs/design/needs-you.md).
-        needsYouSection(needsYou, needsYouActions, now, allProposals, onFold = { allProposals = !allProposals })
+        needsYouSection(needsYou, needsYouActions, now, allProposals, places, onFold = { allProposals = !allProposals })
         waitingBanner(waitingChats, exclude = emptySet())?.let { banner ->
             item(key = "waiting") { WaitingChatsBanner(banner, actions.onOpenConversation, Modifier.animateItem().padding(bottom = Spacing.md)) }
         }
@@ -653,8 +654,8 @@ private fun HomeList(
  * What [HomeList] lists down to its doors, by key. With it a card that comes in at the top while the user is there isn't out of
  * sight, and nothing moves for someone reading further down.
  */
-private fun keysAboveDoors(asks: List<Any>, connect: Boolean, remote: Boolean, waiting: Boolean, tiles: Boolean): List<Any> =
-    listOfNotNull("connect".takeIf { connect }, "remote-mode".takeIf { remote }, "needs-you-label".takeIf { asks.size > 1 }) + asks +
+private fun keysAboveDoors(asks: List<Any>, heading: Boolean, connect: Boolean, remote: Boolean, waiting: Boolean, tiles: Boolean): List<Any> =
+    listOfNotNull("connect".takeIf { connect }, "remote-mode".takeIf { remote }, "needs-you-label".takeIf { heading && asks.isNotEmpty() }) + asks +
         listOfNotNull("needs-you-end".takeIf { asks.isNotEmpty() }, "waiting".takeIf { waiting }, "tiles".takeIf { tiles }, "launcher")
 
 /** "Connect a model": straight to Settings → Models, where providers are added; back returns here. Stays until one is. */

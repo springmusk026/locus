@@ -20,7 +20,10 @@ import dev.locus.core.data.repository.addedToDraft
 import dev.locus.core.ui.QuestionCard
 import dev.locus.core.ui.UsageAction
 import dev.locus.core.ui.UsageTarget
+import dev.locus.core.ui.pressedOnceStill
 import dev.locus.core.ui.rememberOpenUsage
+import dev.locus.core.ui.rememberStillCard
+import dev.locus.core.ui.standsStill
 import dev.locus.core.ui.largeFont
 import androidx.compose.runtime.getValue
 import dev.locus.core.designsystem.WorkingStatusLine
@@ -3001,14 +3004,16 @@ private fun budgetAnswer(dock: DockActions): (Boolean) -> Unit = { go ->
 
 /** "Paused at the task budget": which limit, what's been used, with Stop and Continue, and Usage & limits under them. */
 @Composable
-private fun BudgetPauseCard(pause: dev.locus.core.data.agent.BudgetPause, meter: dev.locus.core.agent.BudgetMeter?, usage: UsageTarget, onAnswer: (Boolean) -> Unit, modifier: Modifier) {
+private fun BudgetPauseCard(pause: dev.locus.core.data.agent.BudgetPause, meter: dev.locus.core.agent.BudgetMeter?, usage: UsageTarget, onAnswer: (Boolean) -> Unit, modifier: Modifier) = key(pause) {
+    val still = rememberStillCard(pause)
     val haptics = dev.locus.core.designsystem.rememberLocusHaptics()
-    StateSurface(Tone.Caution, modifier, quietEnd = dev.locus.core.ui.rememberOpenUsage() != null) {
+    StateSurface(Tone.Caution, modifier.standsStill(still), quietEnd = dev.locus.core.ui.rememberOpenUsage() != null) {
         StateHeader(stringResource(R.string.chat_screen_budget_paused), Tone.Caution, icon = LocusIcons.Gauge)
         Text(budgetPauseText(LocalResources.current, pause.message, meter, pause.reached), Modifier.padding(vertical = Spacing.md), style = LocusType.rowSupporting)
         JoinedButtons(
-            quiet = ButtonSpec(stringResource(R.string.chat_screen_stop), { haptics.reject(); onAnswer(false) }),
-            main = ButtonSpec(stringResource(R.string.chat_screen_continue), { haptics.confirm(); onAnswer(true) }),
+            quiet = ButtonSpec(stringResource(R.string.chat_screen_stop), { still.answer { haptics.reject(); onAnswer(false) } }),
+            main = ButtonSpec(stringResource(R.string.chat_screen_continue), { still.answer { haptics.confirm(); onAnswer(true) } }),
+            modifier = Modifier.pressedOnceStill(still),
         )
         UsageAction(usage)
     }

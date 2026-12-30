@@ -12,8 +12,8 @@ import dev.locus.core.data.agent.ParkedApproval
 import dev.locus.core.ui.ApprovalCard
 
 /**
- * The chat's approval card in the dock (docs/design/approvals-waiting.md). A card whose run parked says so ("Parked —
- * until when it waits) and offers to end the task beside its answers; Allow, Deny and Deny with a
+ * The chat's approval card in the dock (docs/design/approvals-waiting.md). A card whose run parked says so and
+ * until when it waits, and offers to end the task beside its answers; Allow, Deny and Deny with a
  * reason answer it as any card, and resume the task. Once it expired, the card stays, unanswerable, until dismissed.
  */
 @Composable

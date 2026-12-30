@@ -54,6 +54,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -85,6 +86,9 @@ import dev.locus.core.model.TodoStatus
 import dev.locus.core.model.ToolGroup
 import kotlinx.coroutines.delay
 import dev.locus.core.designsystem.Tone
+import dev.locus.core.ui.pressedOnceStill
+import dev.locus.core.ui.rememberStillCard
+import dev.locus.core.ui.standsStill
 
 /** Which composer sheet is open. */
 /** [Agents]: the model sheet with its Coding agents card first (`/acp`). */
@@ -278,7 +282,9 @@ internal fun PlanCard(
     runWith: CompareChoice? = null,
     /** Opens the model sheet to pick the model that runs the plan; null where it isn't offered. */
     onRunWith: (() -> Unit)? = null,
-) {
+) = key(item.key) {
+    // Approve lets it run, Cancel drops it: both count as an approval's answer does ([StillCard]).
+    val still = rememberStillCard(item.key)
     val status = when (item.status) {
         PlanStatus.Waiting -> if (actionable) null else stringResource(R.string.chat_plan_not_run)
         PlanStatus.Approved -> approvedStatus(item)
@@ -286,7 +292,7 @@ internal fun PlanCard(
     }
     // Amber only while it waits for an answer.
     val tone = if (actionable) Tone.Caution else Tone.Neutral
-    StateSurface(tone, quietEnd = actionable) {
+    StateSurface(tone, Modifier.standsStill(still), quietEnd = actionable) {
         StateHeader(item.plan.title, tone, label = listOfNotNull(stringResource(R.string.chat_plan_label), status).joinToString(" · "), icon = LocusIcons.Note)
         Column(Modifier.padding(top = Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             item.plan.steps.forEachIndexed { i, step ->
@@ -301,10 +307,10 @@ internal fun PlanCard(
         if (actionable) {
             JoinedButtons(
                 quiet = ButtonSpec(stringResource(R.string.chat_plan_edit), onEdit),
-                main = ButtonSpec(stringResource(R.string.chat_plan_approve), onApprove),
-                modifier = Modifier.padding(top = Spacing.lg),
+                main = ButtonSpec(stringResource(R.string.chat_plan_approve), { still.answer(onApprove) }),
+                modifier = Modifier.padding(top = Spacing.lg).pressedOnceStill(still),
             )
-            TextButton(onClick = onCancel, Modifier.align(Alignment.CenterHorizontally)) { Text(stringResource(R.string.chat_plan_cancel)) }
+            TextButton(onClick = { still.answer(onCancel) }, Modifier.pressedOnceStill(still).align(Alignment.CenterHorizontally)) { Text(stringResource(R.string.chat_plan_cancel)) }
         }
     }
 }

@@ -15,7 +15,6 @@ import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -68,6 +67,20 @@ class ExternalPermissionCardTest {
     @After
     fun closeHost() {
         scenario?.close()
+    }
+
+    /** Until the cards have stood still long enough to be answered. */
+    private fun still() {
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(700)
+        compose.waitForIdle()
+    }
+
+    private fun tap(text: String) {
+        val button = compose.onNodeWithText(text).performScrollTo()
+        still()
+        button.performClick()
+        still()
     }
 
     private fun show(call: AcpToolCall, options: List<AcpPermissionOption> = listOf(once, always, reject)) {
@@ -208,12 +221,12 @@ class ExternalPermissionCardTest {
     fun `Allow is allow once, always is a second step, and refusing is the agent's reject once`() {
         show(AcpToolCall("t", "ls", AcpToolKind.EXECUTE))
         compose.onAllNodesWithText("Always allow").assertCountEquals(0)
-        compose.onNodeWithText("Allow").performScrollTo().performClick()
-        compose.onNodeWithText("Reject").performScrollTo().performClick()
-        compose.onNodeWithText("Always").performScrollTo().performClick()
+        tap("Allow")
+        tap("Reject")
+        tap("Always")
         compose.waitForIdle()
         assertEquals<List<String?>>(listOf("once", "no"), answers, "choosing Always answers nothing yet")
-        compose.onAllNodesWithText("Always allow").onLast().performScrollTo().performClick()
+        tap("Always allow")
         assertEquals<List<String?>>(listOf("once", "no", "always"), answers)
     }
 

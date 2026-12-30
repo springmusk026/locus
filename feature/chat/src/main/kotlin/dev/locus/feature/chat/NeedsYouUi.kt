@@ -75,11 +75,30 @@ internal fun approvalMessage(result: ProposalApproval): Pair<UiText, Tone> = whe
     ProposalApproval.Busy -> UiText.Res(R.string.chat_needs_you_busy) to Tone.Caution
 }
 
+/**
+ * Where Home's asks stand while it is open: each keeps its place, and one that comes in later goes under them all, whatever
+ * order a fresh Home would have ([needsYouAsks]). So nothing comes in above a card being read. The [heading] over several, a
+ * line of its own, stays or stays away for the same reason until none is left.
+ */
+internal class AskPlaces {
+    private var places = emptyList<String>()
+    var heading = false
+        private set
+
+    fun order(asks: List<NeedsYouAsk>): List<NeedsYouAsk> {
+        val byKey = asks.associateBy { it.key }
+        val stay = places.filter(byKey::containsKey)
+        if (stay.isEmpty()) heading = asks.size > 1
+        places = stay + (byKey.keys - stay.toSet())
+        return places.map(byKey::getValue)
+    }
+}
+
 /** One thing the user has to answer: [content] draws it as the piece at an index of so many, all on one amber surface. */
 internal class NeedsYouAsk(val key: String, val content: @Composable (index: Int, count: Int) -> Unit)
 
 /**
- * What waits for the user now, in the order Home shows it: requests answered in place on the chat's own card, a browser
+ * What waits for the user now, in the order Home opens with, each kind oldest first: requests answered in place on the chat's own card, a browser
  * handed over, what is answered in its chat, then what scheduled and triggered runs propose (three, or [allProposals]).
  */
 internal fun needsYouAsks(feed: NeedsYouFeed, actions: NeedsYouActions, now: Long, allProposals: Boolean): List<NeedsYouAsk> {
@@ -98,12 +117,13 @@ private val NeedsYouFeed.asks: Int get() = waiting.size + waitingProposals.size
 
 /**
  * Home's first section (docs/design/needs-you.md): the [needsYouAsks] as one amber surface. With more than one a heading counts them.
+ * [places] keeps them where they are while the user looks.
  * A locked chat's says only that a locked chat needs the user; the tap opens it, which asks for the unlock.
  */
-internal fun LazyListScope.needsYouSection(feed: NeedsYouFeed, actions: NeedsYouActions, now: Long, allProposals: Boolean = false, onFold: () -> Unit = {}) {
-    val asks = needsYouAsks(feed, actions, now, allProposals)
+internal fun LazyListScope.needsYouSection(feed: NeedsYouFeed, actions: NeedsYouActions, now: Long, allProposals: Boolean = false, places: AskPlaces = AskPlaces(), onFold: () -> Unit = {}) {
+    val asks = places.order(needsYouAsks(feed, actions, now, allProposals))
     if (asks.isEmpty()) return
-    if (feed.asks > 1) {
+    if (places.heading) {
         item(key = "needs-you-label") { SectionLabel(pluralStringResource(R.plurals.chat_home_needs_you, feed.asks, feed.asks), large = true) }
     }
     asks.forEachIndexed { i, ask -> item(key = ask.key) { ask.content(i, asks.size) } }
@@ -229,7 +249,7 @@ private const val DAY_MS = 24L * 60 * 60 * 1000
 
 /** Proposals that need no answer any more: running after a yes, too old, or ended without running as planned. Quiet rows under the doors. */
 internal fun LazyListScope.settledProposals(feed: NeedsYouFeed, actions: NeedsYouActions, now: Long) {
-    val settled = feed.proposals.filter { it.state != ProposalState.WAITING }
+    val settled = feed.proposals.filter { it.state != ProposalState.WAITING }.asReversed()
     if (settled.isEmpty()) return
     item(key = "settled-proposals") {
         JoinedList(Modifier.padding(top = Spacing.md)) { settled.forEach { item -> piece { SettledRow(item, actions, now) } } }

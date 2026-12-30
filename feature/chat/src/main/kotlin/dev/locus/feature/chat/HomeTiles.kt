@@ -79,7 +79,9 @@ internal fun HomeTiles(tiles: List<HomeTile>, actions: HomeTileActions, modifier
 private fun Tile(tile: HomeTile, actions: HomeTileActions, wide: Boolean, modifier: Modifier = Modifier) = when (tile) {
     is HomeTile.Working -> StateTile(
         tile.row.shownTitle(),
-        actions.activeTool(tile.row.conversation.id)?.let { localizedToolActivity(it) } ?: stringResource(R.string.chat_home_thinking),
+        // A locked chat's says only that it works.
+        if (tile.row.locked) stringResource(R.string.chat_home_working_status)
+        else actions.activeTool(tile.row.conversation.id)?.let { localizedToolActivity(it) } ?: stringResource(R.string.chat_home_thinking),
         Tone.Neutral,
         onClick = { actions.onOpenChat(tile.row) },
         modifier = modifier,

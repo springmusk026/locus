@@ -283,7 +283,7 @@ class ChatScreenshots : ScreenshotTest() {
             argumentsJson = """{"command":"$command"}""",
             remember = RememberOffer(ApprovalScope("run_command", ApprovalScopeKind.COMMAND, allows, "$allows …"), always = true),
             flags = emptySet(),
-            place = dev.locus.core.agent.CallPlace("garden-app", null),
+            place = dev.locus.core.agent.CallPlace("garden-app", dev.locus.core.agent.CallMachine.Phone),
         )
         Chat(Fx.state(waitingItems, run = RunState(running = true, step = 7, approvals = listOf(request)), todos = Fx.runningTodos))
     }

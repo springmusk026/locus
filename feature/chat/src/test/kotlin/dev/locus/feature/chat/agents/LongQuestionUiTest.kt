@@ -72,6 +72,20 @@ class LongQuestionUiTest {
         RuntimeEnvironment.setFontScale(1f)
     }
 
+    /** Until the cards have stood still long enough to be answered. */
+    private fun still() {
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(700)
+        compose.waitForIdle()
+    }
+
+    private fun tap(text: String, substring: Boolean = false) {
+        val button = compose.onNodeWithText(text, substring = substring).performScrollTo()
+        still()
+        button.performClick()
+        still()
+    }
+
     /** As the dock shows its cards: in a column that scrolls. */
     private fun show(content: @Composable () -> Unit) {
         scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity { it.host(content) }
@@ -99,7 +113,7 @@ class LongQuestionUiTest {
         assertFalse(whole.hasVisualOverflow)
         assertTrue(whole.lineCount >= 15, "${whole.lineCount} lines")
         compose.onNodeWithText("Show less").assertExists()
-        compose.onNodeWithText("Yes").performScrollTo().performClick()
+        tap("Yes")
         assertEquals(listOf("Yes"), answers.single().chosen)
     }
 
@@ -120,14 +134,14 @@ class LongQuestionUiTest {
     fun `a collapsed card keeps what was picked and typed, and still says the whole question to TalkBack`() {
         val answers = mutableListOf<QuestionAnswer>()
         show { QuestionCard(UserQuestion("c", "q", long, options = listOf("Tests", "Docs"), multi = true), onAnswer = { _, a -> answers += a }) }
-        compose.onNodeWithText("Docs").performScrollTo().performClick()
+        tap("Docs")
         compose.onNodeWithContentDescription("Collapse question").performScrollTo().performClick()
         compose.waitForIdle()
         compose.onAllNodesWithText("Docs").assertCountEquals(0)
         assertEquals(1, layoutOf(long).lineCount)
         compose.onNodeWithContentDescription("Expand question").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Send").performScrollTo().performClick()
+        tap("Send")
         assertEquals(listOf("Docs"), answers.single().chosen)
     }
 
@@ -154,7 +168,7 @@ class LongQuestionUiTest {
         compose.waitForIdle()
         assertFalse(layoutOf(long).hasVisualOverflow)
 
-        compose.onNodeWithText("SQLite", substring = true).performScrollTo().performClick()
+        tap("SQLite", substring = true)
         compose.onNode(hasSetTextAction()).performScrollTo().performTextInput("small")
         compose.onNodeWithContentDescription("Collapse question").performScrollTo().performClick()
         compose.waitForIdle()
@@ -162,7 +176,7 @@ class LongQuestionUiTest {
         compose.onNodeWithContentDescription("Expand question").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("SQLite", substring = true).performScrollTo().assertIsSelected()
-        compose.onNodeWithText("Send").performScrollTo().performClick()
+        tap("Send")
         val content = (sent.single() as AcpElicitAnswer.Accept).content
         assertEquals(mapOf("db" to AcpElicitValue.Text("sqlite"), "why" to AcpElicitValue.Text("small")), content)
     }
@@ -178,9 +192,9 @@ class LongQuestionUiTest {
         val answers = mutableListOf<QuestionAnswer>()
         val card = @Composable { QuestionCard(UserQuestion("c", "q", "What?", options = listOf("Tests", "Docs"), multi = true), onAnswer = { _, a -> answers += a }) }
         show(card)
-        compose.onNodeWithText("Docs").performScrollTo().performClick()
+        tap("Docs")
         turn(card)
-        compose.onNodeWithText("Send").performScrollTo().performClick()
+        tap("Send")
         assertEquals(listOf("Docs"), answers.single().chosen)
     }
 
@@ -193,10 +207,10 @@ class LongQuestionUiTest {
         val spoken = VoiceSuggestion(1, VoiceFill(mapOf("db" to AcpElicitValue.Text("pg")), said = "PostgreSQL"))
         val card = @Composable { ExternalQuestionCard(question, "Claude", ExternalQuestionActions(onAnswer = { _, a -> sent += a }, forms = forms), suggested = spoken) }
         show(card)
-        compose.onNodeWithText("SQLite", substring = true).performScrollTo().performClick()
+        tap("SQLite", substring = true)
         compose.onNode(hasSetTextAction()).performScrollTo().performTextInput("small")
         turn(card)
-        compose.onNodeWithText("Send").performScrollTo().performClick()
+        tap("Send")
         assertEquals(mapOf("db" to AcpElicitValue.Text("sqlite"), "why" to AcpElicitValue.Text("small")), (sent.single() as AcpElicitAnswer.Accept).content)
         // Answered: nothing of it is kept.
         val before = forms.of(question, null)
