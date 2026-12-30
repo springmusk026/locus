@@ -58,7 +58,7 @@ When a call can be remembered, the card asks how long to allow it, in one row ov
 - **Always.** The rule applies in every chat of the same project (or every chat outside projects, for one made outside them) for 30 days. Not there where only this chat is safe (a file at the top of the workspace).
 - **This task**, when only the address gates asked ([taint.md](taint.md), "Allowing a site for the rest of a task"): this host for the rest of the task. Kept in the running task's memory only.
 
-The line over the row names what the chosen one allows ("Always allow `npm test …`"), and for Always a second line says where and how long ("For 30 days, in every chat of garden-app"), so it's read before the button, which then says **Always allow**, is tapped. Choosing allows nothing yet.
+The line over the row names what the chosen one allows ("Always allow `npm test …`"), and for Always a second line says where and how long ("For 30 days, in every chat of garden-app"), so it's read before the button, which then says **Always allow**, is tapped. Choosing allows nothing yet, and the button counts only while that line is in view ([approvals-waiting.md](approvals-waiting.md#what-the-card-says)). A project whose folder has more than a plain name is "this project" there.
 
 Only the choices that apply are there (`answerChoices`); with none, the row is gone. A card that can't be answered (expired) has no Allow or Deny. A long press on Deny denies with a reason. Deny and Allow stand side by side at every font size. Where nothing can be remembered, Details say why (`rememberNote`).
 

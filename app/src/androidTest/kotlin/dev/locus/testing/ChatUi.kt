@@ -97,6 +97,16 @@ fun ComposeTestRule.tap(label: String, timeoutMs: Long = 20_000) {
     onAllNodes(matcher).onFirst().performClick()
 }
 
+/** Answers a card with its button [label]: a card takes an answer once it has stood still for half a second. */
+fun ComposeTestRule.answer(label: String) {
+    val matcher = hasText(label) and hasClickAction()
+    awaitIn(matcher, timeoutMs = 20_000, unmerged = false)
+    dragIntoView(matcher)
+    val from = SystemClock.uptimeMillis()
+    waitUntil(timeoutMillis = 5_000) { SystemClock.uptimeMillis() - from > 1_000 }
+    onAllNodes(matcher).onFirst().performClick()
+}
+
 /** Logs every window's semantics tree (tag LocusTest), so a failed wait shows what was on screen. */
 fun ComposeTestRule.dumpScreen(why: String) {
     Log.w(TAG, "Screen when $why:")
