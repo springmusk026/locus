@@ -203,7 +203,7 @@ class ApprovalAnswersTest {
     }
 
     @Test
-    fun `where the answers leave no room for the request, the card scrolls as one and keeps the choice made`() {
+    fun `with little height the choice scrolls and Deny stays, with less the card scrolls as one, and the choice made is kept`() {
         shown = request(command = script)
         var height by mutableStateOf(500.dp)
         scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity {
@@ -218,9 +218,14 @@ class ApprovalAnswersTest {
         height = 220.dp
         compose.waitForIdle()
         compose.onNodeWithText("This chat").assertIsSelected()
+        assertTrue(compose.onNodeWithText("Deny").getUnclippedBoundsInRoot().bottom <= 220.dp)
+        compose.onNodeWithText("Allow").assertDoesNotExist()
+        height = 130.dp
+        compose.waitForIdle()
+        compose.onNodeWithText("This chat").assertIsSelected()
         // The answers stand under every word now: reaching them is going past it all.
         compose.onNodeWithText("Allow").assertExists()
-        assertTrue(compose.onNodeWithText("Allow").getUnclippedBoundsInRoot().top > 220.dp)
+        assertTrue(compose.onNodeWithText("Allow").getUnclippedBoundsInRoot().top > 130.dp)
         height = 500.dp
         compose.waitForIdle()
         compose.onNodeWithText("Allow").assertDoesNotExist()

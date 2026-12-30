@@ -19,12 +19,16 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import dev.locus.core.agent.ApprovalRequest
+import dev.locus.core.agent.ApprovalScope
+import dev.locus.core.agent.RememberOffer
 import dev.locus.core.designsystem.LocusTheme
+import dev.locus.core.model.ApprovalScopeKind
 import dev.locus.core.model.ToolRisk
 import kotlin.test.assertTrue
 import org.junit.After
@@ -58,16 +62,16 @@ class DockApprovalTest {
 
     private val script = (1..60).joinToString("\n") { "echo step $it" }
 
-    private fun show(height: Int, font: Float) {
-        val request = ApprovalRequest("c", "call", "run_command", ToolRisk.EXECUTE, "Run a script", """{"command":${kotlinx.serialization.json.JsonPrimitive(script)}}""")
+    private fun show(height: Int, font: Float, command: String = script, remember: RememberOffer? = null, cards: Int = 12) {
+        val request = ApprovalRequest("c", "call", "run_command", ToolRisk.EXECUTE, "Run a script", """{"command":${kotlinx.serialization.json.JsonPrimitive(command)}}""", remember = remember)
         val content = @Composable {
             CompositionLocalProvider(LocalDensity provides Density(1f, font)) {
                 LocusTheme(darkTheme = false) {
                     Box(Modifier.size(360.dp, height.dp), contentAlignment = Alignment.BottomCenter) {
                         ChatDockFrame(
                             follower = null, onJumpToLatest = {}, waiting = true,
-                            cards = { repeat(12) { Text("Another card $it") } },
-                            composer = { Box(Modifier.fillMaxWidth().height(96.dp)) { Text("Composer") } },
+                            cards = { repeat(cards) { Text("Another card $it") } },
+                            composer = { Box(Modifier.fillMaxWidth().height(130.dp)) { Text("Composer") } },
                             request = { DockApprovalCard(request, null, { _, _ -> }, { _, _ -> }, null, {}) },
                         )
                     }
@@ -78,13 +82,7 @@ class DockApprovalTest {
         compose.waitForIdle()
     }
 
-    private fun answersInView() {
-        val composer = compose.onNodeWithText("Composer").getUnclippedBoundsInRoot().top
-        listOf("Deny", "Show the rest").forEach {
-            compose.onNodeWithText(it).assertIsDisplayed()
-            assertTrue(compose.onNodeWithText(it).getUnclippedBoundsInRoot().bottom <= composer, "$it is above the composer")
-        }
-    }
+    private fun answersInView() = inView("Deny", "Show the rest")
 
     @Test
     fun `a long script leaves Deny and the next step in view, with Details open too`() {
@@ -105,5 +103,39 @@ class DockApprovalTest {
     fun `at a 200 percent font`() {
         show(height = 800, font = 2f)
         answersInView()
+    }
+
+    @Test
+    fun `over a keyboard the command, the choice, Deny and Allow are in view, with Details open too`() {
+        show(height = 540 + BARS, font = 1f, command = "npm test", remember = offer, cards = 0)
+        inView("npm test", "Once", "This chat", "Always", "Deny", "Allow")
+        compose.onNodeWithText("Details").performClick()
+        compose.waitForIdle()
+        inView("npm test", "Once", "This chat", "Always", "Deny", "Allow")
+    }
+
+    @Test
+    fun `where the choice has no height too, it scrolls with the request and Deny stays`() {
+        show(height = 380 + BARS, font = 1f, command = "npm test", remember = offer, cards = 0)
+        inView("npm test", "Deny")
+        compose.onNodeWithText("Always").performScrollTo().performClick()
+        compose.waitForIdle()
+        inView("Always", "Deny")
+    }
+
+    private companion object {
+        /** The window's own status and navigation bar, which the dock keeps free. */
+        const val BARS = 56
+    }
+
+    private val offer = RememberOffer(ApprovalScope("run_command", ApprovalScopeKind.COMMAND, "npm test", "npm test …"), always = true)
+
+    private fun inView(vararg texts: String) {
+        val composer = compose.onNodeWithText("Composer").getUnclippedBoundsInRoot().top
+        texts.forEach {
+            compose.onNodeWithText(it).assertIsDisplayed()
+            val bottom = compose.onNodeWithText(it).getUnclippedBoundsInRoot().bottom
+            assertTrue(bottom <= composer, "$it ends at $bottom, the composer starts at $composer")
+        }
     }
 }

@@ -1,16 +1,12 @@
 package dev.locus.core.ui
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -99,18 +95,13 @@ fun ApprovalCard(
     val opensHere = showDetails && onDetails == null
     val toggleDetails = { onDetails?.invoke() ?: run { showDetails = !showDetails } }
     val inView = rememberAskedInView(request.key, pinned)
+    val pick = rememberAllowPick(request)
     val a11yActions = approvalCardCustomActions(
         ApprovalCardA11yActions(
             request, answerable, labels.first, labels.second, answer, rememberChoice, openReason, opensHere, toggleDetails,
             showRest = if (inView.whole) null else inView::showMore,
         ),
     )
-    val detailsAbove = (largeFont() || inView.low) && answerable
-    val detailsButton = @Composable {
-        TextButton(onClick = toggleDetails, contentPadding = if (detailsAbove) PaddingValues(end = Spacing.sm) else PaddingValues(horizontal = Spacing.sm)) {
-            Text(stringResource(if (opensHere) R.string.ui_approval_hide_details else R.string.ui_approval_details))
-        }
-    }
     ApprovalFrame(
         inView,
         modifier,
@@ -118,15 +109,10 @@ fun ApprovalCard(
         pinned = pinned,
         index = index,
         count = count,
-        quietEnd = !detailsAbove || footer != null,
-        details = if (detailsAbove || opensHere) {
-            {
-                if (detailsAbove) detailsButton()
-                if (opensHere) ApprovalDetails(request, Modifier.padding(top = Spacing.sm))
-            }
-        } else {
-            null
-        },
+        toggle = DetailsToggle(opensHere, toggleDetails),
+        footer = footer,
+        details = if (opensHere) ({ ApprovalDetails(request, Modifier.padding(top = Spacing.sm)) }) else null,
+        choice = if (answerable && pick.choices.size > 1) ({ ApprovalChoice(request, pick, inView) }) else null,
         asked = {
             ApprovalBody(
                 request,
@@ -143,44 +129,50 @@ fun ApprovalCard(
             if (answerable) NotificationsOffLine(Modifier.padding(top = Spacing.xs))
         },
     ) {
-        if (answerable) ApprovalAnswers(request, labels, inView, answer, rememberChoice, openReason)
-        if (!detailsAbove || footer != null) {
-            FlowRow(Modifier.fillMaxWidth().padding(top = Spacing.xs), horizontalArrangement = Arrangement.Center) {
-                if (!detailsAbove) detailsButton()
-                footer?.invoke()
-            }
-        }
+        if (answerable) ApprovalAnswers(pick.chosen, labels, inView, answer, rememberChoice, openReason)
     }
 }
 
+/** How long the user picked to allow it. Once is what every new request starts with, whatever was chosen on the last one. */
+private class AllowPick(val choices: List<ApprovalAnswer>, private val picked: MutableState<ApprovalAnswer>) {
+    /** One the request no longer offers is no choice. */
+    val chosen: ApprovalAnswer get() = picked.value.takeIf { it in choices } ?: ApprovalAnswer.ALLOW
+
+    fun choose(index: Int) {
+        picked.value = choices[index]
+    }
+}
+
+@Composable
+private fun rememberAllowPick(request: ApprovalRequest): AllowPick {
+    val picked = remember(request.key) { mutableStateOf(ApprovalAnswer.ALLOW) }
+    return remember(request, picked) { AllowPick(answerChoices(request), picked) }
+}
+
 /**
- * How long to allow it, where it may be remembered ([allowChoices]; docs/design/remembered-approvals.md), then Deny (a long
- * press gives a reason) and Allow. Once is what every new request starts with, whatever was chosen on the last one. The line
- * over the choice names what would be allowed, in full before a wider one counts. Until all of what is asked has been in
- * view, Allow shows the rest of it instead.
+ * How long to allow it, where it may be remembered ([allowChoices]; docs/design/remembered-approvals.md). The line over the
+ * choice names what would be allowed, in full before a wider one counts.
  */
 @Composable
+private fun ApprovalChoice(request: ApprovalRequest, pick: AllowPick, asked: AskedInView) = AllowFor(
+    asked,
+    allowedLine(pick.chosen, request),
+    reach = if (pick.chosen == ApprovalAnswer.ALLOW_ALWAYS) alwaysReach(request) else null,
+    choices = pick.choices.map { allowName(it) },
+    chosen = pick.choices.indexOf(pick.chosen),
+    onChoose = pick::choose,
+)
+
+/** Deny (a long press gives a reason) and Allow. Until all of what is asked has been in view, Allow shows the rest of it instead. */
+@Composable
 private fun ApprovalAnswers(
-    request: ApprovalRequest,
+    chosen: ApprovalAnswer,
     labels: Pair<String, String>,
     asked: AskedInView,
     onAnswer: (Boolean) -> Unit,
     onRemember: (ApprovalAnswer) -> Unit,
     onDenyWithReason: (() -> Unit)?,
 ) {
-    val choices = remember(request) { answerChoices(request) }
-    var picked by remember(request.key) { mutableStateOf(ApprovalAnswer.ALLOW) }
-    // One the request no longer offers is no choice.
-    val chosen = picked.takeIf { it in choices } ?: ApprovalAnswer.ALLOW
-    if (choices.size > 1) {
-        AllowFor(
-            allowedLine(chosen, request),
-            reach = if (chosen == ApprovalAnswer.ALLOW_ALWAYS) alwaysReach(request) else null,
-            choices = choices.map { allowName(it) },
-            chosen = choices.indexOf(chosen),
-            onChoose = { picked = choices[it] },
-        )
-    }
     val (allow, deny) = labels
     ApprovalButtons(
         asked,

@@ -1,5 +1,6 @@
 package dev.locus.feature.chat.agents
 
+import dev.locus.core.ui.DetailsToggle
 import dev.locus.core.ui.rememberAskedInView
 import dev.locus.core.ui.AskedInView
 import dev.locus.core.ui.ApprovalFrame
@@ -7,18 +8,15 @@ import dev.locus.core.ui.ApprovalButtons
 import dev.locus.core.ui.AllowFor
 import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.ButtonSpec
-import androidx.compose.ui.Alignment
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -84,17 +82,18 @@ internal fun PermissionCard(permission: ExternalPermission, agentName: String, p
     // A list of the agent's own choices is as long as it is: the card scrolls, and they stand under all of it.
     val fixed = pinned && answers.two != null
     val inView = rememberAskedInView(permission.id, fixed)
+    // Once on every new request, whatever was chosen on the last one.
+    val always = remember(permission.options.map { it.id }, inView) { mutableStateOf(false) }
     val answer = { option: AcpPermissionOption -> onAnswer(permission.id, option.id) }
     val place = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.xs)
     val card = @Composable { modifier: Modifier ->
-        val button = @Composable { DetailsButton(details) { details = !details } }
         ApprovalFrame(
-            inView, modifier, pinned = fixed, quietEnd = call.input != null && !inView.low,
-            details = if (call.input != null && inView.low) ({ button() }) else null,
+            inView, modifier, pinned = fixed,
+            toggle = if (call.input != null) DetailsToggle(details) { details = !details } else null,
+            choice = answers.wider?.let { wider -> { PermissionChoice(answers, wider, inView, always) } },
             asked = { Asked(permission, asks, agentName, answers, inView, after, details, answer) },
         ) {
-            PermissionAnswers(answers, inView, answer)
-            if (call.input != null && !inView.low) button()
+            PermissionAnswers(answers, inView, always.value, answer)
         }
     }
     if (pinned && !fixed) Column(Modifier.verticalScroll(rememberScrollState())) { card(place) } else card(place)
@@ -210,34 +209,33 @@ private class PermissionOptions(val all: List<Pair<AcpPermissionOption, String>>
     }
 }
 
+/** Once or the agent's own "always". */
 @Composable
-private fun PermissionAnswers(options: PermissionOptions, inView: AskedInView, onAnswer: (AcpPermissionOption) -> Unit) {
+private fun PermissionChoice(options: PermissionOptions, wider: Pair<AcpPermissionOption, String>, inView: AskedInView, always: MutableState<Boolean>) = AllowFor(
+    inView,
+    // What it allows, in the agent's words: only the agent knows how far its "always" goes.
+    AnnotatedString((if (always.value) wider else options.two!!.first).second),
+    reach = null,
+    choices = listOf(stringResource(UiR.string.ui_approval_once), stringResource(UiR.string.ui_approval_always)),
+    chosen = if (always.value) 1 else 0,
+    onChoose = { always.value = it == 1 },
+)
+
+@Composable
+private fun PermissionAnswers(options: PermissionOptions, inView: AskedInView, always: Boolean, onAnswer: (AcpPermissionOption) -> Unit) {
     val two = options.two
     if (two == null) {
         OptionList(options.all, onAnswer)
         return
     }
     val (once, reject) = two
-    // Once on every new request, whatever was chosen on the last one.
-    var always by remember(options.all.map { it.first.id }, inView) { mutableStateOf(false) }
-    val wider = options.wider
-    val chosen = wider?.takeIf { always } ?: once
-    if (wider != null) {
-        AllowFor(
-            // What it allows, in the agent's words: only the agent knows how far its "always" goes.
-            AnnotatedString(chosen.second),
-            reach = null,
-            choices = listOf(stringResource(UiR.string.ui_approval_once), stringResource(UiR.string.ui_approval_always)),
-            chosen = if (always) 1 else 0,
-            onChoose = { always = it == 1 },
-        )
-    }
+    val wider = options.wider?.takeIf { always }
     val allow = when {
-        wider == null -> once.second
-        always -> stringResource(UiR.string.ui_approval_allow_always)
+        options.wider == null -> once.second
+        wider != null -> stringResource(UiR.string.ui_approval_allow_always)
         else -> stringResource(UiR.string.ui_approval_allow)
     }
-    ApprovalButtons(inView, deny = ButtonSpec(reject.second, { onAnswer(reject.first) }), allow = ButtonSpec(allow, { onAnswer(chosen.first) }))
+    ApprovalButtons(inView, deny = ButtonSpec(reject.second, { onAnswer(reject.first) }), allow = ButtonSpec(allow, { onAnswer((wider ?: once).first) }))
 }
 
 @Composable
@@ -247,14 +245,6 @@ private fun OptionList(options: List<Pair<AcpPermissionOption, String>>, onAnswe
         options.sortedBy { stackOrder(it.first, primary) }.forEach { (option, label) ->
             MainButton(label, { onAnswer(option) }, Modifier.fillMaxWidth(), tonal = option != primary)
         }
-    }
-}
-
-/** Shows or hides the raw input. */
-@Composable
-private fun DetailsButton(open: Boolean, onToggle: () -> Unit) = Box(Modifier.fillMaxWidth().padding(top = Spacing.xs), contentAlignment = Alignment.Center) {
-    TextButton(onClick = onToggle, contentPadding = PaddingValues(horizontal = Spacing.sm)) {
-        Text(stringResource(if (open) UiR.string.ui_approval_hide_details else UiR.string.ui_approval_details))
     }
 }
 
