@@ -12,6 +12,7 @@ import dev.locus.core.model.ProviderPresets
 import dev.locus.core.model.SshAuth
 import dev.locus.core.model.SshHost
 import dev.locus.core.screenshot.ScreenshotTest
+import dev.locus.core.screenshot.Variant
 import dev.locus.core.testing.MainDispatcherRule
 import dev.locus.core.testing.TestGraph
 import io.ktor.client.engine.mock.respond
@@ -81,17 +82,31 @@ class OnboardingScreenshots : ScreenshotTest() {
     // ---- Steps
 
     @Test
-    fun intro() = snap("onboarding-intro", content = screen(vm(graph())))
+    fun intro() = snap("onboarding-intro", variants = Variant.look + Variant.wide, content = screen(vm(graph())))
 
     @Test
-    fun privacy() = snap("onboarding-privacy", heightDp = 1700, content = screen(vm(graph(), Step.Privacy)))
+    fun privacy() = snap("onboarding-privacy", heightDp = 1200, variants = Variant.look, content = screen(vm(graph(), Step.Privacy)))
+
+    /** As a phone shows it: the consent in view without scrolling. */
+    @Test
+    fun privacyPhone() = snap("onboarding-privacy-phone", content = screen(vm(graph(), Step.Privacy)))
+
+    @Test
+    fun privacyProfiles() = snapAfter("onboarding-privacy-profiles", listOf(dev.locus.core.screenshot.Step.Tap("Change")), heightDp = 1500, content = screen(vm(graph(), Step.Privacy)))
+
+    @Test
+    fun privacyLandscape() = snap("onboarding-privacy-landscape", heightDp = 360, variants = listOf(Variant.Light700), content = screen(vm(graph(), Step.Privacy)))
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "+ar")
+    fun privacyArabic() = snap("onboarding-privacy-arabic", heightDp = 1200, variants = listOf(Variant.Light360, Variant.Font200), content = screen(vm(graph(), Step.Privacy)))
 
     /** Setup run again over hand-tuned permissions: "Keep my current permissions" first and selected (#552). */
     @Test
     fun privacyCustom() {
         val vm = vm(graph(AppSettings(toolPolicies = mapOf("run_command" to dev.locus.core.model.ToolPolicy.ALLOW, "browser_open" to dev.locus.core.model.ToolPolicy.ASK))), Step.Privacy)
         settle { vm.permissionsLoaded }
-        snap("onboarding-privacy-custom", heightDp = 1900, content = screen(vm))
+        snap("onboarding-privacy-custom", heightDp = 1200, content = screen(vm))
     }
 
     /** A profile picked over them says it replaces them. */
@@ -100,7 +115,7 @@ class OnboardingScreenshots : ScreenshotTest() {
         val vm = vm(graph(AppSettings(toolPolicies = mapOf("run_command" to dev.locus.core.model.ToolPolicy.ALLOW))), Step.Privacy)
         settle { vm.permissionsLoaded }
         vm.pickProfile(PermissionProfile.Balanced)
-        snap("onboarding-privacy-custom-replaced", heightDp = 1900, content = screen(vm))
+        snap("onboarding-privacy-custom-replaced", heightDp = 1200, content = screen(vm))
     }
 
     @Test
@@ -108,7 +123,7 @@ class OnboardingScreenshots : ScreenshotTest() {
         val vm = vm(graph(), Step.Privacy)
         vm.pickProfile(PermissionProfile.entries.first())
         vm.agree(true)
-        snap("onboarding-privacy-agreed", heightDp = 1700, content = screen(vm))
+        snap("onboarding-privacy-agreed", heightDp = 1200, content = screen(vm))
     }
 
     @Test
@@ -160,7 +175,40 @@ class OnboardingScreenshots : ScreenshotTest() {
         runBlocking { g.settingsRepository.saveProvider(anthropic, "sk-ant-api03-Xq7m2Lr9vT4pN8sK1dF6hJ3cB0wZ5yE2uA7gR4tY9iO1pS8") }
         val vm = vm(g, Step.Provider)
         vm.ready { it.providers.size == 1 }
-        snap("onboarding-provider-quick-start", content = screen(vm))
+        snap("onboarding-provider-quick-start", variants = Variant.look, content = screen(vm))
+    }
+
+    /** The model saved and checked: Connected, and the way into a first chat. */
+    @Test
+    fun providerConnected() = snap("onboarding-provider-connected", variants = Variant.look, content = screen(saved("""{"data":[{"id":"claude-opus-5-5","display_name":"Claude Opus 5.5","type":"model"}],"has_more":false}""", HttpStatusCode.OK)))
+
+    /** The provider answered, but not about the key: saved, and said to be unchecked. */
+    @Test
+    fun providerUnchecked() = snap("onboarding-provider-unchecked", content = screen(saved("oops", HttpStatusCode.InternalServerError)))
+
+    /** The key was turned down: the form stays open to fix it. */
+    @Test
+    fun providerRejected() = snap("onboarding-provider-rejected", heightDp = 1000, content = screen(saved("""{"type":"error","error":{"type":"authentication_error"}}""", HttpStatusCode.Unauthorized)))
+
+    /** The model step after Save and use, with [body] as the provider's answer to the key check. */
+    private fun saved(body: String, status: HttpStatusCode): OnboardingViewModel {
+        val g = graph()
+        g.http = { respond(body, status, headersOf(HttpHeaders.ContentType, "application/json")) }
+        val vm = vm(g, Step.Provider)
+        vm.pickPreset(ProviderPresets.all.first { it.format == ApiFormat.ANTHROPIC_MESSAGES })
+        vm.editProvider { it.copy(key = "sk-ant-api03-Xq7m2Lr9vT4pN8sK1dF6hJ3cB0wZ5yE2uA7gR4tY9iO1pS8", model = "claude-opus-5-5") }
+        vm.saveProvider()
+        settle { vm.providerSave.result != null || vm.providerSave.error != null }
+        vm.ready { it.providers.size == 1 }
+        return vm
+    }
+
+    @Test
+    fun providerOnDevice() {
+        val vm = vm(graph(), Step.Provider)
+        vm.pickPreset(ProviderPresets.all.first { it.format == ApiFormat.ON_DEVICE })
+        vm.ready { it.onDeviceModels.isNotEmpty() }
+        snap("onboarding-provider-on-device", heightDp = 1200, content = screen(vm))
     }
 
     @Test
@@ -180,14 +228,15 @@ class OnboardingScreenshots : ScreenshotTest() {
                 never = "Never push to main or delete files without asking.",
             )
         }
-        snap("onboarding-identity", heightDp = 2400, content = screen(vm))
+        snap("onboarding-identity", heightDp = 1200, content = screen(vm))
+        snapAfter("onboarding-identity-more", listOf(dev.locus.core.screenshot.Step.Tap("More about you and your rules")), heightDp = 2600, content = screen(vm))
     }
 
     @Test
     fun linux() = snap("onboarding-linux", heightDp = 1300, content = screen(vm(graph(), Step.Linux)))
 
     @Test
-    fun sshEmpty() = snap("onboarding-ssh", heightDp = 1200, content = screen(vm(graph(), Step.Ssh)))
+    fun sshEmpty() = snap("onboarding-ssh", content = screen(vm(graph(), Step.Ssh)))
 
     @Test
     fun sshHosts() {
@@ -195,7 +244,8 @@ class OnboardingScreenshots : ScreenshotTest() {
         val vm = vm(g, Step.Ssh)
         vm.ready { it.sshHosts.size == 2 }
         vm.editSsh { it.copy(alias = "pi-garage", host = "192.168.1.52", user = "pi", method = SshAuth.PASSWORD, password = "correct-horse-battery") }
-        snap("onboarding-ssh-hosts", heightDp = 1500, content = screen(vm))
+        snap("onboarding-ssh-hosts", content = screen(vm))
+        snapAfter("onboarding-ssh-form", listOf(dev.locus.core.screenshot.Step.Tap("Add a machine")), heightDp = 1200, content = screen(vm))
     }
 
     @Test
@@ -225,6 +275,20 @@ class OnboardingScreenshots : ScreenshotTest() {
     }
 
     @Test
+    fun checkPassed() {
+        val g = setUp()
+        val vm = vm(g, Step.Test)
+        vm.ready { it.providers.size == 2 }
+        // The outcome the check leaves; the request itself is [OnboardingViewModelTest]'s.
+        vm.javaClass.getDeclaredMethod("setModelTest", Job::class.java).apply { isAccessible = true }
+            .invoke(vm, Job(result = UiText.Res(R.string.onboarding_test_model_reply, "Claude Opus 5.5", UiText.Plain("Hello! I'm ready when you are."), 1.2)))
+        vm.javaClass.getDeclaredMethod("setModelCheck", ModelCheck::class.java).apply { isAccessible = true }.invoke(vm, ModelCheck.Connected)
+        snap("onboarding-check-passed", heightDp = 900, variants = Variant.look, content = screen(vm))
+        vm.go(Step.Done)
+        snap("onboarding-done-connected", heightDp = 1000, content = screen(vm))
+    }
+
+    @Test
     fun checkNothingSetUp() {
         val vm = vm(graph(), Step.Test)
         vm.testModel()
@@ -239,7 +303,7 @@ class OnboardingScreenshots : ScreenshotTest() {
         vm.pickProfile(PermissionProfile.entries.first())
         vm.editAnswers { it.copy(agentName = "Juniper", style = TalkStyle.Concise) }
         vm.ready { it.providers.size == 2 && it.integrations.count { it.second } == 2 }
-        snap("onboarding-done", heightDp = 1000, content = screen(vm))
+        snap("onboarding-done", heightDp = 1000, variants = Variant.look, content = screen(vm))
     }
 
     @Test

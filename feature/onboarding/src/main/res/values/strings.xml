@@ -28,13 +28,12 @@
     <!-- Bottom action -->
     <string name="onboarding_action_get_started">Get started</string>
     <string name="onboarding_action_continue">Continue</string>
-    <string name="onboarding_action_set_up_model">Set up a model to continue</string>
     <string name="onboarding_action_save_continue">Save and continue</string>
     <string name="onboarding_action_finish">Finish</string>
     <string name="onboarding_action_start_chatting">Start chatting</string>
     <string name="onboarding_action_continue_without_linux">Continue without Linux</string>
     <string name="onboarding_action_quick_start">Quick start</string>
-    <string name="onboarding_action_continue_full_setup">Continue full setup</string>
+    <string name="onboarding_action_continue_full_setup">Full setup</string>
 
     <!-- Welcome -->
     <string name="onboarding_intro_title">Your agent, on your phone</string>
@@ -65,7 +64,8 @@
     <string name="onboarding_privacy_ask_body">Waits for you to approve each time, in the app or from a notification.</string>
     <string name="onboarding_privacy_deny_title">Deny</string>
     <string name="onboarding_privacy_deny_body">Never runs.</string>
-    <string name="onboarding_privacy_profile_label">Starting point</string>
+    <string name="onboarding_privacy_profile_sheet">How much may it do on its own?</string>
+    <string name="onboarding_privacy_legend_label">What the words mean</string>
     <string name="onboarding_profile_keep_title">Keep my current permissions</string>
     <string name="onboarding_profile_keep_summary">Your permissions don\'t match one of these profiles. Nothing changes.</string>
     <string name="onboarding_profile_replaces">This replaces the permissions you set for each tool.</string>
@@ -75,20 +75,24 @@
     <!-- Permission profiles -->
     <string name="onboarding_profile_careful_title">Careful</string>
     <string name="onboarding_profile_careful_summary">Asks before anything that writes, runs a command or reaches a website, a service or another machine, reading mail included. Only reading what\'s on this phone, like your workspace, memory and chats, happens on its own.</string>
+    <string name="onboarding_profile_careful_short">Asks before almost everything</string>
     <string name="onboarding_profile_balanced_title">Balanced</string>
     <string name="onboarding_profile_balanced_summary">The defaults. Looking things up and reading pages run on their own; writing files, running commands and sending anything ask first.</string>
+    <string name="onboarding_profile_balanced_short">Asks before it writes files, runs commands or sends anything</string>
     <string name="onboarding_profile_autonomous_title">Autonomous</string>
     <string name="onboarding_profile_autonomous_summary">Runs almost everything without asking. Payments, logins, sensitive clicks and commands on your SSH machines still ask, including a project\'s commands that run there, and deleted files go to the trash.</string>
+    <string name="onboarding_profile_autonomous_short">Runs almost everything without asking</string>
 
     <!-- Model -->
     <string name="onboarding_provider_title">Choose a model</string>
+    <string name="onboarding_provider_title_saved">Your model</string>
     <string name="onboarding_provider_body">Locus talks to the AI model you pick, with your own key. Or run Gemma on this phone, offline.</string>
     <string name="onboarding_provider_your_models">Your models</string>
     <string name="onboarding_provider_no_model">No model chosen</string>
-    <string name="onboarding_provider_default">Default</string>
-    <string name="onboarding_provider_quick_start_note">That\'s all Locus needs. Quick start opens Home now; naming your agent, Linux, SSH machines and connectors wait there as cards you can finish or dismiss. Continue full setup goes through them now.</string>
-    <string name="onboarding_provider_where_to_run">Where should it run?</string>
+    <string name="onboarding_provider_quick_start_note">That\'s all Locus needs. Quick start opens a chat now; your agent\'s name, Linux, machines and integrations wait on Home. Full setup goes through them now.</string>
     <string name="onboarding_provider_add_another">Add another</string>
+    <string name="onboarding_provider_in_use">New chats use this model</string>
+    <string name="onboarding_provider_other">Choose another provider</string>
     <string name="onboarding_provider_change">Change</string>
     <string name="onboarding_provider_save">Save and use</string>
     <string name="onboarding_provider_base_url">Base URL</string>
@@ -119,9 +123,8 @@
     <string name="onboarding_provider_device_retry">Retry</string>
 
     <!-- Your agent -->
-    <string name="onboarding_identity_title">Make it yours</string>
+    <string name="onboarding_identity_title">Your agent</string>
     <string name="onboarding_identity_body">A few quick questions. Locus turns your answers into short notes your agent reads at the start of every chat.</string>
-    <string name="onboarding_identity_agent_label">Your agent</string>
     <string name="onboarding_identity_agent_name">Its name</string>
     <string name="onboarding_identity_style_question">How should it talk?</string>
     <string name="onboarding_identity_style_concise">Concise</string>
@@ -129,12 +132,12 @@
     <string name="onboarding_identity_style_formal">Formal</string>
     <string name="onboarding_identity_style_playful">Playful</string>
     <string name="onboarding_identity_style_thorough">Thorough</string>
-    <string name="onboarding_identity_autonomy_question">Before acting, it should…</string>
-    <string name="onboarding_identity_autonomy_check_in">Check in</string>
+    <string name="onboarding_identity_autonomy_question">How should it work?</string>
+    <string name="onboarding_identity_autonomy_check_in">Plan first</string>
     <string name="onboarding_identity_autonomy_check_in_summary">Asks before changing anything and proposes a plan first.</string>
-    <string name="onboarding_identity_autonomy_balanced">Balanced</string>
+    <string name="onboarding_identity_autonomy_balanced">A mix</string>
     <string name="onboarding_identity_autonomy_balanced_summary">Gets on with routine steps; asks when it matters.</string>
-    <string name="onboarding_identity_autonomy_independent">Independent</string>
+    <string name="onboarding_identity_autonomy_independent">Act first</string>
     <string name="onboarding_identity_autonomy_independent_summary">Works through tasks end to end and reports back.</string>
     <string name="onboarding_identity_autonomy_hint">%1$s Your approval settings still apply on top.</string>
     <string name="onboarding_identity_areas_label">What do you want help with?</string>
@@ -152,6 +155,8 @@
     <string name="onboarding_identity_time_zone">Time zone</string>
     <string name="onboarding_identity_language">Language</string>
     <string name="onboarding_identity_location">Where you are (city or country)</string>
+    <string name="onboarding_identity_more">More about you and your rules</string>
+    <string name="onboarding_identity_more_body">Time zone, language, place, what to always or never do, and the files your agent reads</string>
     <string name="onboarding_identity_rules_label">Anything to always or never do?</string>
     <string name="onboarding_identity_always">Always (optional)</string>
     <string name="onboarding_identity_always_placeholder">e.g. Use metric units</string>
@@ -194,7 +199,6 @@
     <string name="onboarding_linux_title">Workspace and Linux</string>
     <string name="onboarding_linux_body">The agent keeps its files in a private workspace, which you can also open from your phone\'s Files app. If you choose, it can also use a small Linux system (Alpine) to run code there, at /workspace. No root needed. Linux is optional.</string>
     <string name="onboarding_linux_alpine" translatable="false">Alpine Linux</string>
-    <string name="onboarding_linux_not_installed">Not installed. It\'s only downloaded if you choose to install it below.</string>
     <string name="onboarding_linux_installed_note">Installed, with your workspace at /workspace</string>
     <string name="onboarding_linux_ready">Ready</string>
     <string name="onboarding_linux_installing">Installing</string>
@@ -206,14 +210,12 @@
     <string name="onboarding_linux_downloads_body">Installing downloads Alpine Linux (about 4 MB) and any tools you tick from alpinelinux.org. These programs don\'t come from F-Droid or this app\'s own release, and F-Droid hasn\'t checked them. Locus verifies the Alpine image\'s checksum before unpacking it.</string>
     <string name="onboarding_linux_later_hint">Not now? Continue without Linux. Locus never installs it on its own; you can do it later with %1$s on the Linux card in</string>
     <string name="onboarding_linux_workspace_link">Workspace</string>
-    <string name="onboarding_linux_install_busy">Installing…</string>
     <plurals name="onboarding_linux_install_with_tools">
         <item quantity="one">%1$s and %2$d tool</item>
         <item quantity="other">%1$s and %2$d tools</item>
     </plurals>
     <string name="onboarding_linux_retry_download">Retry download</string>
     <string name="onboarding_linux_install_selected">Install selected (%1$d)</string>
-    <string name="onboarding_linux_all_installed">All selected tools are installed</string>
     <string name="onboarding_linux_working">Working…</string>
     <string name="onboarding_linux_progress">Linux install progress</string>
     <string name="onboarding_linux_background_note">This can take a few minutes. You can keep going; it carries on in the background, with a notification.</string>
@@ -238,8 +240,7 @@
     <!-- Connectors -->
     <string name="onboarding_connectors_title">Integrations</string>
     <string name="onboarding_connectors_body">Give the agent web search and other services with your own keys, or connect an MCP server. All optional.</string>
-    <string name="onboarding_connectors_integrations_label">Integrations</string>
-    <string name="onboarding_connectors_connected">Connected</string>
+    <string name="onboarding_connectors_connected">Set up</string>
     <string name="onboarding_connectors_add_key">Add key</string>
     <string name="onboarding_connectors_mcp_label">MCP server</string>
     <string name="onboarding_connectors_mcp_name">Name</string>
@@ -260,10 +261,16 @@
     <!-- Quick check -->
     <string name="onboarding_test_title">Quick check</string>
     <string name="onboarding_test_body">A tiny test message to your model, and a command in Linux if it\'s installed.</string>
-    <string name="onboarding_test_model">Model</string>
     <string name="onboarding_test_model_value">%1$s · %2$s</string>
-    <string name="onboarding_test_not_set_up">Not set up</string>
     <string name="onboarding_test_again">Test again</string>
+    <string name="onboarding_model_connected">Connected</string>
+    <string name="onboarding_model_unchecked">Not checked yet</string>
+    <string name="onboarding_model_waiting">Still downloading</string>
+    <string name="onboarding_model_failed">The model isn\'t working yet</string>
+    <string name="onboarding_model_missing">One thing left: a model</string>
+    <string name="onboarding_model_missing_body">Locus needs a model to answer you.</string>
+    <string name="onboarding_model_change_key">Change key</string>
+    <string name="onboarding_model_change">Change model</string>
     <string name="onboarding_test_model_running">Asking the model…</string>
     <string name="onboarding_test_linux" translatable="false">Linux</string>
     <string name="onboarding_test_linux_command" translatable="false">uname -a</string>
@@ -273,14 +280,13 @@
 
     <!-- Ready -->
     <string name="onboarding_done_title">%1$s is ready</string>
+    <string name="onboarding_done_almost">Almost ready</string>
     <string name="onboarding_done_body">Here is what you set up. All of it can be changed in Settings.</string>
     <string name="onboarding_done_model">Model</string>
-    <string name="onboarding_done_model_value">%1$s · %2$s</string>
-    <string name="onboarding_done_model_missing">Not set up. Add one in Settings → Models.</string>
+    <string name="onboarding_done_model_unchecked">%1$s, not checked yet</string>
     <string name="onboarding_done_agent">Agent</string>
     <string name="onboarding_done_agent_value">%1$s · %2$s</string>
     <string name="onboarding_done_approvals">Approvals</string>
-    <string name="onboarding_done_approvals_unchanged">Unchanged</string>
     <string name="onboarding_done_linux" translatable="false">Linux</string>
     <string name="onboarding_done_linux_installed">Installed</string>
     <string name="onboarding_done_linux_missing">Not installed. Install it any time in Workspace.</string>
@@ -306,6 +312,7 @@
     <string name="onboarding_provider_saved_default">Saved as your default model</string>
     <string name="onboarding_provider_saved_rejected">Saved, but %1$s turned the key down. Check the key and save again.</string>
     <string name="onboarding_provider_saved_unchecked">Saved as your default model. Locus couldn\'t reach %1$s to check it; check your connection.</string>
+    <string name="onboarding_provider_saved_unclear">Saved as your default model, not checked: %1$s gave an answer Locus couldn\'t read. The Check step tests it.</string>
     <string name="onboarding_provider_saved_not_checked">Saved as your default model, not checked: Locus can\'t check %1$s without a paid request. The Check step tests it.</string>
     <string name="onboarding_identity_change_kept">Kept %1$s. New chats use it.</string>
     <string name="onboarding_identity_change_discarded">Discarded the change to %1$s. New chats keep using the version you saved.</string>

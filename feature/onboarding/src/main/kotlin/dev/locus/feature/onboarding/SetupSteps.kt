@@ -1,5 +1,14 @@
 package dev.locus.feature.onboarding
 
+import dev.locus.core.data.integrations.ReachMeChannel
+import dev.locus.core.ui.ReachMeSheet
+import dev.locus.core.ui.EmailSheet
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import dev.locus.core.designsystem.JoinedList
+import dev.locus.core.designsystem.LocalNetworkGate
+import dev.locus.core.designsystem.ShapedIcon
+import dev.locus.core.designsystem.WrappingStatusLine
 import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.ui.McpSignInSheet
@@ -8,20 +17,12 @@ import androidx.compose.ui.platform.LocalResources
 import dev.locus.core.designsystem.PasswordField
 import dev.locus.core.ui.SshAddressFields
 import dev.locus.core.designsystem.ConfirmSheet
-import dev.locus.core.designsystem.LinuxConsentSheet
 import dev.locus.core.designsystem.asString
 import dev.locus.core.designsystem.UiText
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import dev.locus.core.designsystem.ProseField
 import androidx.compose.material3.Text
@@ -38,16 +39,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.res.pluralStringResource
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.locus.core.agent.integrations.Integration
 import dev.locus.core.agent.integrations.Integrations
-import dev.locus.core.designsystem.IconSize
-import dev.locus.core.designsystem.destinationPath
-import dev.locus.core.designsystem.DestinationLink
-import dev.locus.core.designsystem.InlineSpinner
 import dev.locus.core.designsystem.LocusType
-import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.ui.SshAuthFields
 import dev.locus.core.ui.TelegramSheet
@@ -57,255 +51,143 @@ import dev.locus.core.ui.displayName
 import dev.locus.core.ui.keyHelpText
 import dev.locus.core.ui.keyLabelText
 import dev.locus.core.ui.linkLabelText
-import dev.locus.core.ui.providerName
 import dev.locus.core.ui.sshHostSubtitle
-import dev.locus.core.designsystem.CardGroup
-import dev.locus.core.designsystem.GroupDivider
-import dev.locus.core.designsystem.Insets
-import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.IntegrationIcon
 import dev.locus.core.designsystem.LocalNetworkNote
 import dev.locus.core.ui.CleartextNote
 import dev.locus.core.designsystem.ListRow
-import dev.locus.core.designsystem.R as DesignR
 import dev.locus.core.designsystem.Locus
-import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
-import dev.locus.core.designsystem.ProviderBadge
-import dev.locus.core.designsystem.SectionLabel
-import dev.locus.core.designsystem.Spacing
-import dev.locus.core.designsystem.StatusLine
 import dev.locus.core.designsystem.StatusPill
 import dev.locus.core.designsystem.Tone
-import dev.locus.core.designsystem.rememberLocalNetworkGate
-import dev.locus.core.data.linux.LinuxPackage
-import dev.locus.core.data.linux.PackageState
-import dev.locus.core.designsystem.Meter
-import dev.locus.core.linux.LinuxStatus
-import dev.locus.core.model.ApiFormat
 import dev.locus.core.ui.summaryText
-import dev.locus.core.ui.toUiText
-import dev.locus.core.designsystem.checkChoice
-import dev.locus.core.designsystem.RowCheckbox
-
-// ---- Workspace & Linux ---------------------------------------------------------------------------
-
-@Composable
-internal fun ColumnScope.LinuxStep(state: OnboardingUiState, viewModel: OnboardingViewModel, onOpenWorkspace: () -> Unit = {}) {
-    val setup by viewModel.linuxSetup.collectAsStateWithLifecycle()
-    val linux = state.linux
-    LaunchedEffect(linux) { if (linux == LinuxStatus.Ready) viewModel.refreshPackages() }
-    StepHeading(stringResource(R.string.onboarding_linux_title), stringResource(R.string.onboarding_linux_body))
-    LocusCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconTile(LocusIcons.Terminal, tint = if (linux == LinuxStatus.Ready) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-            Column(Modifier.weight(1f).padding(start = Spacing.md)) {
-                Text(stringResource(R.string.onboarding_linux_alpine), style = LocusType.rowTitle)
-                when (linux) {
-                    LinuxStatus.NotInstalled -> Hint(stringResource(R.string.onboarding_linux_not_installed))
-                    is LinuxStatus.Installing -> StatusLine(linux.stepText.asString(), Tone.Live)
-                    LinuxStatus.Ready -> Hint(stringResource(R.string.onboarding_linux_installed_note))
-                    is LinuxStatus.Unavailable -> Text(linux.reasonText.asString(), style = LocusType.rowSupporting, color = Locus.colors.onCautionContainer)
-                    is LinuxStatus.Failed -> Text(linux.text.asString(), style = LocusType.rowSupporting, color = Locus.colors.critical)
-                }
-            }
-            when (linux) {
-                LinuxStatus.Ready -> StatusPill(stringResource(R.string.onboarding_linux_ready), Tone.Live)
-                is LinuxStatus.Installing -> InlineSpinner(color = MaterialTheme.colorScheme.primary, contentDescription = stringResource(R.string.onboarding_linux_installing))
-                is LinuxStatus.Failed -> StatusPill(stringResource(R.string.onboarding_linux_failed), Tone.Critical)
-                else -> Unit
-            }
-        }
-    }
-    if (linux is LinuxStatus.Unavailable) return
-
-    SectionLabel(stringResource(R.string.onboarding_linux_tools_label))
-    CardGroup {
-        LinuxPackage.entries.forEachIndexed { i, p ->
-            // The text starts after the checkbox's touch target.
-            if (i > 0) GroupDivider(Spacing.sm + Sizes.touchTarget)
-            val pkg = setup.packages[p] ?: PackageState.Unknown
-            val installed = pkg == PackageState.Installed
-            val selectable = !installed && !setup.running
-            Row(
-                Modifier.fillMaxWidth().checkChoice(installed || p in viewModel.packages, enabled = selectable) { viewModel.togglePackage(p) }
-                    .padding(start = Spacing.sm, end = Spacing.lg),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RowCheckbox(installed || p in viewModel.packages, enabled = selectable)
-                Column(Modifier.weight(1f).padding(vertical = Spacing.sm)) {
-                    Text(p.label, style = LocusType.rowTitle)
-                    SupportingText(stringResource(p.noteRes), style = LocusType.rowSupporting)
-                }
-                when (pkg) {
-                    PackageState.Installed -> StatusPill(stringResource(R.string.onboarding_linux_package_installed), Tone.Live)
-                    PackageState.Queued -> StatusPill(stringResource(R.string.onboarding_linux_package_waiting), Tone.Neutral)
-                    PackageState.Installing -> InlineSpinner(color = MaterialTheme.colorScheme.primary, contentDescription = stringResource(R.string.onboarding_linux_installing))
-                    is PackageState.Failed -> StatusPill(stringResource(R.string.onboarding_linux_failed), Tone.Critical)
-                    PackageState.Unknown -> Unit
-                }
-            }
-            (pkg as? PackageState.Failed)?.let { OutputBlock(it.detail.asString(), Modifier.padding(start = Spacing.sm + Sizes.touchTarget, end = Spacing.lg, bottom = Spacing.md)) }
-        }
-    }
-
-    // The install notice before anything is downloaded (docs/design/linux-setup.md, "Consent").
-    val consent by viewModel.linuxConsent.asking.collectAsStateWithLifecycle()
-    SheetFor(consent) { LinuxConsentSheet(it.summary.asString(), onAccept = viewModel.linuxConsent::accept, onDismiss = viewModel.linuxConsent::dismiss) }
-    val toInstall = LinuxPackage.entries.filter { it in viewModel.packages && setup.packages[it] != PackageState.Installed }
-    val needsLinux = linux != LinuxStatus.Ready
-    val busy = setup.running || linux is LinuxStatus.Installing
-    // F-Droid's inclusion policy: downloading programs must be an explicit opt-in that says it
-    // bypasses F-Droid's checks, and declining must be as easy as accepting ("Continue without Linux").
-    if (needsLinux) {
-        LocusCard {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                Text(stringResource(R.string.onboarding_linux_downloads_title), style = LocusType.rowTitle)
-                SupportingText(stringResource(R.string.onboarding_linux_downloads_body), style = LocusType.rowSupporting)
-                // Where to do it later, as a link (Home → Workspace opens the same screen).
-                DestinationLink(
-                    destinationPath(stringResource(R.string.onboarding_linux_workspace_link)),
-                    onNavigate = onOpenWorkspace,
-                    hint = stringResource(R.string.onboarding_linux_later_hint, stringResource(DesignR.string.common_install_linux)),
-                )
-            }
-        }
-    }
-    Button(
-        onClick = { viewModel.setUpLinux() },
-        enabled = !busy && (needsLinux || toInstall.isNotEmpty()),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Text(
-            when {
-                busy -> stringResource(R.string.onboarding_linux_install_busy)
-                needsLinux && toInstall.isNotEmpty() -> pluralStringResource(R.plurals.onboarding_linux_install_with_tools, toInstall.size, stringResource(DesignR.string.common_install_linux), toInstall.size)
-                needsLinux -> if (linux is LinuxStatus.Failed) stringResource(R.string.onboarding_linux_retry_download) else stringResource(DesignR.string.common_install_linux)
-                toInstall.isNotEmpty() -> stringResource(R.string.onboarding_linux_install_selected, toInstall.size)
-                else -> stringResource(R.string.onboarding_linux_all_installed)
-            },
-        )
-    }
-    when {
-        setup.running -> Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            val installing = linux as? LinuxStatus.Installing
-            StatusLine(installing?.stepText?.asString() ?: setup.phase?.asString() ?: stringResource(R.string.onboarding_linux_working), Tone.Live)
-            Meter(installing?.fraction ?: setup.progress, tone = Tone.Live, contentDescription = stringResource(R.string.onboarding_linux_progress))
-            Hint(stringResource(R.string.onboarding_linux_background_note))
-            if (setup.cancellable) TextButton(onClick = viewModel::cancelLinux) { Text(stringResource(R.string.onboarding_linux_cancel_install)) }
-        }
-        setup.error != null -> JobStatus(Job(error = setup.error?.toUiText()), "")
-        setup.message != null -> JobStatus(Job(result = setup.message?.toUiText()), "")
-    }
-    Hint(stringResource(R.string.onboarding_linux_packages_note))
-}
-
-@Composable
-private fun Hint(text: String) {
-    SupportingText(text)
-}
 
 // ---- SSH -----------------------------------------------------------------------------------------
 
 @Composable
-internal fun ColumnScope.SshStep(state: OnboardingUiState, viewModel: OnboardingViewModel) {
+internal fun SshStep(state: OnboardingUiState, viewModel: OnboardingViewModel, localNetwork: LocalNetworkGate) {
+    var adding by rememberSaveable { mutableStateOf(false) }
     StepHeading(stringResource(R.string.onboarding_ssh_title), stringResource(R.string.onboarding_ssh_body))
     if (state.sshHosts.isNotEmpty()) {
-        CardGroup {
-            state.sshHosts.forEachIndexed { i, h ->
-                if (i > 0) GroupDivider(Insets.iconRow)
-                ListRow(h.alias, subtitle = sshHostSubtitle(h), leading = { IconTile(LocusIcons.Server, tint = MaterialTheme.colorScheme.primary) })
-            }
+        JoinedList {
+            state.sshHosts.forEach { h -> piece { ListRow(h.alias, subtitle = sshHostSubtitle(h), subtitleMaxLines = 2, leading = { ShapedIcon(LocusIcons.Server) }, strong = true) } }
         }
     }
-    SectionLabel(stringResource(R.string.onboarding_ssh_add_label))
+    AddRow(stringResource(R.string.onboarding_ssh_add_label), LocusIcons.Server) { viewModel.editSsh { it }; adding = true }
+    JobStatus(viewModel.sshSave.copy(running = false, error = null), "")
+    // The form closes once the machine is saved; closed by hand, it keeps what was typed.
+    LaunchedEffect(viewModel.sshSave.result) { if (viewModel.sshSave.result != null) adding = false }
+    SheetWhen(adding) { MachineSheet(viewModel, localNetwork, onDismiss = { adding = false }) }
+}
+
+/** A machine's address and login, then its host key to compare before Locus trusts it. */
+@Composable
+private fun MachineSheet(viewModel: OnboardingViewModel, localNetwork: LocalNetworkGate, onDismiss: () -> Unit) {
     val d = viewModel.sshDraft
-    val localNetwork = rememberLocalNetworkGate()
-    LocusCard {
-        Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            ProseField(d.alias, { v -> viewModel.editSsh { it.copy(alias = v) } }, label = stringResource(R.string.onboarding_ssh_name), singleLine = true)
-            SshAddressFields(
-                d.host, { v -> viewModel.editSsh { it.copy(host = v) } },
-                d.port, { v -> viewModel.editSsh { it.copy(port = v) } },
-                hostLabel = stringResource(R.string.onboarding_ssh_host),
-                portLabel = stringResource(R.string.onboarding_ssh_port),
-            )
-            LocalNetworkNote(d.host, localNetwork)
-            OutlinedTextField(d.user, { v -> viewModel.editSsh { it.copy(user = v.trim()) } }, label = { Text(stringResource(R.string.onboarding_ssh_user)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            SshAuthFields(
-                d.method, { v -> viewModel.editSsh { it.copy(method = v) } },
-                d.privateKey, { v -> viewModel.editSsh { it.copy(privateKey = v) } },
-                d.password, { v -> viewModel.editSsh { it.copy(password = v) } },
-                d.passphrase, { v -> viewModel.editSsh { it.copy(passphrase = v) } },
-                needsSecret = true,
-                secretNote = stringResource(R.string.onboarding_ssh_secret_note),
-            )
-            if (d.fingerprint == null) {
-                OutlinedButton(
-                    onClick = { localNetwork.run(d.host, viewModel::probeSsh) },
-                    enabled = d.host.isNotBlank() && !viewModel.sshProbe.running,
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(stringResource(R.string.onboarding_ssh_check_host_key)) }
-                JobStatus(viewModel.sshProbe.copy(result = null), stringResource(R.string.onboarding_ssh_connecting))
-            } else {
-                Text(stringResource(R.string.onboarding_ssh_fingerprint_label), style = LocusType.label)
-                OutputBlock(d.fingerprint)
-                SupportingText(stringResource(R.string.onboarding_ssh_fingerprint_note))
-                Button(
-                    onClick = viewModel::saveSsh,
-                    enabled = d.canSave && !viewModel.sshSave.running,
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(stringResource(R.string.onboarding_ssh_trust_add)) }
-            }
-            JobStatus(viewModel.sshSave, stringResource(R.string.onboarding_shared_saving))
+    val probing = viewModel.sshProbe.running
+    val known = d.fingerprint != null
+    LocusSheet(
+        title = stringResource(R.string.onboarding_ssh_add_label),
+        onDismiss = onDismiss,
+        action = stringResource(if (known) R.string.onboarding_ssh_trust_add else R.string.onboarding_ssh_check_host_key),
+        actionEnabled = if (known) d.canSave && !viewModel.sshSave.running else d.host.isNotBlank() && !probing,
+        onAction = { if (known) viewModel.saveSsh() else localNetwork.run(d.host, viewModel::probeSsh) },
+    ) {
+        ProseField(d.alias, { v -> viewModel.editSsh { it.copy(alias = v) } }, label = stringResource(R.string.onboarding_ssh_name), singleLine = true)
+        SshAddressFields(
+            d.host, { v -> viewModel.editSsh { it.copy(host = v) } },
+            d.port, { v -> viewModel.editSsh { it.copy(port = v) } },
+            hostLabel = stringResource(R.string.onboarding_ssh_host),
+            portLabel = stringResource(R.string.onboarding_ssh_port),
+        )
+        LocalNetworkNote(d.host, localNetwork)
+        OutlinedTextField(d.user, { v -> viewModel.editSsh { it.copy(user = v.trim()) } }, label = { Text(stringResource(R.string.onboarding_ssh_user)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        SshAuthFields(
+            d.method, { v -> viewModel.editSsh { it.copy(method = v) } },
+            d.privateKey, { v -> viewModel.editSsh { it.copy(privateKey = v) } },
+            d.password, { v -> viewModel.editSsh { it.copy(password = v) } },
+            d.passphrase, { v -> viewModel.editSsh { it.copy(passphrase = v) } },
+            needsSecret = true,
+            secretNote = stringResource(R.string.onboarding_ssh_secret_note),
+        )
+        if (d.fingerprint != null) {
+            Text(stringResource(R.string.onboarding_ssh_fingerprint_label), style = LocusType.label)
+            OutputBlock(d.fingerprint)
+            SupportingText(stringResource(R.string.onboarding_ssh_fingerprint_note))
         }
+        JobStatus(viewModel.sshProbe.copy(result = null), stringResource(R.string.onboarding_ssh_connecting))
+        JobStatus(viewModel.sshSave, stringResource(R.string.onboarding_shared_saving))
     }
 }
 
 // ---- Connectors ----------------------------------------------------------------------------------
 
 @Composable
-internal fun ColumnScope.ConnectorsStep(state: OnboardingUiState, viewModel: OnboardingViewModel) {
-    StepHeading(stringResource(R.string.onboarding_connectors_title), stringResource(R.string.onboarding_connectors_body))
+internal fun ConnectorsStep(state: OnboardingUiState, viewModel: OnboardingViewModel, localNetwork: LocalNetworkGate) {
     var keyFor by rememberSaveable { mutableStateOf<String?>(null) }
-    val localNetwork = rememberLocalNetworkGate()
-    SectionLabel(stringResource(R.string.onboarding_connectors_integrations_label))
-    CardGroup {
-        state.integrations.forEachIndexed { i, (integration, hasKey) ->
-            if (i > 0) GroupDivider(Insets.iconRow)
-            ListRow(
-                integration.displayName(LocalResources.current),
-                subtitle = integration.summaryText(LocalResources.current),
-                onClick = { keyFor = integration.id },
-                leading = { IntegrationIcon(integration.id) },
-                subtitleMaxLines = 2,
-                // Connected is a state; without a key the row is an action, so it reads as one.
-                trailing = { if (hasKey) StatusPill(stringResource(R.string.onboarding_connectors_connected), Tone.Live, dot = true) else Text(stringResource(R.string.onboarding_connectors_add_key), style = LocusType.label, color = MaterialTheme.colorScheme.primary) },
-            )
+    var adding by rememberSaveable { mutableStateOf(false) }
+    val res = LocalResources.current
+    StepHeading(stringResource(R.string.onboarding_connectors_title), stringResource(R.string.onboarding_connectors_body))
+    JoinedList {
+        state.integrations.forEach { (integration, hasKey) ->
+            piece {
+                ListRow(
+                    integration.displayName(res),
+                    subtitle = integration.summaryText(res),
+                    onClick = { keyFor = integration.id },
+                    leading = { IntegrationIcon(integration.id) },
+                    subtitleMaxLines = Int.MAX_VALUE,
+                    // A saved key hasn't been tried, so it's set up, not connected; without one the row is an action.
+                    trailing = {
+                        if (hasKey) StatusPill(stringResource(R.string.onboarding_connectors_connected), Tone.Live)
+                        else Text(stringResource(R.string.onboarding_connectors_add_key), style = LocusType.label, color = MaterialTheme.colorScheme.primary)
+                    },
+                    strong = true,
+                )
+            }
         }
     }
-    SheetFor(state.integrations.firstOrNull { it.first.id == keyFor }) { (integration, hasKey) ->
-        // Telegram needs its chat found after you message the bot, so it gets the same sheet as in Settings.
-        if (integration.id == Integrations.telegram.id) {
-            TelegramSheet(integration, hasKey, viewModel.telegram, onDismiss = { keyFor = null })
-        } else if (integration.id == Integrations.email.id) {
-            // The mailbox is a form with a connection test: the same sheet as in Settings.
-            dev.locus.core.ui.EmailSheet(integration, hasKey, viewModel.email, onDismiss = { keyFor = null })
-        } else if (dev.locus.core.data.integrations.ReachMeChannel.of(integration.id) != null) {
-            // An address and a secret with a test: the same sheet as in Settings.
-            dev.locus.core.ui.ReachMeSheet(integration, hasKey, viewModel.reachMe, onDismiss = { keyFor = null }, localNetwork = localNetwork)
-        } else {
-            IntegrationKeySheet(integration, hasKey, onSave = { key, failed -> viewModel.setIntegrationKey(integration, key) { problem -> if (problem == null) keyFor = null else failed(problem) } }, onDismiss = { keyFor = null })
-        }
-    }
+    AddRow(stringResource(R.string.onboarding_connectors_mcp_label), LocusIcons.Plug) { viewModel.startMcp(); adding = true }
+    JobStatus(viewModel.mcpAdd.copy(running = false, error = null), "")
+    SheetFor(state.integrations.firstOrNull { it.first.id == keyFor }) { (integration, hasKey) -> IntegrationSheet(integration, hasKey, viewModel, localNetwork) { keyFor = null } }
+    // Closed by hand, the form keeps what was typed and the server goes on connecting.
+    McpServerSheet(adding, viewModel, localNetwork, onDismiss = { adding = false })
+    McpSignInSheet(viewModel.mcpConsent, onCancel = viewModel::cancelMcp)
+}
 
-    SectionLabel(stringResource(R.string.onboarding_connectors_mcp_label))
+/** The sheet [integration] needs: most take one key; the ones with a form or a test get the same sheet as in Settings. */
+@Composable
+private fun IntegrationSheet(integration: Integration, hasKey: Boolean, viewModel: OnboardingViewModel, localNetwork: LocalNetworkGate, onDismiss: () -> Unit) {
+    when {
+        // Telegram needs its chat found after you message the bot.
+        integration.id == Integrations.telegram.id -> TelegramSheet(integration, hasKey, viewModel.telegram, onDismiss = onDismiss)
+        // The mailbox is a form with a connection test.
+        integration.id == Integrations.email.id -> EmailSheet(integration, hasKey, viewModel.email, onDismiss = onDismiss)
+        // An address and a secret with a test.
+        ReachMeChannel.of(integration.id) != null -> ReachMeSheet(integration, hasKey, viewModel.reachMe, onDismiss = onDismiss, localNetwork = localNetwork)
+        else -> IntegrationKeySheet(integration, hasKey, onSave = { key, failed -> viewModel.setIntegrationKey(integration, key) { problem -> if (problem == null) onDismiss() else failed(problem) } }, onDismiss = onDismiss)
+    }
+}
+
+@Composable
+private fun McpServerSheet(open: Boolean, viewModel: OnboardingViewModel, localNetwork: LocalNetworkGate, onDismiss: () -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
     var url by rememberSaveable { mutableStateOf("") }
     var token by rememberTypedSecret("setup-custom-mcp-token")
-    LocusCard {
-        Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+    val adding = viewModel.mcpAdd.running
+    // Added: the form empties, ready for another, and closes.
+    LaunchedEffect(viewModel.mcpAdd.result) {
+        if (viewModel.mcpAdd.result != null) { name = ""; url = ""; token = ""; onDismiss() }
+    }
+    SheetWhen(open) {
+        LocusSheet(
+            title = stringResource(R.string.onboarding_connectors_mcp_label),
+            onDismiss = onDismiss,
+            action = stringResource(if (adding) R.string.onboarding_connectors_mcp_connecting else R.string.onboarding_connectors_mcp_add),
+            actionEnabled = name.isNotBlank() && hasWebScheme(url) && !adding,
+            onAction = { localNetwork.run(url) { viewModel.addMcp(name, url, token) } },
+        ) {
             ProseField(name, { name = it }, label = stringResource(R.string.onboarding_connectors_mcp_name), singleLine = true)
             OutlinedTextField(
                 url, { url = it.trim() }, label = { Text(stringResource(R.string.onboarding_connectors_mcp_url)) }, placeholder = { Text(stringResource(R.string.onboarding_connectors_mcp_url_placeholder)) }, singleLine = true,
@@ -313,30 +195,9 @@ internal fun ColumnScope.ConnectorsStep(state: OnboardingUiState, viewModel: Onb
             )
             CleartextNote(url)
             LocalNetworkNote(url, localNetwork)
-            PasswordField(
-                token, { token = it.trim() },
-                label = stringResource(R.string.onboarding_connectors_mcp_token),
-                supportingText = stringResource(R.string.onboarding_connectors_mcp_token_note),
-            )
-            val adding = viewModel.mcpAdd.running
-            Button(
-                onClick = { localNetwork.run(url) { viewModel.addMcp(name, url, token) } },
-                enabled = name.isNotBlank() && hasWebScheme(url) && !adding,
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text(if (adding) stringResource(R.string.onboarding_connectors_mcp_connecting) else stringResource(R.string.onboarding_connectors_mcp_add)) }
-            if (adding) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    StatusLine(stringResource(R.string.onboarding_connectors_mcp_sign_in), Tone.Live, Modifier.weight(1f))
-                    TextButton(onClick = viewModel::cancelMcp) { Text(stringResource(R.string.onboarding_shared_cancel)) }
-                }
-            } else {
-                JobStatus(viewModel.mcpAdd, "")
-            }
-            McpSignInSheet(viewModel.mcpConsent, onCancel = viewModel::cancelMcp)
-            // Clear the form once the server is added, so it's ready for another.
-            LaunchedEffect(viewModel.mcpAdd.result) {
-                if (viewModel.mcpAdd.result != null) { name = ""; url = ""; token = "" }
-            }
+            PasswordField(token, { token = it.trim() }, label = stringResource(R.string.onboarding_connectors_mcp_token), supportingText = stringResource(R.string.onboarding_connectors_mcp_token_note))
+            JobStatus(viewModel.mcpAdd, stringResource(R.string.onboarding_connectors_mcp_sign_in))
+            if (adding) TextButton(onClick = viewModel::cancelMcp) { Text(stringResource(R.string.onboarding_shared_cancel)) }
         }
     }
 }
@@ -368,16 +229,16 @@ private fun IntegrationKeySheet(integration: Integration, hasKey: Boolean, onSav
             supportingText = problem?.asString() ?: integration.keyHelpText(res),
         )
         // At a large font Remove key wraps under the link instead of squeezing beside it.
-        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-        androidx.compose.foundation.layout.FlowRow(
+        @OptIn(ExperimentalLayoutApi::class)
+        FlowRow(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             TextButton(onClick = { uri.openUri(integration.signupUrl) }) { Text(integration.linkLabelText(res)) }
-            if (hasKey) TextButton(onClick = { confirmRemove = true }) { Text(stringResource(R.string.onboarding_connectors_key_remove), color = Locus.colors.critical) }
+            if (hasKey) TextButton(onClick = { confirmRemove = true }) { Text(stringResource(R.string.onboarding_connectors_key_remove), color = Locus.colors.onCriticalContainer) }
         }
-        error?.let { Text(it.asString(), color = Locus.colors.onCriticalContainer, style = LocusType.supporting) }
+        error?.let { WrappingStatusLine(it.asString(), Tone.Critical, maxLines = Int.MAX_VALUE) }
     }
     SheetWhen(confirmRemove) {
         val name = integration.displayName(res)
@@ -389,49 +250,5 @@ private fun IntegrationKeySheet(integration: Integration, hasKey: Boolean, onSav
             onConfirm = { confirmRemove = false; error = null; onSave(null) { error = it } },
             onDismiss = { confirmRemove = false },
         )
-    }
-}
-
-// ---- Check ---------------------------------------------------------------------------------------
-
-@Composable
-internal fun ColumnScope.TestStep(state: OnboardingUiState, viewModel: OnboardingViewModel) {
-    StepHeading(stringResource(R.string.onboarding_test_title), stringResource(R.string.onboarding_test_body))
-    val provider = state.defaultProvider
-    LaunchedEffect(provider?.id) {
-        if (provider != null && viewModel.modelTest == Job()) viewModel.testModel()
-    }
-    LaunchedEffect(state.linux) {
-        if (state.linux == LinuxStatus.Ready && viewModel.linuxTest == Job()) viewModel.testLinux()
-    }
-
-    LocusCard {
-        Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (provider != null) ProviderBadge(provider.name, provider.baseUrl, provider.format == ApiFormat.ON_DEVICE, size = IconSize.tile, model = provider.model)
-                else IconTile(LocusIcons.Sparkle)
-                Column(Modifier.weight(1f).padding(start = Spacing.md)) {
-                    Text(stringResource(R.string.onboarding_test_model), style = LocusType.rowTitle)
-                    SupportingText(provider?.let { stringResource(R.string.onboarding_test_model_value, providerName(it.name), dev.locus.core.model.ModelNames.display(it.model)) } ?: stringResource(R.string.onboarding_test_not_set_up), style = LocusType.rowSupporting)
-                }
-                if (provider != null) TextButton(onClick = viewModel::testModel, enabled = !viewModel.modelTest.running) { Text(stringResource(R.string.onboarding_test_again)) }
-            }
-            JobStatus(viewModel.modelTest, stringResource(R.string.onboarding_test_model_running))
-        }
-    }
-
-    LocusCard {
-        Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconTile(LocusIcons.Terminal)
-                Column(Modifier.weight(1f).padding(start = Spacing.md)) {
-                    Text(stringResource(R.string.onboarding_test_linux), style = LocusType.rowTitle)
-                    SupportingText(if (state.linux == LinuxStatus.Ready) stringResource(R.string.onboarding_test_linux_command) else stringResource(R.string.onboarding_test_linux_skipped), style = LocusType.rowSupporting)
-                }
-                if (state.linux == LinuxStatus.Ready) TextButton(onClick = viewModel::testLinux, enabled = !viewModel.linuxTest.running) { Text(stringResource(R.string.onboarding_test_run_again)) }
-            }
-            val job = viewModel.linuxTest
-            if (job.result != null) OutputBlock(job.result.asString()) else JobStatus(job, stringResource(R.string.onboarding_test_linux_running))
-        }
     }
 }

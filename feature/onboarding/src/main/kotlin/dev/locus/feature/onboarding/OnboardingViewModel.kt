@@ -108,6 +108,9 @@ data class Job(val running: Boolean = false, val result: UiText? = null, val err
     }
 }
 
+/** What Locus knows about whether the default model works: only [Connected] is a check that passed. */
+enum class ModelCheck { Connected, NotChecked, Rejected }
+
 /** The provider being set up on the model step. */
 data class ProviderDraft(
     val preset: ProviderPreset,
@@ -122,6 +125,8 @@ data class ProviderDraft(
     val endpoint: String = "",
     /** A Claude-on-Bedrock or Vertex draft's region, or project and location; [baseUrl] is its address once they're valid. */
     val cloudForm: CloudForm? = ProviderPresets.editsAsCloud(ProviderConfig("", preset.name, preset.format, preset.baseUrl, preset.model), isNew = true)?.let { CloudForm(it) },
+    /** The saved provider a new key is typed for; its other settings stay. */
+    val saved: ProviderConfig? = null,
 ) {
     val onDevice get() = preset.format == ApiFormat.ON_DEVICE
     val signsIn get() = preset.format == ApiFormat.CHATGPT
@@ -142,7 +147,7 @@ data class ProviderDraft(
     /** The draft with the cloud fields changed to [form]. */
     fun withCloud(form: CloudForm) = copy(cloudForm = form, baseUrl = form.baseUrl)
 
-    fun config() = ProviderConfig(
+    fun config() = saved?.copy(baseUrl = baseUrl.trim().trimEnd('/'), model = model.trim(), contextWindow = contextWindow) ?: ProviderConfig(
         id = id,
         name = if (onDevice) "On this phone" else preset.name,
         format = preset.format,
@@ -151,6 +156,15 @@ data class ProviderDraft(
         requiresKey = preset.requiresKey,
         contextWindow = contextWindow,
     )
+
+    companion object {
+        /** [config] opened again to change its key; null when none of [presets] made it, or it has no key. */
+        fun forNewKey(config: ProviderConfig, presets: List<ProviderPreset>): ProviderDraft? {
+            val preset = presets.firstOrNull { it.name == config.name && it.format == config.format && it.requiresKey && it.format != ApiFormat.CHATGPT } ?: return null
+            val draft = ProviderDraft(preset, config.id, config.baseUrl, model = config.model, contextWindow = config.contextWindow, endpoint = config.baseUrl, saved = config)
+            return if (draft.cloudForm == null) draft else draft.withCloud(CloudForm.of(draft.cloudForm.kind, config.baseUrl))
+        }
+    }
 }
 
 /** The machine being added on the SSH step. The key and the password are kept apart, as in Settings. */
@@ -348,6 +362,13 @@ class OnboardingViewModel @Inject constructor(
         providerSave = Job()
     }
 
+    /** Back to the model step with [config]'s form open and its key to type again; a model without a key opens the list. */
+    fun changeKey(config: ProviderConfig?) {
+        pickPreset(null)
+        provider = config?.let { ProviderDraft.forNewKey(it, presets) }
+        go(Step.Provider)
+    }
+
     fun editProvider(change: (ProviderDraft) -> ProviderDraft) {
         provider = provider?.let(change)
         providerSave = Job()
@@ -407,14 +428,19 @@ class OnboardingViewModel @Inject constructor(
     }
     fun pauseModel(id: String) = models.cancel(id)
 
-    /** Saves the draft and makes it the default for new chats. */
+    /** What the last check of the default model said; null while nothing was checked in this visit. */
+    var modelCheck by mutableStateOf<ModelCheck?>(null)
+        private set
+
+    /** Saves the draft and makes it the default for new chats. The form closes, unless the key was turned down: then it's there to fix. */
     fun saveProvider() {
         val draft = provider?.takeIf { it.canSave } ?: return
-        runJob(providerSave, { providerSave = it }) {
+        runJob(providerSave, { providerSave = it }, onSuccess = { if (provider?.id == draft.id) provider = null }) {
             settings.saveProvider(draft.config(), draft.key.trim().takeIf { it.isNotBlank() })
             settings.setDefaultProvider(draft.id)
             // A new default model deserves a fresh check.
             modelTest = Job()
+            modelCheck = null
             // Quick start can skip the Test step, so the key is checked here, with nothing spent (#553).
             if (draft.onDevice) UiText.Res(R.string.onboarding_provider_saved_default) else keyCheck(draft)
         }
@@ -422,36 +448,47 @@ class OnboardingViewModel @Inject constructor(
 
     /**
      * The saved draft's key, checked the way Settings → Models checks it (its model list; OpenRouter's key
-     * endpoint): a key turned down is an error to fix now; no connection only says it wasn't checked. Any other
-     * answer leaves it to the Test step or the first chat, as before. Claude on Bedrock or Vertex can't be checked
-     * for free, and says so rather than look checked (#676).
+     * endpoint): a key turned down is an error to fix now; no connection only says it wasn't checked, and so does any
+     * other answer, which leaves it to the Test step or the first chat. Claude on Bedrock or Vertex can't be checked for
+     * free, and says so rather than look checked (#676).
      */
     private suspend fun keyCheck(draft: ProviderDraft): UiText {
         val saved = settings.current().providers.firstOrNull { it.id == draft.id }
         val name = saved?.name.orEmpty()
-        val default = UiText.Res(R.string.onboarding_provider_saved_default)
+        val unclear = UiText.Res(R.string.onboarding_provider_saved_unclear, name)
         // Null: it couldn't be reached, or didn't answer in time (a host that takes the connection and hangs).
         val answered = withTimeoutOrNull(KEY_CHECK_TIMEOUT_MS) {
             try {
-                if (saved != null && access.checkKey(saved) == KeyCheck.NotChecked) UiText.Res(R.string.onboarding_provider_saved_not_checked, name) else default
+                if (saved != null && access.checkKey(saved) is KeyCheck.Listed) {
+                    modelCheck = ModelCheck.Connected
+                    UiText.Res(R.string.onboarding_provider_saved_default)
+                } else {
+                    UiText.Res(R.string.onboarding_provider_saved_not_checked, name)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: dev.locus.core.llm.LlmException) {
-                if (e.httpStatus == HTTP_UNAUTHORIZED || e.httpStatus == HTTP_FORBIDDEN) fail(R.string.onboarding_provider_saved_rejected, name)
-                default
+                if (e.httpStatus == HTTP_UNAUTHORIZED || e.httpStatus == HTTP_FORBIDDEN) {
+                    modelCheck = ModelCheck.Rejected
+                    fail(R.string.onboarding_provider_saved_rejected, name)
+                }
+                unclear
             } catch (_: java.io.IOException) {
                 null
             } catch (_: Exception) {
                 // Any other answer (a captive portal's page instead of a model list): left to the Test step.
-                default
+                unclear
             }
         }
+        if (modelCheck == null) modelCheck = ModelCheck.NotChecked
         return answered ?: UiText.Res(R.string.onboarding_provider_saved_unchecked, name)
     }
 
     fun useExisting(id: String) = viewModelScope.launch {
         settings.setDefaultProvider(id)
         modelTest = Job()
+        modelCheck = null
+        providerSave = Job()
     }
 
     // ---- Identity -------------------------------------------------------------------------------
@@ -721,6 +758,11 @@ class OnboardingViewModel @Inject constructor(
         onDone(failureOf(UiText.Res(R.string.onboarding_connectors_key_save_failed)) { settings.setIntegrationKey(integration.secret, key) })
     }
 
+    /** Forgets the last server's result, so the form opens clean. */
+    fun startMcp() {
+        if (!mcpAdd.running) mcpAdd = Job()
+    }
+
     /** Without a token, a server that needs sign-in opens the browser to sign in. */
     fun addMcp(name: String, url: String, token: String) {
         runJob(mcpAdd, { mcpAdd = it }) {
@@ -745,7 +787,7 @@ class OnboardingViewModel @Inject constructor(
     /** One tiny request to the default model, without tools, to prove the key and model work. */
     fun testModel() {
         val started = System.currentTimeMillis()
-        runJob(modelTest, { modelTest = it }) {
+        runJob(modelTest, { modelTest = it }, onSuccess = { modelCheck = ModelCheck.Connected }) {
             val s = settings.current()
             val provider = s.provider(s.defaultProviderId) ?: fail(R.string.onboarding_test_no_model)
             val model = if (provider.format == ApiFormat.ON_DEVICE) {
@@ -806,12 +848,12 @@ class OnboardingViewModel @Inject constructor(
     }
 
     /**
-     * Quick start, from the model step: finishes setup now and leaves the skipped steps on Home as setup
-     * cards. Lands on Home rather than in a chat, so the first card is in view next to the ask bar.
+     * Quick start, from the model step: finishes setup now and opens a first chat, whose starters are real
+     * tasks. The skipped steps wait on Home as setup cards, one step back.
      */
     fun quickStart(state: OnboardingUiState, onDone: (String?) -> Unit) {
         if (state.providers.isEmpty()) return
-        finish(startChat = false, onDone = onDone, deferred = quickStartItems(state))
+        finish(startChat = true, onDone = onDone, deferred = quickStartItems(state))
     }
 
     fun finish(startChat: Boolean, deferred: Set<SetupItem> = emptySet(), onDone: (String?) -> Unit) {
