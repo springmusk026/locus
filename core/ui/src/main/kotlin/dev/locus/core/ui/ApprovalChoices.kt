@@ -65,9 +65,13 @@ internal fun allowedLine(chosen: ApprovalAnswer, request: ApprovalRequest): Anno
 /** Where and how long "Always" counts: in the chats of the request's project, or those outside projects ([dev.locus.core.agent.ApprovalScopes.applicable]). */
 @Composable
 internal fun alwaysReach(request: ApprovalRequest): String {
-    val place = request.place ?: return stringResource(R.string.ui_approval_always_reach)
-    val project = place.project ?: return stringResource(R.string.ui_approval_always_reach_no_project)
-    return stringResource(R.string.ui_approval_always_reach_project, LocalResources.current.isolated(directionShown(project)))
+    val place = request.place
+    val project = place?.project
+    return when {
+        place == null -> stringResource(R.string.ui_approval_always_reach)
+        project == null -> stringResource(R.string.ui_approval_always_reach_no_project)
+        else -> stringResource(R.string.ui_approval_always_reach_project, LocalResources.current.isolated(directionShown(project)))
+    }
 }
 
 /** [summaryWithoutCommand] with the command as the line has it: its direction characters shown, and isolated in a right-to-left language. */

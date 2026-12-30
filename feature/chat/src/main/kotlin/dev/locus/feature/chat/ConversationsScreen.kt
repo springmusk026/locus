@@ -596,11 +596,7 @@ private fun HomeList(
     val offer = homeOffer(state, offerBackup, waiting = needsYou.asksUser() || waitingChats.isNotEmpty())
     LazyColumn(
         Modifier.fillMaxSize(),
-        // A card that comes in at the top while the user is there isn't out of sight, and nothing moves for someone reading further down.
-        state = rememberSteadyListState(
-            listOfNotNull("connect".takeIf { !state.hasProvider }, "remote-mode".takeIf { remoteModeUntil != null }, "needs-you-label".takeIf { needsYou.asks > 1 }) +
-                asks + listOfNotNull("needs-you-end".takeIf { asks.isNotEmpty() }, "waiting".takeIf { waitingChats.isNotEmpty() }, "tiles".takeIf { tiles.isNotEmpty() }, "launcher"),
-        ),
+        state = rememberSteadyListState(keysAboveDoors(asks, connect = !state.hasProvider, remote = remoteModeUntil != null, waiting = waitingChats.isNotEmpty(), tiles = tiles.isNotEmpty())),
         contentPadding = PaddingValues(
             start = Spacing.lg,
             end = Spacing.lg,
@@ -652,6 +648,14 @@ private fun HomeList(
         if (state.rows.isEmpty() && state.hasProvider) emptyHomeItems(state.offerImport, actions, onStarters)
     }
 }
+
+/**
+ * What [HomeList] lists down to its doors, by key. With it a card that comes in at the top while the user is there isn't out of
+ * sight, and nothing moves for someone reading further down.
+ */
+private fun keysAboveDoors(asks: List<Any>, connect: Boolean, remote: Boolean, waiting: Boolean, tiles: Boolean): List<Any> =
+    listOfNotNull("connect".takeIf { connect }, "remote-mode".takeIf { remote }, "needs-you-label".takeIf { asks.size > 1 }) + asks +
+        listOfNotNull("needs-you-end".takeIf { asks.isNotEmpty() }, "waiting".takeIf { waiting }, "tiles".takeIf { tiles }, "launcher")
 
 /** "Connect a model": straight to Settings → Models, where providers are added; back returns here. Stays until one is. */
 @Composable

@@ -46,7 +46,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -169,7 +168,7 @@ internal fun ChatDockFrame(
         BottomDock {
             // As wide as the transcript at most, in the middle of a wide pane (docs/design/adaptive-layout.md).
             val room = remember { mutableIntStateOf(0) }
-            Column(Modifier.widthIn(max = Sizes.contentMax).align(Alignment.CenterHorizontally).measuresRoom(room, under = Sizes.touchTarget * (if (largeFont()) 2 else 1) + Spacing.sm)) {
+            Column(Modifier.widthIn(max = Sizes.contentMax).align(Alignment.CenterHorizontally).measuresRoom(room, Sizes.touchTarget * (if (largeFont()) 2 else 1) + Spacing.sm, WindowInsets.statusBars)) {
                 AnimatedVisibility(
                     visible = follower != null && follower.hasUnseen && !follower.following,
                     enter = fadeIn() + expandVertically(),
@@ -192,17 +191,14 @@ internal fun ChatDockFrame(
 
 /**
  * Puts the height there is to lay out in into [room]: the chat's own, whatever is above it, without its keyboard. The dock
- * stays [under] the chat's header, which is taller at a large font: Back stays in reach over a long request.
+ * stays [under] the [status] bar and the chat's header, which is taller at a large font: Back stays in reach over a long request.
  */
-@Composable
-private fun Modifier.measuresRoom(room: MutableIntState, under: Dp): Modifier {
-    val status = WindowInsets.statusBars.getTop(LocalDensity.current)
-    return layout { measurable, constraints ->
-        val own = if (constraints.hasBoundedHeight) constraints.copy(maxHeight = (constraints.maxHeight - under.roundToPx() - status).coerceAtLeast(constraints.minHeight)) else constraints
-        if (own.hasBoundedHeight) room.intValue = own.maxHeight
-        val placeable = measurable.measure(own)
-        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
-    }
+private fun Modifier.measuresRoom(room: MutableIntState, under: Dp, status: WindowInsets) = layout { measurable, constraints ->
+    val taken = under.roundToPx() + status.getTop(this)
+    val own = if (constraints.hasBoundedHeight) constraints.copy(maxHeight = (constraints.maxHeight - taken).coerceAtLeast(constraints.minHeight)) else constraints
+    if (own.hasBoundedHeight) room.intValue = own.maxHeight
+    val placeable = measurable.measure(own)
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
 }
 
 /** At most [share] of [room]. */

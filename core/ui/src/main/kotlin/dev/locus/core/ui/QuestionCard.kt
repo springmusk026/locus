@@ -16,7 +16,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -68,45 +67,56 @@ fun QuestionCard(
         )
         // What was picked or typed is kept above, so it's there when the card opens again.
         if (collapsed) return@StateSurface
-        when {
-            !hasOptions -> Unit
-            !question.multi -> Column(Modifier.fillMaxWidth().padding(top = Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                question.options.forEach { option ->
-                    MainButton(option, { haptics.confirm(); onAnswer(question.key, QuestionAnswer(chosen = listOf(option))) }, Modifier.fillMaxWidth(), tonal = true)
-                }
-                if (question.allowOther && !other) TextButton(onClick = { other = true }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.ui_question_other)) }
-            }
-            else -> Column(Modifier.fillMaxWidth().padding(top = Spacing.xs)) {
-                question.options.forEach { option ->
-                    CheckRow(option, checked = option in selected) { on -> selected = if (on) selected + option else selected - option }
-                }
-                if (question.allowOther) CheckRow(stringResource(R.string.ui_question_other), checked = other) { other = it }
-            }
+        if (question.multi) {
+            Picks(question, selected, other, onSelect = { selected = it }, onOther = { other = it })
+        } else {
+            Choices(question, typing = other, onChoose = { haptics.confirm(); onAnswer(question.key, QuestionAnswer(chosen = listOf(it))) }, onOther = { other = true })
         }
-        if (typing) {
-            OutlinedTextField(
-                value = otherText,
-                onValueChange = { otherText = it },
-                modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm),
-                placeholder = { Text(stringResource(R.string.ui_question_answer_hint)) },
-                maxLines = 4,
-                textStyle = LocusType.body,
-            )
-        }
+        if (typing) AnswerField(otherText, onChange = { otherText = it })
         Column(Modifier.fillMaxWidth().padding(top = Spacing.sm)) {
             // One choice is answered by its button; Send is for several picks or the user's own words.
-            if (question.multi || typing) {
-                MainButton(
-                    stringResource(R.string.ui_question_send), { send() }, Modifier.fillMaxWidth(),
-                    enabled = selected.isNotEmpty() || (typing && otherText.isNotBlank()),
-                )
-            }
-            if (composerBelow) {
-                SupportingText(stringResource(if (hasOptions) R.string.ui_question_type_below_or else R.string.ui_question_type_below), Modifier.padding(vertical = Spacing.sm))
-            }
+            if (question.multi || typing) SendAnswer(ready = selected.isNotEmpty() || (typing && otherText.isNotBlank()), onSend = { send() })
+            if (composerBelow) TypeBelow(hasOptions)
         }
     }
 }
+
+@Composable
+private fun SendAnswer(ready: Boolean, onSend: () -> Unit) = MainButton(stringResource(R.string.ui_question_send), onSend, Modifier.fillMaxWidth(), enabled = ready)
+
+@Composable
+private fun TypeBelow(hasOptions: Boolean) =
+    SupportingText(stringResource(if (hasOptions) R.string.ui_question_type_below_or else R.string.ui_question_type_below), Modifier.padding(vertical = Spacing.sm))
+
+/** One of several: a tap on it answers. */
+@Composable
+private fun Choices(question: UserQuestion, typing: Boolean, onChoose: (String) -> Unit, onOther: () -> Unit) {
+    if (question.options.isEmpty()) return
+    Column(Modifier.fillMaxWidth().padding(top = Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        question.options.forEach { option -> MainButton(option, { onChoose(option) }, Modifier.fillMaxWidth(), tonal = true) }
+        if (question.allowOther && !typing) TextButton(onClick = onOther, Modifier.fillMaxWidth()) { Text(stringResource(R.string.ui_question_other)) }
+    }
+}
+
+/** Several of them: a check each, and Send below. */
+@Composable
+private fun Picks(question: UserQuestion, selected: List<String>, other: Boolean, onSelect: (List<String>) -> Unit, onOther: (Boolean) -> Unit) {
+    if (question.options.isEmpty()) return
+    Column(Modifier.fillMaxWidth().padding(top = Spacing.xs)) {
+        question.options.forEach { option -> CheckRow(option, checked = option in selected) { on -> onSelect(if (on) selected + option else selected - option) } }
+        if (question.allowOther) CheckRow(stringResource(R.string.ui_question_other), checked = other, onChange = onOther)
+    }
+}
+
+@Composable
+private fun AnswerField(text: String, onChange: (String) -> Unit) = OutlinedTextField(
+    value = text,
+    onValueChange = onChange,
+    modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm),
+    placeholder = { Text(stringResource(R.string.ui_question_answer_hint)) },
+    maxLines = 4,
+    textStyle = LocusType.body,
+)
 
 @Composable
 private fun CheckRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {

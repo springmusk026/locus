@@ -12,11 +12,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -83,24 +83,26 @@ internal fun PermissionCard(permission: ExternalPermission, agentName: String, p
     val fixed = pinned && answers.two != null
     val inView = rememberAskedInView(permission.id, fixed)
     // Once on every new request, whatever was chosen on the last one.
-    val always = remember(permission.options.map { it.id }, inView) { mutableStateOf(false) }
+    var always by remember(permission.options.map { it.id }, inView) { mutableStateOf(false) }
     val answer = { option: AcpPermissionOption -> onAnswer(permission.id, option.id) }
     val place = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.xs)
     val card = @Composable { modifier: Modifier ->
         ApprovalFrame(
-            inView, modifier, pinned = fixed,
+            inView,
+            modifier = modifier,
+            pinned = fixed,
             toggle = if (call.input != null) DetailsToggle(details) { details = !details } else null,
-            choice = answers.wider?.let { wider -> { PermissionChoice(answers, wider, inView, always) } },
+            choice = answers.wider?.let { wider -> { PermissionChoice(answers, wider, inView, always, onChange = { always = it }) } },
             asked = { Asked(permission, asks, agentName, answers, inView, after, details, answer) },
         ) {
-            PermissionAnswers(answers, inView, always.value, answer)
+            PermissionAnswers(answers, inView, always, answer)
         }
     }
     if (pinned && !fixed) Column(Modifier.verticalScroll(rememberScrollState())) { card(place) } else card(place)
 }
 
 @Composable
-private fun Asked(
+private fun ColumnScope.Asked(
     permission: ExternalPermission,
     asks: PermissionAsks,
     agentName: String,
@@ -211,14 +213,14 @@ private class PermissionOptions(val all: List<Pair<AcpPermissionOption, String>>
 
 /** Once or the agent's own "always". */
 @Composable
-private fun PermissionChoice(options: PermissionOptions, wider: Pair<AcpPermissionOption, String>, inView: AskedInView, always: MutableState<Boolean>) = AllowFor(
+private fun PermissionChoice(options: PermissionOptions, wider: Pair<AcpPermissionOption, String>, inView: AskedInView, always: Boolean, onChange: (Boolean) -> Unit) = AllowFor(
     inView,
     // What it allows, in the agent's words: only the agent knows how far its "always" goes.
-    AnnotatedString((if (always.value) wider else options.two!!.first).second),
+    AnnotatedString((if (always) wider else options.two!!.first).second),
     reach = null,
     choices = listOf(stringResource(UiR.string.ui_approval_once), stringResource(UiR.string.ui_approval_always)),
-    chosen = if (always.value) 1 else 0,
-    onChoose = { always.value = it == 1 },
+    chosen = if (always) 1 else 0,
+    onChoose = { onChange(it == 1) },
 )
 
 @Composable

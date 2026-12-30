@@ -120,6 +120,7 @@ fun rememberAskedInView(id: Any, pinned: Boolean): AskedInView {
 @Composable
 fun ApprovalFrame(
     inView: AskedInView,
+    asked: @Composable ColumnScope.() -> Unit,
     modifier: Modifier = Modifier,
     tone: Tone = Tone.Caution,
     pinned: Boolean = false,
@@ -132,64 +133,89 @@ fun ApprovalFrame(
     details: (@Composable ColumnScope.() -> Unit)? = null,
     /** How long to allow it ([AllowFor]). Its state is the caller's: it changes place with the height. */
     choice: (@Composable () -> Unit)? = null,
-    asked: @Composable ColumnScope.() -> Unit,
     answers: @Composable ColumnScope.() -> Unit,
 ) {
-    if (!pinned) {
+    val parts = FrameParts(asked, toggle, footer, details, choice, answers)
+    if (pinned) {
+        PinnedFrame(inView, parts, tone, index, count, modifier)
+    } else {
         val large = largeFont()
-        StateSurface(tone, modifier, index, count, quietEnd = quietEnd(toggle, footer, large)) {
-            asked()
+        StateSurface(tone, modifier, index, count, quietEnd = parts.quietEnd(above = large)) {
+            parts.asked(this)
             if (large) toggle?.Above()
-            details?.invoke(this)
-            choice?.invoke()
-            answers()
-            UnderAnswers(toggle.takeIf { !large }, footer)
+            parts.details?.invoke(this)
+            parts.choice?.invoke()
+            Answers(parts, above = large)
         }
-        return
     }
-    BoxWithConstraints(modifier) {
-        val low = largeFont() || with(LocalDensity.current) { constraints.maxHeight < LowHeight.roundToPx() }
-        // Before the parts below read it, so they have their form from the first frame.
-        inView.low = low
-        var answersHeight by remember(inView, low) { mutableIntStateOf(0) }
-        var choiceHeight by remember(inView) { mutableIntStateOf(0) }
-        val room = with(LocalDensity.current) { constraints.maxHeight - answersHeight - AskedMin.roundToPx() }
-        val tight = room < 0
-        val choiceScrolls = room < choiceHeight
-        SideEffect { inView.above = tight }
-        val choicePart = @Composable { choice?.let { Column(Modifier.fillMaxWidth().onSizeChanged { size -> choiceHeight = size.height }) { it() } } }
-        val card = rememberScrollState()
-        Column(if (tight) Modifier.verticalScroll(card) else Modifier) {
-            StateSurface(tone, index = index, count = count, quietEnd = quietEnd(toggle, footer, low)) {
-                AskedOverDetails(
-                    if (tight) Modifier else Modifier.weight(1f, fill = false),
-                    asked = {
-                        Column(if (tight) Modifier else Modifier.verticalScroll(inView.scroll)) {
-                            Column(Modifier.fillMaxWidth().onSizeChanged { inView.height = it.height }, content = asked)
-                            // No height for two parts: Details follow in the same one.
-                            if (low) {
-                                toggle?.Above()
-                                details?.invoke(this)
-                            }
-                            if (choiceScrolls) choicePart()
+}
+
+/** What stands on a request's card, from the top. */
+private class FrameParts(
+    val asked: @Composable ColumnScope.() -> Unit,
+    val toggle: DetailsToggle?,
+    val footer: (@Composable () -> Unit)?,
+    val details: (@Composable ColumnScope.() -> Unit)?,
+    val choice: (@Composable () -> Unit)?,
+    val answers: @Composable ColumnScope.() -> Unit,
+) {
+    /** The card ends in a text button, whose own height is room enough under it. Details stands [above] the answers or under them. */
+    fun quietEnd(above: Boolean): Boolean = footer != null || (toggle != null && !above)
+}
+
+/** The answers, and the text buttons under them. */
+@Composable
+private fun ColumnScope.Answers(parts: FrameParts, above: Boolean) {
+    parts.answers(this)
+    if (!parts.quietEnd(above)) return
+    FlowRow(Modifier.fillMaxWidth().padding(top = Spacing.xs), horizontalArrangement = Arrangement.Center) {
+        if (!above) parts.toggle?.Under()
+        parts.footer?.invoke()
+    }
+}
+
+/** The card where the height is limited: how its parts share it is [ApprovalFrame]'s to say. */
+@Composable
+private fun PinnedFrame(inView: AskedInView, parts: FrameParts, tone: Tone, index: Int, count: Int, modifier: Modifier = Modifier) = BoxWithConstraints(modifier) {
+    val low = largeFont() || with(LocalDensity.current) { constraints.maxHeight < LowHeight.roundToPx() }
+    // Before the parts below read it, so they have their form from the first frame.
+    inView.low = low
+    var answersHeight by remember(inView, low) { mutableIntStateOf(0) }
+    var choiceHeight by remember(inView) { mutableIntStateOf(0) }
+    val room = with(LocalDensity.current) { constraints.maxHeight - answersHeight - AskedMin.roundToPx() }
+    val tight = room < 0
+    val choiceScrolls = room < choiceHeight
+    SideEffect { inView.above = tight }
+    val choicePart = @Composable { parts.choice?.let { Column(Modifier.fillMaxWidth().onSizeChanged { size -> choiceHeight = size.height }) { it() } } }
+    Column(Modifier.scrollsIf(tight, rememberScrollState())) {
+        StateSurface(tone, index = index, count = count, quietEnd = parts.quietEnd(above = low)) {
+            AskedOverDetails(
+                asked = {
+                    Column(Modifier.scrollsIf(!tight, inView.scroll)) {
+                        Column(Modifier.fillMaxWidth().onSizeChanged { inView.height = it.height }, content = parts.asked)
+                        // No height for two parts: Details follow in the same one.
+                        if (low) {
+                            parts.toggle?.Above()
+                            parts.details?.invoke(this)
                         }
-                    },
-                    details = details?.takeIf { !low }?.let { more ->
-                        { Column(Modifier.fillMaxWidth().then(if (tight) Modifier else Modifier.verticalScroll(rememberScrollState())), content = more) }
-                    },
-                )
-                if (!choiceScrolls) choicePart()
-                key(low) {
-                    // Scrolling as one, the button's words are others and may be shorter: what decides stays the height it had before, so it can't flicker.
-                    Column(Modifier.fillMaxWidth().onSizeChanged { if (!inView.above) answersHeight = it.height }) {
-                        answers()
-                        UnderAnswers(toggle.takeIf { !low }, footer)
+                        if (choiceScrolls) choicePart()
                     }
-                }
+                },
+                details = parts.details?.takeIf { !low }?.let { more ->
+                    { Column(Modifier.fillMaxWidth().scrollsIf(!tight, rememberScrollState()), content = more) }
+                },
+                modifier = if (tight) Modifier else Modifier.weight(1f, fill = false),
+            )
+            if (!choiceScrolls) choicePart()
+            key(low) {
+                // Scrolling as one, the button's words are others and may be shorter: what decides stays the height it had before, so it can't flicker.
+                Column(Modifier.fillMaxWidth().onSizeChanged { if (!inView.above) answersHeight = it.height }) { Answers(parts, above = low) }
             }
         }
     }
 }
+
+private fun Modifier.scrollsIf(scrolls: Boolean, state: ScrollState): Modifier = if (scrolls) verticalScroll(state) else this
 
 /** The button that opens and closes a card's Details. */
 class DetailsToggle(private val open: Boolean, private val onToggle: () -> Unit) {
@@ -206,21 +232,9 @@ class DetailsToggle(private val open: Boolean, private val onToggle: () -> Unit)
     }
 }
 
-/** The card ends in a text button, whose own height is room enough under it. */
-private fun quietEnd(toggle: DetailsToggle?, footer: Any?, above: Boolean) = footer != null || (toggle != null && !above)
-
-@Composable
-private fun UnderAnswers(toggle: DetailsToggle?, footer: (@Composable () -> Unit)?) {
-    if (toggle == null && footer == null) return
-    FlowRow(Modifier.fillMaxWidth().padding(top = Spacing.xs), horizontalArrangement = Arrangement.Center) {
-        toggle?.Under()
-        footer?.invoke()
-    }
-}
-
 /** [details] get what [asked] leaves, and at least a third of a limited height; both are only as tall as they need. */
 @Composable
-private fun AskedOverDetails(modifier: Modifier, asked: @Composable () -> Unit, details: (@Composable () -> Unit)?) {
+private fun AskedOverDetails(asked: @Composable () -> Unit, details: (@Composable () -> Unit)?, modifier: Modifier = Modifier) {
     Layout(contents = listOf(asked, details ?: {}), modifier = modifier) { (askedPart, detailsPart), constraints ->
         val loose = constraints.copy(minHeight = 0)
         val more = detailsPart.firstOrNull()
@@ -239,8 +253,8 @@ private fun AskedOverDetails(modifier: Modifier, asked: @Composable () -> Unit, 
  * short ([choices]).
  */
 @Composable
-fun AllowFor(asked: AskedInView, line: AnnotatedString, reach: String?, choices: List<String>, chosen: Int, onChoose: (Int) -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(top = asked.gap)) {
+fun AllowFor(asked: AskedInView, line: AnnotatedString, reach: String?, choices: List<String>, chosen: Int, onChoose: (Int) -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().padding(top = asked.gap)) {
         Text(line, style = LocusType.label, color = Tone.Caution.onContainer())
         reach?.let { SupportingText(it, style = LocusType.rowSupporting) }
         ChoiceRow(stringResource(R.string.ui_approval_allow_for), choices, chosen, onChoose, Modifier.padding(top = Spacing.sm), tone = Tone.Caution)
@@ -249,10 +263,10 @@ fun AllowFor(asked: AskedInView, line: AnnotatedString, reach: String?, choices:
 
 /** Deny and Allow side by side at every size, so neither is ever out of sight. Until all of what is asked was in view, [allow] shows the rest of it instead. */
 @Composable
-fun ApprovalButtons(asked: AskedInView, deny: ButtonSpec, allow: ButtonSpec) = JoinedButtons(
+fun ApprovalButtons(asked: AskedInView, deny: ButtonSpec, allow: ButtonSpec, modifier: Modifier = Modifier) = JoinedButtons(
     quiet = deny,
     main = if (asked.whole) allow else ButtonSpec(stringResource(R.string.ui_approval_show_rest), asked::showMore),
-    modifier = Modifier.padding(top = asked.gap),
+    modifier = modifier.padding(top = asked.gap),
     mainWeight = if (largeFont()) 1f else ALLOW_WEIGHT,
     stack = false,
 )

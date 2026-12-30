@@ -104,7 +104,7 @@ fun ApprovalCard(
     )
     ApprovalFrame(
         inView,
-        modifier,
+        modifier = modifier,
         tone = if (answerable) Tone.Caution else Tone.Neutral,
         pinned = pinned,
         index = index,

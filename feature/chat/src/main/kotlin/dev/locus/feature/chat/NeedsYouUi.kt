@@ -94,7 +94,7 @@ internal fun needsYouAsks(feed: NeedsYouFeed, actions: NeedsYouActions, now: Lon
 private val NeedsYouFeed.waitingProposals: List<ProposalItem> get() = proposals.filter { it.state == ProposalState.WAITING }
 
 /** How many things wait for an answer, the folded proposals too. */
-internal val NeedsYouFeed.asks: Int get() = waiting.size + waitingProposals.size
+private val NeedsYouFeed.asks: Int get() = waiting.size + waitingProposals.size
 
 /**
  * Home's first section (docs/design/needs-you.md): the [needsYouAsks] as one amber surface. With more than one a heading counts them.

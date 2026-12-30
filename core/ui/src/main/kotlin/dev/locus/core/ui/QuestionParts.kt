@@ -87,7 +87,7 @@ fun QuestionText(
  * while it's short, and the button that closes the card to one line.
  */
 @Composable
-fun QuestionHeader(asks: String, question: String, collapsed: Boolean, onToggle: () -> Unit) {
+fun QuestionHeader(asks: String, question: String, collapsed: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
     val asked = @Composable {
         QuestionText(
             question, lines = if (question.length <= SHORT_QUESTION) SHORT_LINES else LONG_LINES, collapsed = collapsed,
@@ -100,15 +100,17 @@ fun QuestionHeader(asks: String, question: String, collapsed: Boolean, onToggle:
             color = MaterialTheme.colorScheme.onSurface,
         )
     }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        if (!collapsed && !largeFont()) ShapedIcon(LocusIcons.Chats, Modifier.padding(end = Spacing.lg), Tone.Caution, size = IconSize.hero)
-        Column(Modifier.weight(1f)) {
-            Text(asks, style = LocusType.label.directedBy(asks), color = Tone.Caution.onContainer())
-            if (collapsed) asked()
+    Column(modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (!collapsed && !largeFont()) ShapedIcon(LocusIcons.Chats, Modifier.padding(end = Spacing.lg), Tone.Caution, size = IconSize.hero)
+            Column(Modifier.weight(1f)) {
+                Text(asks, style = LocusType.label.directedBy(asks), color = Tone.Caution.onContainer())
+                if (collapsed) asked()
+            }
+            QuestionToggle(collapsed, onToggle)
         }
-        QuestionToggle(collapsed, onToggle)
+        if (!collapsed) Box(Modifier.padding(top = Spacing.md)) { asked() }
     }
-    if (!collapsed) Box(Modifier.padding(top = Spacing.md)) { asked() }
 }
 
 /** One sentence reads as a title, two or three as a strong line, a longer question as text. */

@@ -11,7 +11,6 @@
     <ID>CyclomaticComplexMethod:EmailSheet.kt:@Composable private fun TestResults</ID>
     <ID>CyclomaticComplexMethod:MatrixSheet.kt:@OptIn(ExperimentalLayoutApi::class) @Composable internal fun MatrixSheet</ID>
     <ID>CyclomaticComplexMethod:PromptSheets.kt:@Composable fun PromptEditorSheet</ID>
-    <ID>CyclomaticComplexMethod:QuestionCard.kt:@Composable @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class) fun QuestionCard</ID>
     <ID>CyclomaticComplexMethod:ReachMeSheet.kt:@OptIn(ExperimentalLayoutApi::class) @Composable fun ReachMeSheet</ID>
     <ID>CyclomaticComplexMethod:TelegramSheet.kt:@Composable fun TelegramSheet</ID>
     <ID>CyclomaticComplexMethod:WorkflowSheets.kt:@Composable fun WorkflowEditorSheet</ID>
@@ -19,7 +18,6 @@
     <ID>LongMethod:ApprovalCard.kt:@Composable fun ApprovalCard</ID>
     <ID>LongMethod:EmailSheet.kt:@Composable fun EmailSheet</ID>
     <ID>LongMethod:MatrixSheet.kt:@OptIn(ExperimentalLayoutApi::class) @Composable internal fun MatrixSheet</ID>
-    <ID>LongMethod:QuestionCard.kt:@Composable @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class) fun QuestionCard</ID>
     <ID>LongMethod:ReachMeSheet.kt:@OptIn(ExperimentalLayoutApi::class) @Composable fun ReachMeSheet</ID>
     <ID>LongMethod:TelegramSheet.kt:@Composable fun TelegramSheet</ID>
     <ID>LongMethod:WorkflowSheets.kt:@Composable fun WorkflowEditorSheet</ID>

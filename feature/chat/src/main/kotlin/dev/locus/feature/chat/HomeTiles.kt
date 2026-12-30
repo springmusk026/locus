@@ -76,7 +76,7 @@ internal fun HomeTiles(tiles: List<HomeTile>, actions: HomeTileActions, modifier
 }
 
 @Composable
-private fun Tile(tile: HomeTile, actions: HomeTileActions, wide: Boolean, modifier: Modifier) = when (tile) {
+private fun Tile(tile: HomeTile, actions: HomeTileActions, wide: Boolean, modifier: Modifier = Modifier) = when (tile) {
     is HomeTile.Working -> StateTile(
         tile.row.shownTitle(),
         actions.activeTool(tile.row.conversation.id)?.let { localizedToolActivity(it) } ?: stringResource(R.string.chat_home_thinking),
@@ -100,7 +100,7 @@ private fun Tile(tile: HomeTile, actions: HomeTileActions, wide: Boolean, modifi
 
 /** A result nobody has looked at yet. The tap opens it; the cross only marks it read. */
 @Composable
-private fun ResultTile(r: ResultItem, actions: NeedsYouActions, wide: Boolean, modifier: Modifier) {
+private fun ResultTile(r: ResultItem, actions: NeedsYouActions, wide: Boolean, modifier: Modifier = Modifier) {
     val (icon, tone) = when {
         r.redacted -> LocusIcons.Lock to Tone.Neutral
         r.outcome == TaskRunOutcome.FAILED -> LocusIcons.Alert to Tone.Critical

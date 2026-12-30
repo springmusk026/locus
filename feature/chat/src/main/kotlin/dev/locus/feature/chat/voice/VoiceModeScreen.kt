@@ -661,7 +661,7 @@ private fun VoiceApprovalCard(request: ApprovalRequest, phase: VoicePhase, onAns
         ApprovalBody(request, diffHighlighter = dev.locus.feature.chat.ChatDiffHighlighter)
         if (reason != null) ApprovalReasons(listOf(stringResource(R.string.chat_voice_cannot_answer, reason)))
     }
-    ApprovalFrame(inView, Modifier.padding(top = Spacing.lg), asked = asked) {
+    ApprovalFrame(inView, asked, Modifier.padding(top = Spacing.lg)) {
         ApprovalButtons(
             inView,
             deny = ButtonSpec(stringResource(R.string.chat_voice_deny), { onAnswer(request.key, false) }),
