@@ -140,6 +140,7 @@
     <string name="analytics_prices_failed_title">Prices didn\'t load</string>
     <string name="analytics_cost_note_failed">Couldn\'t download prices from models.dev. Check the connection and try again.</string>
     <string name="analytics_cost_note_not_loaded">Prices from models.dev haven\'t loaded yet, so the spend is unknown.</string>
+    <string name="analytics_cost_note_part_loaded">Prices from models.dev haven\'t loaded yet, so this leaves out some requests.</string>
     <string name="analytics_cost_note_no_price">models.dev lists no price for the models used, so the spend is unknown.</string>
     <plurals name="analytics_cost_note_unpriced">
         <item quantity="one">From models.dev prices. %1$d of %2$d request in 30 days had no price, so totals marked + are at least that.</item>

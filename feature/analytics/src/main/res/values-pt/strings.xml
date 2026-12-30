@@ -127,6 +127,7 @@
     <string name="analytics_prices_failed_title">Os preços não carregaram</string>
     <string name="analytics_cost_note_failed">Não foi possível baixar os preços do models.dev. Verifique a conexão e tente de novo.</string>
     <string name="analytics_cost_note_not_loaded">Os preços do models.dev ainda não carregaram, então o gasto é desconhecido.</string>
+    <string name="analytics_cost_note_part_loaded">Os preços do models.dev ainda não carregaram, então faltam algumas solicitações.</string>
     <string name="analytics_cost_note_no_price">O models.dev não tem preço para os modelos usados, então o gasto é desconhecido.</string>
     <plurals name="analytics_cost_note_unpriced">
         <item quantity="one">Pelos preços do models.dev. %1$d de %2$d solicitação em 30 dias não tinha preço, então os totais marcados com + são no mínimo esse valor.</item>

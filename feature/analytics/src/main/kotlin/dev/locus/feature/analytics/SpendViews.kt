@@ -125,7 +125,7 @@ internal fun costNote(resources: Resources, cost: CostReport, catalogLoaded: Boo
     cost.allCharged && setup != PricesSetup.Failed -> resources.getString(R.string.analytics_cost_note_charged)
     !cost.pricesOn -> resources.getString(R.string.analytics_cost_note_off)
     setup == PricesSetup.Failed -> resources.getString(R.string.analytics_cost_note_failed)
-    !catalogLoaded && cost.needsList -> resources.getString(R.string.analytics_cost_note_not_loaded)
+    !catalogLoaded && cost.needsList -> resources.getString(cost.notLoaded)
     cost.month.unknown -> resources.getString(R.string.analytics_cost_note_no_price)
     cost.month.unpriced > 0 ->
         resources.getQuantityString(R.plurals.analytics_cost_note_unpriced, cost.month.requests, cost.month.unpriced, cost.month.requests)
@@ -166,3 +166,7 @@ internal fun costAction(cost: CostReport, catalogLoaded: Boolean, setup: PricesS
  * a model on the phone's (free) do.
  */
 private val CostReport.needsList: Boolean get() = month.unpriced + period.unpriced > 0 || month.requests + period.requests == 0
+
+/** What the missing list means: beside a figure for the requests that need no list, the spend isn't unknown, only short. */
+private val CostReport.notLoaded: Int
+    get() = if (month.priced + period.priced > 0) R.string.analytics_cost_note_part_loaded else R.string.analytics_cost_note_not_loaded

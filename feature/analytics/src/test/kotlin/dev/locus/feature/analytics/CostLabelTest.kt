@@ -98,7 +98,7 @@ class CostLabelTest {
         val mixed = CostEstimate(usd = 0.5, priced = 3, unpriced = 14, charged = 2)
         for (cost in listOf(CostReport(pricesOn = true, month = mixed, period = mixed), CostReport(pricesOn = true, month = CostEstimate(priced = 3), period = mixed))) {
             assertEquals(CostAction.TryAgain, costAction(cost, catalogLoaded = false, setup = PricesSetup.Idle))
-            assertTrue(costNote(res, cost, catalogLoaded = false)!!.contains("haven't loaded"))
+            assertEquals("Prices from models.dev haven't loaded yet, so this leaves out some requests.", costNote(res, cost, catalogLoaded = false))
         }
         // Nothing to fetch it for: every request has its price without the list.
         val known = CostEstimate(usd = 0.5, priced = 3, charged = 2)

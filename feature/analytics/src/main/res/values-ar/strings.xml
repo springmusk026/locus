@@ -161,6 +161,7 @@
     <string name="analytics_prices_failed_title">لم تُحمَّل الأسعار</string>
     <string name="analytics_cost_note_failed">تعذّر تنزيل الأسعار من models.dev. تحقق من الاتصال وأعد المحاولة.</string>
     <string name="analytics_cost_note_not_loaded">لم يتم تحميل الأسعار من models.dev بعد، لذلك الإنفاق غير معروف.</string>
+    <string name="analytics_cost_note_part_loaded">لم يتم تحميل الأسعار من models.dev بعد، لذلك لا يشمل هذا بعض الطلبات.</string>
     <string name="analytics_cost_note_no_price">لا يذكر models.dev سعرًا للنماذج المستخدمة، لذلك الإنفاق غير معروف.</string>
     <plurals name="analytics_cost_note_unpriced">
         <item quantity="zero">من أسعار models.dev. طلبات بلا سعر خلال 30 يومًا: %1$d من %2$d، لذلك المبالغ الإجمالية التي تحمل العلامة + هي الحد الأدنى.</item>

@@ -111,6 +111,7 @@
     <string name="analytics_prices_failed_title">价格未能加载</string>
     <string name="analytics_cost_note_failed">无法从 models.dev 下载价格。请检查网络连接后重试。</string>
     <string name="analytics_cost_note_not_loaded">models.dev 的价格尚未加载，因此花费未知。</string>
+    <string name="analytics_cost_note_part_loaded">models.dev 的价格尚未加载，因此未计入部分请求。</string>
     <string name="analytics_cost_note_no_price">models.dev 没有列出所用模型的价格，因此花费未知。</string>
     <plurals name="analytics_cost_note_unpriced">
         <item quantity="other">基于 models.dev 的价格。30 天内的 %2$d 次请求中有 %1$d 次没有价格，因此标有 + 的总额是最低值。</item>
