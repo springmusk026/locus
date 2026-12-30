@@ -137,7 +137,8 @@ fun JoinedListScope.resultHeader(title: String, below: String?, tone: Tone = Ton
 
 /**
  * A small filled surface for something that needs no answer, two side by side under the [StateSurface]: what runs now
- * (Neutral, with a [WorkingMark]) and what just finished (Live, with a small [ShapedIcon]). It reads as one button.
+ * (Neutral, with a [WorkingMark]) and what just finished (Live, with a small [ShapedIcon]). It reads as one button. [below] may
+ * take two lines: `Modifier.height(IntrinsicSize.Max)` on the row and `fillMaxHeight()` on both keep the two the same height.
  */
 @Composable
 fun StateTile(title: String, below: String, tone: Tone, onClick: () -> Unit, modifier: Modifier = Modifier, mark: @Composable () -> Unit) {
@@ -151,7 +152,7 @@ fun StateTile(title: String, below: String, tone: Tone, onClick: () -> Unit, mod
         Column(Modifier.padding(Spacing.lg)) {
             Row(Modifier.padding(bottom = Spacing.md).heightIn(min = Spacing.xxl), verticalAlignment = Alignment.CenterVertically) { mark() }
             Text(title, style = LocusType.rowTitleStrong.directedBy(title))
-            SupportingText(below, maxLines = if (isLargeFont()) 3 else 1, style = LocusType.rowSupporting)
+            SupportingText(below, maxLines = if (isLargeFont()) 3 else 2, style = LocusType.rowSupporting)
         }
     }
 }

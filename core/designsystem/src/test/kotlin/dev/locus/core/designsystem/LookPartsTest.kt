@@ -251,6 +251,20 @@ class LookPartsTest {
         LocusListScreen("Tasks", onBack = {}, largeTitle = true) { joinedItems((1..40).toList(), key = { it }) { ListRow("Row $it") } }
     }
 
+    @Test
+    fun `a tile's text has a second line, and two tiles side by side stay the same height`() {
+        show {
+            Row(Modifier.width(328.dp).height(IntrinsicSize.Min)) {
+                StateTile("Backup", "Reading", Tone.Neutral, {}, Modifier.weight(1f).fillMaxHeight()) { WorkingMark() }
+                StateTile("Morgennachrichten", "Ejecutando un comando", Tone.Live, {}, Modifier.weight(1f).fillMaxHeight()) { WorkingMark() }
+            }
+        }
+        val text = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText("Ejecutando un comando", useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(text)
+        assertEquals(2 to false, text.single().lineCount to text.single().hasVisualOverflow)
+        assertEquals(bounds("Backup").height, bounds("Morgennachrichten").height)
+    }
+
     /** What the content shows, drawn into a picture (a dp is a pixel here). */
     private fun picture(): Bitmap {
         lateinit var shot: Bitmap

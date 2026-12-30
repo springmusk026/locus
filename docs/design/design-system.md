@@ -223,7 +223,7 @@ The joined look, chosen by the owner from pictures, 2026-12-30. Screens move to 
 | Part | For | Replaces | Call |
 |---|---|---|---|
 | `StateSurface` + `StateHeader` | What the screen is about, filled with its state: a request, a failure, a result, the user's own choice | `LocusCard` with a glow or an outline, a coloured `Banner` | `StateSurface(Tone.Critical) { StateHeader(title, Tone.Critical, label = "Failed 20 min ago", icon = …) … }`. Several of one state join: `index`, `count` |
-| `StateTile` | What runs or just finished, two side by side | `ShelfCard` on home | `StateTile(title, below, Tone.Live, onClick) { ShapedIcon(…) }` |
+| `StateTile` | What runs or just finished, two side by side | `ShelfCard` on home | `StateTile(title, below, Tone.Live, onClick) { ShapedIcon(…) }`, with `height(IntrinsicSize.Max)` on the row and `fillMaxHeight()` on both: `below` may take two lines |
 | `ShapedIcon` | An icon in one of Material's shapes | `IconTile` | `ShapedIcon(icon, tone = …, shape = IconShape.Clover, size = IconSize.shaped)` |
 | `JoinedList`, `joinedItems`, `JoinedPiece` | Rows that belong together, 2dp apart | `CardGroup` with `GroupDivider`, `cardSegment` | `JoinedList { piece { ListRow(…, strong = true) } }`; in a lazy list `joinedItems(items, key) { … }` |
 | `resultHeader` | How a finished job went, above its files | The run's summary card | `JoinedList { resultHeader("44 tests passed", "Done in 5m 12s"); piece { … } }` |
