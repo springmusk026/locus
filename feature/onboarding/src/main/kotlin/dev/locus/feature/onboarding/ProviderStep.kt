@@ -130,17 +130,14 @@ private fun ColumnScope.RemoteFields(viewModel: OnboardingViewModel, localNetwor
         SheetWhen(viewModel.chatGptWelcome) { ChatGptWelcome(onDismiss = viewModel::dismissChatGptWelcome) }
         if (!draft.signedIn) return
     }
-    // What a person has to bring comes first: the key, or the address of a server that needs none. A provider's own
-    // address is filled in, so it stands last.
-    val addressFirst = draft.baseUrl.isBlank() || !draft.preset.requiresKey
     val hasAddress = !draft.signsIn && !draft.azure && draft.cloudForm == null
     if (draft.azure) AzureFields(draft.azureForm, onChange = { f -> viewModel.editProvider { it.withAzure(f) } })
     else if (draft.cloudForm != null) CloudFields(draft.cloudForm, onChange = { f -> viewModel.editProvider { it.withCloud(f) } })
-    else if (hasAddress && addressFirst) AddressField(draft.baseUrl, localNetwork) { v -> viewModel.editProvider { it.copy(baseUrl = v.trim()) } }
+    else if (hasAddress && draft.addressFirst) AddressField(draft.baseUrl, localNetwork) { v -> viewModel.editProvider { it.copy(baseUrl = v.trim()) } }
     KeyField(draft, viewModel::editProvider)
     // Azure's deployment, typed above, is its model; its model list names models, not deployments.
     if (!draft.azure) ModelFields(draft, viewModel.modelList, viewModel.remoteModels, onEdit = viewModel::editProvider, onLoad = { localNetwork.run(draft.baseUrl, viewModel::loadModels) })
-    if (hasAddress && !addressFirst) AddressField(draft.baseUrl, localNetwork) { v -> viewModel.editProvider { it.copy(baseUrl = v.trim()) } }
+    if (hasAddress && !draft.addressFirst) AddressField(draft.baseUrl, localNetwork) { v -> viewModel.editProvider { it.copy(baseUrl = v.trim()) } }
 }
 
 @Composable

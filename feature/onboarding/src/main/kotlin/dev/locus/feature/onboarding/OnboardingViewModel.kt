@@ -138,6 +138,12 @@ data class ProviderDraft(
     /** The Azure OpenAI preset: a resource and a deployment instead of an address and a model id. */
     val azure get() = preset.name == ProviderPresets.AZURE
     val azureForm get() = AzureForm(endpoint, model)
+
+    /**
+     * What a person has to bring comes first: the key, or the address of a server that needs none. A provider's own
+     * address is filled in, so it stands last. Never by what is typed: a field that moves loses the keyboard.
+     */
+    val addressFirst get() = (saved == null && preset.baseUrl.isBlank()) || !preset.requiresKey
     private val hasCredential get() = if (signsIn) signedIn else !preset.requiresKey || key.isNotBlank()
     val canSave get() = model.isNotBlank() && (onDevice || baseUrl.isNotBlank()) && hasCredential && (!azure || azureForm.valid) &&
         cloudForm.let { f -> f == null || (f.valid && f.credentialOk(key)) }
