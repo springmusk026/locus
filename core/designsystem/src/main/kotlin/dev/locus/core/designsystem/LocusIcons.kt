@@ -88,7 +88,10 @@ object LocusIcons {
         moveTo(12f, 7.5f); lineTo(12f, 12f); lineTo(15f, 14f)
     }
     val More = icon("more") {
-        moveTo(12f, 5f); lineTo(12f, 5.01f); moveTo(12f, 12f); lineTo(12f, 12.01f); moveTo(12f, 19f); lineTo(12f, 19.01f)
+        // Rings whose stroke meets in the middle: dots 3.6 units wide, as heavy as the set's lines look.
+        for (y in listOf(5.5f, 12f, 18.5f)) {
+            moveTo(12.9f, y); arcTo(0.9f, 0.9f, 0f, true, true, 11.1f, y); arcTo(0.9f, 0.9f, 0f, true, true, 12.9f, y); close()
+        }
     }
     val Mic = icon("mic") {
         moveTo(9f, 6.5f); arcTo(3f, 3f, 0f, false, true, 15f, 6.5f); lineTo(15f, 11.5f); arcTo(3f, 3f, 0f, false, true, 9f, 11.5f); close()

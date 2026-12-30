@@ -3,6 +3,7 @@ package dev.locus.feature.tasks
 import dev.locus.core.data.tasks.KeepRuns
 import dev.locus.core.screenshot.ScreenshotTest
 import dev.locus.core.screenshot.Step
+import dev.locus.core.screenshot.Variant
 import dev.locus.core.testing.FakeCalendarReader
 import dev.locus.core.testing.MainDispatcherRule
 import dev.locus.core.testing.TestGraph
@@ -33,7 +34,9 @@ class KeepRunsScreenshots : ScreenshotTest() {
     fun keepRunsDefault() {
         val vm = vm()
         snap("task-sheet-keep-runs", heightDp = 1400) { TaskSheet(inbox, "Inbox check", vm, onDismiss = {}, onSave = {}) }
-        snapAfter("task-sheet-keep-runs-last-10", listOf(Step.Tap("Last 10")), heightDp = 1400) { TaskSheet(inbox, "Inbox check", vm, onDismiss = {}, onSave = {}) }
+        snapAfter("task-sheet-keep-runs-last-10", listOf(Step.Tap("Last 10")), heightDp = 1400, variants = Variant.phone - Variant.Font200) { TaskSheet(inbox, "Inbox check", vm, onDismiss = {}, onSave = {}) }
+        // At 200% the choices are one row that opens.
+        snapAfter("task-sheet-keep-runs-last-10", listOf(Step.Tap("Last 50"), Step.Tap("Last 10")), heightDp = 2600, variants = listOf(Variant.Font200)) { TaskSheet(inbox, "Inbox check", vm, onDismiss = {}, onSave = {}) }
     }
 
     /** All, tall enough that the choice and its line show at 200% font too. */

@@ -58,6 +58,13 @@ fun windowTwoPane(): Boolean {
     return with(LocalDensity.current) { twoPaneOf(size.width.toDp(), size.height.toDp()) }
 }
 
+/** Whether the window is too short for tall chrome: a phone in landscape, half of a split screen. */
+@Composable
+fun windowIsShort(): Boolean {
+    val height = LocalWindowInfo.current.containerSize.height
+    return with(LocalDensity.current) { height.toDp() } < Sizes.twoPaneMinHeight
+}
+
 /**
  * The side inset that centres a column at most [max] wide in [available]: none while it fits. A list keeps its
  * full width (it scrolls from anywhere) and puts its content in the middle.

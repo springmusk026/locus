@@ -63,6 +63,13 @@ class DesignGuardTest {
         assertTrue(DesignGuard.sources(root).any { file -> TERMINAL.containsMatchIn(file.readText()) }, "found no TerminalView")
     }
 
+    /** Material's shapes are still experimental: when they change, one file changes (docs/design/design-system.md, "Look C parts"). */
+    @Test
+    fun experimentalShapesStayInOneFile() {
+        val main = listOf("app", "core", "feature").flatMap { dir -> File(root, dir).walkTopDown().filter { it.extension == "kt" && "/src/main/" in it.invariantSeparatorsPath && "/build/" !in it.invariantSeparatorsPath }.toList() }
+        assertEquals(listOf("ShapedIcon.kt"), main.filter { "ExperimentalMaterial3ExpressiveApi" in it.readText() }.map { it.name }, "use ShapedIcon and IconShape")
+    }
+
     private companion object {
         val TERMINAL = Regex("""(?<![\w.])TerminalView\(""")
     }
@@ -84,6 +91,9 @@ class DesignGuardTest {
 internal object DesignGuard {
     /** [only]: path prefixes the rule applies to; null for every file. */
     class Rule(val id: String, val pattern: Regex, val fix: String, val only: List<String>? = null)
+
+    /** The modules whose screens have moved to the joined look. Add one when its last screen has. */
+    private val MOVED = listOf("feature/tasks/")
 
     val rules = listOf(
         Rule("raw-colour", Regex("""\bColor\(\s*0[xX]"""), "take colours from MaterialTheme.colorScheme, Locus.colors or a Tone"),
@@ -220,6 +230,13 @@ internal object DesignGuard {
             Regex("""(?<![\w])ofPattern\(|\bSimpleDateFormat\(\s*"|"\$%"""),
             "use formatDateTime with a DateSkeleton, and usdText / usdEstimate / usdAmount for money (LocaleFormats.kt)",
             only = listOf("feature/", "core/ui/"),
+        ),
+        Rule(
+            "old-look",
+            // A screen that has moved to the joined look doesn't slip back part by part ("Look C parts").
+            Regex("""\b(CardGroup|GroupDivider|Segmented|ShelfCard)\b\s*[({]"""),
+            "use JoinedList / joinedItems, ChoiceRow or StateTile: this module has moved to the joined look",
+            only = MOVED,
         ),
     )
 

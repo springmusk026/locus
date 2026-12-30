@@ -13,10 +13,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -34,6 +37,7 @@ import androidx.compose.ui.semantics.semantics
  * The background is a Surface, so text and icons inside take `onBackground` without being told:
  * nothing on a screen can fall back to black on the dark theme.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LocusScreen(
     title: String,
@@ -57,14 +61,26 @@ fun LocusScreen(
      * empty one while there is no name yet.
      */
     opensAs: String = title,
+    /**
+     * The title large on the page, folding into the bar as the content scrolls ([LargeTopBar]): the app's own pages (home,
+     * Settings, Tasks), not a thing the user opened (a chat, a file). A window under [Sizes.twoPaneMinHeight] keeps the small one.
+     */
+    largeTitle: Boolean = false,
     content: @Composable (PaddingValues) -> Unit,
 ) {
+    val large = largeTitle && !windowIsShort()
+    // Without a back arrow the title is the bar, so nothing folds. A fold no bar draws would take every drag from the page.
+    val fold = if (large && topBar == null && onBack != null) TopAppBarDefaults.exitUntilCollapsedScrollBehavior() else null
     Scaffold(
         // TalkBack says the screen's name as it opens, whether Nav3 or a page motion brought it in.
-        modifier = modifier.semantics { if (opensAs.isNotEmpty()) paneTitle = opensAs },
+        modifier = modifier.then(if (fold != null) Modifier.nestedScroll(fold.nestedScrollConnection) else Modifier)
+            .semantics { if (opensAs.isNotEmpty()) paneTitle = opensAs },
         containerColor = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onBackground,
-        topBar = topBar ?: { LocusTopBar(title, onBack = onBack, subtitle = subtitle, status = status, actions = actions) },
+        topBar = topBar ?: {
+            if (large) LargeTopBar(title, onBack, fold, status, subtitle, actions)
+            else LocusTopBar(title, onBack = onBack, subtitle = subtitle, status = status, actions = actions)
+        },
         bottomBar = bottomBar,
         floatingActionButton = floatingActionButton,
         snackbarHost = snackbarHost,
@@ -87,6 +103,8 @@ fun LocusListScreen(
     listState: LazyListState = rememberLazyListState(),
     snackbarHost: @Composable () -> Unit = {},
     floatingActionButton: @Composable () -> Unit = {},
+    largeTitle: Boolean = false,
+    bottomBar: @Composable () -> Unit = {},
     content: LazyListScope.() -> Unit,
 ) {
     LocusScreen(
@@ -98,6 +116,8 @@ fun LocusListScreen(
         actions = actions,
         snackbarHost = snackbarHost,
         floatingActionButton = floatingActionButton,
+        largeTitle = largeTitle,
+        bottomBar = bottomBar,
     ) { padding ->
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = screenContentPadding(padding), content = content)
     }
@@ -130,10 +150,11 @@ fun LocusSection(
     note: String? = null,
     action: String? = null,
     onAction: (() -> Unit)? = null,
+    large: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(modifier.fillMaxWidth()) {
-        SectionLabel(title, action = action, onAction = onAction)
+        SectionLabel(title, action = action, large = large, onAction = onAction)
         if (note != null) SectionNote(note)
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.md), content = content)
     }
@@ -146,11 +167,12 @@ fun LazyListScope.locusSection(
     note: String? = null,
     action: String? = null,
     onAction: (() -> Unit)? = null,
+    large: Boolean = false,
     content: LazyListScope.() -> Unit,
 ) {
     item(key = key ?: "section:$title", contentType = "section-header") {
         Column(Modifier.fillMaxWidth()) {
-            SectionLabel(title, action = action, onAction = onAction)
+            SectionLabel(title, action = action, large = large, onAction = onAction)
             if (note != null) SectionNote(note)
         }
     }

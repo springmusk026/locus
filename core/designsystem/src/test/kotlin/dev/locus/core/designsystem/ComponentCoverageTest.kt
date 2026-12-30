@@ -31,7 +31,7 @@ class ComponentCoverageTest {
     @Test
     fun everyComponentHasAGolden() {
         val main = File("src/main/kotlin")
-        val test = File("src/test/kotlin/dev/locus/core/designsystem/ComponentScreenshots.kt").readText()
+        val test = listOf("ComponentScreenshots.kt", "LookPictures.kt").joinToString("\n") { File("src/test/kotlin/dev/locus/core/designsystem/$it").readText() }
         val shown = main.walkTopDown().filter { it.extension == "kt" }.joinToString("\n") { it.readText() }
             .let { all -> previewBodies(all) + test }
         val components = main.walkTopDown().filter { it.extension == "kt" }

@@ -216,6 +216,33 @@ Pages inside one screen use the same two, and their back is predictive too: a `S
 
 `WidgetSizes` holds the home-screen widget's corner, padding, status dot and two text sizes. Glance draws with RemoteViews and can't read `LocusType` or `MaterialTheme.shapes`, so the widget takes its sizes from here and its colours from `LocusLightColors`/`LocusDarkColors`.
 
+## Look C parts
+
+The joined look, chosen by the owner from pictures, 2026-12-30. Screens move to it one at a time; the parts in the third column stay until the last screen that uses them has moved. New and moved screens use these.
+
+| Part | For | Replaces | Call |
+|---|---|---|---|
+| `StateSurface` + `StateHeader` | What the screen is about, filled with its state: a request, a failure, a result, the user's own choice | `LocusCard` with a glow or an outline, a coloured `Banner` | `StateSurface(Tone.Critical) { StateHeader(title, Tone.Critical, label = "Failed 20 min ago", icon = …) … }`. Several of one state join: `index`, `count` |
+| `StateTile` | What runs or just finished, two side by side | `ShelfCard` on home | `StateTile(title, below, Tone.Live, onClick) { ShapedIcon(…) }`, with `height(IntrinsicSize.Max)` on the row and `fillMaxHeight()` on both: `below` may take two lines |
+| `ShapedIcon` | An icon in one of Material's shapes | `IconTile` | `ShapedIcon(icon, tone = …, shape = IconShape.Clover, size = IconSize.shaped)` |
+| `JoinedList`, `joinedItems`, `JoinedPiece` | Rows that belong together, 2dp apart | `CardGroup` with `GroupDivider`, `cardSegment` | `JoinedList { piece { ListRow(…, strong = true) } }`; in a lazy list `joinedItems(items, key) { … }` |
+| `resultHeader` | How a finished job went, above its files | The run's summary card | `JoinedList { resultHeader("44 tests passed", "Done in 5m 12s"); piece { … } }` |
+| `JoinedButtons` | Two answers to one question | An outlined and a filled button side by side, `LocusSplitButton` | `JoinedButtons(quiet = ButtonSpec("Deny", …), main = ButtonSpec("Allow", …))`; `stack = false` keeps both in one row at 200% |
+| `MainButton` | The main action, 56dp | A stretched `Button` | `MainButton(label, onClick, Modifier.fillMaxWidth())`; `tonal = true` when it's always there |
+| `ChoiceRow` | One of two to four short choices | `Segmented` | `ChoiceRow("Theme", choices, selected, onSelect)`; `tone = Tone.Caution` on a request |
+| `JoinedBar` | Home's doors | Home's five tiles | `JoinedBar(listOf(JoinedDoor(label, icon, description, attention) { … }))` |
+| Large page title | An app page's name, which folds into the bar on scroll | `LocusTopBar` on the app's own pages | `LocusScreen(…, largeTitle = true)`, `LocusListScreen(…, largeTitle = true)` |
+| `rememberSteadyListState` | A list whose rows change places by themselves (a task that starts to run) stays at its top, or keeps the other rows where they are | `rememberLazyListState` there, which follows the first row | `LocusListScreen(…, listState = rememberSteadyListState(keys))`, `keys` being the items' keys from the top |
+| Large heading | The name of a joined list | The small `SectionLabel` | `SectionLabel(text, large = true)`, `LocusSection(…, large = true)`, `locusSection(…, large = true)` |
+
+- **Colour is state.** Amber, red and green fill a surface only while that state is true, one filled surface per state and screen, and the surface says the state in words too. Everything else is a card, `secondaryContainer` (offers) or `primaryContainer` (the doors, the user's own choice).
+- **Fills come from the theme** through `Tone.fill()`, never a literal. The state's colour is moved away from its text until that reads at 4.5:1, which only a wallpaper's colours can need. Text on a fill is `onSurface`, `onSurfaceVariant` or `Tone.onContainer()`; links and text buttons on amber, red and green are `primary`. `ContrastTest` checks every fill in light, dark and pure black, with Locus's own colours and four wallpapers'.
+- **No card in a card.** What stands on a state surface is text, a `ChoiceRow` or buttons.
+- **From 150% font** the header's icon goes, buttons stack with the main one first, a `ChoiceRow` becomes one row that opens and the doors become a list. The parts do this themselves. The page title keeps the bar's size there, and a window under 480dp tall keeps the small bar.
+- **Material's shapes are experimental**, so only `ShapedIcon.kt` opts in to them (`DesignGuardTest`).
+- Draw a screen in this look with `Variant.look`: the usual five and blue on pure black.
+- **A module that has moved stays moved.** `DesignGuardTest`'s `old-look` rule finds a `CardGroup`, `GroupDivider`, `Segmented` or `ShelfCard` in the modules it lists. Moved so far: feature/tasks ([the task list](scheduled-runs.md#the-list)).
+
 ## Components
 
 | Need | Use | Notes |
@@ -336,7 +363,7 @@ While the agent works, the line that says what it's doing moves, left to right: 
 | The thinking block's header once some of it shows, with the same time | `WorkingMark` + `ShimmerText` |
 | A side question being answered, a helper's transcript while it runs | `WorkingMark` + `ShimmerText` |
 | A running tool call, a step group still running, a helper or a helper's call running, a verification check running, the checklist's current step and its in-progress item, the remote chip while it syncs or runs | `WorkingMark(compact = true)` |
-| Home's status ("2 working"), a chat row's "Working", the featured card, a project card's working status, a running proposal in Needs you, Tasks' "1 running" | `WorkingStatusLine` |
+| Home's status ("2 working"), a chat row's "Working", the featured card, a project card's working status, a running proposal in Needs you | `WorkingStatusLine` |
 | The composer's Terminal and Browser buttons while a tool uses them | `StatusDot(Tone.Live)` kept: a corner badge on a 36 dp button, too small for a track |
 | Connected/ready/on chips and lines (a connected folder, a service running in Linux, Telegram remote on, a key connected) | `StatusDot`/`LocusChip(dot = true)` kept: something up, not work |
 | Onboarding and Linux setup jobs (installing, checking, signing in) | `StatusLine(Tone.Live)` kept: the app's own setup, not the agent working |

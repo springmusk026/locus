@@ -10,18 +10,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.DateSkeleton
 import dev.locus.core.designsystem.formatDateTime
-import dev.locus.core.designsystem.GroupDivider
-import dev.locus.core.designsystem.IconTile
-import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusIcons
-import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
 import dev.locus.core.designsystem.SettingsLink
 import dev.locus.core.designsystem.Spacing
+import dev.locus.core.designsystem.joinedItems
 import dev.locus.core.model.Reminder
 import dev.locus.core.model.SettingsDestination
 import java.time.Instant
@@ -42,29 +38,24 @@ internal fun LazyListScope.remindersSection(
     onOpen: (Reminder) -> Unit = {},
 ) {
     if (reminders.isEmpty()) return
-    item { SectionLabel(stringResource(R.string.tasks_reminders_title)) }
-    item {
-        CardGroup {
-            reminders.forEachIndexed { i, r ->
-                if (i > 0) GroupDivider(inset = Insets.iconRow)
-                ListRow(
-                    title = r.text,
-                    subtitle = reminderSubtitle(r, now, zone),
-                    titleMaxLines = 3,
-                    subtitleMaxLines = 3,
-                    leading = { IconTile(if (r.upcoming) LocusIcons.Clock else LocusIcons.Check) },
-                    onClick = if (r.upcoming) ({ onOpen(r) }) else null,
-                    // An icon, not a text button: it doesn't grow with the font and squeeze the reminder's words.
-                    trailing = {
-                        IconButton(onClick = { onCancel(r) }) {
-                            Icon(LocusIcons.Close, contentDescription = stringResource(if (r.upcoming) R.string.tasks_reminders_cancel else R.string.tasks_reminders_clear, r.text))
-                        }
-                    },
-                )
-            }
-        }
+    heading(R.string.tasks_reminders_title)
+    joinedItems(reminders, key = ::reminderKey) { r ->
+        ListRow(
+            title = r.text,
+            subtitle = reminderSubtitle(r, now, zone),
+            titleMaxLines = 3,
+            subtitleMaxLines = 3,
+            strong = true,
+            onClick = if (r.upcoming) ({ onOpen(r) }) else null,
+            // An icon, not a text button: it doesn't grow with the font and squeeze the reminder's words.
+            trailing = {
+                IconButton(onClick = { onCancel(r) }) {
+                    Icon(LocusIcons.Close, contentDescription = stringResource(if (r.upcoming) R.string.tasks_reminders_cancel else R.string.tasks_reminders_clear, r.text))
+                }
+            },
+        )
     }
-    item {
+    item(key = NOTE_KEY) {
         SectionNote(
             stringResource(if (exact) R.string.tasks_reminders_note else R.string.tasks_reminders_note_inexact),
             Modifier.padding(top = Spacing.sm),
@@ -72,6 +63,14 @@ internal fun LazyListScope.remindersSection(
         if (!exact) SettingsLink(SettingsDestination.Phone, Modifier.padding(start = Spacing.md))
     }
 }
+
+private fun reminderKey(r: Reminder) = "reminder-${r.id}"
+
+private const val NOTE_KEY = "reminders-note"
+
+/** The keys of [remindersSection]'s items. */
+internal fun reminderKeys(reminders: List<Reminder>): List<String> =
+    if (reminders.isEmpty()) emptyList() else listOf(headingKey(R.string.tasks_reminders_title)) + reminders.map(::reminderKey) + NOTE_KEY
 
 /**
  * "Today 17:00 · in 2 h", "Tomorrow 09:00", "Tue 10 Nov, 09:00 · snoozed"; "Shown at 17:00" once it has fired. A
