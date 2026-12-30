@@ -2,6 +2,7 @@ package dev.locus.feature.settings.ondevice
 
 import dev.locus.core.designsystem.LocusScreen
 import dev.locus.core.designsystem.SheetFor
+import dev.locus.core.designsystem.StateSurface
 import dev.locus.core.ui.onDeviceDescriptionText
 import android.content.res.Configuration
 import androidx.annotation.StringRes
@@ -55,7 +56,6 @@ import dev.locus.core.designsystem.KeyValueRow
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LoadingState
 import dev.locus.core.designsystem.Locus
-import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.LocusTheme
@@ -154,7 +154,7 @@ internal fun OnDeviceModelDetail(state: DetailUiState, onBack: () -> Unit, actio
     val info = state.info
     val title = info?.name ?: stringResource(R.string.settings_ondevice_detail_model)
     // Named once the model is known, or can't be.
-    LocusScreen(title, onBack = onBack, opensAs = if (info == null && state.problem == null) "" else title) { padding ->
+    LocusScreen(title, onBack = onBack, largeTitle = true, opensAs = if (info == null && state.problem == null) "" else title) { padding ->
         val problem = state.problem
         when {
             // The model couldn't be looked up at all (offline, rate-limited, gated, gone): the screen's own error.
@@ -197,12 +197,12 @@ internal fun OnDeviceModelDetail(state: DetailUiState, onBack: () -> Unit, actio
             if (installed != null) {
                 if (installed.loadCrashed) item { LoadCrashedBanner() }
                 state.gpuOff?.let { off -> item { GpuOffBanner(off, actions.retryGpu) } }
-                item { SectionLabel(stringResource(R.string.settings_ondevice_detail_on_phone)) }
+                item { SectionLabel(stringResource(R.string.settings_ondevice_detail_on_phone), large = true) }
                 item { InstalledActions(state, installed, actions, onDelete = { confirmDelete = true }) }
-                item { SectionLabel(stringResource(R.string.settings_ondevice_detail_engine)) }
+                item { SectionLabel(stringResource(R.string.settings_ondevice_detail_engine), large = true) }
                 item { EngineFacts(state, installed) }
             } else {
-                item { SectionLabel(stringResource(R.string.settings_ondevice_detail_files)) }
+                item { SectionLabel(stringResource(R.string.settings_ondevice_detail_files), large = true) }
                 item { Files(state, actions.select, actions.retry) }
                 val hidden = state.options.count { !it.usable }
                 if (hidden > 0) {
@@ -228,7 +228,7 @@ internal fun OnDeviceModelDetail(state: DetailUiState, onBack: () -> Unit, actio
                     downloadNote(state)?.let { note -> item { SectionNote(stringResource(note), Modifier.padding(top = Spacing.sm)) } }
                 }
             }
-            item { SectionLabel(stringResource(R.string.settings_ondevice_detail_details)) }
+            item { SectionLabel(stringResource(R.string.settings_ondevice_detail_details), large = true) }
             item { Facts(info, state) }
             if (installed != null && !installed.hasTemplate) {
                 item { SectionNote(stringResource(R.string.settings_ondevice_detail_no_template), Modifier.padding(top = Spacing.sm)) }
@@ -260,7 +260,7 @@ internal fun OnDeviceModelDetail(state: DetailUiState, onBack: () -> Unit, actio
 /** What the model is (its description, else its fit) and its chips; the name is the top bar's. */
 @Composable
 private fun Header(state: DetailUiState, info: ModelInfo) {
-    LocusCard(Modifier.padding(top = Spacing.sm)) {
+    StateSurface(Tone.Neutral, Modifier.padding(top = Spacing.sm)) {
         SupportingText(
             info.description?.let { onDeviceDescriptionText(LocalResources.current, it) } ?: fitSentence(state.fit, state.installed?.ramBytes ?: state.selectedOption?.ramBytes, state.memory),
             style = LocusType.rowSupporting,

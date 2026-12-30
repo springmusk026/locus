@@ -836,7 +836,7 @@ class SettingsScreenshots : ScreenshotTest() {
     // ---- Lock Locus (docs/design/app-lock.md): off, on with Lock after, no screen lock, and suspended
 
     private fun lockSection(state: AppLockSectionState) = @androidx.compose.runtime.Composable {
-        SettingsPageScaffold("About & privacy", onBack = {}) { appLockSection(state, AppLockSectionActions()) }
+        SettingsPageScaffold("About and privacy", onBack = {}) { appLockSection(state, AppLockSectionActions()) }
     }
 
     @Test fun lockOff() = snap("settings-lock-off", heightDp = 700, content = lockSection(AppLockSectionState()))
@@ -866,7 +866,7 @@ class SettingsScreenshots : ScreenshotTest() {
     private val info = UpdateInfo(UpdateAvailability.Available, enabled = true, checkedAt = now - 2 * hour, installedVersion = "0.1.4")
 
     private fun updates(ui: UpdatesUiState) = @androidx.compose.runtime.Composable {
-        SettingsPageScaffold("About & privacy", onBack = {}) {
+        SettingsPageScaffold("About and privacy", onBack = {}) {
             val store = ui.store
             if (store != null) storeUpdatesSection(store, StoreUpdateActions()) else updatesSection(ui, UpdateActions())
         }
@@ -1061,7 +1061,7 @@ class SettingsScreenshots : ScreenshotTest() {
 
     @Test fun networkProxySheet() = snapAfter("settings-network-proxy-sheet", listOf(Step.Tap("proxy.northwind.lan:3128")), heightDp = 1000, content = networkPage(sheetNetworkState))
     @Test fun networkProxySheetNone() = snapAfter("settings-network-proxy-sheet-none", listOf(Step.Tap("No proxy")), heightDp = 600, content = networkPage(NetworkUiState()))
-    @Test fun networkCertificate() = snapAfter("settings-network-certificate-sheet", listOf(Step.Tap("Northwind Corp Root CA 2024")), heightDp = 800, content = networkPage(sheetNetworkState))
+    @Test fun networkCertificate() = snapAfter("settings-network-certificate-sheet", listOf(Step.Tap("Northwind Corp Root CA 2024")), heightDp = 1000, content = networkPage(sheetNetworkState))
     @Test fun networkCertificateAll() = snapAfter("settings-network-certificate-sheet-all-providers", listOf(Step.Tap("homelab.internal")), heightDp = 900, content = networkPage(sheetNetworkState))
 
     @Test

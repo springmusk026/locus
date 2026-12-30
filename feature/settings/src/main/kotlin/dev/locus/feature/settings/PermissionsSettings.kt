@@ -1,5 +1,6 @@
 package dev.locus.feature.settings
 
+import dev.locus.core.designsystem.ChoiceRow
 import dev.locus.core.designsystem.disclosureTurn
 import androidx.annotation.StringRes
 import androidx.compose.ui.res.pluralStringResource
@@ -214,15 +215,10 @@ private fun reviewerLabels() = listOf(
 /** The reviewer's mode, the model it runs on, and whether it may approve outward-facing actions. */
 @Composable
 private fun ReviewerCard(state: SettingsUiState, onSetMode: (ReviewerMode) -> Unit, onSetOutward: (Boolean) -> Unit) {
-    JoinedList {
+    ChoiceRow(stringResource(R.string.settings_permissions_reviewer_section), reviewerLabels(), selected = state.reviewerMode.ordinal, onSelect = { onSetMode(ReviewerMode.entries[it]) })
+    JoinedList(Modifier.padding(top = Spacing.sm)) {
         piece {
             Column(Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                Segmented(
-                    reviewerLabels(),
-                    selected = state.reviewerMode.ordinal,
-                    onSelect = { onSetMode(ReviewerMode.entries[it]) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
                 val resources = LocalResources.current
                 val reviewerHint = reviewerModeHint(resources, state.reviewerMode, reviewerModelLabel(resources, state))
                 SupportingText(

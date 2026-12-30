@@ -30,7 +30,6 @@ import dev.locus.core.model.DeviceState
 import dev.locus.core.model.NetworkKind
 import dev.locus.core.model.PowerSettings
 import dev.locus.core.model.TaskConditions
-import dev.locus.core.model.ThermalLevel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow

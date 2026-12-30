@@ -6,12 +6,10 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -20,7 +18,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
@@ -28,7 +25,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -49,10 +45,8 @@ import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.InlineSpinner
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.Locus
-import dev.locus.core.designsystem.LocusCard
-import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusIcons
-import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.Meter
 import dev.locus.core.designsystem.MeterSize
 import dev.locus.core.designsystem.SectionLabel
@@ -60,6 +54,8 @@ import dev.locus.core.designsystem.SectionNote
 import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
+import dev.locus.core.designsystem.StateHeader
+import dev.locus.core.designsystem.StateSurface
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.SwitchRow
 import dev.locus.core.designsystem.Tone
@@ -285,52 +281,56 @@ internal fun SelfTestSettings(
     }
 }
 
+/** "3 passed · 1 skipped · checked 1 minute ago". */
+@Composable
+private fun verdictFacts(results: List<SelfTestResult>, finishedAt: Long?): String {
+    val passed = results.count { it.level == SelfTestLevel.Pass }
+    val skipped = results.count { it.level == SelfTestLevel.Skipped }
+    return summaryJoin(
+        listOfNotNull(
+            pluralStringResource(R.plurals.settings_selftest_passed, passed, passed),
+            if (skipped > 0) pluralStringResource(R.plurals.settings_selftest_skipped, skipped, skipped) else null,
+            finishedAt?.let { stringResource(R.string.settings_selftest_checked, relativeTimeInSentence(it)) },
+        ),
+    )
+}
+
 @Composable
 private fun Verdict(state: SelfTestUiState, onRun: () -> Unit) {
     val results = state.rows.mapNotNull { it.result }
     val worst = results.map { it.level }.filter { it != SelfTestLevel.Skipped }.maxByOrNull { it.ordinal } ?: SelfTestLevel.Pass
     val attention = results.count { it.level == SelfTestLevel.Warn || it.level == SelfTestLevel.Fail }
     val finished = !state.running && state.rows.isNotEmpty() && state.done == state.rows.size
-    // No glow: the result chip carries the tone, and a glow behind it would lower its contrast.
-    LocusCard {
+    val tone = if (finished) worst.tone() else Tone.Neutral
+    StateSurface(tone) {
         Column(
             Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
             verticalArrangement = Arrangement.spacedBy(Spacing.xs),
         ) {
-            if (finished) LocusChip(worst.label(), tone = worst.tone(), dot = true, contentDescription = stringResource(R.string.settings_selftest_result, worst.label()))
-            Text(
-                when {
-                    !finished -> stringResource(R.string.settings_selftest_checking)
-                    attention == 0 -> stringResource(R.string.settings_selftest_all_good)
-                    else -> pluralStringResource(R.plurals.settings_selftest_attention, attention, attention)
-                },
-                style = LocusType.stateTitle,
-                modifier = Modifier.semantics { heading() },
+            StateHeader(
+                verdictTitle(finished, attention),
+                tone,
+                label = if (finished) worst.label() else null,
+                below = if (finished) verdictFacts(results, state.finishedAt) else null,
             )
             if (!finished) {
                 val fraction = meterFraction(state.done.toLong(), state.rows.size.toLong())
                 Meter(fraction, size = MeterSize.Medium, contentDescription = stringResource(R.string.settings_selftest_progress_description, meterPercent(fraction)))
                 SupportingText(if (state.rows.isEmpty()) stringResource(R.string.settings_selftest_starting) else pluralStringResource(R.plurals.settings_selftest_progress, state.done, state.done, state.rows.size))
-            } else {
-                SupportingText(
-                    summaryJoin(
-                        listOfNotNull(
-                            pluralStringResource(R.plurals.settings_selftest_passed, results.count { it.level == SelfTestLevel.Pass }, results.count { it.level == SelfTestLevel.Pass }),
-                            results.count { it.level == SelfTestLevel.Skipped }.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.settings_selftest_skipped, it, it) },
-                            state.finishedAt?.let { stringResource(R.string.settings_selftest_checked, relativeTimeInSentence(it)) },
-                        ),
-                    ),
-                )
             }
         }
         // While it runs the title says "Checking…"; the button comes back when there's something to run again.
         if (!state.running) {
-            Row(Modifier.fillMaxWidth().padding(top = Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {}
-                Button(onClick = onRun, modifier = Modifier.heightIn(min = Sizes.touchTarget)) { Text(stringResource(R.string.settings_selftest_run_again)) }
-            }
+            MainButton(stringResource(R.string.settings_selftest_run_again), onRun, Modifier.fillMaxWidth().padding(top = Spacing.lg))
         }
     }
+}
+
+@Composable
+private fun verdictTitle(finished: Boolean, attention: Int): String = when {
+    !finished -> stringResource(R.string.settings_selftest_checking)
+    attention == 0 -> stringResource(R.string.settings_selftest_all_good)
+    else -> pluralStringResource(R.plurals.settings_selftest_attention, attention, attention)
 }
 
 @Composable

@@ -53,7 +53,7 @@ internal fun OnDeviceSearch(
     onSearch: () -> Unit,
     onSort: (HfHub.Sort) -> Unit,
 ) {
-    LocusScreen(stringResource(R.string.settings_ondevice_search_title), onBack = onBack) { padding ->
+    LocusScreen(stringResource(R.string.settings_ondevice_search_title), onBack = onBack, largeTitle = true) { padding ->
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + Spacing.xxl),

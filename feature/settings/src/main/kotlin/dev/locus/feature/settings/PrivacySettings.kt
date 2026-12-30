@@ -1,5 +1,6 @@
 package dev.locus.feature.settings
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -20,6 +21,7 @@ import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.RowChevron
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
+import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.destinationPath
 import dev.locus.core.ui.displayName
 
@@ -79,7 +81,7 @@ private fun LazyListScope.modelsSection(map: PrivacyMap, nav: PrivacyNavigation)
     if (map.providers.isNotEmpty() || map.catalog) item { HelpersCard(map, nav) }
     // What the agent reads on the phone (calendar, email, pages) goes to the chat's model provider as context.
     item {
-        JoinedList {
+        JoinedList(Modifier.padding(top = Spacing.md)) {
             piece {
                 PrivacyRow(stringResource(R.string.settings_privacy_phone_data_title), stringResource(R.string.settings_privacy_phone_data_body), LocusIcons.Calendar) {
                     nav.page(SettingsPage.Phone)

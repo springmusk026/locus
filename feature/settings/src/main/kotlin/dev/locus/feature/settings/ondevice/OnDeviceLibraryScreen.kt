@@ -118,7 +118,7 @@ class LibraryActions(
 private enum class LibrarySheet { Add, Url, LearnMore }
 
 /**
- * The library, laid out as Settings pages are: a LocusTopBar, then SectionLabel + CardGroup of
+ * The library, laid out as Settings pages are: its scaffold, then SectionLabel + JoinedList of
  * ListRows per section, in a LazyColumn with the screen-edge padding and the navigation bar's inset.
  */
 @Composable
@@ -129,6 +129,7 @@ internal fun OnDeviceLibrary(state: LibraryUiState, nav: OnDeviceNavigation, act
     LocusScreen(
         stringResource(R.string.settings_ondevice_library_title),
         onBack = nav.back,
+        largeTitle = true,
         actions = {
             IconButton(onClick = nav.search) { Icon(LocusIcons.Search, contentDescription = stringResource(R.string.settings_ondevice_library_search)) }
             IconButton(onClick = { sheet = LibrarySheet.Add }) { Icon(LocusIcons.Add, contentDescription = stringResource(R.string.settings_ondevice_library_add)) }
@@ -143,11 +144,11 @@ internal fun OnDeviceLibrary(state: LibraryUiState, nav: OnDeviceNavigation, act
             contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + Spacing.xxl),
         ) {
             if (state.import !is GgufImport.Idle) {
-                item { SectionLabel(stringResource(R.string.settings_ondevice_library_importing)) }
+                item { SectionLabel(stringResource(R.string.settings_ondevice_library_importing), large = true) }
                 item { ImportProgress(state.import, actions) }
             }
             if (state.downloads.isNotEmpty()) {
-                item { SectionLabel(stringResource(R.string.settings_ondevice_library_downloads)) }
+                item { SectionLabel(stringResource(R.string.settings_ondevice_library_downloads), large = true) }
                 item {
                     JoinedList {
                         state.downloads.forEach { d ->
@@ -165,11 +166,11 @@ internal fun OnDeviceLibrary(state: LibraryUiState, nav: OnDeviceNavigation, act
                 }
             }
             if (state.empty) {
-                item { SectionLabel(stringResource(R.string.settings_ondevice_library_get_started), action = stringResource(R.string.settings_ondevice_library_learn_more), onAction = { sheet = LibrarySheet.LearnMore }) }
+                item { SectionLabel(stringResource(R.string.settings_ondevice_library_get_started), action = stringResource(R.string.settings_ondevice_library_learn_more), onAction = { sheet = LibrarySheet.LearnMore }, large = true) }
                 item { SectionNote(stringResource(R.string.settings_ondevice_library_empty)) }
                 item { DiscoverCard(state.picks, nav, get) }
             } else {
-                item { SectionLabel(stringResource(R.string.settings_ondevice_library_installed), action = stringResource(R.string.settings_ondevice_library_learn_more), onAction = { sheet = LibrarySheet.LearnMore }) }
+                item { SectionLabel(stringResource(R.string.settings_ondevice_library_installed), action = stringResource(R.string.settings_ondevice_library_learn_more), onAction = { sheet = LibrarySheet.LearnMore }, large = true) }
                 item {
                     JoinedList {
                         state.installed.forEach { m ->
@@ -179,7 +180,7 @@ internal fun OnDeviceLibrary(state: LibraryUiState, nav: OnDeviceNavigation, act
                 }
                 item { SectionNote(stringResource(R.string.settings_ondevice_library_on_phone, state.installed.size, gb(state.totalBytes)), Modifier.padding(top = Spacing.sm)) }
             }
-            item { SectionLabel(stringResource(R.string.settings_ondevice_library_discover)) }
+            item { SectionLabel(stringResource(R.string.settings_ondevice_library_discover), large = true) }
             item { Filters(state.filters, actions.setFilters) }
             // With nothing installed the picks are shown above; Discover doesn't repeat them.
             val discover = if (state.empty) state.discover - state.picks.toSet() else state.discover

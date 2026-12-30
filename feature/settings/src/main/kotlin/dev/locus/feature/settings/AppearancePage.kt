@@ -2,25 +2,21 @@ package dev.locus.feature.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.locus.core.designsystem.AppLocale
+import dev.locus.core.designsystem.ChoiceRow
 import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.DynamicColour
 import dev.locus.core.designsystem.LoadingState
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
-import dev.locus.core.designsystem.RadioRow
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
-import dev.locus.core.designsystem.Segmented
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SwitchRow
 import dev.locus.core.designsystem.scaledBy
@@ -110,26 +106,14 @@ internal fun AppearanceSettingsPage(
     }
 }
 
-/** The four sizes, and a line of chat text at the chosen one so the size can be judged before going back. */
+/** The four sizes, and under them a line of chat text at the chosen one, so it can be judged before going back. */
 @Composable
 private fun TextSizeCard(selected: TranscriptTextSize, onSelect: (TranscriptTextSize) -> Unit) {
     val sizes = TranscriptTextSize.entries
-    JoinedList {
-        piece {
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.md),
-                verticalArrangement = Arrangement.spacedBy(Spacing.md),
-            ) {
-                Segmented(
-                    options = sizes.map { textSizeLabel(it) },
-                    selected = sizes.indexOf(selected),
-                    onSelect = { onSelect(sizes[it]) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                // The transcript's own style at the chosen size, as a reply in a chat shows it.
-                Text(stringResource(R.string.settings_appearance_text_preview), style = LocusType.body.scaledBy(selected.scale))
-            }
-        }
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        ChoiceRow(stringResource(R.string.settings_appearance_text_section), sizes.map { textSizeLabel(it) }, selected = sizes.indexOf(selected), onSelect = { onSelect(sizes[it]) })
+        // The transcript's own style at the chosen size, as a reply in a chat shows it.
+        JoinedList { piece { Text(stringResource(R.string.settings_appearance_text_preview), Modifier.padding(Spacing.lg), style = LocusType.body.scaledBy(selected.scale)) } }
     }
 }
 

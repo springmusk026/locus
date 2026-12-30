@@ -159,6 +159,39 @@ internal fun LazyListScope.automationSections(
             NotePadding,
         )
     }
+    assistantSection(assistant, onOpenAssistant)
+    if (state.apps.isNotEmpty()) {
+        item { SectionLabel(stringResource(R.string.settings_automation_apps_section), large = true) }
+        item {
+            JoinedList {
+                state.apps.forEach { app ->
+                    piece {
+                        ListRow(
+                            title = app.label,
+                            titleMaxLines = 2,
+                            subtitle = stringResource(if (app.allowed) R.string.settings_automation_app_allowed else R.string.settings_automation_app_denied),
+                            leading = { IconTile(if (app.allowed) LocusIcons.Check else LocusIcons.Close) },
+                            trailing = {
+                                TextButton(onClick = { onForget(app) }) { Text(stringResource(R.string.settings_automation_forget), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+    // For whoever sets up the other app: the names it needs, labelled, in mono.
+    item { SectionLabel(stringResource(R.string.settings_automation_developers_section), Modifier.setting(Setting.Developers), large = true) }
+    item {
+        JoinedList {
+            piece { KeyValueRow(stringResource(R.string.settings_automation_developers_permission), state.permission, mono = true) }
+            piece { KeyValueRow(stringResource(R.string.settings_automation_developers_intents), "docs/design/android-bridge.md", mono = true) }
+        }
+    }
+}
+
+/** Locus as the phone's assistant app; [assistant] is null when Android doesn't say. */
+private fun LazyListScope.assistantSection(assistant: Boolean?, onOpenAssistant: () -> Unit) {
     item { SectionLabel(stringResource(R.string.settings_automation_assistant_section), large = true) }
     item {
         JoinedList {
@@ -188,32 +221,5 @@ internal fun LazyListScope.automationSections(
             stringResource(R.string.settings_automation_assistant_note),
             NotePadding,
         )
-    }
-    if (state.apps.isNotEmpty()) {
-        item { SectionLabel(stringResource(R.string.settings_automation_apps_section), large = true) }
-        item {
-            JoinedList {
-                state.apps.forEach { app ->
-                    piece {
-                        ListRow(
-                            title = app.label,
-                            subtitle = stringResource(if (app.allowed) R.string.settings_automation_app_allowed else R.string.settings_automation_app_denied),
-                            leading = { IconTile(if (app.allowed) LocusIcons.Check else LocusIcons.Close) },
-                            trailing = {
-                                TextButton(onClick = { onForget(app) }) { Text(stringResource(R.string.settings_automation_forget), maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                            },
-                        )
-                    }
-                }
-            }
-        }
-    }
-    // For whoever sets up the other app: the names it needs, labelled, in mono.
-    item { SectionLabel(stringResource(R.string.settings_automation_developers_section), Modifier.setting(Setting.Developers), large = true) }
-    item {
-        JoinedList {
-            piece { KeyValueRow(stringResource(R.string.settings_automation_developers_permission), state.permission, mono = true) }
-            piece { KeyValueRow(stringResource(R.string.settings_automation_developers_intents), "docs/design/android-bridge.md", mono = true) }
-        }
     }
 }

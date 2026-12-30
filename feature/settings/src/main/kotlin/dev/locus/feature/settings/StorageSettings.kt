@@ -36,9 +36,7 @@ import dev.locus.core.designsystem.ErrorState
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.InlineSpinner
 import dev.locus.core.designsystem.ListRow
-import dev.locus.core.designsystem.LoadingState
 import dev.locus.core.designsystem.Locus
-import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
@@ -49,6 +47,7 @@ import dev.locus.core.designsystem.SectionNote
 import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
+import dev.locus.core.designsystem.StateSurface
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.UiText
@@ -248,7 +247,7 @@ internal fun StorageSettings(
 
 @Composable
 private fun Summary(report: StorageReport, measuring: Boolean, onRefresh: () -> Unit) {
-    LocusCard {
+    StateSurface(Tone.Neutral) {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             Text(stringResource(R.string.settings_storage_locus_uses, LinuxHealth.bytesText(report.locusBytes).asString()), style = LocusType.stateTitle)
             if (report.totalBytes > 0) {

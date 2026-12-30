@@ -1,5 +1,8 @@
 package dev.locus.feature.settings
 
+import dev.locus.core.designsystem.MainButton
+import dev.locus.core.designsystem.StateHeader
+import dev.locus.core.designsystem.StateSurface
 import dev.locus.core.markdown.isolatingCode
 import dev.locus.core.markdown.directed
 import android.content.Intent
@@ -14,8 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -45,7 +46,6 @@ import dev.locus.core.designsystem.ExpandableRow
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.InlineSpinner
 import dev.locus.core.designsystem.ListRow
-import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Meter
@@ -55,7 +55,6 @@ import dev.locus.core.designsystem.SectionNote
 import dev.locus.core.designsystem.SettingsActionFor
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
-import dev.locus.core.designsystem.StatusPill
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.SwitchRow
 import dev.locus.core.designsystem.Tone
@@ -117,17 +116,22 @@ internal fun LazyListScope.updatesSection(ui: UpdatesUiState, actions: UpdateAct
             }
         }
     }
-    when (val s = ui.state) {
+    updateInHand(ui.state, info.availability, actions)
+}
+
+/** The release found, on its way or failed, under the rows. */
+private fun LazyListScope.updateInHand(state: UpdateState, availability: UpdateAvailability, actions: UpdateActions) {
+    when (val s = state) {
         is UpdateState.Available -> if (s.skipped) {
             item {
                 SectionNote(stringResource(R.string.settings_updates_skipped_note, s.release.version), NotePadding)
                 TextButton(onClick = actions.unskip, modifier = Modifier.heightIn(min = Sizes.touchTarget)) { Text(stringResource(R.string.settings_updates_show_again, s.release.version)) }
             }
         } else {
-            item { ReleaseCard(s.release, info.availability, ui.state, actions) }
+            item { ReleaseCard(s.release, availability, s, actions) }
         }
         is UpdateState.Downloading, is UpdateState.Verifying, is UpdateState.ReadyToInstall, is UpdateState.Installing ->
-            item { ReleaseCard(releaseOf(s)!!, info.availability, s, actions) }
+            item { ReleaseCard(releaseOf(s)!!, availability, s, actions) }
         is UpdateState.Failed -> item { ProblemBanner(s, actions) }
         else -> Unit
     }
@@ -169,21 +173,23 @@ internal fun UpdatesResumeEffect(viewModel: UpdatesViewModel) {
     }
 }
 
+/** The version there is. A beta says so before anything else, in amber as the surface, and what that means. */
+@Composable
+private fun ReleaseHeader(release: Release) {
+    if (release.prerelease) {
+        StateHeader(stringResource(R.string.settings_updates_beta_available, release.version), Tone.Caution, label = stringResource(R.string.settings_updates_beta_pill))
+        SupportingText(stringResource(R.string.settings_updates_beta_note))
+    } else {
+        StateHeader(stringResource(R.string.settings_updates_available, release.version), Tone.Brand)
+    }
+}
+
 @Composable
 private fun ReleaseCard(release: Release, availability: UpdateAvailability, state: UpdateState, actions: UpdateActions) {
     val uri = LocalUriHandler.current
-    LocusCard(Modifier.padding(top = Spacing.sm), glow = MaterialTheme.colorScheme.primary) {
+    StateSurface(if (release.prerelease) Tone.Caution else Tone.Brand, Modifier.padding(top = Spacing.sm)) {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            if (release.prerelease) {
-                // A beta says so before anything else: the title, then a chip a glance can't miss.
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    Text(stringResource(R.string.settings_updates_beta_available, release.version), Modifier.weight(1f, fill = false).semantics { heading() }, style = LocusType.cardTitle)
-                    StatusPill(stringResource(R.string.settings_updates_beta_pill), Tone.Caution)
-                }
-                SupportingText(stringResource(R.string.settings_updates_beta_note))
-            } else {
-                Text(stringResource(R.string.settings_updates_available, release.version), Modifier.semantics { heading() }, style = LocusType.cardTitle)
-            }
+            ReleaseHeader(release)
             // Only the date is set in mono; the words around it read as words.
             release.publishedAt?.take(10)?.let { date ->
                 val released = stringResource(R.string.settings_updates_released, date)
@@ -210,7 +216,7 @@ private fun ReleaseCard(release: Release, availability: UpdateAvailability, stat
                 }
                 is UpdateState.ReadyToInstall -> {
                     SupportingText(stringResource(R.string.settings_updates_verified))
-                    Button(onClick = actions.install, modifier = Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget)) { Text(stringResource(R.string.settings_updates_install)) }
+                    MainButton(stringResource(R.string.settings_updates_install), actions.install, Modifier.fillMaxWidth().padding(top = Spacing.sm))
                 }
                 is UpdateState.Installing -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     InlineSpinner()
@@ -222,7 +228,7 @@ private fun ReleaseCard(release: Release, availability: UpdateAvailability, stat
                     }
                     // The main action is full width, like "Install update" in the same card.
                     if (availability == UpdateAvailability.Available) {
-                        Button(onClick = actions.download, modifier = Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget)) { Text(stringResource(R.string.settings_updates_download)) }
+                        MainButton(stringResource(R.string.settings_updates_download), actions.download, Modifier.fillMaxWidth().padding(top = Spacing.sm))
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                         TextButton(onClick = { actions.skip(release.version) }, modifier = Modifier.heightIn(min = Sizes.touchTarget)) { Text(stringResource(R.string.settings_updates_skip)) }
