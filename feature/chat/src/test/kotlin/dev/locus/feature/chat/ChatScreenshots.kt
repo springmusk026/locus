@@ -1,6 +1,13 @@
 package dev.locus.feature.chat
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import dev.locus.core.agent.ApprovalFlag
 import dev.locus.core.agent.ApprovalRequest
 import dev.locus.core.agent.ApprovalScope
@@ -19,6 +26,7 @@ import dev.locus.core.data.agent.RunNote
 import dev.locus.core.data.agent.RunState
 import dev.locus.core.data.agent.SideExchange
 import dev.locus.core.data.agent.SideThread
+import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.llm.LlmFailure
 import dev.locus.core.model.ApprovalScopeKind
 import dev.locus.core.model.Part
@@ -29,8 +37,8 @@ import dev.locus.core.model.TaskOutcome
 import dev.locus.core.model.TaskRecord
 import dev.locus.core.model.TokenUsage
 import dev.locus.core.model.ToolRisk
+import dev.locus.core.screenshot.OnScreen
 import dev.locus.core.screenshot.ScreenshotTest
-import dev.locus.core.screenshot.Step
 import dev.locus.core.screenshot.Variant
 import dev.locus.feature.chat.Fx.msg
 import org.junit.Test
@@ -180,7 +188,7 @@ class ChatScreenshots : ScreenshotTest() {
         Chat(
             Fx.state(
                 runningItems,
-                run = RunState(running = true, activeTool = "run_command", step = 7, budget = budget, thinkingSince = Fx.T0, thoughtMs = 8_200),
+                run = RunState(running = true, startedAt = System.currentTimeMillis() - 80_000, activeTool = "run_command", step = 7, budget = budget, thinkingSince = Fx.T0, thoughtMs = 8_200),
                 todos = Fx.runningTodos,
             ),
         )
@@ -259,6 +267,12 @@ class ChatScreenshots : ScreenshotTest() {
         Chat(Fx.state(Fx.finished))
     }
 
+    /** What was drawn for the joined look: a short run whole on one screen, with follow-ups. */
+    @Test
+    fun finishedShort() = snap("chat-finished-short", heightDp = 915, variants = Variant.look) {
+        Chat(Fx.state(Fx.finishedShort, run = RunState(suggestions = listOf("Commit and push", "Explain the retry fix"))))
+    }
+
     /** A phone on its side: the window's 480 dp is what's left of it. */
     @Test
     fun finishedLandscape() = snap("chat-finished-landscape", heightDp = 480, variants = listOf(Variant.Light700)) {
@@ -271,9 +285,16 @@ class ChatScreenshots : ScreenshotTest() {
         Chat(Fx.state(Fx.finished, tokens = ChatTokens(context = 172_000, window = 200_000, requests = 6, totalInput = 212_000, totalOutput = 9_400, totalCached = 160_000)))
     }
 
+    /** The top bar's ⋮, on a menu-like surface rather than in its popup, which Robolectric doesn't finish drawing. */
     @Test
-    fun menu() = snapAfter("chat-menu", listOf(Step.Tap("More options")), variants = Variant.look) {
-        Chat(Fx.state(Fx.finished))
+    fun menu() = snap("chat-menu", heightDp = 480, variants = Variant.look) {
+        OnScreen {
+            Surface(shape = MaterialTheme.shapes.extraSmall, color = MaterialTheme.colorScheme.surfaceContainer) {
+                Column(Modifier.width(IntrinsicSize.Max)) {
+                    ChatMenuItems(listOfNotNull(budgetMenuItem(budget) {}, memoryMenuItem(0.64f, 128_000) {}, ChatMenuItem(stringResource(R.string.chat_lock_add), LocusIcons.Lock) {})) {}
+                }
+            }
+        }
     }
 
     @Test

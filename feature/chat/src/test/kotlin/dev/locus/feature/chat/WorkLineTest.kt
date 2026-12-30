@@ -36,8 +36,13 @@ class WorkLineTest {
     fun `three kinds are named, what changed something first, and the rest counted`() {
         assertEquals(
             "Read 1 file, changed 1 file, ran 1 command, 3 other steps",
-            line(call("read_file", path("a")), call("edit_file", path("a")), call("run_command"), call("web_search"), call("list_files"), call("find_files")),
+            line(call("read_file", path("a")), call("edit_file", path("a")), call("run_command"), call("web_search"), call("set_reminder"), call("set_reminder")),
         )
+    }
+
+    @Test
+    fun `looking for the files is part of the work, not a step to count beside it`() {
+        assertEquals("Read 1 file, changed 1 file", line(call("list_files"), call("search_files"), call("read_file", path("a")), call("edit_file", path("a"))))
     }
 
     @Test

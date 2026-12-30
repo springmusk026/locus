@@ -1490,8 +1490,8 @@ private fun rememberReceiptActions(
 
 /**
  * The header. The model is shown (and changed) in the composer's bar, so it has just the title, and under
- * it the chat's project (and where its commands run); then what needs a look now (a task's budget, a nearly full
- * memory), Share, and the menu with the memory in use and the lock.
+ * it the chat's project (and where its commands run); then what needs a look now (a nearly spent budget, a nearly full
+ * memory), Share, and the menu with the rest: the task's budget, the memory in use and the lock.
  */
 @Composable
 private fun ChatTopBar(
@@ -1502,14 +1502,16 @@ private fun ChatTopBar(
     onSaveExport: suspend (name: String, file: java.io.File) -> String,
     chatId: String?,
 ) {
-    // The task's spend toward its budget, while one is set and the task runs. Tap for its use
-    // and limits (changes there apply to the next task). The memory in use is in the menu until it's nearly full.
-    val budgetMeter = state.run.budget?.takeIf { state.run.running }
+    // The task's spend toward its budget, while one is set and the task runs, opens its use and limits (changes there
+    // apply to the next task). It and the memory in use are in the menu until they're nearly used up.
+    val budget = state.run.budget?.takeIf { state.run.running }
+    val openBudget = { ui.sheet = ControlSheet.Budget }
+    val nearBudget = budget?.takeIf { state.run.budgetPause != null || nearlyFull(budgetFraction(it)) }
     val tokens = state.tokens
     val openTokens = { ui.showTokens = true }
-    val meters: (@Composable androidx.compose.foundation.layout.RowScope.() -> Unit)? = if (budgetMeter != null || nearlyFull(tokens.fraction)) {
+    val meters: (@Composable androidx.compose.foundation.layout.RowScope.() -> Unit)? = if (nearBudget != null || nearlyFull(tokens.fraction)) {
         {
-            budgetMeter?.let { BudgetMeterChip(it, paused = state.run.budgetPause != null, onClick = { ui.sheet = ControlSheet.Budget }) }
+            nearBudget?.let { BudgetMeterChip(it, openBudget) }
             if (nearlyFull(tokens.fraction)) ContextMeter(tokens.fraction, tokens.context.toLong(), openTokens)
         }
     } else {
@@ -1529,7 +1531,7 @@ private fun ChatTopBar(
         actions = {
             // Nothing to share until the chat has a message.
             if (state.items.isNotEmpty()) ShareChatButton(state.title, state.createdAt, state.items, onSaveExport, chatId = chatId)
-            ChatMenu(listOfNotNull(tokens.takeIf { it.context > 0 }?.let { memoryMenuItem(it.fraction, it.context.toLong(), openTokens) }, slots.lock))
+            ChatMenu(listOfNotNull(budget?.let { budgetMenuItem(it, openBudget) }, tokens.takeIf { it.context > 0 }?.let { memoryMenuItem(it.fraction, it.context.toLong(), openTokens) }, slots.lock))
         },
         // Other chats waiting for the user sit under the title.
         below = { WaitingChatsSlot(slots.waiting, slots.onOpenWaiting, Modifier.padding(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.xs)) },
@@ -2324,9 +2326,9 @@ private fun WorkLineRow(line: String, failed: Int, anyRunning: Boolean, expanded
             Text(line, Modifier.weight(1f, fill = false), style = LocusType.rowSupporting, fontWeight = FontWeight.Medium)
             if (failedText != null) Text(failedText, Modifier.padding(start = Spacing.sm), style = LocusType.chip, color = Locus.colors.onCriticalContainer)
             Icon(
-                LocusIcons.Disclosure,
+                if (expanded) LocusIcons.Disclosure else LocusIcons.ChevronRight,
                 contentDescription = null,
-                modifier = Modifier.padding(start = Spacing.sm).size(IconSize.small).rotate(if (expanded) 270f else 90f),
+                modifier = Modifier.padding(start = Spacing.sm).size(IconSize.small).rotate(if (expanded) 270f else 0f),
             )
         }
     }
@@ -2997,16 +2999,15 @@ private val prettyPrinter = Json { prettyPrint = true }
 private fun prettyJson(json: String): String =
     runCatching { prettyPrinter.encodeToString(JsonObject.serializer(), Json.parseToJsonElement(json) as JsonObject) }.getOrDefault(json)
 
-/** "38k / 200k" in the header while a task runs with a budget; tap for this task's use and limits. */
+/** "170k / 200k" in the header when a task has nearly spent its budget or paused at it; tap for this task's use and limits. */
 @Composable
-private fun BudgetMeterChip(meter: dev.locus.core.agent.BudgetMeter, paused: Boolean, onClick: () -> Unit) {
+private fun BudgetMeterChip(meter: dev.locus.core.agent.BudgetMeter, onClick: () -> Unit) {
     val resources = LocalResources.current
     val text = budgetChip(resources, meter) ?: return
     val spoken = budgetSpokenChip(resources, meter) ?: text
-    val near = meter.tokenLimit?.let { meter.tokens >= it * 0.8 } == true
     LocusChip(
         text,
-        tone = if (paused || near) Tone.Caution else Tone.Neutral,
+        tone = Tone.Caution,
         onClick = onClick,
         contentDescription = stringResource(R.string.chat_screen_budget_description, spoken),
     )

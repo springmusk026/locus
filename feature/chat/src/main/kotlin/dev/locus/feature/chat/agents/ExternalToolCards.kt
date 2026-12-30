@@ -97,7 +97,8 @@ internal fun externalWork(calls: List<AcpToolCall>): List<Work> = calls.filter {
             Work(WorkKind.CHANGED, file ?: call.content.filterIsInstance<AcpToolContent.Diff>().firstOrNull()?.path)
         AcpToolKind.EXECUTE -> Work(WorkKind.COMMANDS)
         AcpToolKind.FETCH -> Work(WorkKind.PAGES)
-        AcpToolKind.SEARCH, AcpToolKind.THINK, AcpToolKind.SWITCH_MODE, AcpToolKind.OTHER -> Work(WorkKind.OTHER)
+        AcpToolKind.SEARCH -> Work(WorkKind.LOOKED)
+        AcpToolKind.THINK, AcpToolKind.SWITCH_MODE, AcpToolKind.OTHER -> Work(WorkKind.OTHER)
     }
 }
 

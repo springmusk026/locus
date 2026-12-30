@@ -259,4 +259,32 @@ internal object Fx {
     val receipts = TaskReceipts.build(records, finishedMessages, audit, mapOf("a1" to changes.map { it.path }))
 
     val finished: List<ChatItem> = transcriptItems(finishedMessages, changes = mapOf("a1" to changes), receipts = receipts)
+
+    /** A whole short run on one screen, as in the chosen drawing of the joined look: the ask, its work, the answer and its result. */
+    val finishedShort: List<ChatItem> = run {
+        val files = changes.filterNot { it.path.endsWith(".test.ts") }.map { it.copy(turnId = "k1") }
+        val messages = listOf(
+            msg("v1", Role.USER, Part.Text("The checkout tests in garden-app fail since the Stripe update. Fix them.")),
+            msg(
+                "k1", Role.ASSISTANT,
+                *files.mapIndexed { i, c -> call("f$i", "edit_file", "path" to c.path) }.toTypedArray(),
+                call("f8", "read_file", "path" to files[0].path), run("f9", "npm install"), run("f10", "npm test"),
+            ),
+            msg(
+                "y1", Role.TOOL,
+                *files.mapIndexed { i, c -> result("f$i", "edit_file", "Edited ${c.path}") }.toTypedArray(),
+                result("f8", "read_file", "export"), result("f9", "run_command", "Exit code 0 (4.0 s)."), result("f10", "run_command", "Exit code 0 (13.1 s).\nTests: 44 passed"),
+            ),
+            msg(
+                "k2", Role.ASSISTANT,
+                Part.Text(
+                    "All 44 tests pass. Stripe v18 had renamed one option, and a declined card was never tried again.\n\n" +
+                        "| Test | Before | Now |\n|---|---|---|\n| Applies the discount | failed | passes |\n| Retries a declined card | failed | passes |\n| Refunds an order | failed | passes |",
+                ),
+            ),
+        )
+        val at = messages.first().createdAt
+        val receipts = TaskReceipts.build(listOf(TaskRecord("task2", "c", at, at + 312_000, TaskOutcome.DONE)), messages, emptyList(), mapOf("k1" to files.map { it.path }))
+        transcriptItems(messages, changes = mapOf("k1" to files), receipts = receipts)
+    }
 }

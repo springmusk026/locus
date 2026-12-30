@@ -21,7 +21,6 @@ import dev.locus.core.data.acp.AcpLocation
 import dev.locus.core.data.acp.AcpOptionKind
 import dev.locus.core.data.acp.AcpPermissionOption
 import dev.locus.core.data.acp.AcpToolCall
-import dev.locus.core.data.acp.AcpToolContent
 import dev.locus.core.data.acp.AcpToolKind
 import dev.locus.core.data.acp.AcpToolStatus
 import dev.locus.core.data.acp.AgentCatalog
@@ -95,7 +94,7 @@ class AgentReplyScreenshots : ScreenshotTest() {
     /** The long reply as it streams in, at every width, theme and the large font. */
     @Test
     fun longReply() = snap("agent-long-reply", heightDp = 2000) {
-        ExternalChatScreen(phone, true, ExternalChatState(phase = ExternalPhase.Working(0), transcript = transcript(true)), emptyMap(), null, ExternalChatActions())
+        ExternalChatScreen(phone, true, ExternalChatState(phase = ExternalPhase.Working(System.currentTimeMillis() - 80_000), transcript = transcript(true)), emptyMap(), null, ExternalChatActions())
     }
 
     /**
@@ -158,7 +157,7 @@ class AgentReplyScreenshots : ScreenshotTest() {
         )
         ExternalChatScreen(
             phone, true,
-            ExternalChatState(phase = ExternalPhase.Working(0), transcript = t, permissions = listOf(ExternalPermission(1, ask, options))),
+            ExternalChatState(phase = ExternalPhase.Working(System.currentTimeMillis() - 80_000), transcript = t, permissions = listOf(ExternalPermission(1, ask, options))),
             emptyMap(), null, ExternalChatActions(),
         )
     }

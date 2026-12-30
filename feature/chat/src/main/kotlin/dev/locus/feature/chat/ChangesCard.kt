@@ -233,7 +233,7 @@ internal fun ChangesCard(item: ChatItem.Changes, actions: ChangeActions, modifie
                 // Keyed by the change: a row's menu stays with it when rows above it come or go.
                 piece { key(change.id) { ChangeFileRow(change, menu(change), onClick = { open = change.id }) } }
             }
-            if (collapsible(item.files.size)) piece { ShowAllRow(all, item.files.size, onToggle = { all = !all }) }
+            if (collapsible(item.files.size)) piece { ShowAllRow(all, item.files.size, inset = Spacing.lg, onToggle = { all = !all }) }
             // Commands of this turn whose changes weren't tracked: so the card never reads as complete when it isn't.
             if (item.notes.isNotEmpty()) piece { ShellNoteLines(item.notes, Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md)) }
         }
@@ -401,7 +401,7 @@ internal fun editLabel(resources: Resources, edit: dev.locus.core.data.repositor
  * while it can be undone; under it, the file's place among the turn's [files] with the next one a tap away.
  */
 @Composable
-private fun DiffSheet(
+internal fun DiffSheet(
     change: TrackedChange,
     files: List<TrackedChange>,
     menu: List<FileMenuItem>,
@@ -555,7 +555,8 @@ private fun ReviewBar(change: TrackedChange, files: List<TrackedChange>, menu: L
             if (files.size > 1) {
                 val (added, removed) = changesTotals(files)
                 Text(stringResource(R.string.chat_review_position, at + 1, files.size), style = LocusType.rowSupporting)
-                countsText(added, removed, changesTotalsParts(resources, files)).takeIf { it.isNotEmpty() }?.let { SupportingText(resources.allFiles(it)) }
+                countsText(added, removed, emptyList()).takeIf { it.isNotEmpty() }?.let { SupportingText(resources.allFiles(it)) }
+                changesTotalsParts(resources, files).takeIf { it.isNotEmpty() }?.let { SupportingText(it.joinToString(" · ")) }
             }
         }
         if (files.size > 1) {
@@ -566,7 +567,7 @@ private fun ReviewBar(change: TrackedChange, files: List<TrackedChange>, menu: L
     }
 }
 
-/** "All files: +42 −5 · 1 new file", the counts keeping their colours. */
+/** "All files: +42 −5", the counts keeping their colours. */
 private fun Resources.allFiles(counts: AnnotatedString): AnnotatedString {
     val (before, after) = getString(R.string.chat_review_all_files, COUNTS_PLACE).split(COUNTS_PLACE)
     return buildAnnotatedString { append(before); append(counts); append(after) }

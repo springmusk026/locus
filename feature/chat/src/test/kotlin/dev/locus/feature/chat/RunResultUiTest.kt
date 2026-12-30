@@ -119,6 +119,18 @@ class RunResultUiTest {
     }
 
     @Test
+    fun `memory and budget show beside the title once they're nearly used up`() {
+        fun budget(tokens: Long, cost: Double? = null) = dev.locus.core.agent.BudgetMeter(tokens = tokens, tokenLimit = if (cost == null) 500_000 else null, costUsd = cost, costLimit = 2.0, elapsedMs = 0, timeLimitMs = null)
+        assertEquals(listOf(false, false, true, true), listOf(null, 0.79f, 0.8f, 1f).map(::nearlyFull))
+        // The share is of the limit the entry's text shows.
+        assertEquals(listOf(false, true), listOf(budget(182_000), budget(450_000)).map { nearlyFull(budgetFraction(it)) })
+        assertEquals(true, nearlyFull(budgetFraction(budget(0, cost = 1.9))))
+        show { ChatMenuItems(listOfNotNull(budgetMenuItem(budget(182_000)) {}, memoryMenuItem(0.64f, 128_000) {})) {} }
+        compose.onNode(hasText("Task budget") and hasText("182k / 500k") and hasClickAction()).assertExists()
+        compose.onNode(hasText("64%") and hasClickAction()).assertExists()
+    }
+
+    @Test
     fun `the live line shows the time after ten seconds, and TalkBack hears only the words`() {
         val now = System.currentTimeMillis()
         show {

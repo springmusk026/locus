@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import dev.locus.core.designsystem.ChatSizes
 import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconSize
@@ -110,12 +111,12 @@ private fun FilesHeader(files: List<ChatFile>) {
 
 /** "Show all 6 files" / "Show fewer files": the whole row is the button. The changes card folds with it too. */
 @Composable
-internal fun ShowAllRow(expanded: Boolean, count: Int, onToggle: () -> Unit) {
+internal fun ShowAllRow(expanded: Boolean, count: Int, inset: Dp = Spacing.md, onToggle: () -> Unit) {
     val label = if (expanded) stringResource(R.string.chat_files_show_fewer) else pluralStringResource(R.plurals.chat_files_show_all, count, count)
     Row(
         Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget)
             .clickable(role = Role.Button, onClick = onToggle)
-            .padding(horizontal = Spacing.md, vertical = Spacing.sm),
+            .padding(horizontal = inset, vertical = Spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, Modifier.weight(1f), style = LocusType.label, color = MaterialTheme.colorScheme.primary)

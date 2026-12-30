@@ -72,6 +72,7 @@ private fun resultIcon(outcome: TaskOutcome, tone: Tone): ImageVector = when {
     outcome == TaskOutcome.DONE -> if (tone == Tone.Caution) LocusIcons.Alert else LocusIcons.Check
     outcome == TaskOutcome.FAILED -> LocusIcons.Close
     outcome == TaskOutcome.BUDGET -> LocusIcons.Gauge
+    outcome == TaskOutcome.PARKED -> LocusIcons.Pause
     else -> LocusIcons.Stop
 }
 

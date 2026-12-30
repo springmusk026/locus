@@ -20,10 +20,8 @@ import dev.locus.core.model.Part
 import dev.locus.core.model.Role
 import dev.locus.core.model.TaskOutcome
 import dev.locus.core.model.TaskRecord
-import dev.locus.core.model.TokenUsage
 import dev.locus.core.screenshot.ScreenshotTest
 import dev.locus.core.screenshot.Step
-import dev.locus.core.screenshot.PrivateComposable
 import dev.locus.core.screenshot.OnScreen
 import dev.locus.core.screenshot.UtcRule
 import dev.locus.feature.chat.Fx.msg
@@ -199,11 +197,13 @@ class TranscriptScreenshots : ScreenshotTest() {
     @Test
     fun diffChangedSince() = snap("sheet-diff-changed-since", heightDp = 1000) {
         val edits = payment.edits + FileEdit("garden-app/src/checkout/payment.ts", "", "command", Fx.T0 + 240_000, outside = true)
-        PrivateComposable(
-            "dev.locus.feature.chat.ChangesCardKt", "DiffSheet",
-            payment.copy(edits = edits), ChangeActions(check = { UndoCheck(changedSince = true) }), {}, {},
-        )
+        DiffOf(payment.copy(edits = edits), ChangeActions(check = { UndoCheck(changedSince = true) }))
     }
+
+    /** The only file of its turn: no other to go to, its menu beside its type. */
+    @Composable
+    private fun DiffOf(change: TrackedChange, actions: ChangeActions = ChangeActions()) =
+        DiffSheet(change, listOf(change), listOf(FileMenuItem("Copy path") {}), actions, onShow = {}, onDismiss = {}, onUndo = {})
 
     // ---- Shell commands' changes (docs/design/shell-snapshots.md)
 
@@ -249,9 +249,9 @@ class TranscriptScreenshots : ScreenshotTest() {
     /** A command's change whose snapshot has expired: it can't be undone, and the sheet says why. */
     @Test
     fun diffSnapshotGone() = snap("sheet-diff-snapshot-gone", heightDp = 800) {
-        PrivateComposable("dev.locus.feature.chat.ChangesCardKt", "DiffSheet", byCommand.files[0].copy(canUndo = false, edits = listOf(
+        DiffOf(byCommand.files[0].copy(canUndo = false, edits = listOf(
             FileEdit("garden-app/src/checkout/payment.ts", "r1", dev.locus.core.agent.tools.ShellSnapshots.TOOL, Fx.T0 + 40_000, 2, 2, diff = paymentEdit1),
-        )), ChangeActions(), {}, {})
+        )))
     }
 
     private fun shellNote(reason: dev.locus.core.agent.tools.ShellSnapshots.SkipReason) =
@@ -260,12 +260,12 @@ class TranscriptScreenshots : ScreenshotTest() {
 
     @Test
     fun diffUndone() = snap("sheet-diff-undone", heightDp = 800) {
-        PrivateComposable("dev.locus.feature.chat.ChangesCardKt", "DiffSheet", payment.copy(undone = true, edits = emptyList()), ChangeActions(), {}, {})
+        DiffOf(payment.copy(undone = true, edits = emptyList()))
     }
 
     @Test
     fun diffBinaryCantUndo() = snap("sheet-diff-binary", heightDp = 700) {
-        PrivateComposable("dev.locus.feature.chat.ChangesCardKt", "DiffSheet", many.files[4].copy(canUndo = false), ChangeActions(), {}, {})
+        DiffOf(many.files[4].copy(canUndo = false))
     }
 
     @Test
@@ -274,7 +274,7 @@ class TranscriptScreenshots : ScreenshotTest() {
             9, "garden-app/package-lock.json", added = 4_812, removed = 3_977, ago = 3 * min, diff = null,
             edits = listOf(FileEdit("garden-app/package-lock.json", "c1", "write_file", Fx.T0 + 60_000, 4_812, 3_977)),
         )
-        PrivateComposable("dev.locus.feature.chat.ChangesCardKt", "DiffSheet", big, ChangeActions(), {}, {})
+        DiffOf(big)
     }
 
     @Test
