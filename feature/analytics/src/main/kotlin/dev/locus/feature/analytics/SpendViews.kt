@@ -125,7 +125,7 @@ internal fun costNote(resources: Resources, cost: CostReport, catalogLoaded: Boo
     cost.allCharged && setup != PricesSetup.Failed -> resources.getString(R.string.analytics_cost_note_charged)
     !cost.pricesOn -> resources.getString(R.string.analytics_cost_note_off)
     setup == PricesSetup.Failed -> resources.getString(R.string.analytics_cost_note_failed)
-    !catalogLoaded && cost.nothingPriced -> resources.getString(R.string.analytics_cost_note_not_loaded)
+    !catalogLoaded && cost.needsList -> resources.getString(R.string.analytics_cost_note_not_loaded)
     cost.month.unknown -> resources.getString(R.string.analytics_cost_note_no_price)
     cost.month.unpriced > 0 ->
         resources.getQuantityString(R.plurals.analytics_cost_note_unpriced, cost.month.requests, cost.month.unpriced, cost.month.requests)
@@ -157,9 +157,12 @@ internal fun costAction(cost: CostReport, catalogLoaded: Boolean, setup: PricesS
     // A spend that was all charged needs no price list.
     cost.allCharged -> null
     !cost.pricesOn -> CostAction.TurnOn
-    !catalogLoaded && cost.nothingPriced -> CostAction.TryAgain
+    !catalogLoaded && cost.needsList -> CostAction.TryAgain
     else -> null
 }
 
-/** No request in the period or the last 30 days has a price: with some priced, the list did load at some point and the "+" says the rest. */
-private val CostReport.nothingPriced: Boolean get() = month.priced == 0 && period.priced == 0
+/**
+ * Whether the missing price list is why a request has no price. Not when every request has one without it: charged ones and
+ * a model on the phone's (free) do.
+ */
+private val CostReport.needsList: Boolean get() = month.unpriced + period.unpriced > 0 || month.requests + period.requests == 0

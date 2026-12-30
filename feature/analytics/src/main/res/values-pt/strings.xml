@@ -76,6 +76,7 @@
     <string name="analytics_tools_calls">Chamadas</string>
     <string name="analytics_tools_succeeded">Bem-sucedidas</string>
     <string name="analytics_tools_failed">Com falha</string>
+    <string name="analytics_tools_see_failed">Ver o que falhou</string>
     <string name="analytics_tools_success_rate">%1$d%%</string>
     <plurals name="analytics_tools_chart_day">
         <item quantity="one">Chamadas de ferramentas por dia: %1$d, %2$d com falha</item>

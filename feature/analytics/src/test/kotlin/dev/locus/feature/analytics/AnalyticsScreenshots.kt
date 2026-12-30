@@ -14,11 +14,12 @@ import dev.locus.core.data.repository.TokenTotals
 import dev.locus.core.data.repository.ToolStats
 import dev.locus.core.data.repository.ToolTiming
 import dev.locus.core.data.repository.UsageBucket
+import dev.locus.core.llm.ModelCatalogIndex
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.UsageSource
 import dev.locus.core.screenshot.ScreenshotTest
-import dev.locus.core.screenshot.Variant
 import dev.locus.core.screenshot.UtcRule
+import dev.locus.core.screenshot.Variant
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -101,8 +102,10 @@ class AnalyticsScreenshots : ScreenshotTest() {
     private val empty = report.copy(buckets = report.buckets.map { UsageBucket(it.start) }, tokens = TokenTotals(), requests = 0, replyMedianMs = null, replyP95Ms = null,
         models = emptyList(), sources = emptyList(), tools = ToolStats(), chats = emptyList(), tasks = emptyList(), taskRuns = 0, cost = CostReport())
 
-    private fun screen(state: AnalyticsUiState) = @androidx.compose.runtime.Composable {
-        AnalyticsScreen(state, onBack = {}, onPeriod = {}, onOpenConversation = {})
+    /** With the price list there, unless the state is about it missing. */
+    private fun screen(state: AnalyticsUiState, listed: Boolean = true) = @androidx.compose.runtime.Composable {
+        val catalog = ModelCatalogIndex(emptyMap()).takeIf { listed && state.report?.cost?.pricesOn == true }
+        AnalyticsScreen(state.copy(catalog = catalog), onBack = {}, onPeriod = {}, onOpenConversation = {}, onOpenFailures = {})
     }
 
     @Test fun populated() = snap("analytics", heightDp = 2600, variants = Variant.look + Variant.wide, content = screen(AnalyticsUiState(report = report)))
@@ -189,11 +192,22 @@ class AnalyticsScreenshots : ScreenshotTest() {
         content = screen(AnalyticsUiState(report = report.copy(cost = CostReport()), prices = PricesSetup.Fetching)),
     )
 
+    /** Some requests have a price without the list (charged ones); the rest wait for it. */
+    @Test
+    fun pricesMissing() = snap(
+        "analytics-prices-missing",
+        heightDp = 900,
+        content = screen(
+            AnalyticsUiState(report = report.copy(cost = CostReport(pricesOn = true, month = CostEstimate(0.84, priced = 3, unpriced = 14, charged = 3), period = CostEstimate(0.84, priced = 3, unpriced = 14, charged = 3)))),
+            listed = false,
+        ),
+    )
+
     @Test
     fun pricesFailed() = snap(
         "analytics-prices-failed",
         heightDp = 1000,
-        content = screen(AnalyticsUiState(report = report.copy(cost = CostReport(pricesOn = true, period = CostEstimate(unpriced = 148))), prices = PricesSetup.Failed)),
+        content = screen(AnalyticsUiState(report = report.copy(cost = CostReport(pricesOn = true, period = CostEstimate(unpriced = 148))), prices = PricesSetup.Failed), listed = false),
     )
 
     @Test

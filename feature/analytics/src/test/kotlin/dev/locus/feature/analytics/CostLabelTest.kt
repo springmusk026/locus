@@ -10,6 +10,7 @@ import dev.locus.core.data.repository.CostReport
 import dev.locus.core.data.repository.TokenTotals
 import dev.locus.core.data.repository.ToolStats
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -92,11 +93,22 @@ class CostLabelTest {
     }
 
     @Test
-    fun `a spend that has a price isn't said not to have loaded`() {
-        // The list isn't in memory yet in a fresh process, but these requests were priced from it.
-        val some = CostReport(pricesOn = true, month = CostEstimate(usd = 6.0, priced = 134, unpriced = 14), period = CostEstimate(usd = 6.0, priced = 134, unpriced = 14))
-        assertNull(costAction(some, catalogLoaded = false, setup = PricesSetup.Idle))
-        assertTrue(costNote(res, some, catalogLoaded = false)!!.contains("14 of 148 requests"))
+    fun `a missing list is said, with Try again, whenever a request has no price for it`() {
+        // Three that need no list (charged, or a model on the phone), and 14 from another provider that do.
+        val mixed = CostEstimate(usd = 0.5, priced = 3, unpriced = 14, charged = 2)
+        for (cost in listOf(CostReport(pricesOn = true, month = mixed, period = mixed), CostReport(pricesOn = true, month = CostEstimate(priced = 3), period = mixed))) {
+            assertEquals(CostAction.TryAgain, costAction(cost, catalogLoaded = false, setup = PricesSetup.Idle))
+            assertTrue(costNote(res, cost, catalogLoaded = false)!!.contains("haven't loaded"))
+        }
+        // Nothing to fetch it for: every request has its price without the list.
+        val known = CostEstimate(usd = 0.5, priced = 3, charged = 2)
+        val all = CostReport(pricesOn = true, month = known, period = known)
+        assertNull(costAction(all, catalogLoaded = false, setup = PricesSetup.Idle))
+        assertFalse(costNote(res, all, catalogLoaded = false).orEmpty().contains("haven't loaded"))
+        // The list is there and has no price for some: said as that.
+        val listed = CostReport(pricesOn = true, month = mixed, period = mixed)
+        assertNull(costAction(listed, catalogLoaded = true, setup = PricesSetup.Idle))
+        assertTrue(costNote(res, listed)!!.contains("14 of 17 requests"))
     }
 
     // #320: Insights wrote costs the US way and dates in a fixed order, whatever the language.

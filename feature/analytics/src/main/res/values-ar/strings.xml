@@ -89,6 +89,7 @@
     <string name="analytics_tools_calls">الاستدعاءات</string>
     <string name="analytics_tools_succeeded">نجحت</string>
     <string name="analytics_tools_failed">فشلت</string>
+    <string name="analytics_tools_see_failed">عرض ما فشل</string>
     <string name="analytics_tools_success_rate">%1$d%%</string>
     <plurals name="analytics_tools_chart_day">
         <item quantity="zero">استدعاءات الأدوات في اليوم: %1$d، فشل منها %2$d</item>

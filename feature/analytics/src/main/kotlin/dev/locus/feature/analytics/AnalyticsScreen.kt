@@ -45,6 +45,8 @@ fun AnalyticsRoute(
     providerName: (Resources, String) -> String = { _, name -> name },
     /** Usage & limits (docs/design/usage-limits.md); null hides its row. */
     onOpenLimits: (() -> Unit)? = null,
+    /** What failed in the last so many days (null: all time), in Activity; null hides its row. */
+    onOpenFailures: ((days: Int?) -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val resources = LocalResources.current
@@ -56,6 +58,7 @@ fun AnalyticsRoute(
         onTurnOnPrices = viewModel::turnOnPrices,
         providerName = { providerName(resources, it) },
         onOpenLimits = onOpenLimits,
+        onOpenFailures = onOpenFailures,
     )
 }
 
@@ -68,6 +71,7 @@ internal fun AnalyticsScreen(
     onTurnOnPrices: () -> Unit = {},
     providerName: (String) -> String = { it },
     onOpenLimits: (() -> Unit)? = null,
+    onOpenFailures: ((days: Int?) -> Unit)? = null,
 ) {
     val report = state.report
     LocusListScreen(
@@ -107,7 +111,7 @@ internal fun AnalyticsScreen(
             }
             else -> {
                 figures(state, report, onTurnOnPrices, onOpenLimits)
-                breakdowns(state, report, providerName, onOpenConversation)
+                breakdowns(state, report, providerName, onOpenConversation, onOpenFailures?.let { open -> { open(report.period.days) } })
                 agentSpendSection(state)
             }
         }
@@ -138,7 +142,13 @@ private fun LazyListScope.figures(state: AnalyticsUiState, report: AnalyticsRepo
 }
 
 /** What it went to: models, kinds of work, tools, chats and tasks, each only once there's something in it. */
-private fun LazyListScope.breakdowns(state: AnalyticsUiState, report: AnalyticsReport, providerName: (String) -> String, onOpenConversation: (String) -> Unit) {
+private fun LazyListScope.breakdowns(
+    state: AnalyticsUiState,
+    report: AnalyticsReport,
+    providerName: (String) -> String,
+    onOpenConversation: (String) -> Unit,
+    onOpenFailures: (() -> Unit)?,
+) {
     // A price in a breakdown is only worth showing once something has one.
     val priced = report.cost.models.any { it.cost.priced > 0 }
     if (report.models.isNotEmpty()) {
@@ -150,7 +160,7 @@ private fun LazyListScope.breakdowns(state: AnalyticsUiState, report: AnalyticsR
     if (report.sources.any { it.source != UsageSource.CHAT }) {
         section("sources", if (priced) R.string.analytics_section_spend_sources else R.string.analytics_section_sources) { SourcesList(report, priced) }
     }
-    if (report.tools.calls > 0) section("tools", R.string.analytics_section_tools) { ToolsList(report) }
+    if (report.tools.calls > 0) section("tools", R.string.analytics_section_tools) { ToolsList(report, onOpenFailures) }
     if (report.tools.slowest.isNotEmpty()) {
         section("slow", R.string.analytics_section_slowest) {
             SectionNote(stringResource(R.string.analytics_section_slowest_note), Modifier.padding(bottom = Spacing.md))

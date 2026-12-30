@@ -89,6 +89,7 @@
     <string name="analytics_tools_calls">Calls</string>
     <string name="analytics_tools_succeeded">Succeeded</string>
     <string name="analytics_tools_failed">Failed</string>
+    <string name="analytics_tools_see_failed">See what failed</string>
     <string name="analytics_tools_success_rate">%1$d%%</string>
     <plurals name="analytics_tools_chart_day">
         <item quantity="one">Tool calls per day: %1$d, %2$d failed</item>

@@ -23,6 +23,7 @@ import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.RowChevron
 import dev.locus.core.designsystem.ShapedIcon
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SplitBar
@@ -36,9 +37,9 @@ import dev.locus.core.designsystem.localizedToolActivity
 import dev.locus.core.model.toolLabelText
 import kotlin.math.roundToInt
 
-/** How tool calls went, per day, and who said yes to them. */
+/** How tool calls went, per day, with [onOpenFailures] what failed, and who said yes to them. */
 @Composable
-internal fun ToolsList(report: AnalyticsReport) {
+internal fun ToolsList(report: AnalyticsReport, onOpenFailures: (() -> Unit)? = null) {
     val tools = report.tools
     JoinedList {
         piece {
@@ -56,6 +57,9 @@ internal fun ToolsList(report: AnalyticsReport) {
                     modifier = Modifier.padding(top = Spacing.lg),
                 ) { b -> callsText(b.toolCalls, b.toolFailures) }
             }
+        }
+        if (onOpenFailures != null && tools.failures > 0) piece {
+            ListRow(title = stringResource(R.string.analytics_tools_see_failed), onClick = onOpenFailures, trailing = { RowChevron() })
         }
         piece { DecisionSplit(tools, Modifier.padding(Spacing.lg)) }
     }
