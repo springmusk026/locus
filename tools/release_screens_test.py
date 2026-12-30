@@ -83,13 +83,13 @@ SCREENS = [
         Screen("^New task$", "^What should Locus do", "TasksRoute"),
     ]),
     Screen("^Workspace, files and Linux$", "^Connected folders$", "WorkspaceRoute", title="^Workspace$", inside=[
-        Screen("^Terminal$", "^Linux isn't installed$", "TerminalRoute"),
+        Screen("^Linux$", "^Linux isn't installed$", "LinuxRoute"),
         Screen("^Browser$", "^Browse on your own$", "BrowserRoute"),
         Screen("^Trash$", "^Trash is empty$", "WorkspaceRoute"),
     ]),
     Screen("^Activity, everything it did$", "^(Nothing yet|Search actions and chats)$", "ActivityRoute"),
     Screen(HOME, "^Counted on this phone from your chats$", "AnalyticsRoute", title="^Insights$", inside=[
-        Screen("^Usage & limits$", "^Spend, balances and plan limits$", "UsageLimitsRoute"),
+        Screen("^Usage & limits$", "^(Providers|Coding agents|Nothing to show yet)$", "UsageLimitsRoute"),
     ]),
     Screen("^Coding agents$", "^Claude, Codex, OpenCode and other coding agents", "AgentsRoute"),
     Screen("^Projects$", "^Workspace folder$", "ProjectEditRoute"),
@@ -102,6 +102,7 @@ SCREENS = [
 NOT_OPENED = {
     "ExternalChatRoute": "needs a coding agent, which runs in Linux or on another computer",
     "TerminalCommandRoute": "a coding agent's sign-in opens it",
+    "TerminalRoute": "Workspace links to it once Linux is installed (a large download)",
     "LinuxHealthRoute": "needs Linux installed (a large download)",
     "LinuxPackagesRoute": "needs Linux installed (a large download)",
     "OnDeviceModelRoute": "its page asks Hugging Face, so the network would decide the result",

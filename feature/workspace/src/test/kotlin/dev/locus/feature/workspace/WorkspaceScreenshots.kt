@@ -134,7 +134,7 @@ class WorkspaceScreenshots : ScreenshotTest() {
     private fun linuxCard(g: TestGraph) = main.own(LinuxViewModel(g.linuxSetup, g.linux, g.settingsRepository, g.io) {})
 
     private fun screen(vm: WorkspaceViewModel, linux: LinuxViewModel): @androidx.compose.runtime.Composable () -> Unit = {
-        WithViewModels(linux) { Settled { WorkspaceRoute(onBack = {}, onOpenHealth = {}, viewModel = vm) } }
+        WithViewModels(linux) { Settled { WorkspaceRoute(onBack = {}, viewModel = vm) } }
     }
 
     // ---- Workspace
@@ -200,7 +200,7 @@ class WorkspaceScreenshots : ScreenshotTest() {
         vm.openFromOutside("trip-lisbon.md")
         vm.uiState.await { it.openFile?.path == "trip-lisbon.md" }
         snap("workspace-opened-from-home", content = {
-            WithViewModels(linuxCard(g)) { Settled { WorkspaceRoute(onBack = {}, onOpenHealth = {}, openPath = "trip-lisbon.md", viewModel = vm) } }
+            WithViewModels(linuxCard(g)) { Settled { WorkspaceRoute(onBack = {}, openPath = "trip-lisbon.md", viewModel = vm) } }
         })
     }
 
@@ -220,7 +220,7 @@ class WorkspaceScreenshots : ScreenshotTest() {
         vm.openFromOutside("out/create-invoice.html")
         vm.uiState.await { it.openFile?.path == "out/create-invoice.html" }
         snap("workspace-opened-from-chat-web", content = {
-            WithViewModels(linuxCard(g)) { Settled { WorkspaceRoute(onBack = {}, onOpenHealth = {}, openPath = "out/create-invoice.html", viewModel = vm) } }
+            WithViewModels(linuxCard(g)) { Settled { WorkspaceRoute(onBack = {}, openPath = "out/create-invoice.html", viewModel = vm) } }
         })
     }
 
@@ -233,7 +233,7 @@ class WorkspaceScreenshots : ScreenshotTest() {
         for (variant in Variant.phone) {
             val vm = workspace(g)
             snap("workspace-opened-from-home-gone", heightDp = 1500, variants = listOf(variant), content = {
-                WithViewModels(linuxCard(g)) { Settled { WorkspaceRoute(onBack = {}, onOpenHealth = {}, openPath = "old/report.pdf", viewModel = vm) } }
+                WithViewModels(linuxCard(g)) { Settled { WorkspaceRoute(onBack = {}, openPath = "old/report.pdf", viewModel = vm) } }
             })
         }
     }

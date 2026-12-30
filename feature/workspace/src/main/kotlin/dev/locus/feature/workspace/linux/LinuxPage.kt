@@ -41,6 +41,7 @@ import dev.locus.core.designsystem.LinuxConsentSheet
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusIcons
+import dev.locus.core.designsystem.LocusScreen
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.MeterSize
@@ -63,19 +64,35 @@ import dev.locus.core.designsystem.asString
 import dev.locus.core.designsystem.checkChoice
 import dev.locus.core.designsystem.color
 import dev.locus.core.designsystem.rememberFixWithAgent
+import dev.locus.core.designsystem.screenContentPadding
 import dev.locus.core.model.FixRequest
+import dev.locus.feature.workspace.HeatNotice
 import dev.locus.feature.workspace.R
 
 /**
- * What Linux asks and says from anywhere in Workspace: the install notice before anything is downloaded
- * (docs/design/linux-setup.md, "Consent"), the question on a metered connection, and how an operation went.
+ * [LinuxPage] as a screen of its own, opened from Workspace's Linux row and from wherever Linux is needed; with what it
+ * asks: the install notice before anything is downloaded (docs/design/linux-setup.md, "Consent") and the question on a
+ * metered connection.
  */
 @Composable
-internal fun LinuxQuestions(viewModel: LinuxViewModel = hiltViewModel()) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
+fun LinuxRoute(onBack: () -> Unit, onOpenTerminal: () -> Unit, onOpenHealth: () -> Unit, viewModel: LinuxViewModel = hiltViewModel()) {
     val consent by viewModel.consent.asking.collectAsStateWithLifecycle()
     SheetFor(consent) { LinuxConsentSheet(it.summary.asString(), onAccept = viewModel.consent::accept, onDismiss = viewModel.consent::dismiss) }
     MeteredQuestion(viewModel.metered)
+    LinuxOutcome(viewModel)
+    val hot by viewModel.heatServices.collectAsStateWithLifecycle()
+    LocusScreen(
+        stringResource(R.string.workspace_linux_title),
+        onBack = onBack,
+        largeTitle = true,
+        bottomBar = { if (hot.isNotEmpty()) HeatNotice(hot, onDismiss = viewModel::dismissHeatServices, onStop = viewModel::stopServicesForHeat) },
+    ) { padding -> LinuxPage(screenContentPadding(padding), onOpenTerminal, onOpenHealth, viewModel) }
+}
+
+/** Says once how the last operation went, on the Linux page and at Workspace's top. */
+@Composable
+internal fun LinuxOutcome(viewModel: LinuxViewModel = hiltViewModel()) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
     val feedback = Locus.feedback
     val resources = LocalResources.current
     LaunchedEffect(state.message) {

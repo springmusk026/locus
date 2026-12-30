@@ -45,6 +45,10 @@
         <item quantity="one">Emptied the trash: %1$d item deleted.</item>
         <item quantity="other">Emptied the trash: %1$d items deleted.</item>
     </plurals>
+    <plurals name="workspace_trash_left">
+        <item quantity="one">Deleted %2$d. %1$d item couldn\'t be deleted and is still in the trash.</item>
+        <item quantity="other">Deleted %2$d. %1$d items couldn\'t be deleted and are still in the trash.</item>
+    </plurals>
     <string name="workspace_trash_purge_title">Delete permanently?</string>
     <string name="workspace_trash_purge_message">%1$s can\'t be restored after this.</string>
     <string name="workspace_trash_reason_overwritten">Earlier version</string>

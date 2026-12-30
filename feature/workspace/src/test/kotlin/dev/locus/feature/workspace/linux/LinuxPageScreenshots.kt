@@ -73,6 +73,14 @@ class LinuxPageScreenshots : ScreenshotTest() {
         return { LocusScreen("Linux", onBack = {}, largeTitle = true) { LinuxPage(screenContentPadding(it), onOpenTerminal = {}, onOpenHealth = {}, vm, state) } }
     }
 
+    /** The screen as the app opens it, over a phone without Linux. */
+    @Test
+    fun asAScreen() {
+        val g = TestGraph(scope, dispatcher = Dispatchers.Unconfined)
+        val vm = main.own(LinuxViewModel(g.linuxSetup, g.linux, g.settingsRepository, g.io) {})
+        snap("linux-screen", heightDp = 1000) { LinuxRoute(onBack = {}, onOpenTerminal = {}, onOpenHealth = {}, viewModel = vm) }
+    }
+
     @Test
     fun notInstalled() = snap("linux-page-not-installed", heightDp = 1000, variants = Variant.look, content = page(notInstalled))
 

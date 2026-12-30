@@ -94,10 +94,10 @@ A running operation takes precedence over the status, so a reinstall that passes
 
 **Reinstall** puts a fresh copy of this build's Alpine in place, keeping the home folder and installing the user's packages again (below). **Remove** stops services and closes terminal tabs first, then deletes everything in Linux, the home folder included. Neither touches the workspace.
 
-**Paths to the card.**
+**Paths to the page.**
 
 - `LINUX_INSTALL_PATH` is now "Home → Workspace → Linux" (Home's tile is named Workspace, like the screen it opens, #556), and the button is `LINUX_INSTALL_ACTION` ("Install Linux"). The agent's not-installed tool result, `LinuxNotInstalledException`, local-connector errors and onboarding all quote them.
-- The terminal's empty state offers "Set up Linux", which goes back to the Workspace instead of opening onboarding.
+- The Linux page is a destination of its own, `LinuxRoute` in the app module, with no parameters (2026-12-30). Every link to install Linux opens it directly: a project's rules, the model picker, coding agents, and the "Set up Linux" of the terminal, Linux health and packages (`ScreenMoves.toLinux`). Back leads to the screen the person came from; the empty screens about Linux in between are closed. Onboarding and Home's Workspace tile still open the Workspace.
 
 ### Updates keep your home
 

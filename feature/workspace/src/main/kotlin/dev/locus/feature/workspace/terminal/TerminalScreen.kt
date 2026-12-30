@@ -90,7 +90,7 @@ fun TerminalRoute(
     onBack: () -> Unit,
     /** Opens a new chat with this draft in its composer (not sent). */
     onAsk: (draft: String) -> Unit,
-    /** Opens the Workspace's Linux card, where Linux is installed (LINUX_INSTALL_PATH). */
+    /** Opens the Linux page, where Linux is installed (LINUX_INSTALL_PATH). */
     onInstallLinux: () -> Unit,
     /** A command to run in a new tab (an external agent's sign-in, docs/design/external-agents.md); null for none. */
     command: String? = null,

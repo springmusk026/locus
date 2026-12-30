@@ -101,12 +101,12 @@ import dev.locus.feature.workspace.linux.toUiText
 import kotlinx.coroutines.launch
 
 /**
- * The Linux health screen (docs/design/linux-health.md), opened from the Workspace's Linux card: a
+ * The Linux health screen (docs/design/linux-health.md), opened from the Linux page: a
  * summary, top to bottom: the verdict with the worst problem and its fix, the other problems, storage, memory (a warning
  * only when it's low), services, and the packages as one row that opens [onOpenPackages]. Long lists
  * (passed checks, folders, processes) show their top few until "Show all" ([HealthSummary]).
  *
- * [onOpenTerminal] opens the terminal; [onSetUpLinux] goes back to the Linux card when Linux isn't
+ * [onOpenTerminal] opens the terminal; [onSetUpLinux] opens the Linux page when Linux isn't
  * installed, which is where it's installed.
  */
 @OptIn(ExperimentalMaterial3Api::class)

@@ -43,6 +43,11 @@
         <item quantity="many">Papelera vaciada: %1$d elementos eliminados.</item>
         <item quantity="other">Papelera vaciada: %1$d elementos eliminados.</item>
     </plurals>
+    <plurals name="workspace_trash_left">
+        <item quantity="one">Eliminados: %2$d. No se pudo eliminar %1$d elemento, que sigue en la papelera.</item>
+        <item quantity="many">Eliminados: %2$d. No se pudieron eliminar %1$d elementos, que siguen en la papelera.</item>
+        <item quantity="other">Eliminados: %2$d. No se pudieron eliminar %1$d elementos, que siguen en la papelera.</item>
+    </plurals>
     <string name="workspace_trash_purge_title">¿Eliminar definitivamente?</string>
     <string name="workspace_trash_purge_message">%1$s no se podrá restaurar después de esto.</string>
     <string name="workspace_trash_reason_overwritten">Versión anterior</string>

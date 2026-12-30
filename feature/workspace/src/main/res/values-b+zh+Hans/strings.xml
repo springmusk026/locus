@@ -41,6 +41,9 @@
     <plurals name="workspace_trash_emptied">
         <item quantity="other">已清空回收站：删除了 %1$d 项。</item>
     </plurals>
+    <plurals name="workspace_trash_left">
+        <item quantity="other">已删除 %2$d 项。%1$d 项无法删除，仍在回收站中。</item>
+    </plurals>
     <string name="workspace_trash_purge_title">永久删除？</string>
     <string name="workspace_trash_purge_message">%1$s 删除后将无法恢复。</string>
     <string name="workspace_trash_reason_overwritten">旧版本</string>

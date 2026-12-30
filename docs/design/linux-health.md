@@ -114,7 +114,7 @@ Its own screen, because a toolchain pulls in hundreds of packages (app-manager s
 
 The states:
 
-- **Not installed / failed install**: `EmptyState` with "Set up Linux", which goes back to the card.
+- **Not installed / failed install**: `EmptyState` with "Set up Linux", which opens the Linux page.
 - **Installing**: a `Meter` with the step.
 - **Unavailable**: the reason.
 - **First load**: `LoadingState`.

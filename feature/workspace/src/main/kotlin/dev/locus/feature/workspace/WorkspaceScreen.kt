@@ -57,8 +57,7 @@ import dev.locus.core.designsystem.rememberLocusFeedbackState
 import dev.locus.core.designsystem.rememberPredictivePages
 import dev.locus.core.designsystem.screenContentPadding
 import dev.locus.core.model.ConnectedFolder
-import dev.locus.feature.workspace.linux.LinuxQuestions
-import dev.locus.feature.workspace.linux.LinuxPage
+import dev.locus.feature.workspace.linux.LinuxOutcome
 import dev.locus.feature.workspace.linux.asString
 import dev.locus.feature.workspace.preview.FilePreview
 import dev.locus.feature.workspace.preview.copyText
@@ -79,8 +78,8 @@ fun WorkspaceRoute(
      * stay signed in for every chat's browser (docs/design/browser.md, "Take over and hand back").
      */
     onOpenBrowser: () -> Unit = {},
-    /** Opens the Linux health screen, from the Linux card's installed state; null hides that button. */
-    onOpenHealth: (() -> Unit)? = null,
+    /** Opens Linux's own page ([dev.locus.feature.workspace.linux.LinuxRoute]), from its row over the files. */
+    onOpenLinux: () -> Unit = {},
     /** A file to open at once (Home's Recent files); back from it leaves the screen. Null opens the list. */
     openPath: String? = null,
     /** With [openPath]: the line to show and mark in the code viewer (a file an external agent's tool call is about). */
@@ -175,7 +174,7 @@ fun WorkspaceRoute(
         onOpenTerminal = onOpenTerminal,
         onOpenBrowser = onOpenBrowser,
         onOpenTrash = { viewModel.showTrash(true) },
-        onOpenLinux = viewModel::showLinux,
+        onOpenLinux = onOpenLinux,
         onConnect = { pickFolder(null) },
         onOpenConnected = viewModel::openConnected,
         onManage = { viewModel.manage(it) },
@@ -183,19 +182,18 @@ fun WorkspaceRoute(
     val heatServices by viewModel.heatServices.collectAsStateWithLifecycle()
     val pdfPassword by viewModel.pdfPassword.collectAsStateWithLifecycle()
     ProvideLocusFeedback(feedback) {
-    if (page.showsLinux) LinuxQuestions()
+    if (page == WorkspacePage(".")) LinuxOutcome()
     val file = state.openFile
     LocusScreen(
         when {
             file != null -> file.name
             state.opening != null -> state.opening.orEmpty().substringAfterLast('/')
             state.showTrash -> stringResource(R.string.workspace_files_trash_title)
-            state.showLinux -> stringResource(R.string.workspace_linux_title)
             state.folder == "." -> stringResource(R.string.workspace_files_title)
             else -> state.folder.substringAfterLast('/')
         },
         onBack = { if (!viewModel.up()) onBack() },
-        // Workspace, Trash and Linux are the app's own pages; a folder and a file are the user's things.
+        // Workspace and Trash are the app's own pages; a folder and a file are the user's things.
         largeTitle = page.own,
         subtitle = if (page.trash && state.trash.isNotEmpty()) stringResource(R.string.workspace_trash_note) else null,
         status = if (page.own) null else ({
@@ -276,7 +274,6 @@ fun WorkspaceRoute(
                 // Opened on a file from elsewhere: its viewer is on the way, not the folder list.
                 shown.opening != null -> LoadingState(Modifier.padding(padding))
                 shown.showTrash -> TrashList(shown, viewModel::restore, viewModel::purge, screenContentPadding(padding))
-                shown.showLinux -> LinuxPage(screenContentPadding(padding), onOpenTerminal, onOpenHealth)
                 shown.loading -> LoadingState(Modifier.padding(padding))
                 shown.folderError != null -> dev.locus.core.designsystem.ErrorState(
                     title = stringResource(R.string.workspace_files_folder_error_title),
@@ -343,7 +340,7 @@ private fun FolderActions(actions: FolderListActions, connected: ConnectedFolder
 
 /** The phone is critically hot and Linux programs run: stopping them is offered, never done unasked. */
 @Composable
-private fun HeatNotice(services: List<String>, onDismiss: () -> Unit, onStop: () -> Unit) =
+internal fun HeatNotice(services: List<String>, onDismiss: () -> Unit, onStop: () -> Unit) =
     StateSurface(Tone.Caution, Modifier.navigationBarsPadding().padding(horizontal = Spacing.lg, vertical = Spacing.sm)) {
         StateHeader(stringResource(R.string.workspace_heat_title), Tone.Caution, icon = LocusIcons.Alert)
         Text(LinuxHeatAdvice.messageText(services).asString(), Modifier.padding(top = Spacing.md), style = LocusType.rowSupporting)

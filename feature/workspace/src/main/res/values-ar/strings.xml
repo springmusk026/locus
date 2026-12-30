@@ -44,6 +44,14 @@
         <item quantity="many">أُفرغت سلة المهملات: حُذف %1$d عنصرًا.</item>
         <item quantity="other">أُفرغت سلة المهملات: حُذف %1$d عنصر.</item>
     </plurals>
+    <plurals name="workspace_trash_left">
+        <item quantity="zero">المحذوف: %2$d. تعذّر حذف %1$d عنصر، ولا يزال في سلة المهملات.</item>
+        <item quantity="one">المحذوف: %2$d. تعذّر حذف عنصر واحد (%1$d)، ولا يزال في سلة المهملات.</item>
+        <item quantity="two">المحذوف: %2$d. تعذّر حذف عنصرين (%1$d)، ولا يزالان في سلة المهملات.</item>
+        <item quantity="few">المحذوف: %2$d. تعذّر حذف %1$d عناصر، ولا تزال في سلة المهملات.</item>
+        <item quantity="many">المحذوف: %2$d. تعذّر حذف %1$d عنصرًا، ولا تزال في سلة المهملات.</item>
+        <item quantity="other">المحذوف: %2$d. تعذّر حذف %1$d عنصر، ولا تزال في سلة المهملات.</item>
+    </plurals>
     <string name="workspace_trash_purge_title">هل تريد الحذف نهائيًا؟</string>
     <string name="workspace_trash_purge_message">لا يمكن استعادة %1$s بعد ذلك.</string>
     <string name="workspace_trash_reason_overwritten">نسخة سابقة</string>

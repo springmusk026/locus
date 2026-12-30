@@ -6,4 +6,6 @@
 - **Linux health starts with what's wrong.** The worst problem and its fix are on top, in its colour, with "Ask Locus to fix it" beside Restart after a crash. The other checks follow, and which Linux you have is at the end. Not tried on a phone yet.
 
 ### Fixed
+- **Links to install Linux open the page with the button.** From a project's rules, the model picker, coding agents, the terminal and Linux health; Back returns to where you were. They used to stop at Workspace. Not tried on a phone yet.
+- **Empty trash says when something couldn't be deleted.** It said everything was deleted, whatever happened. Not tried on a phone yet.
 - **A package that Alpine no longer has doesn't offer Reinstall.** It would fail the same way each time. "Reinstall all" also isn't shown twice while you're offline, and searching packages shows only what you search for. Not tried on a phone yet.

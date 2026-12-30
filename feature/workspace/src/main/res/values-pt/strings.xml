@@ -43,6 +43,11 @@
         <item quantity="many">Lixeira esvaziada: %1$d itens excluídos.</item>
         <item quantity="other">Lixeira esvaziada: %1$d itens excluídos.</item>
     </plurals>
+    <plurals name="workspace_trash_left">
+        <item quantity="one">Excluídos: %2$d. Não foi possível excluir %1$d item, que continua na lixeira.</item>
+        <item quantity="many">Excluídos: %2$d. Não foi possível excluir %1$d itens, que continuam na lixeira.</item>
+        <item quantity="other">Excluídos: %2$d. Não foi possível excluir %1$d itens, que continuam na lixeira.</item>
+    </plurals>
     <string name="workspace_trash_purge_title">Excluir permanentemente?</string>
     <string name="workspace_trash_purge_message">%1$s não poderá ser restaurado depois disso.</string>
     <string name="workspace_trash_reason_overwritten">Versão anterior</string>

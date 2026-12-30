@@ -5,24 +5,20 @@ import dev.locus.core.model.ConnectedFolders
 
 /**
  * Which page of the Workspace is showing, for its page motion and predictive back
- * (docs/design/design-system.md, "Page motion"): a [folder], the [trash] (seen from that folder), [linux] or an open
- * [file]. A file opened from elsewhere is its file's page while it loads, so loading it doesn't move.
+ * (docs/design/design-system.md, "Page motion"): a [folder], the [trash] (seen from that folder) or an open [file]. A file opened from elsewhere is its file's page while it loads, so loading it doesn't move.
  */
-data class WorkspacePage(val folder: String, val trash: Boolean = false, val file: String? = null, val linux: Boolean = false) {
-    /** How deep the page is: the folder's segments, one more for the trash, Linux or a file. Back goes shallower. */
+data class WorkspacePage(val folder: String, val trash: Boolean = false, val file: String? = null) {
+    /** How deep the page is: the folder's segments, one more for the trash or a file. Back goes shallower. */
     val depth: Int
-        get() = (if (folder == ".") 0 else folder.count { it == '/' } + 1) + (if (trash || linux || file != null) 1 else 0)
+        get() = (if (folder == ".") 0 else folder.count { it == '/' } + 1) + (if (trash || file != null) 1 else 0)
 
     /** One of the app's own pages, with its name large; a folder and a file are the user's. */
-    val own: Boolean get() = file == null && (trash || linux || folder == ".")
-
-    /** Where the Linux row or page is on screen, and with it Linux's questions. */
-    val showsLinux: Boolean get() = linux || this == WorkspacePage(".")
+    val own: Boolean get() = file == null && (trash || folder == ".")
 
     companion object {
         fun of(state: WorkspaceUiState): WorkspacePage {
             val file = state.openFile?.path ?: state.opening
-            return WorkspacePage(state.folder, trash = file == null && state.showTrash, file = file, linux = file == null && !state.showTrash && state.showLinux)
+            return WorkspacePage(state.folder, trash = file == null && state.showTrash, file = file)
         }
     }
 }
@@ -39,7 +35,6 @@ internal fun parentOf(state: WorkspaceUiState): String =
 internal fun pageUnder(state: WorkspaceUiState, listings: FolderListings): WorkspaceUiState? = when {
     state.openFile != null -> state.copy(openFile = null)
     state.showTrash -> state.copy(showTrash = false)
-    state.showLinux -> state.copy(showLinux = false)
     state.folder != "." -> {
         val parent = parentOf(state)
         val cached = listings[parent]

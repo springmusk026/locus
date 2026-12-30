@@ -110,6 +110,31 @@ class WorkspaceViewModelTest {
     }
 
     @Test
+    fun `emptying the trash says what couldn't be deleted, and keeps showing it`() = runTest {
+        val g = TestGraph(backgroundScope, dispatcher = StandardTestDispatcher(testScheduler))
+        var stuck: java.io.File? = null
+        try {
+            listOf("a.txt", "b.txt").forEach { g.workspace.resolve(it).apply { parentFile?.mkdirs() }.writeText(it) }
+            val vm = host.add(WorkspaceViewModel(g.workspaceRepository, g.workspace, g.io))
+            for (name in listOf("a.txt", "b.txt")) {
+                vm.delete(name)
+                vm.uiState.first { it.undoTrashId != null }
+                vm.messageShown()
+            }
+            val kept = g.workspaceRepository.trash().first { it.originalPath == "b.txt" }
+            stuck = java.io.File(g.workspace.trashFolder, kept.id).also { assertTrue(it.setWritable(false)) }
+
+            vm.emptyTrash()
+            val after = vm.uiState.first { it.message != null }
+            assertEquals(UiText.Plural(R.plurals.workspace_trash_left, 1, 1, 1), after.message)
+            assertEquals(listOf(kept.id), vm.uiState.first { it.trash.size == 1 }.trash.map { it.id })
+        } finally {
+            stuck?.setWritable(true)
+            host.clear()
+        }
+    }
+
+    @Test
     fun `a delete can be undone from its message`() = runTest {
         try {
             // The repository's file work runs on the test dispatcher, so waiting on uiState is enough.

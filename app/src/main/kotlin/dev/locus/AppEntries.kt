@@ -8,6 +8,7 @@ import dev.locus.core.data.lock.AppLock
 import dev.locus.core.ui.ChatLockGate
 import dev.locus.core.ui.providerName
 import dev.locus.feature.activity.ActivityRoute as ActivityScreen
+import dev.locus.feature.activity.TimeRange
 import dev.locus.feature.analytics.AnalyticsRoute as AnalyticsScreen
 import dev.locus.feature.browser.BrowserRoute as BrowserScreen
 import dev.locus.feature.chat.ChatGateNavigation
@@ -26,6 +27,7 @@ import dev.locus.feature.settings.ondevice.OnDeviceModelsScreen
 import dev.locus.feature.settings.ondevice.OnDeviceSearchScreen
 import dev.locus.feature.tasks.TasksRoute as TasksScreen
 import dev.locus.feature.workspace.WorkspaceRoute as WorkspaceScreen
+import dev.locus.feature.workspace.linux.LinuxRoute as LinuxScreen
 import dev.locus.feature.workspace.linux.health.LinuxHealthRoute as LinuxHealthScreen
 import dev.locus.feature.workspace.linux.health.LinuxPackagesRoute as LinuxPackagesScreen
 import dev.locus.feature.workspace.terminal.TerminalRoute as TerminalScreen
@@ -99,8 +101,7 @@ internal fun EntryProviderScope<NavKey>.projectEntries(backStack: MutableList<Na
         dev.locus.feature.chat.ProjectRulesRoute(
             projectId = key.projectId,
             onBack = pop,
-            // Linux is installed from Workspace → Linux (LINUX_INSTALL_PATH).
-            onOpenLinux = { backStack.add(WorkspaceRoute()) },
+            onOpenLinux = { ScreenMoves.toLinux(backStack) },
         )
     }
 }
@@ -151,6 +152,7 @@ internal fun EntryProviderScope<NavKey>.chatEntries(
             onOpenConversation = { AppNavigation.openChat(backStack, it) },
             providerName = { r, name -> r.providerName(name) },
             onOpenLimits = { backStack.add(UsageLimitsRoute()) },
+            onOpenFailures = { days -> backStack.add(ScreenMoves.failures(days)) },
         )
     }
     entry<UsageLimitsRoute> { key ->
@@ -207,7 +209,7 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(backStack: MutableList<N
 }
 
 /**
- * The Workspace, Linux health and packages, and the terminal. [newChat] creates a chat and calls back
+ * The Workspace, Linux with its health and packages, and the terminal. [newChat] creates a chat and calls back
  * with its id (ShareViewModel.newChat).
  */
 internal fun EntryProviderScope<NavKey>.workspaceEntries(
@@ -220,29 +222,32 @@ internal fun EntryProviderScope<NavKey>.workspaceEntries(
             onBack = pop,
             onOpenTerminal = { backStack.add(TerminalRoute) },
             onOpenBrowser = { backStack.add(BrowserRoute(standalone = true)) },
-            onOpenHealth = { backStack.add(LinuxHealthRoute) },
+            onOpenLinux = { backStack.add(LinuxRoute) },
             openPath = key.openPath,
             openLine = key.openLine,
             openTrash = key.openTrash,
         )
     }
-    val backToLinuxCard: () -> Unit = { ScreenMoves.backToLinuxCard(backStack) }
+    val toLinux: () -> Unit = { ScreenMoves.toLinux(backStack) }
+    entry<LinuxRoute> {
+        LinuxScreen(onBack = pop, onOpenTerminal = { backStack.add(TerminalRoute) }, onOpenHealth = { backStack.add(LinuxHealthRoute) })
+    }
     entry<LinuxHealthRoute> {
         LinuxHealthScreen(
             onBack = pop,
             onOpenTerminal = { backStack.add(TerminalRoute) },
-            onSetUpLinux = backToLinuxCard,
+            onSetUpLinux = toLinux,
             onOpenPackages = { backStack.add(LinuxPackagesRoute) },
         )
     }
     entry<LinuxPackagesRoute> {
-        LinuxPackagesScreen(onBack = pop, onOpenTerminal = { backStack.add(TerminalRoute) }, onSetUpLinux = backToLinuxCard)
+        LinuxPackagesScreen(onBack = pop, onOpenTerminal = { backStack.add(TerminalRoute) }, onSetUpLinux = toLinux)
     }
     entry<TerminalCommandRoute> { key ->
         TerminalScreen(
             onBack = pop,
             onAsk = { draft -> newChat { id -> backStack.add(ChatRoute(id, draft)) } },
-            onInstallLinux = { ScreenMoves.terminalToLinuxCard(backStack, pop) },
+            onInstallLinux = { ScreenMoves.toLinux(backStack) },
             command = key.command,
         )
     }
@@ -251,7 +256,7 @@ internal fun EntryProviderScope<NavKey>.workspaceEntries(
             onBack = pop,
             // A new chat with the selection in its composer; the user decides whether to send it.
             onAsk = { draft -> newChat { id -> backStack.add(ChatRoute(id, draft)) } },
-            onInstallLinux = { ScreenMoves.terminalToLinuxCard(backStack, pop) },
+            onInstallLinux = { ScreenMoves.toLinux(backStack) },
         )
     }
 }
@@ -263,8 +268,7 @@ private fun chatNavigation(backStack: MutableList<NavKey>, close: () -> Unit, ha
     onOpenBrowser = { backStack.add(BrowserRoute()) },
     onOpenTerminal = { backStack.add(TerminalRoute) },
     onOpenTerminalCommand = { backStack.add(TerminalCommandRoute(it)) },
-    // Linux is installed from Workspace → Linux (LINUX_INSTALL_PATH).
-    onOpenLinux = { backStack.add(WorkspaceRoute()) },
+    onOpenLinux = { ScreenMoves.toLinux(backStack) },
     onOpenChat = { id, draft -> AppNavigation.openChat(backStack, ChatRoute(id, draft), handDraft) },
     onOpenMovedDraft = { AppNavigation.returnToChat(backStack, it) },
     onOpenProject = { backStack.add(ProjectRoute(it)) },
@@ -298,8 +302,7 @@ internal fun EntryProviderScope<NavKey>.agentEntries(
             // An agent chat opens like any chat: through the gate and the lock (docs/design/unified-agent-chats.md).
             onOpenChat = { AppNavigation.openChat(backStack, it) },
             onOpenTerminal = { backStack.add(TerminalCommandRoute(it)) },
-            // Linux is installed from Workspace → Linux (LINUX_INSTALL_PATH).
-            onOpenLinux = { backStack.add(WorkspaceRoute()) },
+            onOpenLinux = { ScreenMoves.toLinux(backStack) },
         )
     }
     // The old route of an agent chat, kept for saved back stacks: the same gate and lock as ChatRoute.
@@ -326,7 +329,7 @@ private fun ChatOnScreen(chatId: String) {
     }
 }
 
-/** Activity: everything, one chat's, or one task's from its receipt. */
+/** Activity: everything, one chat's, one task's from its receipt, or what failed from Insights. */
 internal fun EntryProviderScope<NavKey>.activityEntry(backStack: MutableList<NavKey>, pop: () -> Unit, appLock: AppLock) {
     entry<ActivityRoute> { key ->
         val task = key.taskSince?.let { since ->
@@ -345,7 +348,11 @@ internal fun EntryProviderScope<NavKey>.activityEntry(backStack: MutableList<Nav
                 ActivityScreen(onBack = pop, onOpenConversation = { AppNavigation.openChat(backStack, it) }, conversationId = chat, task = task)
             }
         } else {
-            ActivityScreen(onBack = pop, onOpenConversation = { AppNavigation.openChat(backStack, it) }, conversationId = null, task = task)
+            val failedIn = if (key.lastWeek) TimeRange.Week else TimeRange.All
+            ActivityScreen(
+                onBack = pop, onOpenConversation = { AppNavigation.openChat(backStack, it) }, conversationId = null, task = task,
+                failedIn = failedIn.takeIf { key.failed },
+            )
         }
     }
 }
