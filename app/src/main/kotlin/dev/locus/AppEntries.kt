@@ -143,7 +143,7 @@ internal fun EntryProviderScope<NavKey>.chatEntries(
     entry<LibraryRoute> { key ->
         LibraryScreen(
             onBack = pop, initialTab = key.tab, initialTemplate = key.template, onOpenChat = { AppNavigation.openChat(backStack, it) },
-            suggestMemories = key.suggestMemories, openMemory = key.memory,
+            suggestMemories = key.suggestMemories, openMemory = key.memory, onOpenLinux = { ScreenMoves.toLinux(backStack) },
         )
     }
     entry<TasksRoute> { TasksScreen(onBack = pop, onOpenChat = { AppNavigation.openChat(backStack, it) }) }

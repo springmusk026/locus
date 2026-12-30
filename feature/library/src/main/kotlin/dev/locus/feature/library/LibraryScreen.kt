@@ -56,6 +56,8 @@ fun LibraryRoute(
      * for About you (the top of the tab), or a note's key, whose editor opens.
      */
     openMemory: String? = null,
+    /** Opens the page that installs Linux (a local MCP server runs in it). */
+    onOpenLinux: () -> Unit = {},
     viewModel: LibraryViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -96,7 +98,7 @@ fun LibraryRoute(
                             LibraryKind.MEMORY -> MemoryTab(s.library, viewModel, onOpenChat = onOpenChat, suggestNow = suggestMemories)
                             LibraryKind.SKILLS -> SkillsTab(s.library, viewModel, Modifier, onOpenChat = onOpenChat)
                             LibraryKind.PROMPTS -> PromptsTab()
-                            LibraryKind.CONNECTORS -> ConnectorsTab(s.library, viewModel, Modifier, addingMcp, onAddingMcp = { addingMcp = it })
+                            LibraryKind.CONNECTORS -> ConnectorsTab(s.library, viewModel, Modifier, addingMcp, onAddingMcp = { addingMcp = it }, onOpenLinux = onOpenLinux)
                             LibraryKind.HELPERS -> AgentsTab(s.library, viewModel, Modifier)
                         }
                     }
@@ -145,6 +147,7 @@ private fun ConnectorsTab(
     modifier: Modifier,
     addingMcp: String?,
     onAddingMcp: (String?) -> Unit,
+    onOpenLinux: () -> Unit,
 ) {
     val ui = ConnectorsTabState(
         // The connector and the vault secret name being set: by id, so the sheet comes back after a rotation with
@@ -164,7 +167,7 @@ private fun ConnectorsTab(
     val signIn by viewModel.signInStatus.collectAsStateWithLifecycle()
     val toolChanges by viewModel.pendingTools.collectAsStateWithLifecycle()
     val partLists by viewModel.partToolLists.collectAsStateWithLifecycle()
-    val actions = viewModel.connectorActions()
+    val actions = viewModel.connectorActions(onOpenLinux)
     // Look for tool changes on the remote servers already in use (their sign-in or key in place). Local
     // servers aren't started just for this; theirs show once a chat lists them.
     androidx.compose.runtime.LaunchedEffect(library.connectors) {

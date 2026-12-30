@@ -135,4 +135,5 @@
 
     <!-- Where Linux is installed (LINUX_INSTALL_PATH, the English the agent quotes), in the app's own labels -->
     <string name="linux_install_path">Início → Espaço de trabalho → Linux</string>
+    <string name="linux_open">Abrir o Linux</string>
 </resources>

@@ -128,7 +128,7 @@ class FormSecretsStateTest {
     fun `a local MCP server's typed value survives a rotation`() {
         val (before, after) = recreateAfter(listOf(Step.Tap("Add variable"), Step.Type("API_KEY", 2), Step.Type(secret, 3))) {
             val form = rememberLocalMcpForm()
-            androidx.compose.foundation.layout.Column { LocalMcpFields(form, linuxInstalled = true, onExample = {}) }
+            androidx.compose.foundation.layout.Column { LocalMcpFields(form, linuxInstalled = true, onOpenLinux = {}, onExample = {}) }
         }
         val dots = "•".repeat(secret.length)
         assertTrue(before.shows(dots), before.texts.toString())

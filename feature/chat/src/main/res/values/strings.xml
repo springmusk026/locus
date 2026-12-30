@@ -683,7 +683,6 @@
     <string name="chat_home_setup_identity_action">Set up identity</string>
     <string name="chat_home_setup_linux_title">Install Linux</string>
     <string name="chat_home_setup_linux_body">A small Linux system on this phone lets the agent run commands, Python and git.</string>
-    <string name="chat_home_setup_linux_action">Open Linux</string>
     <string name="chat_home_import_title">Bring your ChatGPT or Claude chats</string>
     <string name="chat_home_import_body">Import their data export to keep your old chats here: read-only, searchable, and a new chat can pick up from one. The file is read on this phone.</string>
     <string name="chat_home_import_action">Import chats</string>
@@ -1871,7 +1870,6 @@
     <string name="chat_rules_restored_banner">Rules that run a command are suspended after a restore. Open each one, read it, and resume it if it\'s yours.</string>
     <string name="chat_rules_no_linux">Linux isn\'t installed, so rules that run commands are inactive. Block rules still apply.</string>
     <string name="chat_rules_no_linux_short">Linux isn\'t installed: this rule won\'t run until it is.</string>
-    <string name="chat_rules_open_linux">Open Linux</string>
     <string name="chat_rules_empty_title">No rules yet</string>
     <string name="chat_rules_empty_body">Run a check after the agent edits files or before it finishes, or block commands it must never run. Commands run only in this project\'s Linux, never over the network.</string>
     <string name="chat_rules_trigger_after_edit">After an edit</string>

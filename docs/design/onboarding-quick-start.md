@@ -32,7 +32,7 @@ Setup has nine steps. Only the model is needed to chat; identity, Linux, SSH mac
 | Item | Card | Opens |
 |---|---|---|
 | Identity | Name your agent | Settings → Agent identity (`PersonaRoute`) |
-| Linux | Install Linux | The Linux page (`ScreenMoves.toLinux`), which installs it; so does "Set up Linux" in Home's agent picker |
+| Linux | Install Linux | The Linux page (`ScreenMoves.toLinux`), which installs it; so do "Set up Linux" in Home's agent picker and "Open Linux" where Library adds a local MCP server (back returns to the form; a key typed there is asked for again) |
 | SSH | Add a machine | Settings → SSH machines |
 | Connectors | Connect your services | Settings → Integrations |
 

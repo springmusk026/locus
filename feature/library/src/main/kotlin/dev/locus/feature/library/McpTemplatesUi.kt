@@ -142,6 +142,7 @@ internal fun McpTemplateSheet(
     savedKeyFrom: Integration? = null,
     /** How the add is going: the sheet stays open until it's [ServiceSetup.added]. */
     setup: ServiceSetup = ServiceSetup(),
+    onOpenLinux: () -> Unit = {},
 ) {
     val close by rememberUpdatedState(onDismiss)
     LaunchedEffect(setup.added) { if (setup.added) close() }
@@ -178,7 +179,7 @@ internal fun McpTemplateSheet(
         template.noteText(res)?.let { SupportingText(it) }
         val local = template.local
         if (local != null) {
-            LocalTemplateFields(local, form, linuxInstalled)
+            LocalTemplateFields(local, form, linuxInstalled, onOpenLinux)
         } else {
             OutlinedTextField(form.url, { form.url = it.trim() }, label = { Text(stringResource(R.string.library_connectors_custom_url)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
             if (template.signIn) {
@@ -240,14 +241,8 @@ internal fun savedKeyNote(resources: Resources, integration: Integration, templa
     resources.getString(R.string.library_mcp_saved_key_note, integration.displayName(resources), template.host, template.key?.sentAsText(resources).toString())
 
 @Composable
-private fun ColumnScope.LocalTemplateFields(local: McpTemplate.Local, form: TemplateForm, linuxInstalled: Boolean) {
-    if (!linuxInstalled) {
-        Notice(
-            stringResource(R.string.library_localmcp_linux_missing_body, stringResource(dev.locus.core.linux.R.string.linux_install_path)),
-            Tone.Neutral,
-            title = stringResource(R.string.library_localmcp_linux_missing_title),
-        )
-    }
+private fun ColumnScope.LocalTemplateFields(local: McpTemplate.Local, form: TemplateForm, linuxInstalled: Boolean, onOpenLinux: () -> Unit) {
+    if (!linuxInstalled) LinuxMissing(onOpenLinux)
     Text(stringResource(R.string.library_mcp_local_runs_inside), style = LocusType.supporting)
     Text(local.command, style = LocusType.code)
     val res = LocalResources.current

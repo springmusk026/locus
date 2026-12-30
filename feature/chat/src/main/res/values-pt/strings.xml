@@ -711,7 +711,6 @@
     <string name="chat_home_setup_identity_action">Configurar identidade</string>
     <string name="chat_home_setup_linux_title">Instale o Linux</string>
     <string name="chat_home_setup_linux_body">Um pequeno sistema Linux neste telefone permite que o agente execute comandos, Python e git.</string>
-    <string name="chat_home_setup_linux_action">Abrir o Linux</string>
     <string name="chat_home_import_title">Traga seus chats do ChatGPT ou do Claude</string>
     <string name="chat_home_import_body">Importe a exportação de dados deles para manter aqui suas conversas antigas: somente leitura, pesquisáveis, e um novo chat pode continuar a partir de uma. O arquivo é lido neste celular.</string>
     <string name="chat_home_import_action">Importar chats</string>
@@ -1935,7 +1934,6 @@
     <string name="chat_rules_restored_banner">Regras que executam um comando ficam suspensas depois de uma restauração. Abra cada uma, leia e retome se for sua.</string>
     <string name="chat_rules_no_linux">O Linux não está instalado, então as regras que executam comandos estão inativas. As regras de bloqueio continuam valendo.</string>
     <string name="chat_rules_no_linux_short">O Linux não está instalado: esta regra só será executada depois disso.</string>
-    <string name="chat_rules_open_linux">Abrir o Linux</string>
     <string name="chat_rules_empty_title">Nenhuma regra ainda</string>
     <string name="chat_rules_empty_body">Execute uma verificação depois que o agente editar arquivos ou antes de terminar, ou bloqueie comandos que ele nunca deve executar. Os comandos rodam só no Linux deste projeto, nunca pela rede.</string>
     <string name="chat_rules_trigger_after_edit">Após uma edição</string>

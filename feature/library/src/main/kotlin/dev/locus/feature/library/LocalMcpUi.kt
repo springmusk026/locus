@@ -142,15 +142,17 @@ internal fun rememberLocalMcpForm(): LocalMcpForm {
     return rememberSaveable(saver = LocalMcpForm.saver(values)) { LocalMcpForm() }
 }
 
+/** A local server can be added before Linux is there, but not started: says so, with the page that installs it. */
 @Composable
-internal fun ColumnScope.LocalMcpFields(form: LocalMcpForm, linuxInstalled: Boolean, onExample: (LocalMcpExample) -> Unit) {
-    if (!linuxInstalled) {
-        Notice(
-            stringResource(R.string.library_localmcp_linux_missing_body, stringResource(dev.locus.core.linux.R.string.linux_install_path)),
-            Tone.Neutral,
-            title = stringResource(R.string.library_localmcp_linux_missing_title),
-        )
-    }
+internal fun LinuxMissing(onOpenLinux: () -> Unit) = Notice(
+    stringResource(R.string.library_localmcp_linux_missing_body, stringResource(dev.locus.core.linux.R.string.linux_install_path)),
+    Tone.Neutral,
+    title = stringResource(R.string.library_localmcp_linux_missing_title),
+) { MainButton(stringResource(dev.locus.core.linux.R.string.linux_open), onOpenLinux, Modifier.fillMaxWidth().padding(top = Spacing.sm)) }
+
+@Composable
+internal fun ColumnScope.LocalMcpFields(form: LocalMcpForm, linuxInstalled: Boolean, onOpenLinux: () -> Unit, onExample: (LocalMcpExample) -> Unit) {
+    if (!linuxInstalled) LinuxMissing(onOpenLinux)
     OutlinedTextField(
         form.command, { form.command = it.replace("\n", " ") },
         label = { Text(stringResource(R.string.library_localmcp_command_label)) },

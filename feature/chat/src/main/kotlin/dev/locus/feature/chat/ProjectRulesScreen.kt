@@ -121,7 +121,7 @@ private fun RulesList(state: ProjectRulesState, onBack: () -> Unit, onOpenLinux:
                     stringResource(R.string.chat_rules_no_linux),
                     Tone.Info,
                     Modifier.padding(bottom = Spacing.sm),
-                    actions = { TextButton(onClick = onOpenLinux) { Text(stringResource(R.string.chat_rules_open_linux)) } },
+                    actions = { TextButton(onClick = onOpenLinux) { Text(stringResource(dev.locus.core.linux.R.string.linux_open)) } },
                 )
             }
         }

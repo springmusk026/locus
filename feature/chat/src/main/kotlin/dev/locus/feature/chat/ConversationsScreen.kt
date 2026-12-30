@@ -1166,7 +1166,7 @@ private fun AskBar(
 private fun HomeSetupCard(item: SetupItem, left: Int, actions: HomeActions, modifier: Modifier = Modifier) {
     val (copy, icon) = when (item) {
         SetupItem.Identity -> Triple(stringResource(R.string.chat_home_setup_identity_title), stringResource(R.string.chat_home_setup_identity_body), stringResource(R.string.chat_home_setup_identity_action)) to LocusIcons.Note
-        SetupItem.Linux -> Triple(stringResource(R.string.chat_home_setup_linux_title), stringResource(R.string.chat_home_setup_linux_body), stringResource(R.string.chat_home_setup_linux_action)) to LocusIcons.Terminal
+        SetupItem.Linux -> Triple(stringResource(R.string.chat_home_setup_linux_title), stringResource(R.string.chat_home_setup_linux_body), stringResource(dev.locus.core.linux.R.string.linux_open)) to LocusIcons.Terminal
         SetupItem.Ssh -> Triple(stringResource(R.string.chat_home_setup_ssh_title), stringResource(R.string.chat_home_setup_ssh_body), stringResource(R.string.chat_home_setup_ssh_action)) to LocusIcons.Server
         SetupItem.Connectors -> Triple(stringResource(R.string.chat_home_setup_connectors_title), stringResource(R.string.chat_home_setup_connectors_body), stringResource(R.string.chat_home_setup_connectors_action)) to LocusIcons.Plug
     }
