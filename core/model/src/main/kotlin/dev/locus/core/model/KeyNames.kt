@@ -1,7 +1,7 @@
-package dev.locus.core.data.backup
+package dev.locus.core.model
 
 /** What a name (a flag's, a variable's, a header's, a JSON member's or a query parameter's) says about its value. */
-internal enum class NameKind {
+enum class NameKind {
     /** A credential's name (`--api-key`, `DB_PASSWORD`, `Authorization`, `--pin`): its value goes, a plain number too. */
     KEY,
 
@@ -13,12 +13,24 @@ internal enum class NameKind {
 }
 
 /**
- * The name rules of a backup without keys (#827, #833), after `SecretScrubber`'s: a name is a credential's when it
+ * The name rules of a backup without keys (#827, #833) and of an approval card, after `SecretScrubber`'s: a name is a credential's when it
  * ends in a credential's word (`token`, `secret`, `password`, `api_key`…), so `--max-tokens`, `--tokenizer` and
  * `--token-limit` aren't, and a name ending in `-file`, `-path`, `-env`, `-name`, `-url`, `-id` and the like names
  * where a key is, not the key (`--api-key-file /run/k`). Words are split at `-`, `_`, `.` and camel case.
  */
-internal object KeyNames {
+object KeyNames {
+    /** The members that name a pair's `value`: `{"name": "X-API-Key", "value": "…"}`. */
+    val PAIR_NAMES = listOf("name", "key", "header")
+
+    /** Whether a value called [name] is to be treated as a secret on screen; `key` and `code` are mostly ordinary words there (a program is a `code`). */
+    fun holdsSecret(name: String): Boolean = when (of(name)) {
+        NameKind.KEY -> true
+        NameKind.AMBIGUOUS -> words(name).last() in SIGN_INS
+        NameKind.PLAIN -> false
+    }
+
+    private val SIGN_INS = setOf("auth", "session")
+
     /** The last word of a credential's name. */
     private val CREDENTIAL_WORDS = setOf(
         "token", "secret", "password", "passwd", "passphrase", "pwd", "pass", "apikey", "authorization", "cookie", "cookies",
@@ -116,41 +128,4 @@ internal object KeyNames {
         "max_tokens", "max_new_tokens", "max_output_tokens", "tokenizer", "token_limit", "token_count", "num_tokens",
         "max_token", "tokens_limit", "pass_environment", "pass_through",
     )
-}
-
-/** What a value under a credential's name may keep (#827, #833). */
-internal object KeyValues {
-    /** The word before a credential that says what kind it is: `Bearer …`, `Token …`, `Basic …`. */
-    val SCHEMES = setOf("bearer", "basic", "token", "bot", "digest", "negotiate", "ntlm", "hoba", "mutual")
-
-    /** What an `auth`, `session`, `code` or `key` is set to when it holds no key. */
-    private val MODES = setOf(
-        "none", "stdio", "oauth", "oauth2", "basic", "bearer", "digest", "token", "apikey", "api-key", "header", "query", "env",
-        "true", "false", "yes", "no", "on", "off", "enabled", "disabled", "enable", "disable", "auto", "default", "required",
-        "optional", "http", "https", "sse", "streamable-http", "local", "remote", "keychain", "keyring", "interactive", "browser",
-        "device", "manual", "null", "new", "persistent", "ephemeral", "memory", "file",
-    )
-
-    /**
-     * `$NAME` (capitals, digits, `_`) or `${NAME}`: a variable set elsewhere, which holds no key here. `$up3rS3cret` is a
-     * value: arguments are passed in single quotes, where nothing expands.
-     */
-    private val PLACEHOLDER = Regex("""\$(?:[A-Z_][A-Z0-9_]{0,100}+|\{[A-Za-z_][A-Za-z0-9_]{0,100}+\})""")
-
-    /** `${NAME:-default}` (or `-`, `=`, `:=`, `+`, `?`): the default can be the key itself. */
-    private val WITH_DEFAULT = Regex("""\$\{([A-Za-z_][A-Za-z0-9_]{0,100}+)(:?[-=+?])([^}]{0,4000}+)\}""")
-
-    fun isMode(value: String): Boolean = value.lowercase() in MODES
-
-    fun isPlaceholder(value: String): Boolean = PLACEHOLDER.matches(value)
-
-    /** [value] with a `${NAME:-default}`'s default replaced, or null when it isn't one. A default that is a variable stays. */
-    fun withoutDefault(value: String): String? {
-        val m = WITH_DEFAULT.matchEntire(value) ?: return null
-        val (name, operator, default) = m.destructured
-        return if (default.isEmpty() || isPlaceholder(default)) value else "\${$name$operator${ConnectorAddresses.REMOVED}}"
-    }
-
-    /** The name of a `${NAME:-default}`, so a standalone one is judged by it; null when [value] isn't one. */
-    fun defaultsName(value: String): String? = WITH_DEFAULT.matchEntire(value)?.groupValues?.get(1)
 }

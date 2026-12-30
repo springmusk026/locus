@@ -2,6 +2,7 @@ package dev.locus.core.ui
 
 import dev.locus.core.agent.ApprovalAnswer
 import dev.locus.core.agent.ApprovalRequest
+import dev.locus.core.agent.approvalCommand
 import dev.locus.core.agent.ApprovalScope
 import dev.locus.core.agent.RememberOffer
 import dev.locus.core.model.ToolRisk
@@ -84,7 +85,7 @@ class ApprovalChoicesTest {
         // Isolated in a right-to-left language, as the line has it.
         assertEquals("تشغيل:", summaryWithoutCommand("تشغيل: \u2068npm test\u2069", "\u2068npm test\u2069"))
         // Why it asks stays, on its own line.
-        assertEquals("Run:\nTainted run: it has read outside content.", summaryWithoutCommand("Run: curl x.dev\nTainted run: it has read outside content.", "curl x.dev"))
+        assertEquals("Run:\nThis task has read outside content.", summaryWithoutCommand("Run: curl x.dev\nThis task has read outside content.", "curl x.dev"))
         // A command of several lines.
         assertEquals("Run:\nWhy", summaryWithoutCommand("Run: echo a\necho b\nWhy", "echo a\necho b"))
         // The first place it ends the line counts, not an earlier part of a word.

@@ -101,6 +101,12 @@ class SheetScrollTest {
         seen += sheetTop()
     }
 
+    /** Lets go in the middle of a swipe. The steps of [drag] are too far apart in time to count as one: to Compose the finger rests. */
+    private fun letGoMoving() = compose.onNodeWithText("Models").performTouchInput {
+        repeat(4) { moveBy(Offset(0f, 10f + it)) }
+        up()
+    }
+
     /** Where the sheet is on each of the next [frames] frames, with no finger on it. */
     private fun settle(frames: Int = 60): List<Float> = (0 until frames).map { compose.mainClock.advanceTimeByFrame(); sheetTop() }
 
@@ -125,7 +131,7 @@ class SheetScrollTest {
         val pulled = sheetTop()
         assertTrue(pulled > top, "past the content's top the drag moves the sheet: $seen")
         val back = ArrayList<Float>()
-        // And back up, in the same gesture, to near where it was open (inside Material's 56dp threshold).
+        // And back up, in the same gesture, to near where it was open.
         while (sheetTop() > top + 20f && back.size < MAX_STEPS) drag(1, -10f, back)
         assertTrue(back.zipWithNext { a, b -> b <= a }.all { it }, "the sheet follows the finger back up without bouncing: $back")
         drag(10, 0f, back) // the finger rests a moment, so the release has no speed
@@ -160,7 +166,7 @@ class SheetScrollTest {
         compose.onNodeWithText("Models").performTouchInput { down(center) }
         drag(20, 15f, seen)
         assertTrue(seen.last() > top && seen.zipWithNext { x, y -> y >= x }.all { it }, "the sheet follows the finger down: $seen")
-        compose.onNodeWithText("Models").performTouchInput { up() }
+        letGoMoving()
         assertSettles(settle(), "closing")
         assertEquals(1, dismissed)
     }
@@ -172,7 +178,7 @@ class SheetScrollTest {
         compose.onNodeWithText("Row 1").performTouchInput { down(center) }
         drag(30, 15f, seen) // the content is at its top already: the sheet follows the finger down
         assertTrue(seen.last() > top + 200f, "a drag down from the content's top moves the sheet: $seen")
-        compose.onNodeWithText("Models").performTouchInput { up() }
+        letGoMoving()
         assertSettles(settle(), "closing from the content")
         assertEquals(1, dismissed)
     }

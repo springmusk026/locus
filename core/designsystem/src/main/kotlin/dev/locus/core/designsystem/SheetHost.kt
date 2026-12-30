@@ -108,7 +108,7 @@ fun <T : Any> SheetPages(value: T?, page: (T) -> Any = ::sheetPageOf, content: @
             ) { current ->
                 val place = remember(sheet) { SheetPage(sheet) }
                 val here = transition.targetState == EnterExitState.Visible
-                SideEffect { if (here) closing.page = place }
+                SideEffect { if (here) closing.place = place }
                 Box(if (here) Modifier else Modifier.inert()) {
                     CompositionLocalProvider(LocalSheetPage provides place) { content(current) }
                 }
@@ -205,20 +205,23 @@ internal fun Modifier.inert(): Modifier = pointerInput(Unit) {
 
 /** The window of [SheetPages] closes the way the [page] in it does. */
 internal class PagesClosing : SheetClosing {
-    var page: SheetPage? = null
+    var place: SheetPage? by mutableStateOf(null)
+
+    override val page: Any get() = place ?: this
 
     override var leaving: Boolean = false
 
-    override val mayClose: Boolean get() = page?.closing?.mayClose ?: true
+    override val mayClose: Boolean get() = place?.closing?.mayClose ?: true
 
     /** The page's own onDismiss, not the window's, which has none. */
     override fun request(onDismiss: () -> Unit) {
-        val here = page ?: return
+        val here = place ?: return
         if (!leaving) here.closing?.request(here.onDismiss)
     }
 
     @OptIn(ExperimentalMaterial3Api::class)
-    override fun mayChangeTo(value: SheetValue): Boolean = if (leaving) value == SheetValue.Hidden else page?.closing?.mayChangeTo(value) ?: true
+    override fun mayChangeTo(value: SheetValue, held: Boolean): Boolean =
+        if (leaving) value == SheetValue.Hidden else place?.closing?.mayChangeTo(value, held) ?: true
 }
 
 /** A page's place in the window of [SheetPages]: taken by the first [LocusSheet] in the page; a second one opens on top. */

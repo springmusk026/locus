@@ -7,6 +7,10 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.RemoteInput
 import androidx.core.net.toUri
+import dev.locus.core.agent.ApprovalRequest
+import dev.locus.core.agent.answerableOutside
+import dev.locus.core.data.acp.asked
+import dev.locus.core.data.acp.saidInWords
 import dev.locus.core.agent.tools.UserQuestion
 import dev.locus.core.data.R
 import dev.locus.core.data.agent.AgentService
@@ -28,8 +32,11 @@ import dev.locus.core.model.AppLockSettings
  */
 internal class AttentionActions(private val context: Context) {
 
-    /** Deny, then Allow for Locus's approval [callId] (its key, [dev.locus.core.agent.ApprovalRequest.key]); Allow needs the phone unlocked, so it is offered only on Android 12+, and not with Lock Locus on. */
-    fun approval(callId: String, lock: AppLockSettings): List<NotificationCompat.Action> {
+    /**
+     * Deny, then Allow for Locus's approval [callId] (its key, [ApprovalRequest.key]); Allow needs the phone unlocked, so it is offered only on
+     * Android 12+, and not with Lock Locus on. [allow]: the notification shows all of it ([mayAllow]); without, Deny alone.
+     */
+    fun approval(callId: String, lock: AppLockSettings, allow: Boolean): List<NotificationCompat.Action> {
         fun action(approve: Boolean, label: String) = NotificationCompat.Action.Builder(
             0,
             label,
@@ -41,7 +48,7 @@ internal class AttentionActions(private val context: Context) {
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             ),
         ).setAuthenticationRequired(AskButton.approval(approve).unlock(lock)).build()
-        return allowDeny(lock) { approve, label -> action(approve, label) }
+        return allowDeny(lock, allow) { approve, label -> action(approve, label) }
     }
 
     /** Stop, then Continue for a task paused at its budget; Continue spends more, so it needs the phone unlocked (and isn't offered with Lock Locus on). */
@@ -80,9 +87,15 @@ internal class AttentionActions(private val context: Context) {
         return actions
     }
 
-    /** Deny, then Allow (once) for a coding agent's permission request; a request without one of them leaves it off. */
+    /** Whether [request] can be allowed from a notification: a plain ask its summary says whole ([answerableOutside]), on the one line a pop-up has. */
+    fun mayAllow(request: ApprovalRequest): Boolean = request.answerableOutside && NotificationLine.holds(context, request.summary)
+
+    /** The same for a coding agent's request: everything it asks is in the words shown ([saidInWords]). */
+    fun mayAllow(ask: Attention.AgentPermission): Boolean = ask.permission.call.let { it.saidInWords && NotificationLine.holds(context, it.asked()) }
+
+    /** Deny, then Allow (once) for a coding agent's permission request; a request without one of them leaves it off, and Allow only where [mayAllow]. */
     fun agentPermission(ask: Attention.AgentPermission, lock: AppLockSettings): List<NotificationCompat.Action> =
-        allowDeny(lock) { approve, label ->
+        allowDeny(lock, mayAllow(ask)) { approve, label ->
             val option = (if (approve) ask.allowOnce else ask.rejectOnce) ?: return@allowDeny null
             val data = NotificationIntents.data(AgentAskIntents.PERMISSION, ask.chatId, ask.permission.id.toString(), option)
             val intent = Intent(context, AgentAskReceiver::class.java).setData(data)
@@ -133,9 +146,9 @@ internal class AttentionActions(private val context: Context) {
     }
 
     /** Deny then Allow, each built by [build] (null: not offered); Allow only where Android can ask for the unlock, and not with Lock Locus on. */
-    private fun allowDeny(lock: AppLockSettings, build: (approve: Boolean, label: String) -> NotificationCompat.Action?): List<NotificationCompat.Action> =
+    private fun allowDeny(lock: AppLockSettings, allow: Boolean, build: (approve: Boolean, label: String) -> NotificationCompat.Action?): List<NotificationCompat.Action> =
         listOf(false to context.getString(R.string.data_notif_action_deny), true to context.getString(R.string.data_notif_action_allow))
-            .filter { (approve, _) -> AskButton.approval(approve).offered(lock, Build.VERSION.SDK_INT) }
+            .filter { (approve, _) -> (allow || !approve) && AskButton.approval(approve).offered(lock, Build.VERSION.SDK_INT) }
             .mapNotNull { (approve, label) -> build(approve, label) }
 
     /**

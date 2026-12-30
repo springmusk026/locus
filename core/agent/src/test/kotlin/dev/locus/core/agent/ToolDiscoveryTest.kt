@@ -265,7 +265,7 @@ class ToolDiscoveryTest {
         // email_send is Allow, but the run is tainted: it asks, with the reason, naming the source by its real name.
         val asked = gate.asked.single()
         assertEquals("email_send", asked.toolName)
-        assertTrue("Tainted run" in asked.summary && "web_read" in asked.summary, asked.summary)
+        assertTrue("has read outside content" in asked.summary && "web_read" in asked.summary, asked.summary)
         assertEquals(0, send.runs)
     }
 

@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="ui_approval_title">Permitir isto?</string>
+    <string name="ui_approval_title_command">Executar este comando?</string>
+    <string name="ui_approval_title_command_on">Executar este comando em %1$s?</string>
+    <string name="ui_approval_title_email">Enviar este e-mail?</string>
     <string name="ui_approval_origin_wants">%1$s quer…</string>
     <string name="ui_approval_details">Detalhes</string>
     <string name="ui_approval_hide_details">Ocultar detalhes</string>
@@ -30,11 +33,8 @@
     <string name="ui_approval_memory_profile">Sobre você (seu perfil)</string>
     <string name="ui_approval_memory_this_project">Memória deste projeto</string>
     <string name="ui_approval_memory_project">Projeto “%1$s”</string>
-    <string name="ui_approval_memory_topic">Tópico</string>
     <string name="ui_approval_memory_change">Alteração</string>
-    <string name="ui_approval_memory_new">Nota nova</string>
     <string name="ui_approval_memory_replace">Substitui a nota salva</string>
-    <string name="ui_approval_memory_forget">Esquece esta nota</string>
     <string name="ui_approval_memory_replaces">Substitui</string>
     <string name="ui_approval_memory_summary">Resumo</string>
     <string name="ui_approval_memory_note">Nota</string>
@@ -61,6 +61,7 @@
         <item quantity="many">Estas linhas contêm %1$s caracteres ocultos (texto que uma pessoa não consegue ver), que não aparecem acima.</item>
         <item quantity="other">Estas linhas contêm %1$s caracteres ocultos (texto que uma pessoa não consegue ver), que não aparecem acima.</item>
     </plurals>
+    <string name="ui_approval_hidden_written">Há caracteres ocultos aqui (texto que uma pessoa não consegue ver). Eles aparecem por extenso, como [U+200B].</string>
     <string name="ui_save_login_title">Salvar este login para %1$s?</string>
     <string name="ui_save_login_title_update">Atualizar o login salvo de %1$s?</string>
     <string name="ui_save_login_subtitle">Assim o Locus poderá entrar em %1$s por você, perguntando antes. A IA nunca vê a senha.</string>

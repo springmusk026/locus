@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -25,6 +26,8 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import dev.locus.core.agent.ApprovalFlag
+import dev.locus.core.agent.ApprovalRequest
 import dev.locus.core.data.acp.AcpElicitAnswer
 import dev.locus.core.data.acp.AcpElicitField
 import dev.locus.core.data.acp.AcpElicitOption
@@ -43,6 +46,7 @@ import dev.locus.core.data.acp.ExternalQuestion
 import dev.locus.core.data.acp.ExternalTranscript
 import dev.locus.core.data.acp.ExternalWhere
 import dev.locus.core.designsystem.LocusTheme
+import dev.locus.core.model.ToolRisk
 import dev.locus.core.model.VoicePause
 import dev.locus.core.model.VoiceSettings
 import dev.locus.feature.chat.voice.VoiceEars
@@ -178,6 +182,21 @@ class AgentVoiceUiTest {
         }
         compose.onNodeWithText("Allow once").performScrollTo().performClick()
         assertEquals<List<Pair<Long, String?>>>(listOf(5L to "once"), answers)
+    }
+
+    @Test
+    fun `when only a tap answers an approval, the circle is no button that could be taken for it`() {
+        val request = ApprovalRequest("c", "k", "browser_click", ToolRisk.WRITE, "Tap “Pay” on shop.example", "{}", flags = setOf(ApprovalFlag.MUST_CONFIRM))
+        val answers = mutableListOf<Boolean>()
+        var taps = 0
+        show {
+            VoiceScreen(VoicePhase.TapApproval(request, "It needs a tap."), 0f, VoiceEngine("On-device recognition", true, ""), request, { taps++ }, { _, allowed -> answers += allowed }, {})
+        }
+        compose.onAllNodesWithContentDescription("Tap to answer").assertCountEquals(0)
+        compose.onNodeWithText("Tap “Pay” on shop.example").performScrollTo()
+        compose.onNodeWithText("Allow").performScrollTo().performClick()
+        assertEquals(listOf(true), answers)
+        assertEquals(0, taps)
     }
 
     private val database = ExternalQuestion(

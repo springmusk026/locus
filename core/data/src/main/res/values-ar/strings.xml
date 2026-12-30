@@ -334,7 +334,15 @@
     <string name="data_notif_question_title">سؤال من %1$s</string>
     <string name="data_notif_question_title_locus">سؤال من Locus</string>
     <string name="data_notif_question_choices">أجب باختياراتك.</string>
-    <string name="data_notif_agent_permission_title">يطلب %1$s الإذن</string>
+    <string name="data_agent_asks">طلب من %1$s</string>
+    <string name="data_agent_wants_run">يريد %1$s تشغيل أمر</string>
+    <string name="data_agent_wants_edit">يريد %1$s تغيير ملف</string>
+    <string name="data_agent_wants_delete">يريد %1$s حذف ملف</string>
+    <string name="data_agent_wants_move">يريد %1$s نقل ملف</string>
+    <string name="data_agent_wants_read">يريد %1$s قراءة ملف</string>
+    <string name="data_agent_wants_search">يريد %1$s البحث في الملفات</string>
+    <string name="data_agent_wants_fetch">يريد %1$s فتح صفحة ويب</string>
+    <string name="data_agent_file_title">هل تريد السماح للوكيل %1$s بتغيير هذا الملف؟</string>
     <string name="data_notif_agent_plan_title">لدى %1$s خطة جاهزة</string>
     <string name="data_notif_agent_link_title">يطلب منك %1$s فتح رابط</string>
     <string name="data_notif_agent_link_text">افتح المحادثة للتحقق من العنوان كاملًا أولًا: %1$s</string>

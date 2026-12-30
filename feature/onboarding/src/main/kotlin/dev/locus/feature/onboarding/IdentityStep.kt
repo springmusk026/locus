@@ -115,7 +115,7 @@ internal fun ColumnScope.IdentityFields(state: OnboardingUiState, viewModel: Onb
     LocusCard {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             Field(a.userName, stringResource(R.string.onboarding_identity_user_name), words = true) { v -> viewModel.editAnswers { it.copy(userName = v) } }
-            Field(a.callMe, stringResource(R.string.onboarding_identity_call_me), words = true, placeholder = a.userName.substringBefore(' ').ifBlank { null }) { v -> viewModel.editAnswers { it.copy(callMe = v) } }
+            Field(a.callMe, stringResource(R.string.onboarding_identity_call_me), words = true, placeholder = a.userName.substringBefore(' ')) { v -> viewModel.editAnswers { it.copy(callMe = v) } }
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 Field(a.timeZone, stringResource(R.string.onboarding_identity_time_zone), Modifier.weight(1f)) { v -> viewModel.editAnswers { it.copy(timeZone = v) } }
                 Field(a.language, stringResource(R.string.onboarding_identity_language), Modifier.weight(1f), words = true) { v -> viewModel.editAnswers { it.copy(language = v) } }

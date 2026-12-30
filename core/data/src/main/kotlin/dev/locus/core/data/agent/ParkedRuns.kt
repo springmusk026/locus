@@ -6,9 +6,11 @@ import dev.locus.core.agent.ApprovalScope
 import dev.locus.core.agent.ParkedApprovals
 import dev.locus.core.agent.ParkedStep
 import dev.locus.core.agent.RememberOffer
+import dev.locus.core.agent.rowsOfArguments
 import dev.locus.core.model.ApprovalScopeKind
 import dev.locus.core.model.Part
 import dev.locus.core.model.ToolRisk
+import dev.locus.core.data.needsyou.Proposal
 import dev.locus.core.data.repository.deleteSaved
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -42,6 +44,11 @@ internal data class ParkedRecord(
     val remember: SavedOffer? = null,
     val rememberNote: String? = null,
     val siteForTask: String? = null,
+    /** [ApprovalRequest.why] and the card's field rows, so a parked card shows the reason and the message as the live one did. */
+    val why: String? = null,
+    val previewJson: String? = null,
+    /** [ApprovalRequest.lineSaysAll]; false in a record from before it was kept. */
+    val lineSaysAll: Boolean = false,
     val done: List<Part.ToolResult> = emptyList(),
     val repaired: List<String> = emptyList(),
     val since: Long,
@@ -53,7 +60,8 @@ internal data class ParkedRecord(
 
     /**
      * The card as it was. Flags Locus no longer knows make it unknown (asked again on resume, never answered with less).
-     * The card's per-language words and its field-by-field preview aren't kept: it shows its English summary.
+     * The card's per-language words and a file's change aren't kept: it shows its English summary and field rows, the change's
+     * arguments among them.
      */
     fun request(): ApprovalRequest {
         val known = flags?.map { name -> ApprovalFlag.entries.firstOrNull { it.name == name } }
@@ -64,6 +72,10 @@ internal data class ParkedRecord(
             rememberNote = rememberNote,
             flags = known?.takeIf { it.none { f -> f == null } }?.filterNotNull()?.toSet(),
             siteForTask = siteForTask,
+            // One without rows is from before they were kept, unless its line says it all.
+            preview = Proposal.previewOf(previewJson) ?: if (lineSaysAll) null else rowsOfArguments(summary.lineSequence().first(), argumentsJson),
+            why = why,
+            lineSaysAll = lineSaysAll,
         )
     }
 
@@ -81,6 +93,9 @@ internal data class ParkedRecord(
                 remember = r.remember?.let { SavedOffer(it.scope.tool, it.scope.kind, it.scope.value, it.scope.label, it.always) },
                 rememberNote = r.rememberNote,
                 siteForTask = r.siteForTask,
+                why = r.why,
+                previewJson = r.preview?.let { Proposal.previewJson(it, r.summary, r.argumentsJson) },
+                lineSaysAll = r.lineSaysAll,
                 done = step.done,
                 repaired = step.repaired.sorted(),
                 since = since,

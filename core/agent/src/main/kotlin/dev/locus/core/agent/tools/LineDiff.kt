@@ -60,9 +60,7 @@ object LineDiff {
     }
 
     /**
-     * The unified diff of [lines] (from [diff]), or null when it would be over [maxChars]. [maxLines] stops it
-     * after that many lines below the header, hunk headers included (the approval card's preview); what was
-     * written so far is returned.
+     * The unified diff of [lines] (from [diff]), or null when it would be over [maxChars].
      */
     fun unified(
         path: String,
@@ -71,7 +69,6 @@ object LineDiff {
         deleted: Boolean = false,
         context: Int = 3,
         maxChars: Int = Int.MAX_VALUE,
-        maxLines: Int = Int.MAX_VALUE,
     ): String? {
         val out = StringBuilder()
         out.append("--- ").append(if (newFile) "/dev/null" else "a/$path").append('\n')
@@ -79,8 +76,11 @@ object LineDiff {
         val changed = lines.indices.filter { lines[it].op != Op.EQUAL }
         if (changed.isEmpty()) return out.toString()
         // Each hunk spans its changes plus [context] lines either side; nearby hunks merge.
-        var written = 0
         var i = 0
+        // Where the last hunk started on each side, and its first line's index: the next one counts on from there.
+        var counted = 0
+        var oldLine = 1
+        var newLine = 1
         while (i < changed.size) {
             val start = (changed[i] - context).coerceAtLeast(0)
             var end = (changed[i] + context).coerceAtMost(lines.size - 1)
@@ -89,21 +89,16 @@ object LineDiff {
                 end = (changed[j] + context).coerceAtMost(lines.size - 1)
                 j++
             }
-            // Line numbers where the hunk starts on each side: count what came before it.
-            var oldLine = 1
-            var newLine = 1
-            for (k in 0 until start) {
+            for (k in counted until start) {
                 if (lines[k].op != Op.INSERT) oldLine++
                 if (lines[k].op != Op.DELETE) newLine++
             }
+            counted = start
             val hunk = lines.subList(start, end + 1)
             val oldCount = hunk.count { it.op != Op.INSERT }
             val newCount = hunk.count { it.op != Op.DELETE }
-            if (written >= maxLines) return out.toString()
             out.append("@@ -").append(range(oldLine, oldCount)).append(" +").append(range(newLine, newCount)).append(" @@\n")
-            written++
             hunk.forEach { line ->
-                if (written >= maxLines) return out.toString()
                 out.append(
                     when (line.op) {
                         Op.EQUAL -> ' '
@@ -111,7 +106,6 @@ object LineDiff {
                         Op.INSERT -> '+'
                     },
                 ).append(line.text).append('\n')
-                written++
                 if (out.length > maxChars) return null
             }
             i = j

@@ -31,7 +31,7 @@ class ApprovalTest : LocusTest() {
     @get:Rule(order = 3)
     val compose = createEmptyComposeRule()
 
-    override val toolPolicies = mapOf("write_file" to ToolPolicy.ASK)
+    override val toolPolicies = mapOf("write_file" to ToolPolicy.ASK, "move_path" to ToolPolicy.ASK)
 
     /** One write_file call that needs approval, then a reply. */
     private fun scriptOneWrite() = FakeModel.script { r ->
@@ -45,7 +45,7 @@ class ApprovalTest : LocusTest() {
         scriptOneWrite()
         launchChat(chat)
         compose.send("Write approved.txt")
-        compose.awaitText("Allow this?")
+        compose.awaitText("Create approved.txt")
         assertFalse("Nothing runs before the answer", workspace.resolve("approved.txt").exists())
         compose.tap("Allow")
         compose.awaitText("Finished.")
@@ -60,7 +60,7 @@ class ApprovalTest : LocusTest() {
         scriptOneWrite()
         launchChat(chat)
         compose.send("Write approved.txt")
-        compose.awaitText("Allow this?")
+        compose.awaitText("Create approved.txt")
         compose.tap("Deny")
         compose.awaitText("Finished.")
         awaitRunEnd(chat)
@@ -74,16 +74,19 @@ class ApprovalTest : LocusTest() {
 
     /**
      * In the background the request is a notification (AgentService's approval notification, or the
-     * Live Update on Android 16+) with Deny and Allow; tapping Allow in the shade runs the call.
+     * Live Update on Android 16+) with Deny and Allow, here for a call its line says whole; tapping Allow in the shade runs it.
      * Drives SystemUI with UiAutomator, so shade layouts differ by phone; see docs/TESTING.md.
      */
     @Test
     fun allowFromTheNotification() {
         val chat = newChat()
-        scriptOneWrite()
+        workspace.resolve("draft.txt").writeText("yes\n")
+        FakeModel.script { r ->
+            if (r.toolResults == 0) FakeModel.toolCall("call_1", "move_path", """{"from":"draft.txt","to":"approved.txt"}""") else FakeModel.text("Finished.")
+        }
         launchChat(chat)
-        compose.send("Write approved.txt")
-        compose.awaitText("Allow this?")
+        compose.send("Rename it")
+        compose.awaitText("Move draft.txt")
 
         device.pressHome()
         waitUntil("Locus to go to the background") { !appVisible() }
@@ -107,16 +110,30 @@ class ApprovalTest : LocusTest() {
             device.pressBack()
         }
         assertEquals("yes\n", workspace.resolve("approved.txt").readText())
-        assertEquals(ApprovalDecision.USER_APPROVED, decisionFor(chat))
+        assertEquals(ApprovalDecision.USER_APPROVED, decisionFor(chat, "move_path"))
+    }
+
+    /** What a file's write puts in it is only on the card, so the notification has Deny and no Allow. */
+    @Test
+    fun aWriteIsAllowedInLocusOnly() {
+        val chat = newChat()
+        scriptOneWrite()
+        launchChat(chat)
+        compose.send("Write approved.txt")
+        compose.awaitText("Create approved.txt")
+        device.pressHome()
+        waitUntil("Locus to go to the background") { !appVisible() }
+        waitUntil("the approval notification") { approvalNotification() != null }
+        assertEquals(listOf("Deny"), approvalNotification()!!.notification.actions.orEmpty().map { it.title.toString() })
     }
 
     /** The approval notification, or the status notification while it carries the approval's actions. */
     private fun approvalNotification() = activeNotifications().firstOrNull { n ->
-        n.notification.actions.orEmpty().any { it.title.toString() == "Allow" }
+        n.notification.actions.orEmpty().any { it.title.toString() == "Deny" }
     }
 
-    private fun decisionFor(chat: String): ApprovalDecision = runBlocking {
-        conversations.observeAudit().first { list -> list.any { it.conversationId == chat && it.toolName == "write_file" } }
-            .first { it.conversationId == chat && it.toolName == "write_file" }.decision
+    private fun decisionFor(chat: String, tool: String = "write_file"): ApprovalDecision = runBlocking {
+        conversations.observeAudit().first { list -> list.any { it.conversationId == chat && it.toolName == tool } }
+            .first { it.conversationId == chat && it.toolName == tool }.decision
     }
 }

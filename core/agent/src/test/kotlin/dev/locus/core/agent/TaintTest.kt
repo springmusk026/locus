@@ -145,7 +145,7 @@ class TaintTest {
         assertEquals(ApprovalDecision.USER_APPROVED, store.decisionOf("email_send"))
         val asked = gate.asked.single()
         assertEquals("email_send", asked.toolName)
-        assertTrue("Tainted run" in asked.summary && "email_read" in asked.summary, asked.summary)
+        assertTrue("has read outside content" in asked.summary && "email_read" in asked.summary, asked.summary)
         assertTrue(ApprovalFlag.TAINTED in asked.flags.orEmpty())
     }
 
@@ -158,7 +158,7 @@ class TaintTest {
         assertEquals(dev.locus.core.model.ApprovalPhrase.REASON_TAINT_OUTWARD, reason.phrase)
         // Word for word what the card, the audit log and the reviewer read before.
         assertEquals(
-            "email_send\nTainted run: it has read outside content (from email_read), which could be steering it. This sends or changes something outside the phone.",
+            "email_send\nThis task has read outside content (from email_read), which could be steering it. This sends or changes something outside the phone.",
             asked.summary,
         )
         assertEquals(asked.summary, "email_send\n" + reason.english)
@@ -185,7 +185,7 @@ class TaintTest {
     fun `many sources read as before`() = runTest {
         val sources = setOf("web_read", "email_read", "fetch_url", "mcp_call", "github_read")
         assertEquals(
-            "Tainted run: it has read outside content (from email_read, fetch_url, github_read and 2 more), which could be steering it. This would keep something for later chats.",
+            "This task has read outside content (from email_read, fetch_url, github_read and 2 more), which could be steering it. This would keep something for later chats.",
             Taint.reason(memory, JsonObject(emptyMap()), sources, emptySet()),
         )
     }
@@ -284,7 +284,7 @@ class TaintTest {
         val gate = Gate()
         val store = run(listOf(calls("email_read" to "{}"), calls("email_send" to "{}")), listOf(email, send), gate, reviewer = reviewer)
         assertEquals(ApprovalDecision.REVIEWER_ALLOWED, store.decisionOf("email_send"))
-        assertTrue(seen.single().confirmReason.orEmpty().startsWith("Tainted run"))
+        assertTrue(seen.single().confirmReason.orEmpty().startsWith("This task has read outside content"))
         assertTrue(gate.asked.isEmpty())
     }
 

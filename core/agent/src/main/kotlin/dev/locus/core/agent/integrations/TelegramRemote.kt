@@ -1,6 +1,7 @@
 package dev.locus.core.agent.integrations
 
 import dev.locus.core.agent.ApprovalRequest
+import dev.locus.core.agent.answerableOutside
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonArray
@@ -223,13 +224,25 @@ object TelegramRemote {
     /** At most this much of an approval's summary is shown. */
     private const val SUMMARY_CHARS = 1_500
 
+    /**
+     * Why [request] can't be answered from the chat, or null when it can: only a tap in Locus may answer it
+     * ([ApprovalRequest.inAppOnly]), or the message doesn't show all of it (the message to send, a file's change, a
+     * summary too long for the chat), so nobody says yes to something they weren't shown.
+     */
+    internal fun openLocus(request: ApprovalRequest): String? = when {
+        request.inAppOnly != null -> request.inAppOnly
+        !request.answerableOutside -> "It has more to read than is shown here."
+        APPROVAL_GUARD.text(request.summary).length > SUMMARY_CHARS -> "It is too long to show here in full."
+        else -> null
+    }
+
     /** An approval's heading and summary as the chat shows them. */
     private fun approvalText(request: ApprovalRequest) =
         APPROVAL_GUARD.text(approvalTitle(request)) + "\n" + APPROVAL_GUARD.fit(request.summary, SUMMARY_CHARS)
 
     /**
      * Sends [request] to the chat: with Allow and Deny buttons carrying [nonce], or, when it may only be
-     * answered in Locus ([ApprovalRequest.inAppOnly]), without buttons and saying so. Returns the
+     * answered in Locus ([openLocus]), without buttons and saying so. Returns the
      * message id, to edit it once the approval ends.
      */
     suspend fun sendApproval(
@@ -239,7 +252,7 @@ object TelegramRemote {
         nonce: String,
         pause: suspend (Long) -> Unit = Telegram.realPause,
     ): Long? {
-        val inApp = request.inAppOnly
+        val inApp = openLocus(request)
         val text = buildString {
             append(approvalText(request))
             if (inApp != null) append("\n\n").append(APPROVAL_GUARD.text("Open Locus to approve. This one can't be approved from Telegram. $inApp"))
@@ -480,7 +493,7 @@ object TelegramRemote {
             if (desk.has(request.key)) return false
             val nonce = newNonce(random)
             // Registered before sending, so a press that comes back fast finds it; the message id follows.
-            val buttons = request.inAppOnly == null
+            val buttons = openLocus(request) == null
             desk.add(ApprovalDesk.Sent(nonce, request.key, null, buttons))
             requests[request.key] = request
             val messageId = try {

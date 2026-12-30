@@ -14,9 +14,6 @@ import dev.locus.core.designsystem.InlineCode
 import dev.locus.core.designsystem.directionShown
 import dev.locus.core.designsystem.leftToRight
 import dev.locus.core.model.ApprovalScopeKind
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 
 /*
  * What the approval card's `Allow | ▾` offers and what it shows of a command (docs/design/remembered-approvals.md,
@@ -37,13 +34,6 @@ internal fun allowChoices(request: ApprovalRequest, answerable: Boolean): List<A
         }
         if (request.siteForTask != null) add(ApprovalAnswer.ALLOW_SITE_FOR_TASK)
     }
-}
-
-/** The call's `command` argument (run_command, ssh_exec and the like) as sent; null when there's none, it's blank, or the JSON doesn't parse. */
-internal fun approvalCommand(argumentsJson: String): String? {
-    val args = runCatching { Json.parseToJsonElement(argumentsJson) as? JsonObject }.getOrNull()
-    val command = args?.get("command") as? JsonPrimitive
-    return command?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
 }
 
 /** [summaryWithoutCommand] with the command as the line has it: its direction characters shown, and isolated in a right-to-left language. */

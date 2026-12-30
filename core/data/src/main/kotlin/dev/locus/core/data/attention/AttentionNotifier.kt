@@ -9,6 +9,8 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.locus.core.data.acp.asked
+import dev.locus.core.data.acp.title
 import dev.locus.core.data.R
 import dev.locus.core.data.acp.AcpElicitation
 import dev.locus.core.data.agent.NotificationPhrases
@@ -221,7 +223,7 @@ class AttentionNotifier @Inject constructor(
                 .setCategory(if (a.kind == dev.locus.core.data.agent.WaitingKind.QUESTION) NotificationCompat.CATEGORY_MESSAGE else NotificationCompat.CATEGORY_REMINDER)
             if (!LockedNotifications.actionsAllowed(lock, android.os.Build.VERSION.SDK_INT)) return builder
             val buttons = when (a) {
-                is Attention.Approval -> actions.approval(a.request.key, lock)
+                is Attention.Approval -> actions.approval(a.request.key, lock, actions.mayAllow(a.request))
                 is Attention.Question -> actions.question(a.question, lock)
                 is Attention.Budget -> actions.budget(a.chatId, lock)
                 is Attention.AgentPermission -> actions.agentPermission(a, lock)
@@ -230,6 +232,8 @@ class AttentionNotifier @Inject constructor(
                 is Attention.AgentSignIn, is Attention.HandOver -> emptyList()
             }
             buttons.forEach { builder.addAction(it) }
+            // There is more to it than is shown here, or it takes a look in Locus: it says so, and the tap opens the card.
+            if (actions.asksInLocus(a)) builder.setSubText(context.getString(R.string.data_notif_open_to_answer))
             return builder
         }
 
@@ -237,7 +241,7 @@ class AttentionNotifier @Inject constructor(
             is Attention.Approval -> approvalTitle(a.request) { r -> phrases.toolLabel(context.resources, r.toolName, r.argumentsJson) }
             is Attention.Question -> questionTitle(a.question)
             is Attention.Budget -> EngineText.Res(R.string.data_notif_status_paused)
-            is Attention.AgentPermission -> EngineText.Res(if (a.plan) R.string.data_notif_agent_plan_title else R.string.data_notif_agent_permission_title, a.agent)
+            is Attention.AgentPermission -> EngineText.Res(if (a.plan) R.string.data_notif_agent_plan_title else a.permission.title, a.agent)
             is Attention.AgentQuestion -> EngineText.Res(
                 if (a.question.request.mode == AcpElicitation.Mode.URL) R.string.data_notif_agent_link_title else R.string.data_notif_question_title,
                 a.agent,
@@ -248,10 +252,10 @@ class AttentionNotifier @Inject constructor(
 
         private fun textOf(a: Attention, lock: AppLockSettings): EngineText = when (a) {
             // The summary is the tool's own description, also the audit log's, so it stays English.
-            is Attention.Approval -> EngineText.Plain(a.request.summary)
+            is Attention.Approval -> EngineText.Plain(listOfNotNull(a.request.summary, a.request.reviewerNote).joinToString("\n"))
             is Attention.Question -> questionBody(a.question)
             is Attention.Budget -> EngineText.Plain(a.pause.reached?.let { phrases.budgetReached(context.resources, it) } ?: a.pause.message)
-            is Attention.AgentPermission -> EngineText.Plain(a.permission.call.title)
+            is Attention.AgentPermission -> EngineText.Plain(a.permission.call.asked())
             is Attention.AgentQuestion -> agentQuestionText(a.question.request, AskButton.AGENT_ANSWER.offered(lock, android.os.Build.VERSION.SDK_INT))
             is Attention.AgentSignIn -> EngineText.Res(R.string.data_notif_agent_sign_in_text)
             is Attention.HandOver -> EngineText.Res(R.string.data_notif_browser_text)
@@ -304,4 +308,11 @@ class AttentionNotifier @Inject constructor(
             }
         }
     }
+}
+
+/** Whether [a] is a request that its notification doesn't offer to allow. */
+private fun AttentionActions.asksInLocus(a: Attention): Boolean = when (a) {
+    is Attention.Approval -> !mayAllow(a.request)
+    is Attention.AgentPermission -> !mayAllow(a)
+    else -> false
 }

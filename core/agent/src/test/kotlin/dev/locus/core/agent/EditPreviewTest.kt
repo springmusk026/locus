@@ -136,13 +136,14 @@ class EditPreviewTest {
     }
 
     @Test
-    fun `a large diff is capped and counts the changed lines it leaves out`() = runTest {
+    fun `a large diff is kept whole, and counts the changed lines the card has no room for`() = runTest {
         val content = (1..500).joinToString("\n", postfix = "\n") { "line $it" }
         val diff = assertNotNull(preview("write_file", "path" to "big.txt", "content" to content))
         assertEquals(FileDiff.State.NEW_FILE, diff.state)
         assertEquals(500, diff.added)
-        assertEquals(FileDiff.MAX_LINES, diff.lines.size)
-        // The hunk header takes one of the lines, so 199 added lines are shown.
+        assertEquals(501, diff.lines.size)
+        assertEquals("+line 500", diff.lines.last())
+        // The hunk header takes one of the lines, so 199 added lines stand on the card.
         assertEquals(500 - (FileDiff.MAX_LINES - 1), diff.moreChanged)
     }
 

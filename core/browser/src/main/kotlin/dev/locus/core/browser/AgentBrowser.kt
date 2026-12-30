@@ -804,7 +804,7 @@ class AgentBrowser @Inject constructor(
     }
 
     /** Its label goes into approval cards, notifications and the audit log: without a code the user gave this page. */
-    private fun ElementFacts.scrubbed(key: String): ElementFacts = copy(label = LoginScrubber(emptyList(), handOvers.codes(key)).scrub(label))
+    private fun ElementFacts.scrubbed(key: String): ElementFacts = LoginScrubber(emptyList(), handOvers.codes(key)).let { copy(label = it.scrub(label), fullLabel = it.scrub(fullLabel)) }
 
     /** Facts about the focused element, for key presses. */
     suspend fun inspectFocused(): ElementFacts? = action {

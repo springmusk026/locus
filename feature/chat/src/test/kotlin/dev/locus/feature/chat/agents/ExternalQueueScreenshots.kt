@@ -48,7 +48,7 @@ class ExternalQueueScreenshots : ScreenshotTest() {
     /** A permission pending: Send now can't steer into it, so it offers Stop & send. */
     @Test
     fun queuedWhileAsking() = snap("external-queued-asking", heightDp = 1200, variants = two) {
-        val ask = AcpToolCall("t3", "rm -rf node_modules && npm install", AcpToolKind.EXECUTE, AcpToolStatus.PENDING, input = "rm -rf node_modules && npm install")
+        val ask = AcpToolCall("t3", "rm -rf node_modules && npm install", AcpToolKind.EXECUTE, AcpToolStatus.PENDING, input = """{"command":"rm -rf node_modules && npm install"}""")
         val options = listOf(AcpPermissionOption("allow", "Allow", AcpOptionKind.ALLOW_ONCE), AcpPermissionOption("reject", "Reject", AcpOptionKind.REJECT_ONCE))
         val state = ExternalChatState(
             phase = ExternalPhase.Working(0),

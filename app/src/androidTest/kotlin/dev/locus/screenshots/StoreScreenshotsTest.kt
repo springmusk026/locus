@@ -265,7 +265,7 @@ class StoreScreenshotsTest : LocusTest() {
         }
         launch(chatIntent(cleanup))
         compose.send("Sort my Downloads folder into subfolders by file type")
-        compose.awaitText("Allow this?")
+        compose.awaitText("Create Downloads/README.md")
         launch(chatIntent(trip))
         compose.send("Plan a weekend in Lisbon for two: food, views and one day trip")
         compose.awaitText("Which weekend")

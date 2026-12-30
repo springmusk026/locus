@@ -75,6 +75,17 @@
         <item quantity="other">Fill %1$d fields</item>
     </plurals>
     <string name="designsystem_approval_browser_press">Press %1$s</string>
+    <!-- An approval for the page open in the browser: %1$s is what the page calls the button or field, the last value the site. -->
+    <string name="designsystem_approval_browser_tap_named">Tap “%1$s” on %2$s</string>
+    <string name="designsystem_approval_browser_tap">Tap something on %1$s</string>
+    <string name="designsystem_approval_browser_type_named">Type into “%1$s” on %2$s</string>
+    <string name="designsystem_approval_browser_type_named_submit">Type into “%1$s” on %2$s and submit</string>
+    <string name="designsystem_approval_browser_type_field">Type into a field on %1$s</string>
+    <string name="designsystem_approval_browser_type_field_submit">Type into a field on %1$s and submit</string>
+    <string name="designsystem_approval_browser_choose_named">Choose “%1$s” in “%2$s” on %3$s</string>
+    <string name="designsystem_approval_browser_choose_on">Choose “%1$s” in a list on %2$s</string>
+    <string name="designsystem_approval_browser_press_named">Press %1$s in “%2$s” on %3$s</string>
+    <string name="designsystem_approval_browser_press_on">Press %1$s on %2$s</string>
     <string name="designsystem_approval_browser_dialog_accept">Answer OK to the page\'s dialog</string>
     <string name="designsystem_approval_browser_dialog_cancel">Cancel the page\'s dialog</string>
     <string name="designsystem_approval_browser_upload">Upload %1$s</string>
@@ -837,15 +848,15 @@
     <string name="designsystem_chatgpt_waiting">Waiting for the browser…</string>
     <!-- Why an approval asks, and the calendar tools' field rows (ApprovalPhrase REASON_*, ROW_*): the English is the core's, word for word (ApprovalLinesResourcesTest). -->
     <string name="designsystem_approval_reason_sources_more">%1$s and %2$d more</string>
-    <string name="designsystem_approval_reason_taint_keeps">Tainted run: it has read outside content (from %1$s), which could be steering it. This would keep something for later chats.</string>
-    <string name="designsystem_approval_reason_taint_schedules">Tainted run: it has read outside content (from %1$s), which could be steering it. This proposes a scheduled task: once you save it, its prompt runs again and again on its own.</string>
-    <string name="designsystem_approval_reason_taint_opens_chosen">Tainted run: it has read outside content (from %1$s), which could be steering it. This opens an address it chose.</string>
-    <string name="designsystem_approval_reason_taint_opens_host">Tainted run: it has read outside content (from %1$s), which could be steering it. This opens %2$s, which you haven\'t named; the address itself can carry data out.</string>
-    <string name="designsystem_approval_reason_taint_page_host">Tainted run: it has read outside content (from %1$s), which could be steering it. This acts on a page on %2$s, which you haven\'t named.</string>
-    <string name="designsystem_approval_reason_taint_outward">Tainted run: it has read outside content (from %1$s), which could be steering it. This sends or changes something outside the phone.</string>
-    <string name="designsystem_approval_reason_taint_off_phone">Tainted run: it has read outside content (from %1$s), which could be steering it. This runs on %2$s and copies the project\'s files there first.</string>
-    <string name="designsystem_approval_reason_taint_network_command">Tainted run: it has read outside content (from %1$s), which could be steering it. This command looks like it reaches the network (%2$s), which can carry data out.</string>
-    <string name="designsystem_approval_reason_taint_unreadable_command">Tainted run: it has read outside content (from %1$s), which could be steering it. Locus can\'t read this command well enough to tell whether it reaches the network, which can carry data out.</string>
+    <string name="designsystem_approval_reason_taint_keeps">This task has read outside content (from %1$s), which could be steering it. This would keep something for later chats.</string>
+    <string name="designsystem_approval_reason_taint_schedules">This task has read outside content (from %1$s), which could be steering it. This proposes a scheduled task: once you save it, its prompt runs again and again on its own.</string>
+    <string name="designsystem_approval_reason_taint_opens_chosen">This task has read outside content (from %1$s), which could be steering it. This opens an address it chose.</string>
+    <string name="designsystem_approval_reason_taint_opens_host">This task has read outside content (from %1$s), which could be steering it. This opens %2$s, which you haven\'t named; the address itself can carry data out.</string>
+    <string name="designsystem_approval_reason_taint_page_host">This task has read outside content (from %1$s), which could be steering it. This acts on a page on %2$s, which you haven\'t named.</string>
+    <string name="designsystem_approval_reason_taint_outward">This task has read outside content (from %1$s), which could be steering it. This sends or changes something outside the phone.</string>
+    <string name="designsystem_approval_reason_taint_off_phone">This task has read outside content (from %1$s), which could be steering it. This runs on %2$s and copies the project\'s files there first.</string>
+    <string name="designsystem_approval_reason_taint_network_command">This task has read outside content (from %1$s), which could be steering it. This command looks like it reaches the network (%2$s), which can carry data out.</string>
+    <string name="designsystem_approval_reason_taint_unreadable_command">This task has read outside content (from %1$s), which could be steering it. Locus can\'t read this command well enough to tell whether it reaches the network, which can carry data out.</string>
     <string name="designsystem_approval_reason_network_url">a URL</string>
     <string name="designsystem_approval_reason_network_inline">inline %1$s code that mentions the network</string>
     <string name="designsystem_approval_reason_network_server">a server other devices can open</string>
@@ -901,8 +912,13 @@
     <string name="designsystem_approval_row_cc">Cc</string>
     <string name="designsystem_approval_row_subject">Subject</string>
     <string name="designsystem_approval_row_message">Message</string>
+    <string name="designsystem_approval_row_text">Text</string>
+    <string name="designsystem_approval_row_file">File</string>
+    <string name="designsystem_approval_row_page_words">The page\'s words</string>
     <string name="designsystem_approval_row_value_no_title">(no title)</string>
     <string name="designsystem_approval_row_value_cleared">(cleared)</string>
+    <string name="designsystem_approval_row_value_empty">(empty)</string>
+    <string name="designsystem_approval_row_value_not_shown">Not shown here, it may be a secret. Details has it.</string>
     <string name="designsystem_approval_row_value_event">%1$s · %2$s</string>
     <string name="designsystem_approval_row_value_every_occurrence">Every occurrence (%1$s)</string>
     <string name="designsystem_approval_row_value_every_occurrence_goes">%1$s: every occurrence goes</string>

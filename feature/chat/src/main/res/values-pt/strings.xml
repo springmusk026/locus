@@ -1440,11 +1440,9 @@
     <string name="chat_voice_say_other_language_note">Ele não tem o idioma do Locus, então ouve no próprio.</string>
     <string name="chat_voice_speech_settings">Configurações de fala</string>
     <string name="chat_voice_back">Voltar ao chat</string>
-    <string name="chat_voice_wants_to">%1$s quer…</string>
-    <string name="chat_voice_allow_this">Permitir isto?</string>
     <string name="chat_voice_cannot_answer">A voz não pode responder a esta. %1$s</string>
     <string name="chat_voice_unclear">A voz não obteve uma resposta clara. Toque para escolher.</string>
-    <string name="chat_voice_say">Diga “permitir” e depois “confirmar”, ou diga “negar”. Pagamentos, qualquer coisa depois de ler conteúdo externo e tudo o que o revisor de segurança sinalizar sempre exigem um toque.</string>
+    <string name="chat_voice_say">Diga “permitir” e depois “confirmar”, ou diga “negar”.</string>
     <string name="chat_voice_deny">Negar</string>
     <string name="chat_voice_allow">Permitir</string>
     <string name="chat_voice_needs_mic">O modo de voz precisa do microfone</string>
@@ -1902,7 +1900,6 @@
     <string name="chat_needs_you_locked_proposal">Propôs uma ação</string>
     <string name="chat_needs_you_question">Faz uma pergunta</string>
     <string name="chat_needs_you_budget">Pausado no orçamento</string>
-    <string name="chat_needs_you_agent_permission">%1$s pede permissão</string>
     <string name="chat_needs_you_agent_plan">%1$s tem um plano pronto para você</string>
     <string name="chat_needs_you_agent_question">%1$s faz uma pergunta</string>
     <string name="chat_needs_you_agent_sign_in_title">Entre no %1$s</string>
@@ -2224,6 +2221,7 @@
     <string name="chat_voice_say_first_status">Trabalhando nisso. %1$s.</string>
     <string name="chat_voice_say_status">%1$s.</string>
     <string name="chat_voice_say_tap_memory">Isso muda o que o Locus memoriza, e a nota está na tela, então precisa de uma olhada e um toque.</string>
+    <string name="chat_voice_say_tap_more">Há mais para ler do que dá para dizer em voz alta, então precisa de uma olhada e um toque.</string>
     <string name="chat_voice_say_tap_reviewer">O revisor de segurança sinalizou isso, então precisa de um toque.</string>
     <string name="chat_voice_say_tap_unknown">Isso precisa de um toque.</string>
     <string name="chat_voice_say_tap_must_confirm">Parece um pagamento ou outra ação que precisa ser confirmada, então precisa de um toque.</string>
@@ -2323,7 +2321,7 @@
     <string name="agent_voice_asks_other">%1$s pede: %2$s</string>
     <string name="agent_voice_locus_asks">O Locus pergunta antes de mudar as configurações de %1$s: %2$s</string>
     <string name="agent_voice_permission_tail">Para negar, diga não. Para permitir, é preciso tocar na tela.</string>
-    <string name="agent_voice_permission_reason">Para permitir, é preciso tocar. Escolha no cartão abaixo.</string>
+    <string name="agent_voice_permission_reason">Para permitir, é preciso tocar. Escolha no cartão.</string>
     <string name="agent_voice_question_asks">%1$s pergunta: %2$s</string>
     <string name="agent_voice_question_say">Diga sua resposta e depois toque em Enviar.</string>
     <string name="agent_voice_question_tap">Responda na tela.</string>
@@ -2331,7 +2329,7 @@
     <string name="agent_voice_secret_asks">%1$s pede uma senha, um token ou uma chave. Digite na tela; a voz não recebe isso.</string>
     <string name="agent_voice_maybe_secret_asks">%1$s pergunta algo que pode ser uma senha ou uma chave. Responda na tela; a voz não recebe isso.</string>
     <string name="agent_voice_fill_reason">Confira a resposta no cartão e depois toque em Enviar.</string>
-    <string name="agent_voice_tap_reason">Responda no cartão abaixo.</string>
+    <string name="agent_voice_tap_reason">Responda no cartão.</string>
     <string name="agent_voice_sign_in">%1$s não fez login. Volte ao chat para entrar.</string>
     <string name="agent_voice_linux_missing">O Linux do Locus não está configurado, então %1$s não pode iniciar. Configure pelo chat.</string>
     <string name="agent_voice_not_installed">%1$s não está instalado. Instale pelo chat.</string>
@@ -2507,8 +2505,7 @@
     <string name="external_switch_failed">Não foi possível iniciar um chat com esse agente. Tente de novo.</string>
     <string name="external_notice_failed">A mensagem falhou</string>
     <string name="external_notice_failed_detail">A mensagem falhou: %1$s</string>
-    <string name="external_permission_title">%1$s pergunta</string>
-    <string name="external_permission_locus_title">Deixar %1$s alterar este arquivo?</string>
+    <string name="external_permission_cut">%1$s enviou mais do que o Locus consegue mostrar aqui.</string>
     <string name="external_permission_locus_body">Ele configura um agente ou roda código quando o projeto é aberto ou recebe um commit.</string>
     <string name="external_permission_allow">Permitir</string>
     <string name="external_permission_deny">Negar</string>

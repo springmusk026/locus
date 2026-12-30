@@ -243,7 +243,7 @@ internal class CalendarCreate(private val w: CalendarWriter) : Tool {
     override suspend fun preview(args: JsonObject): ApprovalPreview? = runCatching {
         val e = event(args)
         val calendar = if (w.data.hasWriteAccess()) w.target() else null
-        ApprovalPreview(eventRows(e, calendar, w))
+        ApprovalPreview(eventRows(e, calendar, w), says = EVENT + "guests" + "reminder_minutes")
     }.getOrNull()
 
     override suspend fun execute(args: JsonObject): ToolResult {
@@ -329,7 +329,7 @@ internal class CalendarUpdate(private val w: CalendarWriter) : Tool {
         c.notes?.let { rows += row(ApprovalPhrase.ROW_NEW_NOTES, cleared(it)) }
         c.rrule?.let { rows += row(ApprovalPhrase.ROW_NEW_REPEAT, describeRule(it)) }
         if (c.addAttendees.isNotEmpty()) rows += row(ApprovalPhrase.ROW_INVITES, c.addAttendees.joinToString(", "), outward = true)
-        ApprovalPreview(rows)
+        ApprovalPreview(rows, says = EVENT + "event_id" + "series" + "add_guests")
     }.getOrNull()
 
     override suspend fun execute(args: JsonObject): ToolResult {
@@ -407,6 +407,7 @@ internal class CalendarDelete(private val w: CalendarWriter) : Tool {
                 event.location.takeIf { it.isNotBlank() }?.let { row(ApprovalPhrase.ROW_WHERE, it) },
                 event.attendees.takeIf { it.isNotEmpty() }?.let { row(ApprovalPhrase.ROW_GUESTS, it.joinToString(", "), outward = true) },
             ),
+            says = setOf("event_id", "series"),
         )
     }.getOrNull()
 
@@ -419,6 +420,9 @@ internal class CalendarDelete(private val w: CalendarWriter) : Tool {
         return ToolResult("Deleted “${event.title}” (${w.when_(event.start, event.end, event.allDay)}) from ${calendar.name}" + if (event.recurring) ", every occurrence." else ".")
     }
 }
+
+/** The arguments an event's rows say, its times in words. */
+private val EVENT = setOf("title", "start", "end", "duration_minutes", "all_day", "location", "notes", "recurrence")
 
 private const val MAX_TITLE = 300
 private const val MAX_REMINDER = 40_320

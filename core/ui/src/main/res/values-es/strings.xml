@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="ui_approval_title">¿Permitir esto?</string>
+    <string name="ui_approval_title_command">¿Ejecutar este comando?</string>
+    <string name="ui_approval_title_command_on">¿Ejecutar este comando en %1$s?</string>
+    <string name="ui_approval_title_email">¿Enviar este correo?</string>
     <string name="ui_approval_origin_wants">%1$s quiere…</string>
     <string name="ui_approval_details">Detalles</string>
     <string name="ui_approval_hide_details">Ocultar detalles</string>
@@ -30,11 +33,8 @@
     <string name="ui_approval_memory_profile">Sobre ti (tu perfil)</string>
     <string name="ui_approval_memory_this_project">Memoria de este proyecto</string>
     <string name="ui_approval_memory_project">Proyecto “%1$s”</string>
-    <string name="ui_approval_memory_topic">Tema</string>
     <string name="ui_approval_memory_change">Cambio</string>
-    <string name="ui_approval_memory_new">Nota nueva</string>
     <string name="ui_approval_memory_replace">Reemplaza la nota guardada</string>
-    <string name="ui_approval_memory_forget">Olvida esta nota</string>
     <string name="ui_approval_memory_replaces">Reemplaza</string>
     <string name="ui_approval_memory_summary">Resumen</string>
     <string name="ui_approval_memory_note">Nota</string>
@@ -61,6 +61,7 @@
         <item quantity="many">Estas líneas contienen %1$s caracteres ocultos (texto que una persona no puede ver), que no se muestran arriba.</item>
         <item quantity="other">Estas líneas contienen %1$s caracteres ocultos (texto que una persona no puede ver), que no se muestran arriba.</item>
     </plurals>
+    <string name="ui_approval_hidden_written">Aquí hay caracteres ocultos (texto que una persona no puede ver). Se muestran escritos, como [U+200B].</string>
     <string name="ui_save_login_title">¿Guardar este inicio de sesión para %1$s?</string>
     <string name="ui_save_login_title_update">¿Actualizar el inicio de sesión guardado de %1$s?</string>
     <string name="ui_save_login_subtitle">Así Locus podrá iniciar sesión en %1$s por ti, preguntándote antes. La IA nunca ve la contraseña.</string>

@@ -1398,11 +1398,9 @@
     <string name="chat_voice_say_other_language_note">It doesn\'t have Locus\'s language, so it listens in its own.</string>
     <string name="chat_voice_speech_settings">Speech settings</string>
     <string name="chat_voice_back">Back to the chat</string>
-    <string name="chat_voice_wants_to">%1$s wants to…</string>
-    <string name="chat_voice_allow_this">Allow this?</string>
     <string name="chat_voice_cannot_answer">Voice can\'t answer this one. %1$s</string>
     <string name="chat_voice_unclear">Voice didn\'t get a clear answer. Tap to choose.</string>
-    <string name="chat_voice_say">Say “allow”, then “confirm”, or say “deny”. Payments, anything after reading outside content, and anything the safety reviewer flags always need a tap.</string>
+    <string name="chat_voice_say">Say “allow”, then “confirm”, or say “deny”.</string>
     <string name="chat_voice_deny">Deny</string>
     <string name="chat_voice_allow">Allow</string>
     <string name="chat_voice_needs_mic">Voice mode needs the microphone</string>
@@ -1835,7 +1833,6 @@
     <string name="chat_needs_you_locked_proposal">Proposed an action</string>
     <string name="chat_needs_you_question">Asks you a question</string>
     <string name="chat_needs_you_budget">Paused at its budget</string>
-    <string name="chat_needs_you_agent_permission">%1$s asks for permission</string>
     <string name="chat_needs_you_agent_plan">%1$s has a plan ready for you</string>
     <string name="chat_needs_you_agent_question">%1$s asks you a question</string>
     <string name="chat_needs_you_agent_sign_in_title">Sign in to %1$s</string>
@@ -2164,6 +2161,7 @@
     <string name="chat_voice_say_first_status">Working on it. %1$s.</string>
     <string name="chat_voice_say_status">%1$s.</string>
     <string name="chat_voice_say_tap_memory">This changes what Locus remembers, and the note is on the screen, so it needs a look and a tap.</string>
+    <string name="chat_voice_say_tap_more">There is more to read than can be said aloud, so it needs a look and a tap.</string>
     <string name="chat_voice_say_tap_reviewer">The safety reviewer flagged this, so it needs a tap.</string>
     <string name="chat_voice_say_tap_unknown">This needs a tap.</string>
     <string name="chat_voice_say_tap_must_confirm">This looks like a payment or another action that must be confirmed, so it needs a tap.</string>
@@ -2261,7 +2259,7 @@
     <string name="agent_voice_asks_other">%1$s asks: %2$s</string>
     <string name="agent_voice_locus_asks">Locus asks before changing %1$s\'s settings: %2$s</string>
     <string name="agent_voice_permission_tail">To refuse, say no. Allowing needs a tap on the screen.</string>
-    <string name="agent_voice_permission_reason">Allowing needs a tap. Choose on the card below.</string>
+    <string name="agent_voice_permission_reason">Allowing needs a tap. Choose on the card.</string>
     <string name="agent_voice_question_asks">%1$s asks: %2$s</string>
     <string name="agent_voice_question_say">Say your answer, then tap Send.</string>
     <string name="agent_voice_question_tap">Answer it on the screen.</string>
@@ -2269,7 +2267,7 @@
     <string name="agent_voice_secret_asks">%1$s asks for a password, token or key. Enter it on the screen; voice doesn\'t take it.</string>
     <string name="agent_voice_maybe_secret_asks">%1$s asks something that may be a password or key. Answer it on the screen; voice doesn\'t take it.</string>
     <string name="agent_voice_fill_reason">Check the answer on the card, then tap Send.</string>
-    <string name="agent_voice_tap_reason">Answer on the card below.</string>
+    <string name="agent_voice_tap_reason">Answer on the card.</string>
     <string name="agent_voice_sign_in">%1$s isn\'t signed in. Go back to the chat to sign in.</string>
     <string name="agent_voice_linux_missing">Locus\'s Linux isn\'t set up, so %1$s can\'t start. Set it up from the chat.</string>
     <string name="agent_voice_not_installed">%1$s isn\'t installed. Install it from the chat.</string>
@@ -2453,8 +2451,7 @@
     <string name="external_switch_failed">Couldn\'t start a chat with that agent. Try again.</string>
     <string name="external_notice_failed">The message failed</string>
     <string name="external_notice_failed_detail">The message failed: %1$s</string>
-    <string name="external_permission_title">%1$s asks</string>
-    <string name="external_permission_locus_title">Let %1$s change this file?</string>
+    <string name="external_permission_cut">%1$s sent more than Locus can show here.</string>
     <string name="external_permission_locus_body">It sets up an agent or runs code when the project is opened or committed.</string>
     <string name="external_permission_allow">Allow</string>
     <string name="external_permission_deny">Deny</string>

@@ -50,6 +50,11 @@ ${GRADLE:-./gradlew} --no-daemon --no-configuration-cache --write-verification-m
   :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest \
   "$@"
 
+# The Play build alone includes :store:play and Google's in-app update library (docs/design/updates.md, "Play build").
+${GRADLE:-./gradlew} --no-daemon --no-configuration-cache --write-verification-metadata sha256 \
+  -Plocus.unsigned=true -Plocus.store=play -Plocus.privacyUrl=https://locus.basanta.app/ \
+  :store:play:testDebugUnitTest :app:bundleRelease
+
 # aapt2 is per host OS and the build above fetched only this machine's. Add the other two.
 AAPT2=$(sed -nE 's/.*artifact name="aapt2-(.+)-(osx|linux|windows)\.jar".*/\1/p' "$FILE" | sort -u | paste -sd, -)
 if [ -z "$AAPT2" ]; then

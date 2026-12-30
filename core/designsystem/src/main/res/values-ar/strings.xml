@@ -88,6 +88,16 @@
         <item quantity="other">ملء %1$d حقل</item>
     </plurals>
     <string name="designsystem_approval_browser_press">الضغط على %1$s</string>
+    <string name="designsystem_approval_browser_tap_named">النقر على «%1$s» في %2$s</string>
+    <string name="designsystem_approval_browser_tap">النقر على شيء ما في %1$s</string>
+    <string name="designsystem_approval_browser_type_named">الكتابة في «%1$s» على %2$s</string>
+    <string name="designsystem_approval_browser_type_named_submit">الكتابة في «%1$s» على %2$s والإرسال</string>
+    <string name="designsystem_approval_browser_type_field">الكتابة في حقل على %1$s</string>
+    <string name="designsystem_approval_browser_type_field_submit">الكتابة في حقل على %1$s والإرسال</string>
+    <string name="designsystem_approval_browser_choose_named">اختيار «%1$s» في «%2$s» على %3$s</string>
+    <string name="designsystem_approval_browser_choose_on">اختيار «%1$s» من قائمة على %2$s</string>
+    <string name="designsystem_approval_browser_press_named">الضغط على %1$s في «%2$s» على %3$s</string>
+    <string name="designsystem_approval_browser_press_on">الضغط على %1$s في %2$s</string>
     <string name="designsystem_approval_browser_dialog_accept">الرد بـ «موافق» على مربع حوار الصفحة</string>
     <string name="designsystem_approval_browser_dialog_cancel">إلغاء مربع حوار الصفحة</string>
     <string name="designsystem_approval_browser_upload">رفع %1$s</string>
@@ -842,15 +852,15 @@
 
     <!-- Why an approval asks, and the calendar tools' field rows (ApprovalPhrase REASON_*, ROW_*): the English is the core's, word for word (ApprovalLinesResourcesTest). -->
     <string name="designsystem_approval_reason_sources_more">%1$s و%2$d غيرها</string>
-    <string name="designsystem_approval_reason_taint_keeps">تشغيل غير موثوق: قرأ محتوى خارجيًا (من %1$s) قد يكون هو ما يوجّهه. سيحتفظ هذا بشيء لمحادثات لاحقة.</string>
-    <string name="designsystem_approval_reason_taint_schedules">تشغيل غير موثوق: قرأ محتوى خارجيًا (من %1$s) قد يكون هو ما يوجّهه. يقترح هذا مهمة مجدولة: بمجرد أن تحفظها، يعمل موجّهها مرارًا وتكرارًا من تلقاء نفسه.</string>
-    <string name="designsystem_approval_reason_taint_opens_chosen">تشغيل غير موثوق: قرأ محتوى خارجيًا (من %1$s) قد يكون هو ما يوجّهه. يفتح هذا عنوانًا اختاره الوكيل بنفسه.</string>
-    <string name="designsystem_approval_reason_taint_opens_host">تشغيل غير موثوق: قرأ محتوى خارجيًا (من %1$s) قد يكون هو ما يوجّهه. يفتح هذا %2$s، ولم تذكره أنت؛ والعنوان نفسه قد ينقل بيانات إلى الخارج.</string>
-    <string name="designsystem_approval_reason_taint_page_host">تشغيل غير موثوق: قرأ محتوى خارجيًا (من %1$s) قد يكون هو ما يوجّهه. ينفّذ هذا إجراءً في صفحة على %2$s، ولم تذكره أنت.</string>
-    <string name="designsystem_approval_reason_taint_outward">تشغيل غير موثوق: قرأ محتوى خارجيًا (من %1$s) قد يكون هو ما يوجّهه. يرسل هذا شيئًا أو يغيّره خارج الهاتف.</string>
-    <string name="designsystem_approval_reason_taint_off_phone">تشغيل غير موثوق: قرأ محتوى خارجيًا (من %1$s) قد يكون هو ما يوجّهه. يعمل هذا على %2$s وينسخ ملفات المشروع إلى هناك أولًا.</string>
-    <string name="designsystem_approval_reason_taint_network_command">تشغيل غير موثوق: قرأ محتوى خارجيًا (من %1$s) قد يكون هو ما يوجّهه. يبدو أن هذا الأمر يصل إلى الشبكة (%2$s)، وقد ينقل ذلك بيانات إلى الخارج.</string>
-    <string name="designsystem_approval_reason_taint_unreadable_command">تشغيل غير موثوق: قرأ محتوى خارجيًا (من %1$s) قد يكون هو ما يوجّهه. لا يستطيع Locus قراءة هذا الأمر جيدًا بما يكفي لمعرفة ما إذا كان يصل إلى الشبكة، وقد ينقل ذلك بيانات إلى الخارج.</string>
+    <string name="designsystem_approval_reason_taint_keeps">قرأت هذه المهمة محتوى خارجيًا (من %1$s) قد يكون هو ما يوجّهها. سيحتفظ هذا بشيء لمحادثات لاحقة.</string>
+    <string name="designsystem_approval_reason_taint_schedules">قرأت هذه المهمة محتوى خارجيًا (من %1$s) قد يكون هو ما يوجّهها. يقترح هذا مهمة مجدولة: بمجرد أن تحفظها، يعمل موجّهها مرارًا وتكرارًا من تلقاء نفسه.</string>
+    <string name="designsystem_approval_reason_taint_opens_chosen">قرأت هذه المهمة محتوى خارجيًا (من %1$s) قد يكون هو ما يوجّهها. يفتح هذا عنوانًا اختاره الوكيل بنفسه.</string>
+    <string name="designsystem_approval_reason_taint_opens_host">قرأت هذه المهمة محتوى خارجيًا (من %1$s) قد يكون هو ما يوجّهها. يفتح هذا %2$s، ولم تذكره أنت؛ والعنوان نفسه قد ينقل بيانات إلى الخارج.</string>
+    <string name="designsystem_approval_reason_taint_page_host">قرأت هذه المهمة محتوى خارجيًا (من %1$s) قد يكون هو ما يوجّهها. ينفّذ هذا إجراءً في صفحة على %2$s، ولم تذكره أنت.</string>
+    <string name="designsystem_approval_reason_taint_outward">قرأت هذه المهمة محتوى خارجيًا (من %1$s) قد يكون هو ما يوجّهها. يرسل هذا شيئًا أو يغيّره خارج الهاتف.</string>
+    <string name="designsystem_approval_reason_taint_off_phone">قرأت هذه المهمة محتوى خارجيًا (من %1$s) قد يكون هو ما يوجّهها. يعمل هذا على %2$s وينسخ ملفات المشروع إلى هناك أولًا.</string>
+    <string name="designsystem_approval_reason_taint_network_command">قرأت هذه المهمة محتوى خارجيًا (من %1$s) قد يكون هو ما يوجّهها. يبدو أن هذا الأمر يصل إلى الشبكة (%2$s)، وقد ينقل ذلك بيانات إلى الخارج.</string>
+    <string name="designsystem_approval_reason_taint_unreadable_command">قرأت هذه المهمة محتوى خارجيًا (من %1$s) قد يكون هو ما يوجّهها. لا يستطيع Locus قراءة هذا الأمر جيدًا بما يكفي لمعرفة ما إذا كان يصل إلى الشبكة، وقد ينقل ذلك بيانات إلى الخارج.</string>
     <string name="designsystem_approval_reason_network_url">عنوان URL</string>
     <string name="designsystem_approval_reason_network_inline">كود %1$s مضمّن يذكر الشبكة</string>
     <string name="designsystem_approval_reason_typing_private">قرأت هذه المهمة بياناتك الخاصة (باستخدام %1$s). يكتب هذا نصًا اختاره الوكيل في صفحة على %2$s، وقد تنشره الصفحة أو ترسله إلى جهة أخرى.</string>
@@ -905,8 +915,13 @@
     <string name="designsystem_approval_row_cc">نسخة إلى</string>
     <string name="designsystem_approval_row_subject">الموضوع</string>
     <string name="designsystem_approval_row_message">الرسالة</string>
+    <string name="designsystem_approval_row_text">النص</string>
+    <string name="designsystem_approval_row_file">الملف</string>
+    <string name="designsystem_approval_row_page_words">نص الصفحة</string>
     <string name="designsystem_approval_row_value_no_title">(بلا عنوان)</string>
     <string name="designsystem_approval_row_value_cleared">(تم المحو)</string>
+    <string name="designsystem_approval_row_value_empty">(فارغ)</string>
+    <string name="designsystem_approval_row_value_not_shown">لا يظهر هنا لأنه قد يكون قيمة سرية. تجده في التفاصيل.</string>
     <string name="designsystem_approval_row_value_event">%1$s · %2$s</string>
     <string name="designsystem_approval_row_value_every_occurrence">كل مرات التكرار (%1$s)</string>
     <string name="designsystem_approval_row_value_every_occurrence_goes">%1$s: تُحذف كل مرات التكرار</string>

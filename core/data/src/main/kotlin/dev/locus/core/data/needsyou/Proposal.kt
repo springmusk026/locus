@@ -2,6 +2,8 @@ package dev.locus.core.data.needsyou
 
 import dev.locus.core.agent.ApprovalFlag
 import dev.locus.core.agent.ApprovalPreview
+import dev.locus.core.agent.rowsOfArguments
+import dev.locus.core.agent.storedRows
 import dev.locus.core.agent.ApprovalRequest
 import dev.locus.core.agent.ProposalDraft
 import dev.locus.core.database.ProposalEntity
@@ -86,6 +88,7 @@ data class Proposal(
         argumentsJson = argumentsJson,
         flags = flags,
         preview = preview,
+        why = reason,
     )
 
     companion object {
@@ -103,7 +106,7 @@ data class Proposal(
             reason = e.reason,
             flags = e.flags.lines().mapNotNull { name -> ApprovalFlag.entries.firstOrNull { it.name == name } }.toSet(),
             taintSources = e.taintSources.lines().filter { it.isNotBlank() }.toSet(),
-            preview = previewOf(e.previewJson),
+            preview = previewOf(e.previewJson) ?: rowsOfArguments(e.summary, e.argumentsJson),
             createdAt = e.createdAt,
             expiresAt = e.expiresAt,
             status = ProposalStatus.parse(e.status),
@@ -119,22 +122,25 @@ data class Proposal(
             callId = draft.callId,
             toolName = draft.toolName,
             argumentsJson = draft.argumentsJson,
-            summary = draft.summary.take(1_000),
-            reason = draft.reason?.take(1_000),
+            summary = draft.summary,
+            reason = draft.reason,
             flags = draft.flags.sorted().joinToString("\n") { it.name },
             taintSources = draft.taintSources.sorted().joinToString("\n"),
-            previewJson = draft.preview?.let(::previewJson),
+            previewJson = draft.preview?.let { previewJson(it, draft.summary, draft.argumentsJson) },
             createdAt = now,
             expiresAt = expiresAt,
             status = ProposalStatus.PENDING.name,
         )
 
-        /** The card's field rows; a memory change isn't kept (memory tools aren't proposable). */
-        internal fun previewJson(preview: ApprovalPreview): String? {
-            if (preview.rows.isEmpty()) return null
+        /**
+         * The card's field rows, whole: what they say is what is approved. A memory change is kept as its English rows, a
+         * file's change as the arguments that make it ([storedRows]).
+         */
+        internal fun previewJson(preview: ApprovalPreview, summary: String, argumentsJson: String): String? {
+            val rows = preview.storedRows(summary, argumentsJson).ifEmpty { return null }
             return buildJsonArray {
-                preview.rows.forEach { row ->
-                    add(buildJsonObject { put("label", row.label); put("value", row.value.take(2_000)); put("outward", row.outward) })
+                rows.forEach { row ->
+                    add(buildJsonObject { put("label", row.label); put("value", row.value); put("outward", row.outward) })
                 }
             }.toString()
         }
