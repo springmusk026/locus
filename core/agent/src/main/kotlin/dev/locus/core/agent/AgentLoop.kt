@@ -138,6 +138,11 @@ data class ApprovalRequest(
      * before Locus noted it, or a request built elsewhere. No surface without the card offers to allow it then.
      */
     val lineSaysAll: Boolean = false,
+    /**
+     * Where the call belongs, for the card's words; null where it isn't known (a card kept from before a restart, or a
+     * request built elsewhere).
+     */
+    val place: CallPlace? = null,
 ) {
     /**
      * Why only a tap in Locus may answer this, never a remote button (docs/design/telegram-remote.md); null
@@ -151,6 +156,9 @@ data class ApprovalRequest(
      */
     val key: String get() = ApprovalKeys.of(conversationId, callId)
 }
+
+/** The [project]'s folder name, null outside projects, and the [machine] its commands (`run_command`) run on, null for this phone. */
+data class CallPlace(val project: String?, val machine: String?)
 
 /**
  * Keys for answers to approval cards and `ask_user` questions: `<chat id>/<call id>`. The chat's own agent and each
@@ -1427,6 +1435,7 @@ class AgentLoop(
 
         /** How many outside sources the card's line on why a call can't be remembered names. */
         private const val NOTE_SOURCES = 3
+        private const val RUN_COMMAND = "run_command"
 
         /** Shown on the approval card of a call the on-device adapter rebuilt from unparsed text (AssistantTurn.repairedCallIds). */
         const val REPAIRED_CALL_REASON =
@@ -2849,7 +2858,7 @@ class AgentLoop(
         val line = withContext(scope) { tool.approvalText(args) }
         val content = withContext(scope) { tool.cardContent(args, line) }
         val request = approvalRequest(conversationId, call, tool, args, confirmReason, checked?.note, flags, reasonTexts, line)
-            .copy(remember = offer, rememberNote = rememberNote, siteForTask = siteOffer, reviewerFix = checked?.fix, preview = content.preview, lineSaysAll = content.lineSaysAll)
+            .copy(remember = offer, rememberNote = rememberNote, siteForTask = siteOffer, reviewerFix = checked?.fix, preview = content.preview, lineSaysAll = content.lineSaysAll, place = placeOf(c))
         // A resumed call: the user's answer to the card it parked on, if this card asks no more than that one. One that
         // now asks for more isn't asked again under the same call id (an old notification or Telegram button would
         // answer the new card): it doesn't run, and the model calls again for a fresh card if it still needs it.
@@ -2870,6 +2879,12 @@ class AgentLoop(
         approved(c, answer, offer, siteOffer)
         decision = ApprovalDecision.USER_APPROVED
         null
+    }
+
+    private suspend fun placeOf(c: CallCheck): CallPlace = with(c) {
+        val project = limits.project
+        val machine = if (tool.spec.name == RUN_COMMAND) withContext(ChatScope.element(project)) { tool.sendsOffPhone(args) } else null
+        CallPlace(project?.folder?.substringAfterLast('/'), machine)
     }
 
     /** What the user's yes also chose: the site for the rest of the task, or a remembered approval. */

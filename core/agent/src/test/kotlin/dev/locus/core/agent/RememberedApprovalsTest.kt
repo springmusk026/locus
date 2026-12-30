@@ -222,6 +222,13 @@ class RememberedApprovalsTest {
     }
 
     @Test
+    fun `the card knows on which machine a command would run`() = runTest {
+        suspend fun place(tool: Fake): CallPlace? = Gate().also { run(listOf(call(tool.spec.name, gradle)), listOf(tool), null, it) }.asked.single().place
+        assertEquals(CallPlace(project = null, machine = "build-box"), place(Fake("run_command", offPhone = "build-box")))
+        assertEquals(CallPlace(project = null, machine = null), place(Fake("run_command")))
+    }
+
+    @Test
     fun `a project restriction stops rules and offers`() = runTest {
         val gate = Gate()
         run(listOf(call("run_command", gradle)), listOf(Fake("run_command")), Memory(listOf(gradleRule()), offers = false), gate)
