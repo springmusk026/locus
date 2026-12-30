@@ -37,13 +37,13 @@ import androidx.compose.ui.unit.Dp
 import dev.locus.core.designsystem.ButtonSpec
 import dev.locus.core.designsystem.ChoiceRow
 import dev.locus.core.designsystem.JoinedButtons
+import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.StateSurface
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
-import dev.locus.core.designsystem.onContainer
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -255,7 +255,7 @@ private fun AskedOverDetails(asked: @Composable () -> Unit, details: (@Composabl
 @Composable
 fun AllowFor(asked: AskedInView, line: AnnotatedString, reach: String?, choices: List<String>, chosen: Int, onChoose: (Int) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().padding(top = asked.gap)) {
-        Text(line, style = LocusType.label, color = Tone.Caution.onContainer())
+        Text(line, style = LocusType.label, color = Locus.colors.onCautionContainer)
         reach?.let { SupportingText(it, style = LocusType.rowSupporting) }
         ChoiceRow(stringResource(R.string.ui_approval_allow_for), choices, chosen, onChoose, Modifier.padding(top = Spacing.sm), tone = Tone.Caution)
     }

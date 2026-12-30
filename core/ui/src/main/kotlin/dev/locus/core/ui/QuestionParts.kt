@@ -23,7 +23,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -31,6 +30,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import dev.locus.core.designsystem.IconSize
+import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.R as DesignR
@@ -39,7 +39,6 @@ import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.directedBy
-import dev.locus.core.designsystem.onContainer
 import dev.locus.core.designsystem.verticalScrollEdges
 
 /**
@@ -54,20 +53,18 @@ fun QuestionText(
     collapsed: Boolean,
     modifier: Modifier = Modifier,
     style: TextStyle = LocusType.rowSupporting,
-    color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
     var all by rememberSaveable(text) { mutableStateOf(false) }
     var cut by remember(text) { mutableStateOf(false) }
     val scroll = rememberScrollState()
     if (collapsed) {
-        Text(text, modifier, color = color, style = style.directedBy(text), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text, modifier, style = style.directedBy(text), maxLines = 1, overflow = TextOverflow.Ellipsis)
         return
     }
     Column(modifier) {
         Text(
             text,
             if (all) Modifier.heightIn(max = Sizes.inlineScroll).verticalScrollEdges(scroll).verticalScroll(scroll) else Modifier,
-            color = color,
             style = style.directedBy(text),
             overflow = TextOverflow.Ellipsis,
             maxLines = if (all) Int.MAX_VALUE else lines,
@@ -97,14 +94,13 @@ fun QuestionHeader(asks: String, question: String, collapsed: Boolean, onToggle:
                 question.length > TITLE_QUESTION -> LocusType.rowTitleStrong
                 else -> LocusType.screenTitle
             },
-            color = MaterialTheme.colorScheme.onSurface,
         )
     }
     Column(modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             if (!collapsed && !largeFont()) ShapedIcon(LocusIcons.Chats, Modifier.padding(end = Spacing.lg), Tone.Caution, size = IconSize.hero)
             Column(Modifier.weight(1f)) {
-                Text(asks, style = LocusType.label.directedBy(asks), color = Tone.Caution.onContainer())
+                Text(asks, style = LocusType.label.directedBy(asks), color = Locus.colors.onCautionContainer)
                 if (collapsed) asked()
             }
             QuestionToggle(collapsed, onToggle)
