@@ -1136,17 +1136,17 @@ class SettingsScreenshots : ScreenshotTest() {
     )
 
     @Test fun restorePreviewPermissions() = snap("settings-restore-preview-permissions", heightDp = 1500, content = somePermissions)
-    @Test fun restorePreviewPermissionsAll() = snap("settings-restore-preview-permissions-all", heightDp = 2200, content = allPermissions)
+    @Test fun restorePreviewPermissionsAll() = snap("settings-restore-preview-permissions-all", heightDp = 2600, content = allPermissions)
 
     /** The card alone, which at 200% is below the sheet's fold. */
     @Test
-    fun restorePermissionsCard() = snap("settings-restore-permissions-card", heightDp = 1800, variants = listOf(Variant.Font200)) {
+    fun restorePermissionsCard() = snap("settings-restore-permissions-card", heightDp = 2800, variants = listOf(Variant.Font200)) {
         OnScreen { BackupPermissionsCard(BackupPermissions(mapOf(PermissionKind.TOOLS to 4, PermissionKind.LOCAL_CONNECTORS to 2, PermissionKind.PROXY to 1, PermissionKind.CERTIFICATES to 1), unknown = true), on = false, onChange = {}) }
     }
 
     @Test
     @Config(qualifiers = "+ar")
-    fun restorePreviewPermissionsArabic() = snap("settings-restore-preview-permissions-arabic", heightDp = 2200, content = allPermissions)
+    fun restorePreviewPermissionsArabic() = snap("settings-restore-preview-permissions-arabic", heightDp = 2600, content = allPermissions)
 
     @Test
     @Config(qualifiers = "+ar")
@@ -1248,6 +1248,14 @@ class SettingsScreenshots : ScreenshotTest() {
     // SSH machines: adding and editing one.
 
     @Test fun sshAdd() = snapAfter("settings-ssh-add", listOf(Step.Tap("Add a machine")), heightDp = 1100) { SettingsScreenHost(populated, SettingsDestination.Ssh) }
+    /** A machine from a backup whose login is this phone's: its host key is checked before the login is used. */
+    private val sshUnconfirmed get() = populated.copy(sshHosts = populated.sshHosts.map { it.copy(fingerprint = "") })
+
+    @Test fun sshKeyUnconfirmed() = snap("settings-ssh-key-unconfirmed") { SettingsScreenHost(sshUnconfirmed, SettingsDestination.Ssh) }
+    @Test
+    @Config(qualifiers = "+ar")
+    fun sshKeyUnconfirmedArabic() = snap("settings-ssh-key-unconfirmed-arabic") { SettingsScreenHost(sshUnconfirmed, SettingsDestination.Ssh) }
+    @Test fun sshKeyUnconfirmedEdit() = snapAfter("settings-ssh-key-unconfirmed-edit", listOf(Step.Tap("homelab")), heightDp = 1100) { SettingsScreenHost(sshUnconfirmed, SettingsDestination.Ssh) }
     @Test fun sshEdit() = snapAfter("settings-ssh-edit", listOf(Step.Tap("homelab")), heightDp = 1100) { SettingsScreenHost(populated, SettingsDestination.Ssh) }
 
     // ChatGPT sign-in: waiting for the browser, a failed sign-in, the first-sign-in note, signing out.

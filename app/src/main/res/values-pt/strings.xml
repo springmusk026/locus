@@ -98,6 +98,7 @@
     <string name="assist_label">Locus</string>
     <string name="app_restore_unfinished_title">A restauração não foi concluída</string>
     <string name="app_restore_connectors_title">Alguns conectores precisam de dados de novo</string>
+    <string name="app_restore_connectors_waiting_title">Alguns conectores aguardam sua revisão</string>
     <string name="app_restore_tasks_off_title">As tarefas agendadas estão desativadas</string>
     <string name="app_integrity_title">As configurações foram alteradas fora do Locus</string>
     <string name="app_storage_keys_locked_title">Digite suas chaves salvas de novo</string>
@@ -115,6 +116,12 @@
         <item quantity="many">Alguns dados destes conectores não estavam no backup: %1$s. Abra Biblioteca → Conectores e digite-os de novo.</item>
         <item quantity="other">Alguns dados destes conectores não estavam no backup: %1$s. Abra Biblioteca → Conectores e digite-os de novo.</item>
     </plurals>
+    <plurals name="app_restore_connectors_waiting">
+        <item quantity="one">Este conector executa um comando neste telefone: %1$s. O comando, ou os arquivos ou as chaves que ele usa, vieram do backup, por isso ele fica desativado até você verificá-lo. Abra Biblioteca → Conectores para revisá-lo e aprová-lo.</item>
+        <item quantity="many">Estes conectores executam um comando neste telefone: %1$s. Os comandos, ou os arquivos ou as chaves que eles usam, vieram do backup, por isso eles ficam desativados até você verificá-los. Abra Biblioteca → Conectores para revisá-los e aprová-los.</item>
+        <item quantity="other">Estes conectores executam um comando neste telefone: %1$s. Os comandos, ou os arquivos ou as chaves que eles usam, vieram do backup, por isso eles ficam desativados até você verificá-los. Abra Biblioteca → Conectores para revisá-los e aprová-los.</item>
+    </plurals>
+    <string name="app_restore_connectors_join">%1$s, %2$s</string>
     <plurals name="app_restore_connectors_more">
         <item quantity="one">%1$s e mais %2$d</item>
         <item quantity="many">%1$s e mais %2$d</item>

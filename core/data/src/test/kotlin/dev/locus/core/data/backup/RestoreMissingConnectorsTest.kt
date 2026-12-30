@@ -34,13 +34,14 @@ class RestoreMissingConnectorsTest {
             (if (command.isEmpty()) "" else """"local":{"command":"$command","args":["--port","8080"]},""") + """"createdBy":"user"}"""
 
     /** Stages a backup's agent-home with [files] (name to JSON) under `connectors/`, plus a draft that never counts. */
-    private fun stage(restore: PendingRestore, files: Map<String, String>, database: Boolean = false) {
+    private fun stage(restore: PendingRestore, files: Map<String, String>, database: Boolean = false, held: Map<String, String> = emptyMap()) {
         val dir = File(restore.staged, "agent-home/connectors").apply { mkdirs() }
         files.forEach { (name, text) -> File(dir, name).writeText(text) }
         File(restore.staged, "agent-home/connectors-drafts").mkdirs()
         File(restore.staged, "agent-home/connectors-drafts/d.json").writeText(connector("d", "Draft", "npx srv --token REMOVED"))
+        held.forEach { (id, text) -> File(restore.staged, "agent-home/connectors-drafts/$id.json").writeText(text) }
         if (database) File(restore.staged, BackupArchive.DATABASE_ENTRY).apply { parentFile.mkdirs(); writeText("backup db") }
-        restore.noteMissingConnectors()
+        restore.noteMissingConnectors(held.keys)
         restore.markReady()
     }
 
@@ -165,5 +166,25 @@ class RestoreMissingConnectorsTest {
         stage(third, mapOf("brave.json" to missing.getValue("brave.json")))
         assertTrue(third.apply())
         assertEquals(listOf("Brave"), third.missingConnectors())
+    }
+
+    @Test
+    fun `connectors that only wait for a review are named apart from those with something left out`() {
+        val phone = Phone(tmp.newFolder())
+        val restore = phone.restore()
+        val held = mapOf("files" to connector("files", "My\\n\\nfiles", "files-server"), "zip" to connector("zip", "Zip", "zip --key REMOVED"))
+        stage(restore, mapOf("brave.json" to missing.getValue("brave.json")), held = held)
+        assertTrue(restore.apply())
+        assertEquals(listOf("Brave", "Zip") to listOf("My files"), restore.missingConnectors() to restore.waitingConnectors())
+        phone.restore().clearMissingConnectors()
+        assertEquals(null to null, restore.missingConnectors() to restore.waitingConnectors())
+
+        val second = phone.restore()
+        stage(second, emptyMap(), held = held - "zip")
+        assertTrue(second.apply())
+        assertEquals(null to listOf("My files"), second.missingConnectors() to second.waitingConnectors())
+        // The record of an earlier version of Locus, read after an update.
+        second.missingFile.writeText("Br\u202Eave\u2028Search\n\u200B\nZip")
+        assertEquals(listOf("Brave Search", "Zip") to null, second.missingConnectors() to second.waitingConnectors())
     }
 }

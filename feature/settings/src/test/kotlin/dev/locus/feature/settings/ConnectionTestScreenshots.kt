@@ -44,9 +44,9 @@ class ConnectionTestScreenshots : ScreenshotTest() {
         ),
     )
 
-    private fun editor(state: ConnectionTestState, hasKey: Boolean = true, saved: Boolean = true) = @androidx.compose.runtime.Composable {
+    private fun editor(state: ConnectionTestState, hasKey: Boolean = true, saved: Boolean = true, provider: ProviderConfig = azure) = @androidx.compose.runtime.Composable {
         SettingsScreen(
-            state = SettingsUiState(providers = if (saved) listOf(ProviderRow(azure, hasKey = hasKey, isDefault = true)) else emptyList(), loading = false),
+            state = SettingsUiState(providers = if (saved) listOf(ProviderRow(provider, hasKey = hasKey, isDefault = true)) else emptyList(), loading = false),
             onBack = {}, initialPage = SettingsDestination.Models, onOpenConnectors = {},
             onSaveProvider = { _, _, _, _, _ -> }, onDeleteProvider = {}, onSetDefault = {}, onSetPolicy = { _, _ -> }, onSaveInstructions = {},
             onProbe = { _, _, _ -> }, onSaveSsh = { _, _, _, _, _ -> }, onDeleteSsh = {}, onModelAction = { _, _ -> }, onSetIntegrationKey = { _, _, _ -> },
@@ -80,6 +80,11 @@ class ConnectionTestScreenshots : ScreenshotTest() {
             Step.Type("https://contoso-ai.openai.azure.com/openai/deployments/gpt-5-mini-prod/chat/completions?api-version=2024-10-21", index = 1),
         ),
         heightDp = 2200, variants = variants, content = editor(ConnectionTestState.Idle, saved = false),
+    )
+
+    /** From a backup, with another address than this phone's key was saved for: said under the fields, and the test waits for a save. */
+    @Test fun azureUnconfirmed() = snapAfter(
+        "settings-models-azure-unconfirmed", open, heightDp = 2400, variants = variants, content = editor(ConnectionTestState.Idle, provider = azure.copy(addressUnconfirmed = true)),
     )
 
     /** A new Azure provider with plain http typed: the field says why, and Save stays off. */

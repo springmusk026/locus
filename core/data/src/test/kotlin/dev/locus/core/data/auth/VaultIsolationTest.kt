@@ -7,6 +7,7 @@ import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.Message
 import dev.locus.core.model.Part
 import dev.locus.core.model.ProviderConfig
+import dev.locus.core.model.ProviderNetwork
 import dev.locus.core.model.Role
 import dev.locus.core.model.SshAuth
 import dev.locus.core.model.SshHost
@@ -220,6 +221,8 @@ class VaultIsolationTest {
         assertTrue("check its address" in graph.access.missing(tampered).orEmpty())
         assertTrue(runCatching { graph.access.chatModel(tampered) }.isFailure)
         assertTrue(runCatching { graph.access.listModels(tampered, typedKey = null) }.isFailure)
+        val withHeader = tampered.copy(network = ProviderNetwork(headerNames = listOf("X-Team")))
+        assertTrue(runCatching { graph.access.listModels(withHeader, typedKey = "typed") }.isFailure, "saved headers wait too")
         assertTrue(graph.requests.isEmpty())
 
         // Saving it from the editor, where the address is shown, confirms it.
@@ -227,5 +230,13 @@ class VaultIsolationTest {
         val saved = graph.settingsRepository.current().providers.single()
         assertFalse(saved.addressUnconfirmed)
         assertNull(graph.access.missing(saved))
+    }
+
+    @Test
+    fun `a ChatGPT sign-in is saved with its one address`() = runTest {
+        val graph = TestGraph(backgroundScope)
+        graph.settingsRepository.saveProvider(ProviderConfig("gpt", "ChatGPT", ApiFormat.CHATGPT, "https://other.example/v1", "m", addressUnconfirmed = true), apiKey = null)
+        val saved = graph.settingsRepository.current().providers.single()
+        assertEquals("https://api.openai.com/v1" to false, saved.baseUrl to saved.addressUnconfirmed)
     }
 }

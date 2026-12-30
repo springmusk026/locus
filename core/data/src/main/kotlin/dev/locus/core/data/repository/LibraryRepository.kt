@@ -12,6 +12,7 @@ import dev.locus.core.agent.home.ConnectorDescriptions
 import dev.locus.core.agent.home.ConnectorKeys
 import dev.locus.core.agent.mcp.McpOAuth
 import dev.locus.core.data.R
+import dev.locus.core.data.backup.LeftOutOfBackup
 import dev.locus.core.data.connectors.ServiceSetupException
 import dev.locus.core.data.connectors.refused
 import dev.locus.core.data.mcp.ConnectorKeyOrigins
@@ -761,7 +762,11 @@ class LibraryRepository @Inject constructor(
         env.filter { it.first.isNotBlank() && it.second.isNotBlank() }.forEach { (key, value) ->
             secrets.put(SecretStore.connectorSecret(vars.first { it.name == key.trim() }.secret), value.trim())
         }
-        io { home.addConnector(connector) }
+        io {
+            home.addConnector(connector)
+            // A draft of it that a restore left incomplete is what the user has just entered again, by its name if its id is another.
+            home.connectorDrafts().filter { d -> (d.id == id || d.name.equals(connector.name, ignoreCase = true)) && d.local?.let(LeftOutOfBackup::inCommand) == true }.forEach { home.rejectConnector(it.id) }
+        }
         mcp.forget(id)
     }
 

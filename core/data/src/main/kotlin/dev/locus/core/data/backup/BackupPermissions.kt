@@ -2,6 +2,7 @@ package dev.locus.core.data.backup
 
 import dev.locus.core.model.AppSettings
 import dev.locus.core.model.PolicySeal
+import dev.locus.core.model.ProxyMode
 import dev.locus.core.model.ReviewerMode
 import dev.locus.core.model.ToolPolicy
 
@@ -46,8 +47,14 @@ enum class PermissionKind {
     /** The proxy every provider's requests go through. */
     PROXY,
 
+    /** Providers whose requests go through a proxy of their own. */
+    PROVIDER_PROXIES,
+
     /** Certificates that every provider's connection trusts. */
     CERTIFICATES,
+
+    /** Providers that trust certificates of their own choice. */
+    PROVIDER_CERTIFICATES,
 
     /** Other apps may start tasks. */
     AUTOMATION,
@@ -84,7 +91,9 @@ data class BackupPermissions(
             PermissionKind.CONNECTOR_TOOLS to s.mcpToolPins.servers.values.sumOf { tools -> tools.values.count { it.hash.isNotEmpty() } },
             PermissionKind.FOLDERS to s.connectedFolders.count { !it.readOnly || it.hiddenWritable || it.projectIds.isNotEmpty() },
             PermissionKind.PROXY to one(s.network.proxy != null),
+            PermissionKind.PROVIDER_PROXIES to s.providers.count { it.network.proxyMode == ProxyMode.CUSTOM && it.network.proxy != null },
             PermissionKind.CERTIFICATES to s.network.certificates.count { it.allProviders },
+            PermissionKind.PROVIDER_CERTIFICATES to s.providers.count { it.network.certificateIds.isNotEmpty() },
             PermissionKind.AUTOMATION to one(s.automationEnabled || s.automationCallers.containsValue(true)),
             PermissionKind.TELEGRAM to one(s.telegramRemote.run { approvals || inbound || widened }),
         ).filterValues { it > 0 }
@@ -95,13 +104,14 @@ data class BackupPermissions(
          * [s] with Locus's defaults for everything [of] counts, and every restriction kept: Ask and Deny, "never" for an
          * app, a project's connector list, rules that block a command. The seal's own idea of "only what restricts"
          * ([PolicySeal.restricted]), except that a rule that blocks goes on blocking and a connector added later is
-         * trusted on its first connect as always. The default proxy goes, a certificate is kept for whoever chooses it, and
-         * the questions Locus asks once are asked on this phone too.
+         * trusted on its first connect as always. Requests go the way they go on this phone now ([current], [HeldNetwork]),
+         * and the questions Locus asks once are asked on this phone too.
          */
-        fun held(s: AppSettings): AppSettings = PolicySeal.restricted(s).copy(
+        fun held(s: AppSettings, current: AppSettings = AppSettings()): AppSettings = PolicySeal.restricted(s).copy(
             projectRules = s.projectRules.mapValues { (_, list) -> list.map { if (it.trigger.runsCommand) it.copy(suspended = true, restored = it.restored || !it.suspended) else it } },
             mcpToolPins = s.mcpToolPins.heldByRestore(),
-            network = s.network.copy(proxy = null, certificates = s.network.certificates.map { it.copy(allProviders = false) }),
+            network = HeldNetwork(s.network, current).defaults(),
+            providers = s.providers.map { it.copy(network = HeldNetwork(s.network, current).of(it)) },
             planRunConfirmed = false,
             compareConfirmed = false,
             linuxConsentVersion = 0,

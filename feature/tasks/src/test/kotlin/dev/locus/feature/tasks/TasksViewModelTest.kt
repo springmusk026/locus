@@ -350,6 +350,8 @@ class TasksViewModelTest {
             assertTrue(back.hasToken)
             assertEquals("", back.token)
             assertEquals("23:00", back.quietFrom)
+            assertFalse(back.tokenUnconfirmed)
+            assertTrue(vm.draftOf(task.copy(tokenUnconfirmed = true)).tokenUnconfirmed)
             // Saving without typing a token keeps the saved one.
             assertNull(back.tokenToSave)
             assertEquals("", back.copy(clearToken = true).tokenToSave)

@@ -361,7 +361,9 @@
     <string name="library_localmcp_command_active">Command, run in /workspace inside Linux:</string>
     <string name="library_localmcp_key_missing">Key not added yet</string>
     <string name="library_localmcp_backup_missing">Part of this command wasn\'t in the backup and shows as REMOVED. Add the server again with the same name and the whole command.</string>
+    <string name="library_localmcp_backup_missing_draft">Part of this command wasn\'t in the backup and shows as REMOVED, so it can\'t be approved. Add the server again with the same name and the whole command. This one then goes away.</string>
     <string name="library_localmcp_key_saved">Key saved on this phone</string>
+    <string name="library_localmcp_key_saved_draft">Gets the saved key “%1$s”</string>
     <string name="library_localmcp_stop">Stop</string>
     <string name="library_localmcp_start">Start</string>
     <string name="library_localmcp_health_running">Running. It stops after 10 idle minutes and with Locus, and starts again when a chat needs it.</string>

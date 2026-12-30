@@ -342,7 +342,7 @@
     <!-- Why a provider can't answer yet (ProviderAccess.problem); the model and the run's state read the English in the code -->
     <string name="data_provider_not_signed_in">%1$s não está conectado. Continue com o ChatGPT em Configurações → Modelos.</string>
     <string name="data_provider_no_key">%1$s não tem chave de API. Adicione-a em Configurações → Modelos.</string>
-    <string name="data_provider_unconfirmed">As configurações de %1$s foram alteradas fora do Locus, então a chave dele não é enviada até você conferir o endereço (%2$s) e salvá-lo em Configurações → Modelos.</string>
+    <string name="data_provider_unconfirmed">As configurações de %1$s vieram de um backup ou foram alteradas fora do Locus, então a chave dele não é enviada até você conferir o endereço (%2$s) e salvá-lo em Configurações → Modelos.</string>
     <string name="data_vault_needs_reset">O Locus não consegue abrir suas chaves salvas. Abra o Locus para redefini-las, ou veja Configurações → Sobre e privacidade → Diagnóstico.</string>
     <string name="data_vault_unavailable">O Locus não consegue abrir suas chaves salvas agora. Tente de novo em instantes; os detalhes estão em Configurações → Sobre e privacidade → Diagnóstico.</string>
 

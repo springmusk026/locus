@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.agent.home.Connector
+import dev.locus.core.data.backup.LeftOutOfBackup
 import dev.locus.core.data.connectors.ConnectorTemplates
 import dev.locus.core.data.mcp.HomeAssistantSafety
 import dev.locus.core.data.repository.ConnectorEntry
@@ -59,7 +60,11 @@ internal fun ConnectorHost(view: ConnectorsView, ui: ConnectorsTabState, onAddin
             } else {
                 RemoteDetails(entry, ui, onAddingMcp, actions)
             }
-            if (entry.draft) ReviewButtons(onReject = { actions.rejectConnector(c.id) }, onApprove = { actions.approveConnector(c.id) })
+            // A command with a part left out of a backup can only be entered again.
+            if (entry.draft) ReviewButtons(
+                onReject = { actions.rejectConnector(c.id) }, onApprove = { actions.approveConnector(c.id) },
+                approveEnabled = c.local?.let(LeftOutOfBackup::inCommand) != true,
+            )
         }
     }
 }
@@ -94,7 +99,7 @@ private fun operationLabel(sideEffect: String): Int = when (sideEffect) {
 private fun KeyActions(entry: ConnectorEntry, ui: ConnectorsTabState, onAddingMcp: (String?) -> Unit, actions: ConnectorActions) = ActionRow(contentPadding = PaddingValues()) {
     val c = entry.connector
     if (c.auth.type == "oauth") {
-        if (!entry.draft) TextButton(onClick = { actions.signIn(c.id, c.name) }) { Text(stringResource(if (entry.hasSecret) R.string.library_connectors_sign_in_again else R.string.library_connectors_sign_in)) }
+        if (!entry.draft) TextButton(onClick = { actions.signIn(c.id, c.shownName) }) { Text(stringResource(if (entry.hasSecret) R.string.library_connectors_sign_in_again else R.string.library_connectors_sign_in)) }
     } else if (c.auth.type != "none") {
         if (entry.key == KeyState.Unconfirmed) TextButton(onClick = { actions.confirmKey(c.id) }) { Text(stringResource(R.string.library_connectors_use_for_host, c.host)) }
         val fromTemplate = ConnectorTemplates.byId(c.template)?.takeIf { c.kind == "http" && !entry.draft }

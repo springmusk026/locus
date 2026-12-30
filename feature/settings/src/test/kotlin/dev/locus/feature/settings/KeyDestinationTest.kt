@@ -5,12 +5,18 @@ import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -125,6 +131,27 @@ class KeyDestinationTest {
         pastTheTypingPause()
         compose.onNodeWithText(text(R.string.settings_models_load)).assertDoesNotExist()
         assertTrue(asked.isEmpty())
+    }
+
+    @Test
+    fun `a provider with a form of its own says that its address waits too`() {
+        val cases = listOf(
+            ProviderConfig("a", "Azure", ApiFormat.OPENAI_CHAT, "https://mine.openai.azure.com/openai/v1", "gpt") to R.string.settings_models_address_changed,
+            ProviderConfig("b", "Bedrock", ApiFormat.ANTHROPIC_MESSAGES, "https://bedrock-mantle.us-east-1.api.aws/anthropic", "m") to R.string.settings_models_address_changed,
+            ProviderConfig("c", "ChatGPT", ApiFormat.CHATGPT, ProviderConfig.CHATGPT_BASE_URL, "m", requiresKey = false) to R.string.settings_models_signin_unconfirmed,
+            ProviderConfig("d", "Ollama", ApiFormat.OPENAI_CHAT, "http://models.example.com/v1", "m", requiresKey = false) to R.string.settings_models_address_changed_no_key,
+        )
+        var shown by mutableStateOf(cases.first().first)
+        show { key(shown.id) { Models(shown) } }
+        for ((provider, note) in cases) {
+            listOf(true, false).forEach { waits ->
+                shown = provider.copy(id = "${provider.id}-$waits", addressUnconfirmed = waits)
+                compose.waitForIdle()
+                compose.onNodeWithText(provider.name).performClick()
+                compose.waitForIdle()
+                compose.onAllNodesWithText(text(note), substring = true).assertCountEquals(if (waits) 1 else 0)
+            }
+        }
     }
 
     @Test

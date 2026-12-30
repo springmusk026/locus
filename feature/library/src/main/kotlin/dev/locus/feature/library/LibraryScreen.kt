@@ -211,7 +211,7 @@ private fun ConnectorsTab(
 internal fun ConnectorTile(connector: Connector) {
     ConnectorIcon(
         id = McpTemplates.iconId(connector),
-        name = connector.name,
+        name = connector.shownName,
         contentDescription = when {
             connector.local != null -> stringResource(R.string.library_connectors_icon_local_mcp)
             connector.kind == "mcp" -> stringResource(R.string.library_connectors_icon_mcp)

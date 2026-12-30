@@ -429,7 +429,7 @@ internal fun TaskSheet(
         unsavedChanges = draft != initial,
         action = stringResource(if (editing != null) R.string.tasks_sheet_save else R.string.tasks_sheet_create),
         // Open until it's saved, with what was typed; then it closes ([TaskEvent.Saved]).
-        actionEnabled = draft.valid && !saving.running && (editing == null || draft != initial),
+        actionEnabled = draft.valid && !saving.running && (editing == null || draft.savesOver(initial)),
         dismissible = !saving.running,
         problem = saving.problem?.asString(),
         onAction = { onSave(draft) },

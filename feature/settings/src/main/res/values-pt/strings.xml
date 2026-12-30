@@ -584,6 +584,8 @@
     <string name="settings_ssh_host_key_hint">Confira se corresponde ao servidor (ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub). O Locus recusará qualquer outra chave.</string>
     <string name="settings_ssh_checking">Verificando…</string>
     <string name="settings_ssh_check">Verificar chave de host</string>
+    <string name="settings_ssh_pill_check_key">Verificar chave</string>
+    <string name="settings_ssh_key_unconfirmed">Esta máquina veio de um backup ou foi alterada fora do Locus. Confira o endereço e a chave de host: o Locus não fará login até você confiar nela e salvar.</string>
     <string name="settings_ssh_remove">Remover máquina</string>
     <string name="settings_ssh_remove_title">Remover %1$s?</string>
     <string name="settings_ssh_remove_message">A chave ou senha salva e a chave de host em que você confiou são excluídas deste telefone, e o agente não poderá acessá-la. Para usá-la de novo, adicione-a outra vez e verifique a chave de host. Os chats de agentes de programação que rodam nela continuam legíveis, mas não podem continuar.</string>
@@ -985,11 +987,16 @@
     <string name="settings_backup_restore_confirm">Restaurar e reiniciar</string>
     <string name="settings_backup_allows_title">Este backup permite sem perguntar</string>
     <string name="settings_backup_allows_switch">Restaurar também estas permissões</string>
-    <string name="settings_backup_allows_switch_text">Quando desativado, as respostas lembradas, os agentes de programação adicionados, os vínculos SSH e o proxy padrão ficam de fora. Regras, ferramentas de conectores e conectores que executam um comando aguardam sua revisão, e as tarefas ficam desativadas até você ativá-las. O que o backup bloqueia ou pergunta é sempre restaurado.</string>
+    <string name="settings_backup_allows_switch_text">Quando desativado, as ferramentas perguntam como sempre. As respostas lembradas, os agentes de programação adicionados, os vínculos SSH e os proxies ficam de fora. O revisor de segurança, as tarefas, as tarefas de outros apps, o Telegram e as instruções para agentes de programação ficam desativados até você ativá-los. Regras, ferramentas de conectores e conectores que executam um comando aguardam sua revisão. As pastas conectadas ficam somente leitura, e nenhum provedor usa os certificados até você escolhê-los. O que o backup bloqueia ou pergunta é sempre restaurado. Os proxies e certificados que este telefone já usa continuam em uso.</string>
     <string name="settings_backup_allows_reviewer">O revisor de segurança pode responder por você</string>
     <string name="settings_backup_allows_automation">Outros apps podem iniciar tarefas</string>
     <string name="settings_backup_allows_telegram">O Telegram pode aprovar ações ou iniciar tarefas</string>
     <string name="settings_backup_allows_proxy">Um proxy padrão para os provedores de modelos</string>
+    <plurals name="settings_backup_allows_provider_proxies">
+        <item quantity="one">%1$d provedor com proxy próprio</item>
+        <item quantity="many">%1$d provedores com proxy próprio</item>
+        <item quantity="other">%1$d provedores com proxy próprio</item>
+    </plurals>
     <plurals name="settings_backup_allows_tools">
         <item quantity="one">%1$d ferramenta em Permitir</item>
         <item quantity="many">%1$d ferramentas em Permitir</item>
@@ -1049,6 +1056,11 @@
         <item quantity="one">%1$d certificado confiável para todos os provedores</item>
         <item quantity="many">%1$d certificados confiáveis para todos os provedores</item>
         <item quantity="other">%1$d certificados confiáveis para todos os provedores</item>
+    </plurals>
+    <plurals name="settings_backup_allows_provider_certificates">
+        <item quantity="one">%1$d provedor que confia em certificados próprios</item>
+        <item quantity="many">%1$d provedores que confiam em certificados próprios</item>
+        <item quantity="other">%1$d provedores que confiam em certificados próprios</item>
     </plurals>
     <string name="settings_backup_unknown_title">Algumas configurações não serão restauradas</string>
     <string name="settings_backup_unknown_text">Esta versão do Locus não as conhece, então elas ficam de fora.</string>
@@ -1183,8 +1195,9 @@
     <string name="settings_remove_failed">Não foi possível remover. Tente novamente.</string>
     <string name="settings_models_name">Nome</string>
     <string name="settings_models_base_url">URL base</string>
-    <string name="settings_models_address_changed">Este endereço foi alterado fora do Locus. Confira: o Locus não enviará sua chave até você salvar.</string>
-    <string name="settings_models_address_changed_no_key">Este endereço foi alterado fora do Locus. Confira: o Locus não vai se conectar a ele até você salvar.</string>
+    <string name="settings_models_address_changed">Este endereço veio de um backup ou foi alterado fora do Locus. Confira: o Locus não enviará sua chave até você salvar.</string>
+    <string name="settings_models_address_changed_no_key">Este endereço veio de um backup ou foi alterado fora do Locus. Confira: o Locus não vai se conectar a ele até você salvar.</string>
+    <string name="settings_models_signin_unconfirmed">Este provedor veio de um backup ou foi alterado fora do Locus. O Locus não usará seu login até você salvar. Ele só é enviado a api.openai.com.</string>
     <string name="settings_models_api_key_saved">Chave de API (salva — digite para substituir)</string>
     <string name="settings_models_api_key">Chave de API</string>
     <string name="settings_models_backup_keys_saved">Chaves de backup (salvas — digite para substituir)</string>

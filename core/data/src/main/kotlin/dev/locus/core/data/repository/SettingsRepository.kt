@@ -85,8 +85,8 @@ class SettingsRepository @Inject constructor(
     suspend fun saveProvider(provider: ProviderConfig, apiKey: String?, network: NetworkSecretEdits = NetworkSecretEdits(), backupKeys: String? = null) {
         val before = store.data.first()
         val previous = before.providers.firstOrNull { it.id == provider.id }
-        // Saved from the editor, where the user sees the address: that confirms it.
-        val cleaned = provider.copy(network = NetworkSecretEdits.sanitize(provider.network), addressUnconfirmed = false)
+        // Saved from the editor, where the user sees the address (a ChatGPT sign-in has only one): that confirms it.
+        val cleaned = provider.atSignInAddress().copy(network = NetworkSecretEdits.sanitize(provider.network), addressUnconfirmed = false)
         if (apiKey != null || backupKeys != null || network.writesSecrets(previous?.network, cleaned.network)) secrets.requireOpen()
         ProxyPasswords.bind(secrets, before)
         store.updateData { s ->

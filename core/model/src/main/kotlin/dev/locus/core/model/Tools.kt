@@ -145,6 +145,8 @@ data class ScheduledTask(
     val triggerMessage: String? = null,
     /** When the trigger's source was last checked. */
     val triggerCheckedAt: Long? = null,
+    /** An ntfy topic's saved access token waits until the user has checked the task and saved it, after a restore. */
+    val tokenUnconfirmed: Boolean = false,
     /** The [lastRunAt] the user has seen in Needs you; a later run's result is unread (docs/design/needs-you.md). */
     val lastSeenRunAt: Long? = null,
     /**

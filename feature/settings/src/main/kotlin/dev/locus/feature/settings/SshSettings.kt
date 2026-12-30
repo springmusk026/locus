@@ -43,6 +43,7 @@ import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
 import dev.locus.core.designsystem.Spacing
+import dev.locus.core.designsystem.StatusPill
 import dev.locus.core.model.SshHost
 import dev.locus.core.ui.SshAuthFields
 import dev.locus.core.ui.SshAddressFields
@@ -89,6 +90,8 @@ internal fun SshSettings(
                             onClick = { editingSsh = host },
                             leading = { IconTile(LocusIcons.Server) },
                             trailing = { RowChevron() },
+                            // Under the address: beside it, both would be cut short.
+                            meta = if (host.fingerprint.isBlank()) { { StatusPill(stringResource(R.string.settings_ssh_pill_check_key), Tone.Caution) } } else null,
                         )
                     }
                 }
@@ -204,6 +207,10 @@ private fun SshHostEditor(
             passphrase, { passphrase = it },
             needsSecret = sshNeedsSecret(method, initial.authMethod, isNew),
         )
+        // A saved machine without a trusted key: a restore or a change outside Locus took it away.
+        if (!isNew && initial.fingerprint.isBlank() && fingerprint.isBlank()) {
+            Text(stringResource(R.string.settings_ssh_key_unconfirmed), style = LocusType.supporting, color = Locus.colors.onCautionContainer)
+        }
         // The key that Trust and save would trust, always shown; editing the address clears it.
         if (fingerprint.isNotBlank()) {
             JoinedList { piece { KeyValueRow(stringResource(R.string.settings_ssh_host_key), fingerprint, mono = true)  }

@@ -52,6 +52,11 @@ data class TriggerState(
      * the task back ([restarted]): the backup's [handled] list doesn't know what ran after it was made.
      */
     val notBefore: Long? = null,
+    /**
+     * ntfy: the saved access token waits until the user has saved the task. Set when a restore brings the task back on
+     * a server this phone didn't have it on (docs/design/backup.md, "Keys and logins stay with their address").
+     */
+    val tokenUnconfirmed: Boolean = false,
 ) {
     /**
      * This state for a trigger that starts over at [now], as a restore leaves it (docs/design/backup.md): what the

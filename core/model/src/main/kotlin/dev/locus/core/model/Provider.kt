@@ -70,8 +70,9 @@ data class ProviderConfig(
     /** Extra headers, proxy and trusted certificates for this provider (Settings → Models → provider → Network). */
     val network: ProviderNetwork = ProviderNetwork(),
     /**
-     * Set when the settings were changed outside Locus ([EndpointSeal] broke): its key isn't sent
-     * until the user checks the address and saves the provider again.
+     * Set when the settings were changed outside Locus ([EndpointSeal] broke), or when a restored backup has another
+     * address for it than the one this phone's key was saved for: its key isn't sent until the user checks the address
+     * and saves the provider again.
      */
     val addressUnconfirmed: Boolean = false,
     /**
@@ -93,6 +94,9 @@ data class ProviderConfig(
     /** ChatGPT providers sign in through the browser instead of taking a key. */
     val signsIn: Boolean get() = format == ApiFormat.CHATGPT
 
+    /** With the one address a ChatGPT sign-in is for; any other provider as it is. */
+    fun atSignInAddress(): ProviderConfig = if (signsIn) copy(baseUrl = CHATGPT_BASE_URL) else this
+
     /** Needs something from the user (a key or a sign-in) before it can answer. */
     val needsCredential: Boolean get() = requiresKey || signsIn
 
@@ -102,6 +106,9 @@ data class ProviderConfig(
 
         /** The smallest [longestReply] the editor takes: less leaves no room for an answer after a little thinking. */
         const val MIN_LONGEST_REPLY = 1_024
+
+        /** Where a ChatGPT sign-in's token goes, and the only place it does. */
+        const val CHATGPT_BASE_URL = "https://api.openai.com/v1"
     }
 }
 
@@ -137,7 +144,7 @@ object ProviderPresets {
         ProviderPreset("Anthropic", ApiFormat.ANTHROPIC_MESSAGES, "https://api.anthropic.com", "claude-opus-5-6", true, "Claude models with your Anthropic API key."),
         ProviderPreset(BEDROCK, ApiFormat.ANTHROPIC_MESSAGES, "", "anthropic.claude-opus-5-5", true, "Claude through your AWS account. Enter the region, and a Bedrock API key or AWS access keys."),
         ProviderPreset(VERTEX, ApiFormat.ANTHROPIC_MESSAGES, "", "claude-opus-5-5", true, "Claude through your Google Cloud project. Enter the project ID and a service-account key."),
-        ProviderPreset("ChatGPT (your plan)", ApiFormat.CHATGPT, "https://api.openai.com/v1", "", false, "Sign in with ChatGPT and use your Plus or Pro plan. No API key needed."),
+        ProviderPreset("ChatGPT (your plan)", ApiFormat.CHATGPT, ProviderConfig.CHATGPT_BASE_URL, "", false, "Sign in with ChatGPT and use your Plus or Pro plan. No API key needed."),
         ProviderPreset("OpenAI", ApiFormat.OPENAI_RESPONSES, "https://api.openai.com/v1", "", true, "OpenAI models with your API key, over the Responses API (keeps reasoning between steps)."),
         ProviderPreset("Google Gemini", ApiFormat.GEMINI, GEMINI_BASE_URL, "", true, "Gemini models with a Google AI Studio key. Enter the model ID from ai.google.dev."),
         ProviderPreset(AZURE, ApiFormat.OPENAI_CHAT, "", "", true, "Your Azure OpenAI or Foundry resource. Enter the resource name (or endpoint) and the deployment name."),

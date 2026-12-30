@@ -344,7 +344,7 @@
     <!-- Why a provider can't answer yet (ProviderAccess.problem); the model and the run's state read the English in the code -->
     <string name="data_provider_not_signed_in">%1$s isn\'t signed in. Continue with ChatGPT in Settings → Models.</string>
     <string name="data_provider_no_key">%1$s has no API key. Add it in Settings → Models.</string>
-    <string name="data_provider_unconfirmed">%1$s\'s settings were changed outside Locus, so its key isn\'t sent until you check its address (%2$s) and save it in Settings → Models.</string>
+    <string name="data_provider_unconfirmed">%1$s\'s settings came from a backup or were changed outside Locus, so its key isn\'t sent until you check its address (%2$s) and save it in Settings → Models.</string>
     <string name="data_vault_needs_reset">Locus can\'t open your saved keys. Open Locus to reset them, or see Settings → About &amp; privacy → Diagnostics.</string>
     <string name="data_vault_unavailable">Locus can\'t open your saved keys right now. Try again in a moment; details are in Settings → About &amp; privacy → Diagnostics.</string>
 
