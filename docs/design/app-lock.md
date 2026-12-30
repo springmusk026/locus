@@ -120,7 +120,7 @@ Automatic backups that are already set up go on while Locus is locked, as schedu
 
 - What the agent itself can read: a run in another chat can still look up recent chats or memory as before (point 5 above: no tool changes).
 - Telegram remote messages, set up by the user to go to their own bot chat.
-- Scheduled tasks' own titles and their latest result on Locus's home and in Tasks belong to the task, not to a chat (the home-screen widget hides both while the lock is on); a task's run chat can be locked, and then its result notification is hidden.
+- Scheduled tasks' own titles and their latest result in Tasks belong to the task, not to a chat (the home-screen widget hides both while the lock is on); a task's run chat can be locked, and then its result notification is hidden, and Home doesn't show it as the last result (since 2026-12-30).
 - The shade on an unlocked phone (see Notifications), and Telegram approvals.
 - Files already handed to another app one by one (Open with, Share, a file picked into it earlier): that app keeps its grant for those files and can still open them while Locus is locked ([the workspace in other apps](#the-workspace-in-other-apps)).
 - A Files window that already listed the workspace keeps showing those names until it reloads when "Lock after" runs out in the background (nothing tells it then); opening one is refused. When Locus leaves or comes back, or the lock changes, it is told to reload.
