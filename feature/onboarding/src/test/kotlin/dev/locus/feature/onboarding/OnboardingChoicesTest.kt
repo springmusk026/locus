@@ -12,6 +12,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -259,6 +260,79 @@ class OnboardingChoicesTest {
         runBlocking { g.settingsRepository.setToolPolicies(mapOf("memory_save" to ToolPolicy.ASK)) }
         assertEquals(ModelCheck.Connected, vm.modelCheck)
         runBlocking { g.settingsRepository.setDefaultProvider(other.id) }
+        wait("not checked") { vm.modelCheck == null && vm.modelTest == Job() }
+    }
+
+    /** Each address and key has a model of its own: `one.test` lists model-one, or model-two for the key "second"; `two.test` lists model-two. */
+    private fun modelLists(before: suspend (host: String) -> Unit = {}) = TestGraph(scope).apply {
+        http = { request ->
+            before(request.url.host)
+            val first = request.url.host == "one.test" && request.headers[HttpHeaders.Authorization] != "Bearer second"
+            respond("""{"data":[{"id":"${if (first) "model-one" else "model-two"}"}]}""", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+        }
+    }
+
+    private fun OnboardingViewModel.fill(name: String, model: String = "model-one") {
+        pickPreset(ProviderPresets.all.first { it.name == name })
+        editProvider { it.copy(baseUrl = "https://one.test/v1", key = "first", model = model) }
+    }
+
+    /** Saves the form; whether it then says Connected. */
+    private fun OnboardingViewModel.connects(): Boolean {
+        saveProvider()
+        wait("saved") { !providerSave.running && providerSave != Job() }
+        return modelCheck == ModelCheck.Connected
+    }
+
+    @Test
+    fun `a list loaded with another address, key or provider doesn't make a model connected`() {
+        val edits = mapOf<String, (OnboardingViewModel) -> Unit>(
+            "address" to { vm -> vm.editProvider { it.copy(baseUrl = "https://two.test/v1") } },
+            "key" to { vm -> vm.editProvider { it.copy(key = "second") } },
+            "provider" to { vm -> vm.fill("Groq"); vm.editProvider { it.copy(baseUrl = "https://two.test/v1") } },
+        )
+        edits.forEach { (what, edit) ->
+            val vm = vm(modelLists())
+            vm.fill("OpenAI")
+            vm.loadModels()
+            wait("listed") { vm.remoteModels.map { it.id } == listOf("model-one") }
+            edit(vm)
+            assertFalse(vm.connects(), what)
+            // The model that is listed there is connected.
+            assertTrue(vm(modelLists()).run { fill("OpenAI"); connects() }, what)
+        }
+    }
+
+    @Test
+    fun `a list that comes after the address was changed doesn't make a model connected`() {
+        val gate = CompletableDeferred<Unit>()
+        val g = modelLists { host -> if (host == "one.test") gate.await() }
+        val vm = vm(g)
+        vm.fill("OpenAI")
+        vm.loadModels()
+        wait("asked") { g.requests.size == 1 }
+        vm.editProvider { it.copy(baseUrl = "https://two.test/v1") }
+        gate.complete(Unit)
+        wait("answered") { !vm.modelList.running }
+        assertFalse(vm.connects())
+    }
+
+    @Test
+    fun `a key replaced in Settings after its check isn't called connected on the way back`() {
+        val g = slowModel(CompletableDeferred(Unit))
+        val vm = vm(g).apply { go(Step.Test) }
+        vm.testModel()
+        wait("connected") { vm.modelCheck == ModelCheck.Connected }
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        shadowOf(context.packageManager).addActivityIfNotPresent(ComponentName(context, ComponentActivity::class.java))
+        val host = ActivityScenario.launch(ComponentActivity::class.java).onActivity { a ->
+            a.setContent { LocusTheme(darkTheme = false) { OnboardingRoute(onFinish = {}, onExit = {}, viewModel = vm) } }
+        }.also { scenario = it }
+        fun leaveAndReturn() { host.moveToState(Lifecycle.State.CREATED); host.moveToState(Lifecycle.State.RESUMED); compose.waitForIdle() }
+        leaveAndReturn()
+        assertEquals(ModelCheck.Connected, vm.modelCheck)
+        runBlocking { g.secrets.put(SecretStore.providerKey(slow.id), "another-key") }
+        leaveAndReturn()
         wait("not checked") { vm.modelCheck == null && vm.modelTest == Job() }
     }
 

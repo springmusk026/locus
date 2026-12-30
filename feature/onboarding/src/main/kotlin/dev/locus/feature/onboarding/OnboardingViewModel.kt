@@ -40,6 +40,7 @@ import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.Message
 import dev.locus.core.model.Part
 import dev.locus.core.model.ProviderConfig
+import dev.locus.core.model.ProviderNetwork
 import dev.locus.core.model.ProviderPreset
 import dev.locus.core.model.ProviderPresets
 import dev.locus.core.model.AzureForm
@@ -313,7 +314,7 @@ class OnboardingViewModel @Inject constructor(
     init {
         viewModelScope.launch { settings.settings.map { it.toolPolicies }.distinctUntilChanged().collect { stored = it } }
         // The model can be changed in Settings meanwhile, too.
-        viewModelScope.launch { settings.settings.collect { if (checked != null && checked != asked()) startOver() } }
+        viewModelScope.launch { settings.settings.collect { forgetOldCheck() } }
     }
 
     fun agree(value: Boolean) {
@@ -460,6 +461,15 @@ class OnboardingViewModel @Inject constructor(
         return Any().also { lastCheck = it }
     }
 
+    /** The page is in front again: a key replaced in Settings meanwhile hasn't been checked, and nothing else tells. */
+    fun returned() {
+        viewModelScope.launch { forgetOldCheck() }
+    }
+
+    private suspend fun forgetOldCheck() {
+        if (checked != null && checked != asked()) startOver()
+    }
+
     /** Saves the draft and makes it the default for new chats. The form closes, unless the key was turned down: then it's there to fix. */
     fun saveProvider() {
         val draft = provider?.takeIf { it.canSave } ?: return
@@ -482,7 +492,7 @@ class OnboardingViewModel @Inject constructor(
      * connected either. [check]: what it learns counts only while no other check has begun.
      */
     private suspend fun keyCheck(draft: ProviderDraft, check: Any): UiText {
-        fun learned(what: ModelCheck) { if (lastCheck === check) modelCheck = what }
+        suspend fun learned(what: ModelCheck) { if (lastCheck === check && checked == asked()) modelCheck = what }
         val saved = settings.current().providers.firstOrNull { it.id == draft.id }
         val name = saved?.name.orEmpty()
         val unclear = UiText.Res(R.string.onboarding_provider_saved_unclear, name)
@@ -510,14 +520,14 @@ class OnboardingViewModel @Inject constructor(
     }
 
     /** What the provider's own answer to the key says; [onConnected] when the model is in its list. */
-    private suspend fun askKey(saved: ProviderConfig?, withKey: Boolean, onConnected: () -> Unit): UiText = when {
+    private suspend fun askKey(saved: ProviderConfig?, withKey: Boolean, onConnected: suspend () -> Unit): UiText = when {
         saved == null || access.checkKey(saved) !is KeyCheck.Listed -> UiText.Res(R.string.onboarding_provider_saved_not_checked, saved?.name.orEmpty())
         lists(saved) -> UiText.Res(R.string.onboarding_provider_saved_default).also { onConnected() }
         else -> UiText.Res(if (withKey) R.string.onboarding_provider_saved_key_works else R.string.onboarding_provider_saved_not_listed, saved.name, saved.model)
     }
 
-    /** Whether [saved]'s provider lists its model: the list loaded for the form when the model came from it, else a new one, which is free. */
-    private suspend fun lists(saved: ProviderConfig) = remoteModels.any { it.id == saved.model } || access.listModels(saved, null).any { it.id == saved.model }
+    /** Whether [saved]'s provider lists its model, asked as it is saved (it's free): the form's list may be from another address or key. */
+    private suspend fun lists(saved: ProviderConfig) = access.listModels(saved, null).any { it.id == saved.model }
 
     fun useExisting(id: String) = viewModelScope.launch {
         settings.setDefaultProvider(id)
@@ -820,9 +830,9 @@ class OnboardingViewModel @Inject constructor(
         private set
 
     /** What a check asks, and with what: an answer says something only about this. */
-    private data class Asked(val id: String, val address: String, val model: String, val key: String?)
+    private data class Asked(val id: String, val format: ApiFormat, val address: String, val network: ProviderNetwork, val model: String, val key: String?)
 
-    private suspend fun asked(): Asked? = settings.current().run { provider(defaultProviderId) }?.let { Asked(it.id, it.baseUrl, it.model, access.apiKey(it.id)) }
+    private suspend fun asked(): Asked? = settings.current().run { provider(defaultProviderId) }?.let { Asked(it.id, it.format, it.baseUrl, it.network, it.model, access.apiKey(it.id)) }
 
     /**
      * One tiny request to the default model, without tools, to prove the key and model work. The answer counts only

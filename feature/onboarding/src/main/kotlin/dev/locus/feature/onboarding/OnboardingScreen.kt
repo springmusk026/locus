@@ -33,6 +33,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.locus.core.designsystem.LocusTopBar
 import dev.locus.core.designsystem.Spacing
@@ -54,6 +56,7 @@ fun OnboardingRoute(
     val step = viewModel.step
     val transition = rememberStepTransition(step) { viewModel.back() }
     val localNetwork = rememberLocalNetworkGate()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.returned() }
 
     LocusScreen(
         title = stringResource(step.titleRes),
