@@ -251,6 +251,23 @@ class LookPartsTest {
         LocusListScreen("Tasks", onBack = {}, largeTitle = true) { joinedItems((1..40).toList(), key = { it }) { ListRow("Row $it") } }
     }
 
+    /** What the content shows, drawn into a picture (a dp is a pixel here). */
+    private fun picture(): Bitmap {
+        lateinit var shot: Bitmap
+        scenario!!.onActivity {
+            val view = it.findViewById<android.view.View>(android.R.id.content)
+            shot = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also { b -> view.draw(Canvas(b).apply { drawColor(Color.WHITE) }) }
+        }
+        return shot
+    }
+
+    @Test
+    fun `the menu's dots are as wide as two of the set's lines`() {
+        show { Icon(LocusIcons.More, "Menu", Modifier.size(240.dp)) } // Ten times its size: a unit is ten pixels.
+        val across = picture().let { p -> (0 until 240).count { x -> Color.luminance(p.getPixel(x, 120)) < 0.5f } }
+        assertTrue(across >= 34, "$across pixels wide")
+    }
+
     @Test
     fun `the large title stands right under the bar`() {
         show { LocusListScreen("Scheduled tasks", onBack = {}, largeTitle = true) { joinedItems((1..4).toList(), key = { it }) { ListRow("Task $it") } } }
