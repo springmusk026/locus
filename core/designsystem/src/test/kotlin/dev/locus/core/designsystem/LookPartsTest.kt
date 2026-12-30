@@ -265,6 +265,63 @@ class LookPartsTest {
         assertEquals(bounds("Backup").height, bounds("Morgennachrichten").height)
     }
 
+    /** A list of [rows], each [high], as [rememberSteadyListState] keeps it. */
+    private fun showRows(high: Dp = 100.dp, rows: () -> List<String>): () -> LazyListState {
+        lateinit var state: LazyListState
+        show {
+            val now = rows()
+            state = rememberSteadyListState(now)
+            LazyColumn(Modifier.height(400.dp), state) { items(now, key = { it }) { Text(it, Modifier.height(high)) } }
+        }
+        return { state }
+    }
+
+    private fun scrollTo(state: LazyListState, index: Int, offset: Int = 0) {
+        scenario!!.onActivity { state.requestScrollToItem(index, offset) }
+        compose.waitForIdle()
+    }
+
+    private fun shown(state: LazyListState) = state.layoutInfo.visibleItemsInfo.map { it.key to it.offset }
+
+    @Test
+    fun `at its top a list stays at its top when the first row moves down`() {
+        var rows by mutableStateOf(('a'..'z').map { "$it" })
+        val state = showRows { rows }
+        rows = rows - "a" + "a"
+        compose.waitForIdle()
+        assertEquals("b" to 0, shown(state()).first())
+        rows = listOf("new") + rows
+        compose.waitForIdle()
+        assertEquals("new" to 0, shown(state()).first())
+    }
+
+    @Test
+    fun `scrolled down, the other rows stay where they are when the first one in sight moves away`() {
+        var rows by mutableStateOf(('a'..'z').map { "$it" })
+        val state = showRows { rows }
+        scrollTo(state(), 10, 30)
+        val before = shown(state()).toMap()
+        rows = rows - "k" + "k" // Down.
+        compose.waitForIdle()
+        assertEquals(before["l"], shown(state()).toMap()["l"])
+        rows = listOf("l") + (rows - "l") // Up, out of sight.
+        compose.waitForIdle()
+        assertEquals(before["m"], shown(state()).toMap()["m"])
+        rows = rows - "a"
+        compose.waitForIdle()
+        assertEquals(before["m"], shown(state()).toMap()["m"])
+    }
+
+    @Test
+    fun `one row filling the list doesn't take its neighbour along`() {
+        var rows by mutableStateOf(('a'..'f').map { "$it" })
+        val state = showRows(high = 350.dp) { rows }
+        scrollTo(state(), 1)
+        rows = rows - "b" + "b"
+        compose.waitForIdle()
+        assertEquals(350, shown(state()).toMap()["c"])
+    }
+
     /** What the content shows, drawn into a picture (a dp is a pixel here). */
     private fun picture(): Bitmap {
         lateinit var shot: Bitmap

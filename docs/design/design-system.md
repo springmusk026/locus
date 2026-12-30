@@ -232,6 +232,7 @@ The joined look, chosen by the owner from pictures, 2026-12-30. Screens move to 
 | `ChoiceRow` | One of two to four short choices | `Segmented` | `ChoiceRow("Theme", choices, selected, onSelect)`; `tone = Tone.Caution` on a request |
 | `JoinedBar` | Home's doors | Home's five tiles | `JoinedBar(listOf(JoinedDoor(label, icon, description, attention) { … }))` |
 | Large page title | An app page's name, which folds into the bar on scroll | `LocusTopBar` on the app's own pages | `LocusScreen(…, largeTitle = true)`, `LocusListScreen(…, largeTitle = true)` |
+| `rememberSteadyListState` | A list whose rows change places by themselves (a task that starts to run) stays at its top, or keeps the other rows where they are | `rememberLazyListState` there, which follows the first row | `LocusListScreen(…, listState = rememberSteadyListState(keys))`, `keys` being the items' keys from the top |
 | Large heading | The name of a joined list | The small `SectionLabel` | `SectionLabel(text, large = true)`, `LocusSection(…, large = true)`, `locusSection(…, large = true)` |
 
 - **Colour is state.** Amber, red and green fill a surface only while that state is true, one filled surface per state and screen, and the surface says the state in words too. Everything else is a card, `secondaryContainer` (offers) or `primaryContainer` (the doors, the user's own choice).
