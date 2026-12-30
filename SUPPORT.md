@@ -21,6 +21,10 @@ Open a [feature request](https://github.com/springmusk026/locus/issues/new?templ
 
 Don't open an issue. Use [private reporting](https://github.com/springmusk026/locus/security/advisories/new), as [SECURITY.md](SECURITY.md) describes.
 
+## News
+
+The [Telegram channel](https://t.me/LocusAIAgent) has news and new releases. Bugs and feature requests belong in GitHub issues, so they don't get lost, and security problems never go to Telegram. Nobody from Locus will ask you for an API key, a password or a backup file.
+
 ## Not covered here
 
 Questions about a provider's billing, quotas or model behaviour go to that provider. Locus can't see or change your account with them.

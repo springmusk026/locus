@@ -16,6 +16,7 @@ Bring your own key, ChatGPT plan, local server or on-device model. No Locus acco
 [![Get it on GitHub](https://img.shields.io/badge/Get%20it%20on-GitHub-181717?logo=github&logoColor=white)](https://github.com/springmusk026/locus/releases/latest)
 [![Google Play: Join the test](https://img.shields.io/badge/Google%20Play-Join%20the%20test-01875F?logo=googleplay&logoColor=white)](#download-and-updates)
 [![Track with Obtainium](https://img.shields.io/badge/Track%20with-Obtainium-6F42C1)](#download-and-updates)
+[![Telegram channel](https://img.shields.io/badge/Telegram-%40LocusAIAgent-26A5E4?logo=telegram&logoColor=white)](https://t.me/LocusAIAgent)
 [![Sponsor](https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-EA4AAA?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/springmusk026)
 
 [Download](#download-and-updates) · [Features](#features) · [Screenshots](#screenshots) · [Safety](#safety-and-privacy-model) · [Launch video](docs/media/locus-launch.mp4) · [Roadmap](docs/ROADMAP.md) · [FAQ](#faq)
@@ -291,7 +292,7 @@ Yes, with an on-device model: Gemma 4 through LiteRT-LM or a GGUF model through 
 
 ## Contributing
 
-Bug reports and ideas are welcome in [Issues](https://github.com/springmusk026/locus/issues/new/choose). For code, read [CONTRIBUTING.md](CONTRIBUTING.md) and open an issue before anything large. Questions go to [SUPPORT.md](SUPPORT.md), and everyone is expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+News and releases are posted in the [Telegram channel](https://t.me/LocusAIAgent). Bug reports and ideas are welcome in [Issues](https://github.com/springmusk026/locus/issues/new/choose). For code, read [CONTRIBUTING.md](CONTRIBUTING.md) and open an issue before anything large. Questions go to [SUPPORT.md](SUPPORT.md), and everyone is expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Sponsors
 
