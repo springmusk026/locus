@@ -114,4 +114,16 @@ class AuditBrowseSqlTest {
         assertEquals("a50000", all.first())
         assertTrue(ids(AUDIT_BROWSE_CHAT_AND_HELPERS, mapOf("limit" to "1000")).size > ids(AUDIT_BROWSE_CHAT, mapOf("limit" to "1000")).size)
     }
+
+    @Test
+    fun `one query counts every chat's calls, as counting each chat does`() {
+        fun count(where: String) = db.rows(
+            "SELECT COUNT(*), SUM(isError = 1 AND decision NOT IN ('USER_DENIED', 'POLICY_DENIED', 'REVIEWER_DENIED')) FROM audit_log " +
+                "WHERE startedAt >= 40000000 AND toolName != 'task_budget' AND $where;",
+        ).single()
+        val byChat = db.rows(bound("$AUDIT_COUNTS_BY_CHAT;", mapOf("since" to "40000000"))).associate { it.substringBefore('|') to it.substringAfter('|') }
+        for (chat in listOf("main", "helper", "chat7")) assertEquals(count("conversationId = '$chat'"), byChat[chat], chat)
+        val totals = byChat.values.map { row -> row.split('|').map(String::toInt) }
+        assertEquals(count("1"), "${totals.sumOf { it[0] }}|${totals.sumOf { it[1] }}")
+    }
 }

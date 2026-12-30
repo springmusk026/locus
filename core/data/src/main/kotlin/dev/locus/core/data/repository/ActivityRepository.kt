@@ -136,6 +136,12 @@ class ActivityRepository @Inject constructor(private val audit: AuditDao, privat
     fun observeCounts(since: Long, conversationId: String?): Flow<AuditCounts> =
         audit.observeCounts(since, conversationId).map { AuditCounts(it.total, it.failed) }
 
+    /** Every chat's calls since [since] but those of [hidden], in one query however many they are. */
+    fun observeCountsWithout(since: Long, hidden: Set<String>): Flow<AuditCounts> = audit.observeCountsByChat(since).map { chats ->
+        val shown = chats.filter { it.conversationId !in hidden }
+        AuditCounts(shown.sumOf { it.total }, shown.sumOf { it.failed })
+    }
+
     private companion object {
         /** A text search is shown at most this often while tool calls are being recorded. */
         const val SEARCH_REFRESH_MS = 500L

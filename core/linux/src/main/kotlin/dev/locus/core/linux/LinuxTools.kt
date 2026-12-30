@@ -88,7 +88,7 @@ internal fun linuxNotReadyMessage(status: LinuxStatus): String? = when (status) 
     LinuxStatus.NotInstalled, is LinuxStatus.Failed ->
         "Linux isn't installed, so this command didn't run. Locus never installs it on its own: installing downloads Alpine Linux, " +
             "third-party programs from alpinelinux.org that F-Droid hasn't checked, so the user has to choose it. " +
-            "Ask the user to install it from $LINUX_INSTALL_PATH (the \"$LINUX_INSTALL_ACTION\" button on the Workspace screen), " +
+            "Ask the user to install it from $LINUX_INSTALL_PATH (the \"$LINUX_INSTALL_ACTION\" button on the Linux page), " +
             "then try again once they say it's installed. Don't retry this tool before that."
 }
 

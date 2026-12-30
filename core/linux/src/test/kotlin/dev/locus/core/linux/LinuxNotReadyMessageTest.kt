@@ -17,7 +17,7 @@ class LinuxNotReadyMessageTest {
             val message = assertNotNull(linuxNotReadyMessage(status))
             assertTrue("Ask the user" in message, message)
             assertTrue("Home → Workspace → Linux" in message, message)
-            assertTrue("Install Linux" in message, message)
+            assertTrue("the \"Install Linux\" button on the Linux page" in message, message)
             assertTrue("alpinelinux.org" in message, message)
             assertTrue("F-Droid" in message, message)
         }

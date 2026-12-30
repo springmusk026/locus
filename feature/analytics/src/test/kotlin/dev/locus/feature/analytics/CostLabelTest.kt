@@ -3,9 +3,14 @@ package dev.locus.feature.analytics
 import android.content.Context
 import android.content.res.Resources
 import androidx.test.core.app.ApplicationProvider
+import dev.locus.core.data.repository.AnalyticsPeriod
+import dev.locus.core.data.repository.AnalyticsReport
 import dev.locus.core.data.repository.CostEstimate
 import dev.locus.core.data.repository.CostReport
+import dev.locus.core.data.repository.TokenTotals
+import dev.locus.core.data.repository.ToolStats
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -56,6 +61,22 @@ class CostLabelTest {
     }
 
     @Test
+    fun `the smaller spends leave out the period the big number is about`() {
+        fun labels(period: AnalyticsPeriod, cost: CostReport) = otherSpends(
+            AnalyticsReport(
+                period = period, from = 0, to = 1, bucketDays = 1, buckets = emptyList(), tokens = TokenTotals(), requests = 3,
+                replyMedianMs = null, replyP95Ms = null, models = emptyList(), tools = ToolStats(), chats = emptyList(), tasks = emptyList(), taskRuns = 0, cost = cost,
+            ),
+        ).map { res.getString(it.first) }
+        val spent = CostEstimate(usd = 1.0, priced = 3)
+        val cost = CostReport(pricesOn = true, today = spent, week = spent, month = spent, period = spent)
+        assertEquals(listOf("Today", "30 days"), labels(AnalyticsPeriod.Week, cost))
+        assertEquals(listOf("Today", "7 days"), labels(AnalyticsPeriod.Month, cost))
+        // Without a priced request in the period the big number is tokens, so its spend isn't said twice.
+        assertEquals(listOf("Today", "7 days", "30 days"), labels(AnalyticsPeriod.Week, cost.copy(period = CostEstimate())))
+    }
+
+    @Test
     fun `the card offers to turn prices on, and to try again when they didn't load`() {
         val off = CostReport(pricesOn = false)
         val on = CostReport(pricesOn = true)
@@ -69,6 +90,25 @@ class CostLabelTest {
         assertEquals(CostAction.TryAgain, costAction(on, catalogLoaded = false, setup = PricesSetup.Idle))
         assertTrue(costNote(res, on, catalogLoaded = false)!!.contains("haven't loaded"))
         assertNull(costAction(on, catalogLoaded = true, setup = PricesSetup.Idle))
+    }
+
+    @Test
+    fun `a missing list is said, with Try again, whenever a request has no price for it`() {
+        // Three that need no list (charged, or a model on the phone), and 14 from another provider that do.
+        val mixed = CostEstimate(usd = 0.5, priced = 3, unpriced = 14, charged = 2)
+        for (cost in listOf(CostReport(pricesOn = true, month = mixed, period = mixed), CostReport(pricesOn = true, month = CostEstimate(priced = 3), period = mixed))) {
+            assertEquals(CostAction.TryAgain, costAction(cost, catalogLoaded = false, setup = PricesSetup.Idle))
+            assertEquals("Prices from models.dev haven't loaded yet, so this leaves out some requests.", costNote(res, cost, catalogLoaded = false))
+        }
+        // Nothing to fetch it for: every request has its price without the list.
+        val known = CostEstimate(usd = 0.5, priced = 3, charged = 2)
+        val all = CostReport(pricesOn = true, month = known, period = known)
+        assertNull(costAction(all, catalogLoaded = false, setup = PricesSetup.Idle))
+        assertFalse(costNote(res, all, catalogLoaded = false).orEmpty().contains("haven't loaded"))
+        // The list is there and has no price for some: said as that.
+        val listed = CostReport(pricesOn = true, month = mixed, period = mixed)
+        assertNull(costAction(listed, catalogLoaded = true, setup = PricesSetup.Idle))
+        assertTrue(costNote(res, listed)!!.contains("14 of 17 requests"))
     }
 
     // #320: Insights wrote costs the US way and dates in a fixed order, whatever the language.

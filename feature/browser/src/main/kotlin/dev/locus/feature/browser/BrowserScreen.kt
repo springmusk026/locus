@@ -1,89 +1,99 @@
 package dev.locus.feature.browser
 
-import dev.locus.core.browser.AddressRefusal
-import android.content.res.Resources
-import androidx.compose.ui.platform.LocalResources
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.res.Resources
 import android.net.Uri
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.text.style.TextOverflow
-import dev.locus.core.designsystem.SheetFor
-import dev.locus.core.designsystem.SheetWhen
-import dev.locus.core.designsystem.SiteSecurity
-import dev.locus.core.designsystem.Sizes
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.locus.core.agent.ApprovalAnswer
+import dev.locus.core.agent.tools.QuestionAnswer
+import dev.locus.core.browser.AddressRefusal
 import dev.locus.core.browser.AgentBrowser
+import dev.locus.core.browser.BrowserState
+import dev.locus.core.browser.RefusedDownload
 import dev.locus.core.browser.WebViewHost
-import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.IconSize
+import dev.locus.core.designsystem.JoinedPiece
 import dev.locus.core.designsystem.Locus
+import dev.locus.core.designsystem.LocusFeedback
 import dev.locus.core.designsystem.LocusFeedbackHost
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusScreen
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.ProvideLocusFeedback
+import dev.locus.core.designsystem.SheetFor
+import dev.locus.core.designsystem.SheetWhen
+import dev.locus.core.designsystem.SideOrBelow
+import dev.locus.core.designsystem.SiteSecurity
+import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
+import dev.locus.core.designsystem.StateHeader
+import dev.locus.core.designsystem.StateSurface
 import dev.locus.core.designsystem.Stroke
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
-import dev.locus.core.designsystem.LocusFeedback
-import dev.locus.core.browser.RefusedDownload
+import dev.locus.core.designsystem.fill
+import dev.locus.core.designsystem.onContainer
 import dev.locus.core.designsystem.rememberLocusFeedbackState
-import dev.locus.core.agent.ApprovalAnswer
-import dev.locus.core.agent.tools.QuestionAnswer
 import dev.locus.core.ui.ApprovalCard
 import dev.locus.core.ui.QuestionCard
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.unit.dp
 
 /** What the browser screen can ask for; the route wires it to [BrowserViewModel]. */
 internal class BrowserActions(
@@ -225,9 +235,8 @@ internal fun BrowserScreen(
     val editing = rememberSaveable { mutableStateOf(startEditing != null) }
     val query = rememberSaveable { mutableStateOf(startEditing.orEmpty()) }
     val handingBack = rememberSaveable { mutableStateOf(startHandBack != null) }
-    val menu = rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val bar = BrowserBarState(editing, query, menu)
+    val bar = BrowserBarState(editing, query, menuState = rememberSaveable { mutableStateOf(false) })
     val sheets = BrowserSheetState(showTabs, handingBack, confirmClear, clearing, clearError, detailsFor)
 
     BrowserBackHandler(ui, bar, actions)
@@ -244,12 +253,13 @@ internal fun BrowserScreen(
                 if (picking != null) {
                     PickPanel(picking, onCancel = actions.cancelPick, onAttach = attachPickThenLeave(actions, feedback, stringResource(R.string.browser_pick_attached)))
                 } else {
-                    ControlBanner(ui, onTakeOver = actions.takeOver, onHandBack = { sheets.handingBack = true })
+                    ControlPanel(ui, onTakeOver = actions.takeOver, onHandBack = { sheets.handingBack = true })
                 }
             }
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
+            if (state.hasPage && siteSecurity(state) == SiteSecurity.NotSecure) NotSecureLine()
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 when {
                     !state.hasPage -> BrowserEmpty(ui.standalone)
@@ -279,6 +289,19 @@ internal fun BrowserScreen(
     SheetFor((sheets.clearing to sheets.clearError).takeIf { sheets.confirmClear }) { (clearing, error) -> ClearDataSheet(clearing, error, sheets, actions, feedback) }
 }
 
+/** Under the bar for as long as the page is open: in words, and on the state's colour so it isn't taken for part of the page. */
+@Composable
+private fun NotSecureLine() = Surface(color = Tone.Caution.fill()) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.sm),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(LocusIcons.Alert, contentDescription = null, tint = Tone.Caution.onContainer())
+        Text(stringResource(R.string.browser_security_not_secure), style = LocusType.rowSupporting)
+    }
+}
+
 /** Once per refusal: a download the page or the user started and that wasn't saved (#572). */
 @Composable
 private fun RefusedDownloadNotice(refused: RefusedDownload, actions: BrowserActions, feedback: LocusFeedback) {
@@ -290,33 +313,71 @@ private fun RefusedDownloadNotice(refused: RefusedDownload, actions: BrowserActi
 }
 
 /**
- * Who drives the page, at the bottom: Locus asked for the user ("Your turn"), the user took over ("You
- * have control"), or Locus is browsing (Take over). Nothing when nobody is acting.
+ * Who drives the page, at the bottom, in words: Locus asked for the user ("Your turn", a request like an approval), the
+ * user took over ("You have control"), or Locus is browsing (Take over). Amber only while Locus waits for the user.
+ * Nothing when nobody is acting.
  */
 @Composable
-private fun ControlBanner(ui: BrowserUi, onTakeOver: () -> Unit, onHandBack: () -> Unit) {
+private fun ControlPanel(ui: BrowserUi, onTakeOver: () -> Unit, onHandBack: () -> Unit) {
     val state = ui.page
-    val modifier = Modifier.padding(Spacing.lg)
+    val reason = state.handoffReason
     when {
-        state.handoffReason != null -> Banner(state.handoffReason.orEmpty(), Tone.Caution, modifier, title = stringResource(R.string.browser_control_turn_title)) {
-            // "Done", the word browser_ask_user's own description tells the model to use ("…, then tap Done"); it opens the same hand-back sheet.
-            Button(onClick = onHandBack) { Text(stringResource(R.string.browser_control_turn_done)) }
-        }
-        state.userControl -> Banner(
+        // "Done", the word browser_ask_user's own description tells the model to use ("…, then tap Done"); it opens the same hand-back sheet.
+        reason != null -> Control(Tone.Caution, stringResource(R.string.browser_control_turn_title), reason, stringResource(R.string.browser_control_turn_done), onHandBack)
+        state.userControl -> Control(
+            if (state.agentWaiting) Tone.Caution else Tone.Brand,
+            stringResource(R.string.browser_control_user_title),
             stringResource(if (state.agentWaiting) R.string.browser_control_user_waiting else R.string.browser_control_user_paused),
-            Tone.Caution,
-            modifier,
-            title = stringResource(R.string.browser_control_user_title),
-        ) { Button(onClick = onHandBack) { Text(stringResource(R.string.browser_control_user_hand_back)) } }
+            stringResource(R.string.browser_control_user_hand_back),
+            onHandBack,
+        )
         // While Locus waits for an answer the card above takes this place: nothing is browsing then.
-        ui.agentDriving && state.hasPage && !ui.waitingForAnswer -> Banner(
+        ui.agentDriving && state.hasPage && !ui.waitingForAnswer -> Control(
+            Tone.Neutral,
+            stringResource(R.string.browser_control_agent_title),
             stringResource(R.string.browser_control_agent_message),
-            Tone.Live,
-            modifier,
-            title = stringResource(R.string.browser_control_agent_title),
-        ) { Button(onClick = onTakeOver) { Text(stringResource(R.string.browser_control_agent_take_over)) } }
+            stringResource(R.string.browser_control_agent_take_over),
+            onTakeOver,
+        )
     }
 }
+
+/**
+ * One state of [ControlPanel] with its one button: a card like an approval's while the page is the person's. "Locus is
+ * browsing" asks nothing, so it's a line at the bottom; so is every state in a short window and over the keyboard, where
+ * the page needs the room.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Control(tone: Tone, title: String, message: String, action: String, onClick: () -> Unit) {
+    val modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md)
+    val roomy = LocalConfiguration.current.screenHeightDp >= SHORT_WINDOW_DP && !WindowInsets.isImeVisible
+    if (tone != Tone.Neutral && roomy) {
+        StateSurface(tone, modifier) {
+            // The accent's own icon shape doesn't show on the accent's surface; the neutral one does.
+            StateHeader(title, if (tone == Tone.Brand) Tone.Neutral else tone, icon = LocusIcons.Tap)
+            Text(message, Modifier.padding(top = Spacing.md), style = LocusType.rowSupporting)
+            MainButton(action, onClick, Modifier.fillMaxWidth().padding(top = Spacing.lg))
+        }
+    } else {
+        JoinedPiece(0, 1, modifier, color = tone.fill()) {
+            SideOrBelow(
+                Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md),
+                gap = Spacing.md,
+                main = {
+                    Column {
+                        Text(title, Modifier.semantics { heading() }, style = LocusType.rowTitleStrong)
+                        Text(message, style = LocusType.rowSupporting)
+                    }
+                },
+                side = { MainButton(action, onClick, tonal = tone == Tone.Neutral) },
+            )
+        }
+    }
+}
+
+/** Below this height (a phone on its side) nothing takes more than a line of the page. */
+private const val SHORT_WINDOW_DP = 480
 
 /**
  * What the chat's agent waits on, at the bottom of the browser: its oldest approval request, else its
@@ -436,6 +497,7 @@ internal fun ColumnScope.BrowserMenuItems(
             ) {
                 Text(state.title.ifBlank { displayHost(state.url) }, style = LocusType.cardTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 SupportingText(displayAddress(state.url), style = LocusType.path, maxLines = 2)
+                if (siteSecurity(state) == SiteSecurity.Secure) SupportingText(stringResource(R.string.browser_security_secure))
             }
             HorizontalDivider(color = Locus.colors.hairline, thickness = Stroke.hairline)
         }
@@ -492,6 +554,9 @@ internal fun displayHost(url: String): String {
     val host = runCatching { java.net.URI(url).host }.getOrNull()
     return host?.removePrefix("www.")?.takeIf { it.isNotBlank() } ?: displayAddress(url)
 }
+
+/** The page's security for the bar: a page that didn't load has none to vouch for, so no padlock stands over an error. */
+internal fun siteSecurity(page: BrowserState): SiteSecurity = if (page.error == null) siteSecurityOf(page.url) else SiteSecurity.Unknown
 
 internal fun siteSecurityOf(url: String): SiteSecurity = when {
     url.startsWith("https://", ignoreCase = true) -> SiteSecurity.Secure

@@ -6,9 +6,9 @@ Code:
 
 - `core/data/.../linux/LinuxSetup.kt`: the use case, with `LinuxPackage`, `PackageState` and `LinuxSetupState`.
 - `LinuxSetupWorker.kt`: the job.
-- `LinuxPanel.kt`: the card's state machine and the install estimate.
+- `LinuxPanel.kt`: the page's state machine and the install estimate.
 - `core/linux/.../LinuxEnvironment.kt`: progress, cancel, `repair()`, `diskUsage()` and the `androidKill` notice.
-- `feature/workspace/.../linux/`: `LinuxCard` and `LinuxViewModel`.
+- `feature/workspace/.../linux/`: `LinuxRow` (Workspace's one row about Linux), `LinuxPage` with `LinuxNotices` and `LinuxUpdateViews`, and `LinuxViewModel`.
 
 Tests: `LinuxSetupTest` and `LinuxPanelTest` (core/data), `TarTest` (core/linux).
 
@@ -73,16 +73,18 @@ exists, so every way the job can fail to run resets it:
   unpacking at once. The status shows unpacking progress by how much of the archive has been read.
 - Any failure deletes the archive and the partial system, so the next try starts clean.
 
-**Card states** (`linuxPanel`, pure and tested):
+**Workspace → Linux.** The terminal is in the bar at the top of Workspace only while there is a Linux to open it in (`LinuxPanel.isInstalled`). In the joined look (chosen by the owner from pictures, 2026-12-30) the workspace's files come first, so Linux is one row above them that opens its own page; it used to be a card holding all of this over the files. The row says the state in words (`linuxStateLine`): "Not installed", the running operation and its step with a small `Meter`, "Ready" with how many programs run or the update on offer, and, on amber or red, only what needs the person: an update to finish, a kill by Android, an operation that failed. Where the text below says "the card", it means the row and its page.
+
+**Page states** (`linuxPanel`, pure and tested), each one filled `StateSurface`:
 
 | State | Shows |
 |---|---|
 | Unavailable | Why this phone can't run it. Nothing to tap. |
-| Not installed | The third-party notice, tool chips, an estimate, and Install |
+| Not installed | What it adds, an estimate and Install; under it the tools to add with a checkbox each, and the third-party notice |
 | Working | The step, a `Meter` (determinate while downloading, unpacking or adding packages), and Cancel for installs |
-| Installed | <ul><li>Version, space used and running services, each with Stop</li><li>Add tools</li><li>Open terminal and Repair</li><li>Reinstall and Remove, each behind a `ConfirmSheet`</li><li>An `onOpenHealth` slot for the Linux health screen</li></ul> |
-| Failed | `ErrorState` with the reason and Try again |
-| Killed by Android | A caution `Banner` on the Installed state, with `AndroidKill.REASON` and `.FIX` from #113 and a link to the guide. Commands, services and terminal tabs all record kills. |
+| Installed | <ul><li>Version, space used and Open terminal</li><li>Running programs, each with Stop</li><li>Add tools</li><li>Manage Linux: Health & details, Repair, and Reinstall and Remove, each behind a `ConfirmSheet`</li></ul> |
+| Failed | On red: the reason, Try again and "Fix with …" |
+| Killed by Android | An amber surface above the Installed state (which turns neutral, so one surface has the colour), with `AndroidKill.REASON` and `.FIX` from #113 and a link to the guide. Commands, services and terminal tabs all record kills. |
 
 A running operation takes precedence over the status, so a reinstall that passes through "not installed" stays "Reinstalling". Unavailable takes precedence over everything.
 
@@ -92,10 +94,10 @@ A running operation takes precedence over the status, so a reinstall that passes
 
 **Reinstall** puts a fresh copy of this build's Alpine in place, keeping the home folder and installing the user's packages again (below). **Remove** stops services and closes terminal tabs first, then deletes everything in Linux, the home folder included. Neither touches the workspace.
 
-**Paths to the card.**
+**Paths to the page.**
 
 - `LINUX_INSTALL_PATH` is now "Home → Workspace → Linux" (Home's tile is named Workspace, like the screen it opens, #556), and the button is `LINUX_INSTALL_ACTION` ("Install Linux"). The agent's not-installed tool result, `LinuxNotInstalledException`, local-connector errors and onboarding all quote them.
-- The terminal's empty state offers "Set up Linux", which goes back to the Workspace instead of opening onboarding.
+- The Linux page is a destination of its own, `LinuxRoute` in the app module, with no parameters (2026-12-30). Every link to install Linux opens it directly: a project's rules, the model picker, coding agents, and the "Set up Linux" of the terminal, Linux health and packages (`ScreenMoves.toLinux`). Back leads to the screen the person came from; the empty screens about Linux in between are closed. Onboarding and Home's Workspace tile still open the Workspace.
 
 ### Updates keep your home
 
@@ -116,7 +118,7 @@ Code: `SystemCarry` (core/linux: the swap and the journal), `CarryFiles` (no-fol
 
 **Offline or cancelled after the swap.** The new system stays, the home folder is in it, and the card says what's still to install. **Finish** (through the install notice, since it downloads) retries everything not installed yet, failed ones included.
 
-**The card.** It shows "Alpine X is available" when an update is. Update, and Manage → Reinstall, open a sheet before anything downloads. The sheet lists what's kept (the home folder and the workspace), what's installed again (the packages by name and the agents; it needs the internet) and what's backed up. Afterwards a banner gives the summary: what came back, what didn't and why, and where the backup is. It can be dismissed once everything was tried. Strings are in every language.
+**The card.** It shows "Alpine X is available" when an update is. Update, and Reinstall under Manage Linux, open a sheet before anything downloads. The sheet lists what's kept (the home folder and the workspace), what's installed again (the packages by name and the agents; it needs the internet) and what's backed up. Afterwards a banner gives the summary: what came back, what didn't and why, and where the backup is. It can be dismissed once everything was tried. Strings are in every language.
 
 **Missing packages.** The Packages screen lists, above the installed ones, the packages recorded as the user's own that aren't installed now (`MissingPackages.of`). They come from the current `/etc/apk/world` less the image's own (`ApkWorld.added`, as an update reads it), since an `apk add` that stopped or an edited world leaves a name with no package, and from the update journal's packages still pending or failed (`REINSTALLING` or `DONE`; agents' `agent:` keys aren't packages). What's installed is subtracted: package names and what they provide (the `p:` lines of `/lib/apk/db/installed`), since `apk add pkgconfig` installs pkgconf and world keeps `pkgconfig`. A package this session's reinstall put back is never listed. A prefixed provide (`so:`, `cmd:`, `pc:`) is missing only when the journal says so, never from world alone. The reason shown is the journal's, which every run updates, else this session's last try. Each row shows why the last try failed, in the summary's words: not in this Alpine release, took too long, or apk's last line. **Reinstall** (one package) and **Reinstall all** run as their own operation (`LinuxOperation.Packages`, `LinuxSetup.reinstallPackages`, the same foreground job, cancellable), through `PackageInstaller`, the steps an update uses: one `apk update`, one `apk add` with all of them, one by one when that fails. While it runs, the screen shows the step ("Putting back ripgrep (2 of 5)…") and a busy row for each package still to go. Those that came back leave the list, and failed ones stay with their reason, to retry. If a journal exists, each result for one of its packages goes into it, and the update becomes `DONE` once nothing is left to try, so the card's summary agrees. When `apk update` fails (offline, unreachable), nothing is tried: a banner says why, the rows stay, and Try again retries.
 
