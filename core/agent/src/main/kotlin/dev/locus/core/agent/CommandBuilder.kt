@@ -12,6 +12,8 @@ internal class SimpleCommand(
     val writes: Boolean = false,
     /** One of the words has braces that the shell turns into more words ([BraceReader]). */
     val braces: Boolean = false,
+    /** The innermost `( … )` it is in; null outside one. */
+    val group: ShellGroup? = null,
 ) {
     private val bodies = mutableListOf<String?>()
 
@@ -31,7 +33,7 @@ internal class SimpleCommand(
  * Collects [ShellLexer]'s words into simple commands: the current word, the redirection or here-document
  * delimiter it is, and the patterns of a `case` (`a|b)`, `*)`), which are matched, not run.
  */
-internal class CommandBuilder {
+internal class CommandBuilder(var group: ShellGroup? = null) {
     val commands = mutableListOf<SimpleCommand>()
     val word = StringBuilder()
     var inWord = false
@@ -135,7 +137,7 @@ internal class CommandBuilder {
     private fun finish() {
         redirectNext = false
         hereTabs = null
-        if (words.isNotEmpty() || redirects.isNotEmpty() || inputs > 0) commands += SimpleCommand(words, redirects, inputs, writes, braces.expands)
+        if (words.isNotEmpty() || redirects.isNotEmpty() || inputs > 0) commands += SimpleCommand(words, redirects, inputs, writes, braces.expands, group)
         words = mutableListOf()
         redirects = mutableListOf()
         inputs = 0

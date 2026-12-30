@@ -13,7 +13,8 @@ package dev.locus.core.agent
  * too: that repository's commits, hooks and settings aren't the workspace's. The workspace's own absolute paths,
  * system folders (`/usr`, `/etc`, `/tmp`, `/dev/null`) and text that isn't a path (`sed -n '/^fun /p'`, `grep
  * "/api/v1"`, `git commit -m "Fix /login"`) don't count. Whole words are read, as [ShellLexer] gives them, with
- * the value after `=` and a short option's attached value; a `sh -c` or `eval` string is read in turn.
+ * the value after `=` and a short option's attached value; a `sh -c` or `eval` string is read in turn. Folders are
+ * followed as [ShellFolders] does; where it can't tell, each folder it names counts.
  *
  * Not seen: a `cd` to a variable other than `$HOME`, a symbolic link made earlier into such a folder, and a
  * path an interpreter's code opens (`python3 -c 'open("/sdcard/x")'`).
@@ -37,59 +38,49 @@ internal object LocalOutput {
     fun named(command: String, cwd: String?): Set<String> {
         val start = WorkspacePaths.resolve(WorkspacePaths.WORKSPACE, cwd.orEmpty())
         val found = buildSet {
-            walk(command, start, 0) { word, folder -> values(word).mapTo(this) { WorkspacePaths.resolve(folder, WorkspacePaths.expandHome(it)) } }
+            walk(command, setOf(start), 0) { word, folder -> values(word).mapTo(this) { WorkspacePaths.resolve(folder, WorkspacePaths.expandHome(it)) } }
         }
         return found.filterTo(LinkedHashSet()) { WorkspacePaths.under(it, setOf(WorkspacePaths.WORKSPACE)) }
     }
 
-    /** Hands [see] each word of [command] and the folder it is read from; an unreadable command's, split on spaces and quotes. */
-    private fun walk(command: String, start: String, depth: Int, see: (word: String, folder: String) -> Unit) {
-        val commands = runCatching { ShellLexer(command).commands() }.getOrNull() ?: return command.split(SPLIT).forEach { see(it, start) }
-        var cwd = start
+    /** Hands [see] each word of [command] and each folder it is read from; an unreadable command's, split on spaces and quotes. */
+    private fun walk(command: String, start: Set<String>, depth: Int, see: (word: String, folder: String) -> Unit) {
+        val commands = runCatching { ShellLexer(command).commands() }.getOrNull() ?: return command.split(SPLIT).forEach { word -> start.forEach { see(word, it) } }
+        val folders = ShellFolders(start)
         commands.forEach { c ->
             val words = c.words.dropWhile { ASSIGNMENT.matches(it) || it in KEYWORDS }
             val name = words.firstOrNull()?.substringAfterLast('/')
             val args = words.drop(1)
-            if (name == "cd" || name == "pushd") cwd = changeDir(cwd, args)
-            ((if (name in PRINTERS) emptyList() else c.words) + c.redirects).forEach { see(it, cwd) }
-            if (depth < MAX_DEPTH) inner(name, args).forEach { walk(it, cwd, depth + 1, see) }
+            val at = folders.at(c.group, name, args)
+            ((if (name in PRINTERS) emptyList() else c.words) + c.redirects).forEach { word -> at.forEach { see(word, it) } }
+            if (depth < MAX_DEPTH) inner(name, args).forEach { walk(it, at, depth + 1, see) }
         }
     }
 
     /** [readsOutside], where a failure to read counts as reading outside, as [NetworkCommand.reach] counts one as unreadable. */
     @Suppress("TooGenericExceptionCaught")
     private fun outsideOrFails(command: String, start: String): Boolean = try {
-        readsOutside(command, start, 0)
+        readsOutside(command, setOf(start), 0)
     } catch (_: RuntimeException) {
         true
     } catch (_: StackOverflowError) {
         true
     }
 
-    /** Whether [command], run in [start], reads from outside the workspace. */
-    private fun readsOutside(command: String, start: String, depth: Int): Boolean {
+    /** Whether [command], run in one of [start], reads from outside the workspace. */
+    private fun readsOutside(command: String, start: Set<String>, depth: Int): Boolean {
         // Unreadable by the lexer: its words, split on spaces and quotes, checked as paths.
-        val commands = ShellLexer(command).commands() ?: return command.split(SPLIT).any { WorkspacePaths.outside(it, start) }
-        var cwd = start
+        val commands = ShellLexer(command).commands() ?: return command.split(SPLIT).any { word -> start.any { WorkspacePaths.outside(word, it) } }
+        val folders = ShellFolders(start)
         return commands.any { c ->
             val words = c.words.dropWhile { ASSIGNMENT.matches(it) || it in KEYWORDS }
             val name = words.firstOrNull()?.substringAfterLast('/')
             // echo and printf print their words; they read no file.
             val args = if (name in PRINTERS) emptyList() else words.drop(1)
-            if (name == "cd" || name == "pushd") cwd = changeDir(cwd, args)
-            WorkspacePaths.under(cwd, WorkspacePaths.OUTSIDE) || name == "git" && gitElsewhere(cwd, args) ||
-                (c.words.take(c.words.size - words.size) + args).any { word -> values(word).any { WorkspacePaths.outside(it, cwd) } } ||
-                c.redirects.any { WorkspacePaths.outside(it, cwd) } || depth < MAX_DEPTH && inner(name, args).any { readsOutside(it, cwd, depth + 1) }
-        }
-    }
-
-    /** The folder after `cd [args]`: `cd`, `cd ~` and `cd $HOME` go home, `cd -` somewhere unknown (counted as home), a variable nowhere new. */
-    private fun changeDir(cwd: String, args: List<String>): String {
-        val target = args.firstOrNull { !it.startsWith("-") || it == "-" }?.let(WorkspacePaths::expandHome)
-        return when {
-            target == null || target == "-" || target.startsWith("~") -> WorkspacePaths.HOME
-            ShellText.VAR in target || ShellText.MARK in target -> cwd
-            else -> WorkspacePaths.resolve(cwd, target)
+            val at = folders.at(c.group, name, args)
+            val read = (c.words.take(c.words.size - words.size) + args).flatMap(::values) + c.redirects
+            at.any { cwd -> WorkspacePaths.under(cwd, WorkspacePaths.OUTSIDE) || name == "git" && gitElsewhere(cwd, args) || read.any { WorkspacePaths.outside(it, cwd) } } ||
+                depth < MAX_DEPTH && inner(name, args).any { readsOutside(it, at, depth + 1) }
         }
     }
 
@@ -109,7 +100,7 @@ internal object LocalOutput {
     /** A `sh -c` string and `eval`'s words: command lines read in turn. */
     private fun inner(name: String?, args: List<String>): List<String> = when (name) {
         "eval" -> listOf(args.joinToString(" "))
-        in Shells.NAMES -> listOfNotNull(args.getOrNull(args.indexOf("-c") + 1).takeIf { "-c" in args })
+        in Shells.NAMES -> listOfNotNull(Shells.command(args))
         else -> emptyList()
     }
 

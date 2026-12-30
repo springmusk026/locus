@@ -68,7 +68,7 @@ class Workspace(
      * says so with [write]'s `origin`, or after a whole rewrite with [FileOrigins.replaced].
      */
     val origins: FileOrigins by lazy {
-        FileOrigins.at(File(trashDir.path + ".origins.json"), canonicalBase).also { o -> connected?.let { o.overlap = it::overlap } }
+        FileOrigins.at(trashDir, canonicalBase).also { o -> connected?.let { o.overlap = it::overlap } }
     }
 
     /** What [origins] knows [file] by; a link by its own path. */
@@ -248,7 +248,6 @@ class Workspace(
             mover(file, File(entryDir, PAYLOAD))
         } catch (e: Exception) {
             FileTrees.delete(entryDir)
-            origins.forget(FileOrigins.kept(id))
             throw e
         }
         origins.forget(entry.originalPath)
@@ -295,7 +294,7 @@ class Workspace(
         runCatching {
             origins.copied(entry.originalPath, FileOrigins.kept(id))
             copyForBackup(file, payload)
-        }.onFailure { FileTrees.delete(entryDir); origins.forget(FileOrigins.kept(id)) }.getOrThrow()
+        }.onFailure { FileTrees.delete(entryDir) }.getOrThrow()
         writeEntry(entryDir, entry)
         return entry
     }
@@ -374,7 +373,6 @@ class Workspace(
             fill(File(entryDir, PAYLOAD))
         } catch (e: Exception) {
             FileTrees.delete(entryDir)
-            origins.forget(FileOrigins.kept(id))
             throw e
         }
         val entry = TrashEntry(id, originalPath, reason, clock(), isDirectory, folderId)
@@ -527,7 +525,6 @@ class Workspace(
     fun purgeTrash(id: String) {
         // A trashed folder can hold links Linux made; deleting must never follow them.
         File(trashDir, id).let(FileTrees::delete)
-        origins.forget(FileOrigins.kept(id))
     }
 
     /** Where trashed items are kept, for measuring it (Settings → … → Storage). Read it, never write into it. */
@@ -538,7 +535,7 @@ class Workspace(
      * Undo for changes whose earlier version was here then says it's gone. Returns how many were removed.
      */
     fun emptyTrash(): Int =
-        trashDir.listFiles().orEmpty().count { entry -> FileTrees.delete(entry) }.also { origins.forget(FileOrigins.KEPT) }
+        trashDir.listFiles().orEmpty().count { entry -> FileTrees.delete(entry) }
 
     private companion object {
         const val PAYLOAD = TrashStore.PAYLOAD

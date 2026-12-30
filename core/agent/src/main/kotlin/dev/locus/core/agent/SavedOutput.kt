@@ -92,6 +92,9 @@ fun interface OutputSpill {
     suspend fun named(command: String, cwd: String?): String? = null
 }
 
+/** The most names in one command that [WorkspaceOutputSpill.named] looks up. */
+private const val MAX_NAMED = 200
+
 /** The [OutputSpill.named] files of a [toolName] call with [args]; null for anything but a run_command. */
 internal suspend fun OutputSpill.namedBy(toolName: String, args: JsonObject?): String? =
     (if (toolName == "run_command") args?.str("command") else null)?.let { named(it, args?.str("cwd")) }
@@ -133,7 +136,9 @@ class WorkspaceOutputSpill(
     }
 
     override suspend fun named(command: String, cwd: String?): String? = withContext(Dispatchers.IO) {
-        val origins = LocalOutput.named(command, cwd).flatMap { path ->
+        val names = LocalOutput.named(command, cwd)
+        // Too many to look each up: as if one of them had a record.
+        val origins = if (names.size > MAX_NAMED) listOf(FileOrigin(FileOrigin.Kind.UNKNOWN)) else names.flatMap { path ->
             val key = runCatching { workspace.originKey(workspace.resolve(path.removePrefix(WorkspacePaths.WORKSPACE).ifEmpty { "." })) }.getOrNull()
             // A folder's own record is under its name with a "/".
             key?.let { listOfNotNull(workspace.origins.of(it), workspace.origins.of("$it/")) }.orEmpty()

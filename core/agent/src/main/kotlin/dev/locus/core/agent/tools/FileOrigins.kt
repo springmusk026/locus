@@ -15,7 +15,8 @@ import java.lang.ref.WeakReference
  * see it.
  *
  * Files are known by key ([Workspace.originKey]): the real path below the workspace, so a link or another spelling of a
- * path finds the same record; `/connected:<id>/…` for a connected folder's; `/trash/<id>/…` for a kept earlier version.
+ * path finds the same record; `/connected:<id>/…` for a connected folder's; `/trash/<id>/…` for a kept earlier version,
+ * whose records are with it in the trash ([KeptOrigins]).
  * A key ending in "/" stands for everything in that folder, and "" for everything. Looking one up ignores case and
  * Unicode form, since some storage does; a record is only taken away under its exact key.
  *
@@ -24,8 +25,9 @@ import java.lang.ref.WeakReference
  * is no readable record, or the workspace isn't the one it was made for (a restored backup), the files already in the
  * folders where outside files are saved ([OutsideFolders]) count as from outside.
  */
-class FileOrigins internal constructor(private val file: File, private val base: File, private val max: Int = MAX_RECORDS) {
-    private val saved = SavedOrigins(file, base)
+class FileOrigins internal constructor(trash: File, private val base: File, private val max: Int = MAX_RECORDS) {
+    private val saved = SavedOrigins(File(trash.path + ".origins.json"), base)
+    private val kept = KeptOrigins(trash)
 
     /** Whether two connected folders, by id, are or may be one inside the other, so that one file has a key in each. */
     @Volatile
@@ -42,12 +44,15 @@ class FileOrigins internal constructor(private val file: File, private val base:
 
     /** [records] by [folded] key; null after a change. */
     private var index: OriginIndex? = null
+    private val known: OriginIndex
+        @Synchronized get() = index ?: OriginIndex(records).also { index = it }
 
     /** Where the content of the file (or folder) [key] came from, or null when nothing says it came from outside. */
-    @Synchronized
     fun of(key: String): FileOrigin? {
-        val known = index ?: OriginIndex(records).also { index = it }
-        return known.of(key, overlap)
+        if (isKept(key)) return OriginIndex(kept.read(key)).here(key)
+        val known = known
+        // Not while others wait: a storage app may be asked.
+        return strongest(listOfNotNull(known.here(key), known.elsewhere(key, overlap)))
     }
 
     /** Remembers that [key] holds content from [origin] too; what it held before still counts. Throws when that can't be saved. */
@@ -73,18 +78,22 @@ class FileOrigins internal constructor(private val file: File, private val base:
     }
 
     /** [to] is about to hold what [from] does, a file or a folder with everything in it: it gets the same records, and loses its own. */
-    @Synchronized
     fun copied(from: String, to: String) {
-        // Compared folded, by path part: a record may be spelled another way than [from] is now.
-        val depth = from.count { it == '/' } + 1
-        val inside = records.filterKeys { isAt(folded(it), folded(from)) }.map { (k, origin) -> (listOf(to) + k.split('/').drop(depth)).joinToString("/") to origin }
-        // A record of a folder above [from] covers it too, and won't cover [to].
-        val above = from.lastIndexOf('/').let { if (it < 0) "" else from.substring(0, it + 1) }
-        val covering = of(above)?.let { listOf(to to it, "$to/" to it) }.orEmpty()
-        val changed = records.keys.removeAll { isAt(it, to) }
-        (inside + covering).groupBy({ it.first }, { it.second }).forEach { (key, origins) -> put(key, strongest(origins)!!) }
-        val marked = inside.isNotEmpty() || covering.isNotEmpty()
-        if (marked || changed) save(required = marked)
+        val elsewhere = known.elsewhere(from, overlap)
+        synchronized(this) {
+            // Compared folded, by path part: a record may be spelled another way than [from] is now.
+            val depth = from.count { it == '/' } + 1
+            val inside = (if (isKept(from)) kept.read(from) else records).filterKeys { isAt(folded(it), folded(from)) }
+                .map { (k, origin) -> (listOf(to) + k.split('/').drop(depth)).joinToString("/") to origin }
+            // A record of a folder above [from] covers it too, and won't cover [to].
+            val above = if (isKept(from)) null else known.here(from.substring(0, from.lastIndexOf('/') + 1))
+            val covering = strongest(listOfNotNull(elsewhere, above))?.let { listOf(to to it, "$to/" to it) }.orEmpty()
+            val copies = (inside + covering).groupBy({ it.first }, { it.second }).mapValues { (_, origins) -> strongest(origins)!! }
+            if (isKept(to)) return saving(required = true) { kept.write(to, copies) }
+            val changed = records.keys.removeAll { isAt(it, to) }
+            copies.forEach(::put)
+            if (copies.isNotEmpty() || changed) save(required = copies.isNotEmpty())
+        }
     }
 
     /** [read]'s result, and where the content of [key] came from: the file can be written, cleared or moved while it is read. */
@@ -110,35 +119,59 @@ class FileOrigins internal constructor(private val file: File, private val base:
         index = null
         if (records.size > max) FewerOrigins.fit(records, max) { !isGone(it) }
         fresh.retainAll(records.keys)
-        try {
-            saved.write(records)
-            unsaved = false
-        } catch (e: IOException) {
-            unsaved = true
-            if (required) throw ToolException("Locus couldn't save where this content came from (${e.message ?: "the write failed"}), so it stopped here.").apply { initCause(e) }
-        }
+        unsaved = true
+        saving(required) { saved.write(records).also { unsaved = false } }
     }
 
-    /** Whether [key]'s file is known to be gone. Kept versions and connected folders (keys with a "/" first) aren't looked at. */
+    /** Whether [key]'s file is known to be gone. Connected folders (keys with a "/" first) aren't looked at. */
     private fun isGone(key: String) = !key.startsWith("/") && key !in fresh && !FileTrees.exists(File(base, key))
 
     companion object {
         const val MAX_RECORDS = 2_000
 
-        /** The key of every kept earlier version ([Workspace.trashFolder]). */
-        const val KEPT = "/trash"
-
-        /** The key of the item kept in trash entry [id]. */
-        fun kept(id: String) = "$KEPT/$id"
+        /** The key of the item kept in trash entry [id] ([Workspace.trashFolder]). */
+        fun kept(id: String) = KEPT + id
 
         private val open = HashMap<String, WeakReference<FileOrigins>>()
 
-        /** The records in [file] for the workspace [base]: one object for each file, however many [Workspace]s there are, for as long as one uses it. */
-        internal fun at(file: File, base: File): FileOrigins = synchronized(open) {
-            open[file.absolutePath]?.get() ?: FileOrigins(file, base).also { open[file.absolutePath] = WeakReference(it) }
+        /** The records beside [trash] for the workspace [base]: one object for each, however many [Workspace]s there are, for as long as one uses it. */
+        internal fun at(trash: File, base: File): FileOrigins = synchronized(open) {
+            open[trash.absolutePath]?.get() ?: FileOrigins(trash, base).also { open[trash.absolutePath] = WeakReference(it) }
         }
 
         internal fun strongest(origins: Collection<FileOrigin>): FileOrigin? = origins.minByOrNull { it.rank }
+    }
+}
+
+/** Runs [write]; when it fails and the record is [required], the change it is for stops. */
+private fun saving(required: Boolean, write: () -> Unit) {
+    try {
+        write()
+    } catch (e: IOException) {
+        if (required) throw ToolException("Locus couldn't save where this content came from (${e.message ?: "the write failed"}), so it stopped here.").apply { initCause(e) }
+    }
+}
+
+private const val KEPT = "/trash/"
+
+private fun isKept(key: String) = key.startsWith(KEPT)
+
+/**
+ * The records of each kept earlier version, in its own folder of [trash]: there can be one for every edit, more than the other
+ * records have room for, and they go when it does. No file means nothing from outside; one that can't be read counts as outside.
+ */
+private class KeptOrigins(private val trash: File) {
+    private fun file(key: String) = File(trash, key.removePrefix(KEPT).substringBefore('/') + "/origins.json")
+
+    fun read(key: String): Map<String, FileOrigin> {
+        val file = file(key)
+        val unknown = FileOrigin(FileOrigin.Kind.UNKNOWN)
+        return if (!FileTrees.exists(file)) emptyMap() else runCatching { Json.decodeFromString<Map<String, FileOrigin>>(file.readText()) }.getOrDefault(mapOf(key to unknown, "$key/" to unknown))
+    }
+
+    fun write(key: String, records: Map<String, FileOrigin>) {
+        val file = file(key)
+        if (records.isNotEmpty()) FileTrees.writeReplacing(file.parentFile, file, Json.encodeToString(records))
     }
 }
 
@@ -157,24 +190,24 @@ private class OriginIndex(records: Map<String, FileOrigin>) {
     /** Those in connected folders, by name; a folder's under "". */
     private val connected = known.entries.filter { it.key.startsWith(CONNECTED) }.groupBy { it.key.substringAfterLast('/') }
 
-    fun of(key: String, overlap: (String, String) -> Boolean): FileOrigin? {
-        val path = folded(key)
-        val here = (foldersOf(path) + path + "").mapNotNull(known::get)
-        return FileOrigins.strongest(if (path.startsWith(CONNECTED)) here + elsewhere(path, overlap) else here)
-    }
+    /** What the records of [key] itself and of the folders it is in say. */
+    fun here(key: String): FileOrigin? = folded(key).let { path -> FileOrigins.strongest((foldersOf(path) + path + "").mapNotNull(known::get)) }
 
     /**
-     * The records under other connections that overlap [path]'s, where the same file has another path: those of a file
+     * What the records of other connections that overlap [key]'s say, where the same file has another path: those of a file
      * whose path ends as this one does (one path is the end of the other), and any folder's, since how the two
      * connections lie isn't known.
      */
-    private fun elsewhere(path: String, overlap: (String, String) -> Boolean): List<FileOrigin> {
+    fun elsewhere(key: String, overlap: (String, String) -> Boolean): FileOrigin? {
+        val path = folded(key)
+        if (!path.startsWith(CONNECTED)) return null
         val id = idOf(path)
         val below = path.substringAfter('/' + id)
-        return (connected[path.substringAfterLast('/')].orEmpty() + connected[""].orEmpty()).filter { (key, _) ->
+        val found = (connected[path.substringAfterLast('/')].orEmpty() + connected[""].orEmpty()).filter { (key, _) ->
             val other = key.substringAfter('/' + idOf(key))
             idOf(key) != id && (key.endsWith("/") || below.endsWith(other) || other.endsWith(below)) && overlap(id.removePrefix(PREFIX), idOf(key).removePrefix(PREFIX))
-        }.map { it.value }
+        }
+        return FileOrigins.strongest(found.map { it.value })
     }
 
     /** `connected:<id>`. */

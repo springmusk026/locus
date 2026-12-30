@@ -83,7 +83,7 @@ internal fun taintSources(resources: Resources, tools: List<String>): String = t
         tool.startsWith("email_") -> resources.getString(R.string.library_memory_taint_email)
         tool.startsWith("github_") -> "GitHub"
         tool.startsWith("mcp_") || tool.startsWith("connector_") -> resources.getString(R.string.library_memory_taint_connector)
-        tool == "run_command" || tool.startsWith("linux_") || tool.startsWith("ssh_") -> resources.getString(R.string.library_memory_taint_command)
+        tool == "run_command" || tool.startsWith("linux_") || tool.startsWith("ssh_") || FileOrigin.isOwnOutput(tool) -> resources.getString(R.string.library_memory_taint_command)
         tool == EarlierChats.SOURCE -> resources.getString(R.string.library_memory_taint_earlier_chat)
         // The record of where the note came from couldn't be read.
         tool == MemoryTrust.UNKNOWN_ORIGIN -> resources.getString(R.string.library_memory_taint_outside)

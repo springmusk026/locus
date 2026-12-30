@@ -85,6 +85,11 @@ class MemoryOriginTest {
             "a file from outside, an email",
             taintSources(res, listOf("a file sent by the connector docs", "a file written after reading web_read", "email_read")),
         )
+        // The workspace's own output, read back from the file it was saved to.
+        assertEquals(
+            "command output",
+            taintSources(res, listOf("a file holding the workspace's own output", "run_command")),
+        )
     }
 
     @Test

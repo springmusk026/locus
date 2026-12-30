@@ -70,6 +70,9 @@ class KeepsFilesTest {
         /** Whether this tree and another may be one inside the other. */
         var overlaps = false
 
+        /** What asking that does. */
+        var onAsk: (() -> Unit)? = null
+
         /** Whether the last write was given as a stream from a file, not as bytes held in memory. */
         var streamed = false
 
@@ -80,7 +83,10 @@ class KeepsFilesTest {
         override fun root() = entry(vaultDir)
         override fun list(path: List<String>) = at(path).let { d -> d.listFiles().orEmpty().map(::entry).let { onList?.invoke(d, it) ?: it } }
         override fun listAll(path: List<String>) = incomplete?.let { throw DocTreeException(Problem.FAILED, it) } ?: list(path)
-        override fun mayHold(other: DocTree) = overlaps
+        override fun mayHold(other: DocTree): Boolean {
+            onAsk?.invoke()
+            return overlaps
+        }
         override fun open(path: List<String>): InputStream = at(path).let { f -> onOpen?.invoke(f) ?: f.inputStream() }
         override fun write(path: List<String>, content: InputStream) {
             streamed = (content as OwnWrites.Hashed).source !is java.io.ByteArrayInputStream
@@ -554,6 +560,45 @@ class KeepsFilesTest {
         // Going the other way, and a folder's record.
         seen.mark(key("folders/docs/sub") + "/", docs)
         assertEquals(docs, seen.of(key("folders/vault/notes/sub/c.md")))
+    }
+
+    @Test
+    fun `a mark known through another connection goes along with a move`() = runTest {
+        fun key(path: String) = ws.connected!!.target(path)!!.originKey
+        val docs = FileOrigin.of(FileOrigin.Kind.CONNECTOR, "docs")
+        vault("in").mkdirs()
+        vault("in/a.md").writeText("theirs")
+        storage.overlaps = true
+        ws.origins.mark(key("folders/vault/notes/in/a.md"), docs)
+        assertFalse(run("move_path", "from" to "folders/docs/in/a.md", "to" to "folders/docs/in/b.md").isError)
+        assertEquals(docs, ws.origins.of(key("folders/docs/in/b.md")))
+        assertFalse(run("move_path", "from" to "folders/docs/in/b.md", "to" to "b.md").isError)
+        assertEquals(docs, ws.origins.of("b.md"))
+    }
+
+    @Test
+    fun `two folders count as overlapping until the storage app says, and it is asked again`() {
+        fun key(path: String) = ws.connected!!.target(path)!!.originKey
+        val docs = FileOrigin.of(FileOrigin.Kind.CONNECTOR, "docs")
+        ws.origins.mark(key("folders/vault/notes/in/a.md"), docs)
+        // One that never answers holds nothing up for long.
+        val answer = java.util.concurrent.CountDownLatch(1)
+        storage.onAsk = { answer.await(); throw DocTreeException(Problem.FAILED, "it stopped") }
+        val asked = java.util.concurrent.FutureTask { List(20) { ws.origins.of(key("folders/docs/in/a.md")) } }
+        Thread(asked).start()
+        val seen = runCatching { asked.get(10, java.util.concurrent.TimeUnit.SECONDS) }
+        answer.countDown()
+        assertEquals(List(20) { docs }, seen.getOrThrow())
+        // One that fails: the same.
+        now += 60_000
+        assertEquals(docs, ws.origins.of(key("folders/docs/in/a.md")))
+        // Its answer is asked for again after a while, and kept.
+        storage.onAsk = null
+        now += 60_000
+        assertEquals(null, ws.origins.of(key("folders/docs/in/a.md")))
+        storage.onAsk = { throw DocTreeException(Problem.FAILED, "it stopped") }
+        now += 60_000
+        assertEquals(null, ws.origins.of(key("folders/docs/in/a.md")))
     }
 
     @Test

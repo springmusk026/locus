@@ -176,6 +176,12 @@ class SafDocTreeTest {
         assertFalse(docs.mayHold(tree("docs2")) || tree("docs2").mayHold(docs))
         provider.answers = false
         assertTrue(docs.mayHold(tree("docs2")), "a storage app that can't say")
+        assertEquals(null, docs.holds(tree("docs2")))
+        provider.answers = true
+        assertEquals(listOf(true, false), listOf("docs/sub", "docs2").map { docs.holds(tree(it)) })
+        // Nothing at all is no answer either.
+        provider.empty = true
+        assertEquals(null, docs.holds(tree("docs/sub")))
     }
 
     /** Hands calls on to [storage]: Robolectric's resolver queries in an older form, which the platform's DocumentsProvider refuses. */
@@ -217,10 +223,13 @@ class SafDocTreeTest {
         var unreadable: Array<Any?>? = null
         var answers = true
 
+        /** Whether a question about one document gets a listing with nothing in it. */
+        var empty = false
+
         override fun onCreate() = true
 
         override fun queryRoots(projection: Array<out String>?): Cursor = MatrixCursor(COLUMNS)
-        override fun queryDocument(documentId: String, projection: Array<out String>?): Cursor = MatrixCursor(COLUMNS).apply { add(documentId) }
+        override fun queryDocument(documentId: String, projection: Array<out String>?): Cursor = MatrixCursor(COLUMNS).apply { if (!empty) add(documentId) }
 
         override fun queryChildDocuments(parentDocumentId: String, projection: Array<out String>?, sortOrder: String?): Cursor =
             MatrixCursor(COLUMNS).apply {

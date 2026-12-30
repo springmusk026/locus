@@ -27,7 +27,7 @@ internal class ShellLexer(
     private val hereDocs: Boolean = true,
 ) {
     private var i = start
-    private val out = CommandBuilder()
+    private val out = CommandBuilder(if (depth > 0) ShellGroup(null, apart = true) else null)
     private val inner = mutableListOf<SimpleCommand>()
     private var parens = 0
 
@@ -102,6 +102,7 @@ internal class ShellLexer(
             out.patternSeparator(c)
         } else {
             out.endCommand()
+            out.group = out.group.after(c)
             parens = (parens + PARENS.getOrDefault(c, 0)).coerceAtLeast(0)
         }
         if (c == ';' && text.getOrNull(i + 1) in CASE_ENDS) out.patternNext()

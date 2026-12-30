@@ -330,7 +330,7 @@ object TaskReceipts {
                 source.startsWith("mcp_") || source.startsWith("connector_") -> CONNECTORS
                 source.startsWith("email_") -> EMAIL
                 source.startsWith("github_") -> GITHUB
-                source == "run_command" || source.startsWith("linux_") -> COMMAND_OUTPUT
+                source == "run_command" || source.startsWith("linux_") || FileOrigin.isOwnOutput(source) -> COMMAND_OUTPUT
                 source.startsWith("ssh_") -> REMOTE_MACHINES
                 SubagentTools.isAgentTool(source) || source == "a helper's report" -> HELPER_REPORTS
                 source.startsWith(dev.locus.core.agent.home.MemoryTrust.SOURCE_PREFIX) -> MEMORY_NOTES

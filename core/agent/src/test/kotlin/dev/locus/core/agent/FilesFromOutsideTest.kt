@@ -235,6 +235,12 @@ class FilesFromOutsideTest {
             run("cat downloads/x.txt"), run("cat ./downloads//x.txt"), run("cat /workspace/downloads/x.txt"), run("cd downloads && cat x.txt"), run("cat x.txt", cwd = "downloads"),
             run("cat x.txt", cwd = "/workspace/downloads"), run("sort < downloads/x.txt"), run("node build.js --in=downloads/x.txt"), run("sh -c 'cat downloads/x.txt'"), run("cat \"downloads/x.txt"),
             run("true; (cat 'downloads/x.txt' | head)"), run("cat bulk/a.txt"), run("grep -r tag bulk"),
+            run("bash -lc 'cat downloads/x.txt'"), run("fish --command='cat downloads/x.txt'"), run("(cd src && ls); cat downloads/x.txt"), run("(cd downloads; (cd in); cat x.txt)"),
+            run("pushd src && popd && cat downloads/x.txt"), run("pushd downloads && cat x.txt"), run("pushd downloads; pushd ../src; pushd; cat x.txt"),
+            // The folder isn't known: also from where the command starts.
+            run("cd src; cd \"${'$'}DIR\"; cat downloads/x.txt"), run("a=${'$'}(cat downloads/x.txt); cd src"), run("popd +1; cat downloads/x.txt"),
+            // Too many words to look each up.
+            run("cat \"" + (1..300).joinToString(" ") { "word$it" }),
         )
         naming.forEachIndexed { i, command ->
             val c = chat("c", command, write("w$i.md", page))
@@ -244,7 +250,9 @@ class FilesFromOutsideTest {
         }
         assertEquals("a file written after reading a file sent by the connector docs", origin("w0.md")?.label)
         File(ws.base, "mine.txt").writeText("mine")
-        listOf(run("npm test"), run("cat mine.txt"), run("echo downloads/x.txt"), run("cat x.txt"), run("ls ..", cwd = "downloads")).forEachIndexed { i, command ->
+        listOf(run("npm test"), run("cat mine.txt"), run("echo downloads/x.txt"), run("cat x.txt"), run("ls ..", cwd = "downloads"),
+            run("(cd downloads && ls); cat x.txt"), run("pushd downloads; popd; cat x.txt"), run("bash -lc 'cat mine.txt'"), run("cat \"mine.txt and x.txt"),
+        ).forEachIndexed { i, command ->
             chat("d", command, write("d$i.md", "mine"))
             assertNull(origin("d$i.md"), "$command")
         }
@@ -532,6 +540,7 @@ class FilesFromOutsideTest {
 
     @Test
     fun `the words on a receipt say files from outside`() {
-        Kind.entries.forEach { assertEquals("files from outside", TaskReceipts.sourceLabel(FileOrigin.of(it, "x").label), it.name) }
+        (Kind.entries - Kind.OWN_OUTPUT).forEach { assertEquals("files from outside", TaskReceipts.sourceLabel(FileOrigin.of(it, "x").label), it.name) }
+        assertEquals("command output", TaskReceipts.sourceLabel(FileOrigin.of(Kind.OWN_OUTPUT).label))
     }
 }

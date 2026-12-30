@@ -23,7 +23,7 @@ class FileOriginsTest {
     private val written = FileOrigin.written(setOf("web_search"))!!
 
     /** A fresh object over the same file: what is left after a restart. */
-    private fun open(max: Int = FileOrigins.MAX_RECORDS) = FileOrigins(store, base, max)
+    private fun open(max: Int = FileOrigins.MAX_RECORDS) = FileOrigins(File(tmp, "trash"), base, max)
 
     private fun file(path: String, text: String = "x") = File(base, path).apply { parentFile.mkdirs(); writeText(text) }
 
@@ -218,6 +218,11 @@ class FileOriginsTest {
         val again = FileOrigin.written(setOf(written.label))
         assertEquals(written, again)
         assertNull(FileOrigin.written(emptySet()))
+        // A name with "and" in it stays one source, however often it is read back.
+        val named = FileOrigin.written(setOf(FileOrigin.of(Kind.CONNECTOR, "docs and notes").label, "email_read"))!!
+        val later = FileOrigin.written(setOf(named.label, "fetch_url"))!!
+        assertEquals("a file written after reading a file sent by the connector docs & notes and email_read and fetch_url", later.label)
+        assertEquals(later, FileOrigin.written(setOf(later.label)))
     }
 
     // ---- Workspace
@@ -256,9 +261,68 @@ class FileOriginsTest {
         ws.write(File(base, "b.md"), createNew = true, origin = docs) { it.write(1) }
         ws.purgeTrash(ws.trash(File(base, "a.md"), TrashEntry.Reason.DELETED).id)
         ws.trash(File(base, "b.md"), TrashEntry.Reason.DELETED)
-        assertTrue("trash" in store.readText())
+        val kept = FileOrigins.kept(ws.trashEntries().single().id)
+        assertEquals(docs, ws.origins.of(kept))
         ws.emptyTrash()
-        assertFalse("trash" in store.readText())
+        assertNull(ws.origins.of(kept))
+        assertEquals(0, records())
+    }
+
+    @Test
+    fun `kept versions cost no other file its exact record, and keep their own`() {
+        val sources = (1..60).map { "projects/store/app/src/shop/File$it.kt" }
+        sources.forEach { ws.write(File(base, it), createNew = true, origin = written) { out -> out.write(1) } }
+        val mine = "projects/store/app/src/shop/Mine.kt"
+        ws.write(File(base, mine), createNew = true) { it.write(1) }
+        val mineBefore = ws.backup(File(base, mine), TrashEntry.Reason.OVERWRITTEN)
+        val before = (0 until 1_941).map { ws.backup(File(base, sources[it % sources.size]), TrashEntry.Reason.OVERWRITTEN) }
+        ws.origins.mark("notes/last.md", docs)
+        // As after a restart too.
+        listOf(ws.origins, FileOrigins(File(tmp, "trash"), base)).forEach { origins ->
+            sources.forEach { assertEquals(written, origins.of(it), it) }
+            listOf(mine, "projects/store/README.md", "notes/mine.md", FileOrigins.kept(mineBefore.id)).forEach { assertNull(origins.of(it), it) }
+            before.forEach { assertEquals(written, origins.of(FileOrigins.kept(it.id))) }
+        }
+        assertEquals(61, records())
+        ws.restore(mineBefore.id)
+        assertNull(of(mine))
+        ws.origins.replaced(sources[0], null)
+        ws.restore(before[0].id)
+        assertEquals(written, of(sources[0]))
+    }
+
+    @Test
+    fun `a kept version whose origin can't be saved stops the change, and one that can't be read counts`() {
+        ws.write(File(base, "a.md"), createNew = true, origin = docs) { it.write(1) }
+        // A folder in the place of the file that says it.
+        ws.metaWriter = { dir, text -> TrashStore.writeMeta(dir, text); File(dir, "origins.json/in the way").mkdirs() }
+        assertFailsWith<ToolException> { ws.trash(File(base, "a.md"), TrashEntry.Reason.DELETED) }
+        assertEquals(docs, of("a.md"))
+        assertTrue(ws.trashEntries().isEmpty())
+        ws.metaWriter = TrashStore::writeMeta
+        val entry = ws.trash(File(base, "a.md"), TrashEntry.Reason.DELETED)
+        File(ws.trashFolder, "${entry.id}/origins.json").writeText("{\"no")
+        ws.restore(entry.id)
+        assertEquals(Kind.UNKNOWN, of("a.md")?.kind)
+    }
+
+    @Test
+    fun `nobody waits while a storage app is asked about two folders`() {
+        val origins = ws.origins
+        origins.mark("/connected:v1/notes/a.md", docs)
+        origins.mark("/connected:v1/sub/", docs)
+        var free = 0
+        origins.overlap = { _, _ ->
+            val other = kotlin.concurrent.thread { origins.of("notes.md") }.apply { join(2_000) }
+            if (!other.isAlive) free++
+            true
+        }
+        assertEquals(docs, origins.of("/connected:v2/a.md"))
+        assertTrue(free > 0)
+        free = 0
+        origins.copied("/connected:v2/a.md", "copy.md")
+        assertTrue(free > 0)
+        assertEquals(docs, origins.of("copy.md"))
     }
 
     @Test

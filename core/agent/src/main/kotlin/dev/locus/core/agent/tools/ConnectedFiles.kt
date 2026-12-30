@@ -96,6 +96,9 @@ interface DocTree : DocTreeReader {
     /** Whether the top of [other] is in this tree, or is its top, so that one document has two paths; true too when that can't be told. */
     fun mayHold(other: DocTree): Boolean = false
 
+    /** [mayHold], but null when the storage app didn't say. */
+    fun holds(other: DocTree): Boolean? = mayHold(other)
+
     /** Replaces the contents of the existing file at [path] with everything [content] streams; the caller closes it. */
     fun write(path: List<String>, content: InputStream)
 
@@ -324,13 +327,17 @@ class ConnectedFiles internal constructor(
         return first.mayHold(second) || second.mayHold(first)
     }
 
-    /** [overlap] for two connected folders by id, whatever its case; asked once for the same two trees. False when one isn't connected any more. */
+    /** [overlap] for two connected folders by id, whatever its case, as [FolderOverlaps] asks. False when one isn't connected any more. */
     internal fun overlap(id: String, other: String): Boolean {
         val (a, b) = listOf(id, other).map { one -> all().firstOrNull { it.id.equals(one, ignoreCase = true) } }
-        return a != null && b != null && overlaps.getOrPut(setOf(a.treeUri, b.treeUri)) { runCatching { overlap(a, b) }.getOrDefault(true) }
+        return a != null && b != null && overlaps.of(a, b)
     }
 
-    private val overlaps = java.util.concurrent.ConcurrentHashMap<Set<String>, Boolean>()
+    private val overlaps = FolderOverlaps(clock) { a, b ->
+        val (first, second) = source.tree(a) to source.tree(b)
+        val said = listOf(first.holds(second), second.holds(first))
+        if (true in said) true else false.takeIf { null !in said }
+    }
 
     fun existing(t: Target): DocEntry = stat(t) ?: throw ToolException("'${t.path}' does not exist.")
 

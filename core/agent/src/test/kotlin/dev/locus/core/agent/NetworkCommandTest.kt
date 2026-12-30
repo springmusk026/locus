@@ -978,7 +978,7 @@ class NetworkCommandTest {
             "cd /workspace/app && pytest", "python3 /workspace/x.py", "/usr/bin/python3 x.py", "ls 2>/tmp/err.log", "export PATH=\"\$PATH:/usr/local/go/bin\"",
             "gcc -I/usr/include x.c", "sed -i '/debug/d' f", "sed -n '/^fun /p' f", "awk '/ERROR/' log", "grep -rn \"/api/v1\" src",
             "git commit -m \"Fix /login redirect\"", "echo \"see ~/x\"", "git log -- ':/src'", "ls /workspace", "cat /etc/os-release",
-            "cd app && cat ../x", "cd /workspace && ls", "pip install --target /tmp/x 2>/dev/null; ls",
+            "cd app && cat ../x", "(cd /tmp/x && ls); git log", "pushd app && cat ../x && popd && ls", "bash -lc 'cat x'", "cd /workspace && ls", "pip install --target /tmp/x 2>/dev/null; ls",
         ).filter { "pip" !in it }.forEach(::localRow)
         // /tmp is a system folder, not one other apps write to (decision): it was outside the workspace before.
         localRow("cd /tmp && ls")
@@ -987,6 +987,7 @@ class NetworkCommandTest {
             "cd /sdcard && cat x", "cat /storage/emulated/0/x", "cat /mnt/x", "cat /media/x", "cat /data/data/com.x/files/y", "cat /root/x", "cat /home/u/x",
             "cat ../x", "cd app && cat ../../x", "cat /workspace/../root/x", "git -C /tmp/x log", "cd /tmp/x && git log", "cat --file=/sdcard/x",
             "cat < /sdcard/x", "bash -c 'cat /sdcard/x'", "ls \$(cat /sdcard/x)", "cd \$HOME && ls", "pushd /sdcard && ls",
+            "bash -lc 'cat /sdcard/x'", "fish --command='cat /sdcard/x'", "(cd app && ls); cat ../x", "pushd app && popd && cat ../x",
         ).forEach(::outsideOutput)
         assertTrue(localOutputIn("cat ../x", "/workspace/app"))
         assertFalse(localOutputIn("cat ../../x", "/workspace/app"))
