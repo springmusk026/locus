@@ -19,9 +19,11 @@ import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.LayoutAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.ObserverModifierNode
 import androidx.compose.ui.node.SemanticsModifierNode
 import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.node.invalidateSemantics
+import androidx.compose.ui.node.observeReads
 import androidx.compose.ui.node.requireDensity
 import androidx.compose.ui.node.requireLayoutCoordinates
 import androidx.compose.ui.platform.InspectorInfo
@@ -127,7 +129,7 @@ private data class SettingAnchorElement(val anchor: String) : ModifierNodeElemen
     }
 }
 
-internal class SettingAnchorNode(private var anchor: String) : Modifier.Node(), DrawModifierNode, SemanticsModifierNode, LayoutAwareModifierNode, CompositionLocalConsumerModifierNode {
+internal class SettingAnchorNode(private var anchor: String) : Modifier.Node(), DrawModifierNode, SemanticsModifierNode, LayoutAwareModifierNode, CompositionLocalConsumerModifierNode, ObserverModifierNode {
     private var target: SettingTarget? = null
 
     /** On the page, not only made for it. */
@@ -137,14 +139,24 @@ internal class SettingAnchorNode(private var anchor: String) : Modifier.Node(), 
     fun become(anchor: String) {
         if (anchor == this.anchor) return
         this.anchor = anchor
-        onDetach()
-        onAttach()
+        follow()
         invalidateSemantics()
     }
 
-    override fun onAttach() {
-        target = currentValueOf(LocalSettingTarget)?.takeIf { it.anchor == anchor }
+    override fun onAttach() = follow()
+
+    override fun onObservedReadsChanged() = follow()
+
+    /** The page's target, now and whenever it changes, if it is this row. */
+    private fun follow() {
+        leave()
+        observeReads { target = currentValueOf(LocalSettingTarget)?.takeIf { it.anchor == anchor } }
         target?.row = this
+    }
+
+    private fun leave() {
+        if (target?.row === this) target?.row = null
+        target = null
     }
 
     override fun onPlaced(coordinates: LayoutCoordinates) {
@@ -153,8 +165,7 @@ internal class SettingAnchorNode(private var anchor: String) : Modifier.Node(), 
 
     override fun onDetach() {
         placed = false
-        if (target?.row === this) target?.row = null
-        target = null
+        leave()
     }
 
     /** With some of the page around it, so what the row belongs to is in view too. */
