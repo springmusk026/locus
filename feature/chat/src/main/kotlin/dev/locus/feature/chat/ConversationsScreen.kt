@@ -1,5 +1,8 @@
 package dev.locus.feature.chat
 
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.SideEffect
 import dev.locus.core.designsystem.LocusScreen
 import dev.locus.core.designsystem.PredictivePages
 import dev.locus.core.designsystem.SheetFor
@@ -634,6 +637,7 @@ private fun HomeList(
     val recent = state.rows.filter { it !== featured && !it.conversation.pinned && !it.isScheduledRun }
     LazyColumn(
         Modifier.fillMaxSize(),
+        state = rememberHomeListState(above = listOf(!state.hasProvider, remoteModeUntil != null, featured != null, waitingBanner != null)),
         contentPadding = PaddingValues(
             start = Spacing.lg,
             end = Spacing.lg,
@@ -688,6 +692,23 @@ private fun HomeList(
         // With no model yet, the connect card is the whole first-run page: starters and "ask anything" need one.
         if (state.rows.isEmpty() && state.hasProvider) emptyHomeItems(state.offerImport, actions, onStarters)
     }
+}
+
+/**
+ * Home's scroll place. A list keeps to the item it shows first, so at the top a card that comes in [above] the launcher would
+ * be out of sight, and the list one item down once it's gone. When what is [above] changes, a list at its top stays there.
+ */
+@Composable
+private fun rememberHomeListState(above: List<Boolean>): LazyListState {
+    val list = rememberLazyListState()
+    val seen = remember { arrayOf(above) }
+    // After composing and before the list is laid out, so the change never shows out of place.
+    SideEffect {
+        val atTop = list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0
+        if (seen[0] != above && atTop && !list.isScrollInProgress) list.requestScrollToItem(0)
+        seen[0] = above
+    }
+    return list
 }
 
 /** "Connect a model": straight to Settings → Models, where providers are added; back returns here. Stays until one is. */
