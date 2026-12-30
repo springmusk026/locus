@@ -15,8 +15,8 @@ import dev.locus.core.model.TaskRunOutcome
 
 /**
  * Everything that needs the user, in one place on home (docs/design/needs-you.md): what is waiting in a chat now,
- * what scheduled and triggered runs proposed, and their results since the user last looked. Each list is newest
- * first. A locked chat's item keeps its place but says nothing about itself ([redacted]), as in the chat list.
+ * what scheduled and triggered runs proposed, and their results since the user last looked. What asks
+ * for an answer is oldest first, so nothing comes in above a card being read; results are newest first. A locked chat's item keeps its place but says nothing about itself ([redacted]), as in the chat list.
  */
 data class NeedsYouFeed(
     val waiting: List<Waiting> = emptyList(),
@@ -161,7 +161,7 @@ fun needsYouFeed(
         attentionOf(emptyMap(), agents).forEach { ask ->
             add(Waiting.Agent(ask, title(ask.chatId), lock.redactInApp(ask.chatId), firstSeen("agent:${ask.key}")))
         }
-    }.distinctBy { it.key }.sortedWith(compareByDescending<Waiting> { it.since }.thenBy { it.key })
+    }.distinctBy { it.key }.sortedWith(compareBy<Waiting> { it.since }.thenBy { it.key })
     val shown = proposals.mapNotNull { p ->
         val state = when (p.status) {
             ProposalStatus.PENDING -> if (p.expired(now)) ProposalState.EXPIRED else ProposalState.WAITING
@@ -173,7 +173,7 @@ fun needsYouFeed(
             ProposalStatus.DONE, ProposalStatus.DECLINED -> null
         } ?: return@mapNotNull null
         ProposalItem(p, state, title(p.conversationId), lock.redactInApp(p.conversationId))
-    }.sortedWith(compareByDescending<ProposalItem> { it.proposal.createdAt }.thenBy { it.proposal.id })
+    }.sortedWith(compareBy<ProposalItem> { it.proposal.createdAt }.thenBy { it.proposal.id })
     val results = tasks.filter { it.resultUnread && it.lastConversationId in titles }
         .sortedWith(compareByDescending<ScheduledTask> { it.lastRunAt }.thenBy { it.id })
         .map { t ->
