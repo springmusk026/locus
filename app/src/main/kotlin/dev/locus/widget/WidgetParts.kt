@@ -131,5 +131,8 @@ private fun measured(context: Context, text: String, size: TextUnit, width: Int,
         textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, size.value, context.resources.displayMetrics)
         typeface = face
     }
-    return StaticLayout.Builder.obtain(text, 0, text.length, paint, width.coerceAtLeast(1)).setUseLineSpacingFromFallbacks(true).build()
+    val layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, width.coerceAtLeast(1))
+    // How tall Arabic lines are; below Android 9 a layout doesn't say.
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) layout.setUseLineSpacingFromFallbacks(true)
+    return layout.build()
 }
