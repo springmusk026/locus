@@ -7,12 +7,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import dev.locus.core.designsystem.CardGroup
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.RadioRow
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.model.TaskNotify
 
 /**
@@ -24,10 +23,9 @@ internal fun NotifyChoice(notify: TaskNotify, onChange: (TaskNotify) -> Unit, mo
     // The sheet's own spacing between its rows, so it sits as if laid out in the sheet directly.
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
         Text(stringResource(R.string.tasks_sheet_notify), style = LocusType.cardTitle)
-        CardGroup {
-            CHOICES.forEachIndexed { i, (mode, title, note) ->
-                if (i > 0) GroupDivider()
-                RadioRow(stringResource(title), notify == mode, onSelect = { onChange(mode) }, subtitle = stringResource(note), subtitleMaxLines = 3, titleMaxLines = 3)
+        JoinedList {
+            CHOICES.forEach { (mode, title, note) ->
+                piece { RadioRow(stringResource(title), notify == mode, onSelect = { onChange(mode) }, subtitle = stringResource(note), subtitleMaxLines = 3, titleMaxLines = 3) }
             }
         }
         SupportingText(stringResource(R.string.tasks_sheet_notify_note))

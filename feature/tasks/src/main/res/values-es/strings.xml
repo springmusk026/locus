@@ -1,25 +1,49 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="tasks_list_title">Tareas programadas</string>
-    <plurals name="tasks_list_status_running">
-        <item quantity="one">%1$d en ejecución</item>
-        <item quantity="many">%1$d en ejecución</item>
-        <item quantity="other">%1$d en ejecución</item>
-    </plurals>
     <string name="tasks_list_status_paused">Todas en pausa</string>
     <string name="tasks_list_status_on">%1$d de %2$d activas</string>
     <string name="tasks_list_error_title">No se pudieron cargar tus tareas</string>
     <string name="tasks_list_empty_title">Aún no hay tareas</string>
     <string name="tasks_list_empty_message">Una tarea se ejecuta sola, según un horario o cuando ocurre algo (un evento de calendario próximo, un mensaje de ntfy, correo nuevo). Consulta información en modo solo lectura (nunca cambia ni envía nada) y te avisa con un resumen breve.</string>
     <string name="tasks_list_new">Tarea nueva</string>
-    <string name="tasks_list_start_digest">Empezar con el resumen matutino</string>
-    <string name="tasks_list_section_tasks">Tareas</string>
     <string name="tasks_list_morning_title">Resumen matutino</string>
-    <string name="tasks_list_morning_subtitle">Cada día a las 7:00: el calendario de hoy y qué preparar</string>
+    <string name="tasks_list_morning_subtitle">El calendario de hoy, cada día a las 7:00</string>
     <string name="tasks_list_news_title">Resumen de noticias</string>
-    <string name="tasks_list_news_subtitle">Cada día a las 7:00: artículos sin leer de tu Miniflux</string>
+    <string name="tasks_list_news_subtitle">Artículos sin leer de Miniflux, cada día a las 7:00</string>
     <string name="tasks_list_battery_hint">Las tareas se ejecutan en solo lectura y necesitan conexión a internet. Android puede retrasar ejecuciones y comprobaciones de eventos para ahorrar batería, y Locus pausa una ejecución mientras el teléfono está caliente o con poca batería. Lo que queda en espera se define en</string>
     <string name="tasks_feedback_open_chat">Abrir chat</string>
+    <string name="tasks_section_running">En ejecución</string>
+    <string name="tasks_section_queued">En espera para ejecutarse</string>
+    <string name="tasks_section_coming_up">Próximas</string>
+    <string name="tasks_section_waiting">A la espera de un evento</string>
+    <string name="tasks_section_paused">En pausa</string>
+    <string name="tasks_section_ideas">Ideas</string>
+    <string name="tasks_next_due">pendiente, empieza cuando Android lo permita</string>
+    <plurals name="tasks_next_minutes">
+        <item quantity="one">en alrededor de %1$d minuto</item>
+        <item quantity="many">en alrededor de %1$d minutos</item>
+        <item quantity="other">en alrededor de %1$d minutos</item>
+    </plurals>
+    <plurals name="tasks_next_hours">
+        <item quantity="one">en alrededor de %1$d hora</item>
+        <item quantity="many">en alrededor de %1$d horas</item>
+        <item quantity="other">en alrededor de %1$d horas</item>
+    </plurals>
+    <string name="tasks_next_today">hoy hacia las %1$s</string>
+    <string name="tasks_next_tomorrow">mañana hacia las %1$s</string>
+    <string name="tasks_next_day">%1$s hacia las %2$s</string>
+    <string name="tasks_next_after">%1$s · Siguiente: %2$s</string>
+    <string name="tasks_next_after_due">%1$s · %2$s</string>
+    <string name="tasks_failed_at">Falló %1$s</string>
+    <string name="tasks_failed">Falló</string>
+    <string name="tasks_failed_stopped_at">Se detuvo %1$s</string>
+    <string name="tasks_failed_stopped">Se detuvo</string>
+    <string name="tasks_failed_check_at">La comprobación falló %1$s</string>
+    <string name="tasks_failed_check">La comprobación falló</string>
+    <string name="tasks_failed_open_run">Abrir la ejecución</string>
+    <string name="tasks_failed_run_again">Ejecutar de nuevo</string>
+    <string name="tasks_failed_check_again">Comprobar de nuevo</string>
     <string name="tasks_row_delete_title">¿Eliminar “%1$s”?</string>
     <string name="tasks_row_delete_message_event">Deja de escuchar eventos y se borra su historial. Se conservan los chats de sus ejecuciones anteriores.</string>
     <string name="tasks_row_delete_message_schedule">Deja de ejecutarse. Se conservan los chats de sus ejecuciones anteriores.</string>

@@ -2,24 +2,52 @@
 <resources>
     <!-- Task list -->
     <string name="tasks_list_title">Scheduled tasks</string>
-    <plurals name="tasks_list_status_running">
-        <item quantity="one">%1$d running</item>
-        <item quantity="other">%1$d running</item>
-    </plurals>
     <string name="tasks_list_status_paused">All paused</string>
     <string name="tasks_list_status_on">%1$d of %2$d on</string>
     <string name="tasks_list_error_title">Couldn\'t load your tasks</string>
     <string name="tasks_list_empty_title">No tasks yet</string>
     <string name="tasks_list_empty_message">A task runs on its own, on a schedule or when something happens (a calendar entry coming up, an ntfy message, new mail). It looks things up, read-only (it never changes or sends anything), and notifies you with a short summary.</string>
     <string name="tasks_list_new">New task</string>
-    <string name="tasks_list_start_digest">Start from the morning digest</string>
-    <string name="tasks_list_section_tasks">Tasks</string>
     <string name="tasks_list_morning_title">Morning digest</string>
-    <string name="tasks_list_morning_subtitle">Every day at 7:00: today\'s calendar and what to prepare</string>
+    <string name="tasks_list_morning_subtitle">Today\'s calendar, every day at 7:00</string>
     <string name="tasks_list_news_title">News digest</string>
-    <string name="tasks_list_news_subtitle">Every day at 7:00: unread articles from your Miniflux</string>
+    <string name="tasks_list_news_subtitle">Unread articles from Miniflux, every day at 7:00</string>
     <string name="tasks_list_battery_hint">Tasks run read-only and need a network connection. Android may delay runs and event checks to save battery, and Locus holds a run while the phone is hot or low. What waits is set in</string>
     <string name="tasks_feedback_open_chat">Open chat</string>
+
+    <!-- The list's groups, in order, and when a task runs next. Android may start a run later than its time, so it is "about". -->
+    <string name="tasks_section_running">Running now</string>
+    <string name="tasks_section_queued">Waiting to run</string>
+    <string name="tasks_section_coming_up">Coming up</string>
+    <string name="tasks_section_waiting">Waiting for an event</string>
+    <string name="tasks_section_paused">Paused</string>
+    <string name="tasks_section_ideas">Ideas</string>
+    <string name="tasks_next_due">due, starts when Android allows it</string>
+    <plurals name="tasks_next_minutes">
+        <item quantity="one">in about %1$d minute</item>
+        <item quantity="other">in about %1$d minutes</item>
+    </plurals>
+    <plurals name="tasks_next_hours">
+        <item quantity="one">in about %1$d hour</item>
+        <item quantity="other">in about %1$d hours</item>
+    </plurals>
+    <string name="tasks_next_today">today at about %1$s</string>
+    <string name="tasks_next_tomorrow">tomorrow at about %1$s</string>
+    <!-- "Friday at about 7:00 AM" within a week, "12 January at about 7:00 AM" after it. -->
+    <string name="tasks_next_day">%1$s at about %2$s</string>
+    <!-- Under a failed task: its schedule and its next run, "Every 6 hours · Next in about 5 hours". -->
+    <string name="tasks_next_after">%1$s · Next %2$s</string>
+    <string name="tasks_next_after_due">%1$s · %2$s</string>
+    <!-- A task whose last run or source check failed. %1$s is a time in a sentence, "20 minutes ago". -->
+    <string name="tasks_failed_at">Failed %1$s</string>
+    <string name="tasks_failed">Failed</string>
+    <string name="tasks_failed_stopped_at">Stopped %1$s</string>
+    <string name="tasks_failed_stopped">Stopped</string>
+    <string name="tasks_failed_check_at">Check failed %1$s</string>
+    <string name="tasks_failed_check">Check failed</string>
+    <string name="tasks_failed_open_run">Open the run</string>
+    <string name="tasks_failed_run_again">Run again</string>
+    <string name="tasks_failed_check_again">Check again</string>
 
     <!-- A task row -->
     <string name="tasks_row_delete_title">Delete “%1$s”?</string>
