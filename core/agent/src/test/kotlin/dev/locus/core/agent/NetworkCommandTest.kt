@@ -978,7 +978,7 @@ class NetworkCommandTest {
             "cd /workspace/app && pytest", "python3 /workspace/x.py", "/usr/bin/python3 x.py", "ls 2>/tmp/err.log", "export PATH=\"\$PATH:/usr/local/go/bin\"",
             "gcc -I/usr/include x.c", "sed -i '/debug/d' f", "sed -n '/^fun /p' f", "awk '/ERROR/' log", "grep -rn \"/api/v1\" src",
             "git commit -m \"Fix /login redirect\"", "echo \"see ~/x\"", "git log -- ':/src'", "ls /workspace", "cat /etc/os-release",
-            "cd app && cat ../x", "(cd /tmp/x && ls); git log", "pushd app && cat x && popd && ls", "cd app && echo \$(cat ../VERSION)", "cd app && a=`cat ../x`; ls", "cd \$(dirname app/x) && ls", "bash -lc 'cat x'", "cd /workspace && ls", "pip install --target /tmp/x 2>/dev/null; ls",
+            "cd app && cat ../x", "(cd /tmp/x && ls); git log", "pushd app && cat x && popd && ls", "cd app && echo \$(cat ../VERSION)", "cd app && a=`cat ../x`; ls", "for d in a b; do (cd app && cat ../x); done", "cd app; while read f; do cat ../src/\$f; done", "cd \$(dirname app/x) && ls", "bash -lc 'cat x'", "cd /workspace && ls", "pip install --target /tmp/x 2>/dev/null; ls",
         ).filter { "pip" !in it }.forEach(::localRow)
         // /tmp is a system folder, not one other apps write to (decision): it was outside the workspace before.
         localRow("cd /tmp && ls")
@@ -989,7 +989,8 @@ class NetworkCommandTest {
             "cat < /sdcard/x", "bash -c 'cat /sdcard/x'", "ls \$(cat /sdcard/x)", "cd \$HOME && ls", "pushd /sdcard && ls",
             "bash -lc 'cat /sdcard/x'", "fish --command='cat /sdcard/x'", "(cd app && ls); cat ../x", "pushd app && popd && cat ../x", "pushd .; cd /tmp/x; popd; git log", "pushd nosuch; cd /tmp/x; popd; git log", "pushd -n /tmp/x; popd; git log",
             "pushd . && cd /tmp/x || popd; git log", "pushd .; cd /tmp/x; pushd; git log", "cd /tmp/x; pushd /workspace; git log", "cd app; cd \$(cat ../../x)",
-            "cd /tmp/x && echo \$(git log)", (1..20).joinToString("; ") { "pushd /workspace/d$it" } + "; ls",
+            "cd /tmp/x && echo \$(git log)", "for i in 1 2; do echo \$(git log); cd /tmp/x; done", "for i in 1 2; do git log; cd /tmp/x; done",
+            (1..20).joinToString("; ") { "pushd /workspace/d$it" } + "; ls",
         ).forEach(::outsideOutput)
         assertTrue(localOutputIn("cat ../x", "/workspace/app"))
         assertFalse(localOutputIn("cat ../../x", "/workspace/app"))

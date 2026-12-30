@@ -46,15 +46,25 @@ internal object LocalOutput {
     /** Hands [see] each word of [command] and each folder it is read from; an unreadable command's, split on spaces and quotes. */
     private fun walk(command: String, start: Set<String>, depth: Int, see: (word: String, folder: String) -> Unit) {
         val commands = runCatching { ShellLexer(command).commands() }.getOrNull() ?: return command.split(SPLIT).forEach { word -> start.forEach { see(word, it) } }
-        val folders = ShellFolders(start)
-        commands.forEach { c ->
+        anyIn(commands, start) { c, folders ->
             val words = c.words.dropWhile { ASSIGNMENT.matches(it) || it in KEYWORDS }
             val name = words.firstOrNull()?.substringAfterLast('/')
             val args = words.drop(1)
             val at = folders.at(c, name, args)
             ((if (name in PRINTERS) emptyList() else c.words) + c.redirects).forEach { word -> at.forEach { see(word, it) } }
             if (depth < MAX_DEPTH) inner(name, args).forEach { walk(it, at, depth + 1, see) }
+            false
         }
+    }
+
+    /**
+     * Whether [check] holds for one of [commands], each with the folders the ones before it leave. A loop goes round again, and a
+     * function may run later: such a line's commands are checked once more, from every folder it was in.
+     */
+    private fun anyIn(commands: List<SimpleCommand>, start: Set<String>, check: (SimpleCommand, ShellFolders) -> Boolean): Boolean {
+        val folders = ShellFolders(start)
+        return commands.any { check(it, folders) } ||
+            folders.been != start && commands.any { c -> c.words.any { it in REPEATED } } && ShellFolders(folders.been).let { again -> commands.any { check(it, again) } }
     }
 
     /** [readsOutside], where a failure to read counts as reading outside, as [NetworkCommand.reach] counts one as unreadable. */
@@ -71,8 +81,7 @@ internal object LocalOutput {
     private fun readsOutside(command: String, start: Set<String>, depth: Int): Boolean {
         // Unreadable by the lexer: its words, split on spaces and quotes, checked as paths.
         val commands = ShellLexer(command).commands() ?: return command.split(SPLIT).any { word -> start.any { WorkspacePaths.outside(word, it) } }
-        val folders = ShellFolders(start)
-        return commands.any { c ->
+        return anyIn(commands, start) { c, folders ->
             val words = c.words.dropWhile { ASSIGNMENT.matches(it) || it in KEYWORDS }
             val name = words.firstOrNull()?.substringAfterLast('/')
             // echo and printf print their words; they read no file.
@@ -117,5 +126,6 @@ internal object LocalOutput {
 
     private val ASSIGNMENT = Regex("[A-Za-z_][A-Za-z0-9_]*\\+?=.*", RegexOption.DOT_MATCHES_ALL)
     private val KEYWORDS = setOf("!", "{", "}", "if", "then", "else", "elif", "while", "until", "do", "time")
+    private val REPEATED = setOf("for", "while", "until", "select", "function")
     private val SPLIT = Regex("[\\s'\"]+")
 }

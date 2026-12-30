@@ -242,6 +242,9 @@ class FilesFromOutsideTest {
             // `/bin/sh` has no pushd and popd, and bash may refuse them: also from where the command would be then.
             run("pushd downloads; popd; cat x.txt"), run("pushd src; cd ../downloads; popd; cat x.txt"), run("pushd -n downloads; popd; cat x.txt"),
             run("cd downloads && echo ${'$'}(cat x.txt)"), run("(cd downloads; echo `cat x.txt`)"), run("cd downloads; echo ${'$'}(echo ${'$'}(cat x.txt))"),
+            // A loop's next round, and a function that runs later.
+            run("for i in 1 2; do cat x.txt; cd /workspace/downloads; done"), run("while true; do echo ${'$'}(cat x.txt); cd /workspace/downloads; done"),
+            run("function f { cat x.txt; }; cd downloads; f"),
             // Many words, one of them the file.
             run("cat \"" + (1..300).joinToString(" ") { "word$it" } + " downloads/x.txt"),
         )

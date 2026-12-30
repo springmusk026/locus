@@ -20,7 +20,10 @@ internal class ShellFolders(private val start: Set<String>) {
     private class Place(val now: Set<String>, val aside: Set<String> = emptySet())
 
     private val places = HashMap<ShellGroup?, Place>()
-    private var been = start
+
+    /** Every folder the commands so far were in. */
+    var been = start
+        private set
 
     /**
      * The folders the words of [command], the next one, which runs [name] with [args], are read from: after it, when it changes
