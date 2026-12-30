@@ -9,7 +9,7 @@ import androidx.compose.ui.res.stringResource
 import dev.locus.core.designsystem.LocusIcons
 
 /** What a chat row in home's and All chats' lists does. */
-internal class RowActions(
+internal data class RowActions(
     val open: (ConversationRow) -> Unit,
     /** A search result: open the chat at its matching message. */
     val openAt: (ConversationRow, String) -> Unit,
@@ -25,7 +25,7 @@ internal class RowActions(
     val homeShortcut: HomeShortcut? = null,
     /** The chat open beside home in two panes, whose row shows as selected; null one screen at a time. */
     val openId: String? = null,
-    /** Rows say which provider their chat uses: more than one is in use. */
+    /** Rows say which provider their chat uses: the page lists chats of more than one. */
     val namesProvider: Boolean = false,
 )
 

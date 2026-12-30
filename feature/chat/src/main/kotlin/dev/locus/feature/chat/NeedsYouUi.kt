@@ -121,7 +121,8 @@ internal fun LazyListScope.needsYouSection(feed: NeedsYouFeed, actions: NeedsYou
 /** Something a chat waits on: a card where Home can answer it, else a row that opens the chat. */
 @Composable
 private fun WaitingPiece(w: Waiting, actions: NeedsYouActions, index: Int, count: Int) {
-    val byline = w.chatTitle.takeIf { it.isNotBlank() }?.let { stringResource(R.string.chat_needs_you_in_chat, shownChatTitle(it)) }
+    val chat = w.chatTitle.takeIf { it.isNotBlank() }?.let { shownChatTitle(it) }
+    val byline = chat?.let { stringResource(R.string.chat_needs_you_in_chat, it) }
     // Whose chat asks stands over the action, unless that line says something the chat's own card says as well.
     val named = w is Waiting.Approval && !w.parked && w.request.origin == null
     when {
@@ -130,7 +131,7 @@ private fun WaitingPiece(w: Waiting, actions: NeedsYouActions, index: Int, count
             onAnswer = { id, allowed -> actions.onAnswer(id, if (allowed) ApprovalAnswer.ALLOW else ApprovalAnswer.DENY) },
             onRemember = actions.onAnswer,
             // A parked one says its task stopped for it (docs/design/approvals-waiting.md, "Parked approvals").
-            title = if (w.parked) stringResource(R.string.chat_parked_title) else byline.takeIf { named },
+            title = if (w.parked) stringResource(R.string.chat_parked_title) else chat.takeIf { named },
             byline = byline.takeIf { !named },
             index = index,
             count = count,

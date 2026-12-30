@@ -170,6 +170,9 @@ class HomePagesTest {
 
     @Test
     fun `rows name the provider once there's more than one`() {
+        // A chat Home doesn't list is no reason to name one.
+        state = state.copy(rows = rows.dropLast(1) + rows.last().copy(providerName = "OpenRouter"))
+        compose.waitForIdle()
         compose.onNodeWithText("Anthropic", substring = true).assertDoesNotExist()
         state = state.copy(rows = listOf(rows[0], rows[1].copy(providerName = "OpenRouter")))
         compose.waitForIdle()

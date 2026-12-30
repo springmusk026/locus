@@ -590,6 +590,9 @@ private fun HomeList(
     val chats = remember(state.rows, needsYou, waitingChats) {
         homeChats(state.rows, above = (needsYou.waiting.map { it.chatId } + needsYou.results.map { it.chatId } + waitingChats.take(1).map { it.chatId }).toSet())
     }
+    val pinned = chats.pinned.take(HOME_PINNED)
+    val recent = chats.recent.take(HOME_RECENT)
+    val chatActions = remember(rowActions, chats) { rowActions.copy(namesProvider = namesProvider(pinned + recent)) }
     val tiles = remember(chats, needsYou, state) { homeTiles(chats.working, needsYou.results, state.counts.latestResult, state.rows) }
     var allProposals by rememberSaveable { mutableStateOf(false) }
     val asks = needsYouAsks(needsYou, needsYouActions, now, allProposals).map { it.key }
@@ -631,13 +634,13 @@ private fun HomeList(
         }
         if (chats.pinned.isNotEmpty()) {
             item(key = "pinned-label") { SectionLabel(stringResource(R.string.chat_home_pinned), large = true) }
-            item(key = "pinned") { ChatGroup(chats.pinned.take(HOME_PINNED), rowActions, Modifier.entrance(2)) }
+            item(key = "pinned") { ChatGroup(pinned, chatActions, Modifier.entrance(2)) }
         }
         if (state.rows.isNotEmpty()) {
             // No header action: the "All chats" row under the group already leads to every chat, with the count.
             item(key = "recent-label") { SectionLabel(stringResource(R.string.chat_home_recent), large = true) }
             item(key = "recent") {
-                ChatGroup(chats.recent.take(HOME_RECENT), rowActions, Modifier.entrance(2), footer = { AllChatsRow(state.rows.size, onAllChats) })
+                ChatGroup(recent, chatActions, Modifier.entrance(2), footer = { AllChatsRow(state.rows.size, onAllChats) })
             }
         }
         if (state.counts.recentFiles.isNotEmpty()) {
