@@ -22,12 +22,14 @@
     <string name="activity_empty_message">Aquí se registra cada herramienta que usa el agente: qué ejecutó, si lo aprobaste y qué pasó.</string>
     <string name="activity_no_results_period_title">Nada en este periodo</string>
     <string name="activity_no_results_filtered_title">Sin acciones coincidentes</string>
+    <string name="activity_no_results_under">Nada en «%1$s»</string>
     <string name="activity_no_results_message">Prueba con un rango de tiempo más amplio o menos filtros.</string>
     <string name="activity_no_results_clear">Borrar filtros</string>
     <string name="activity_list_load_older">Cargar actividad anterior</string>
     <string name="activity_filters_search_chat">Buscar acciones de este chat</string>
     <string name="activity_filters_search_all">Buscar acciones y chats</string>
     <string name="activity_filters_task">Esta tarea · %1$s</string>
+    <string name="activity_filters_range">Periodo</string>
     <string name="activity_filters_range_today">Hoy</string>
     <string name="activity_filters_range_week">7 días</string>
     <string name="activity_filters_range_all">Todo</string>

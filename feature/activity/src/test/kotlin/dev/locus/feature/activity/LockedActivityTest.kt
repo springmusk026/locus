@@ -1,15 +1,39 @@
 package dev.locus.feature.activity
 
+import dev.locus.core.data.lock.AppLock
+import dev.locus.core.data.repository.ActivityRepository
+import dev.locus.core.data.repository.AuditCounts
+import dev.locus.core.database.AuditEntity
+import dev.locus.core.database.ConversationEntity
+import dev.locus.core.designsystem.UiText
 import dev.locus.core.model.AppLockSettings
 import dev.locus.core.model.AppLockStatus
+import dev.locus.core.model.AppSettings
 import dev.locus.core.model.ApprovalDecision
 import dev.locus.core.model.AuditEntry
 import dev.locus.core.model.LockSession
-import org.junit.Test
+import dev.locus.core.testing.MainDispatcherRule
+import dev.locus.core.testing.TestGraph
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /** Activity leaves out what a hidden locked chat did (docs/design/app-lock.md). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class LockedActivityTest {
+    @get:Rule val main = MainDispatcherRule()
+
     private fun entry(id: String, chat: String) =
         AuditEntry(id, chat, "call-$id", "run_command", """{"command":"cat diary.txt"}""", ApprovalDecision.AUTO_ALLOWED, "", false, 0, 0)
 
@@ -28,5 +52,47 @@ class LockedActivityTest {
     @Test
     fun `nothing is left out when no chat is locked`() {
         assertEquals(entries, visibleEntries(entries, AppLockStatus(available = true)) { parents[it] })
+    }
+
+    /**
+     * Two chats and a helper of the locked one, all used today, over a real lock: the numbers over the list and the
+     * page's name keep the locked chat to themselves as the list does.
+     */
+    @Test
+    fun `a locked chat isn't counted or named while it's locked`() {
+        val scope = CoroutineScope(SupervisorJob())
+        try {
+            val g = TestGraph(scope, AppSettings(appLock = AppLockSettings(lockedChats = setOf("diary"))))
+            val now = System.currentTimeMillis()
+            runBlocking {
+                g.database.conversationDao.upsert(ConversationEntity("diary", "My diary", "", "", now, now))
+                g.database.conversationDao.upsert(ConversationEntity("groceries", "Groceries", "", "", now, now))
+                g.database.conversationDao.upsert(ConversationEntity("helper", "Research", "", "", now, now, parentConversationId = "diary", agentType = "research", hidden = true))
+                listOf("diary", "helper", "groceries").forEach { chat ->
+                    g.database.auditDao.insert(AuditEntity("a-$chat", chat, "call-$chat", "read_file", "{}", ApprovalDecision.AUTO_ALLOWED.name, "", chat != "groceries", now, now))
+                }
+            }
+            val lock = AppLock.forTest(g.settingsRepository, { true }, scope)
+            val vm = main.own(ActivityViewModel(ActivityRepository(g.database.auditDao, g.secrets), g.conversations, g.settingsRepository, lock))
+            fun state(until: (ActivityUiState) -> Boolean) = runBlocking { withTimeout(10_000) { vm.uiState.first { !it.loading && until(it) } } }
+
+            val locked = state { it.days.isNotEmpty() }
+            assertEquals(listOf("groceries"), locked.days.flatMap { it.runs }.map { it.conversationId })
+            assertEquals(AuditCounts(1, 0), locked.today, "neither the diary's step nor its helper's")
+            assertEquals(1, locked.totalInScope)
+
+            runBlocking { lock.setChatLocked("diary", false) }
+            assertEquals(AuditCounts(3, 2), state { it.days.flatMap { d -> d.runs }.size == 3 && it.today.total == 3 }.today)
+            vm.showChat("diary")
+            assertEquals("My diary", (state { it.scopedHere }.scopeTitle as UiText.Plain).value)
+
+            // Locked while its view is open: back to everything, without its name.
+            runBlocking { lock.setChatLocked("diary", true) }
+            val after = state { !it.scopedHere && it.today.total == 1 }
+            assertNull(after.scopeTitle)
+            assertEquals(AuditCounts(1, 0), after.today)
+        } finally {
+            scope.cancel()
+        }
     }
 }

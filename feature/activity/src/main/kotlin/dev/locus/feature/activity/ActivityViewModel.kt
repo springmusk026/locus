@@ -140,13 +140,6 @@ class ActivityViewModel @Inject constructor(
         limit.value = PAGE
     }
 
-    /**
-     * Whether back widens a chat's view opened inside this screen, from the moment it's asked for:
-     * [ActivityUiState.scopedHere] waits for that chat's entries, so right after "View all in this chat"
-     * back would otherwise leave the screen.
-     */
-    val backToEverything: StateFlow<Boolean> = scope.map { it.here }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
-
     /** Back from a chat view opened inside this screen. */
     fun showEverything() {
         scope.value = Scope(null, here = false)
@@ -173,12 +166,32 @@ class ActivityViewModel @Inject constructor(
         }
     }
 
+    /** Locked chats this session hasn't unlocked (docs/design/app-lock.md): their steps aren't listed here. */
+    private val hidden: Flow<dev.locus.core.model.AppLockStatus> =
+        (appLock?.status ?: kotlinx.coroutines.flow.flowOf(null)).map { it ?: dev.locus.core.model.AppLockStatus() }
+
+    /** Those chats and their helpers by id: not counted either, and never the chat this view is limited to. */
+    private val hiddenIds: Flow<Set<String>> = combine(chats, hidden) { c, lock -> hiddenChats(c.mapValues { it.value.openId }, lock) }.distinctUntilChanged()
+
+    /** The chat asked for, or everything while that chat is hidden: a view of it would show its name. */
+    private val shownScope: Flow<Scope> = combine(scope, hiddenIds) { s, ids -> if (s.conversationId in ids) Scope(null, here = false) else s }.distinctUntilChanged()
+
+    private val shownFilters: Flow<ActivityFilters> =
+        combine(filters, hiddenIds) { f, ids -> if (f.task?.conversationId in ids) f.copy(task = null) else f }.distinctUntilChanged()
+
+    /**
+     * Whether back widens a chat's view opened inside this screen, from the moment it's asked for:
+     * [ActivityUiState.scopedHere] waits for that chat's entries, so right after "View all in this chat"
+     * back would otherwise leave the screen.
+     */
+    val backToEverything: StateFlow<Boolean> = shownScope.map { it.here }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
     // Typing shouldn't requery on every keystroke; chips and range apply at once.
-    private val debouncedFilters: Flow<ActivityFilters> = filters
+    private val debouncedFilters: Flow<ActivityFilters> = shownFilters
         .debounce { if (it.query.isNotBlank()) 250L else 0L }
         .distinctUntilChanged()
 
-    private val window: Flow<Window> = combine(debouncedFilters, scope, limit, activity.observeToolNames()) { f, s, lim, names ->
+    private val window: Flow<Window> = combine(debouncedFilters, shownScope, limit, activity.observeToolNames()) { f, s, lim, names ->
         WindowQuery(query(f, s.conversationId, names), lim, f, s)
     }.distinctUntilChanged().flatMapLatest { w ->
         // One extra row tells whether there's more to load.
@@ -192,13 +205,18 @@ class ActivityViewModel @Inject constructor(
 
     private data class Counts(val scope: Scope, val total: Int, val today: AuditCounts)
 
-    private val counts: Flow<Counts> = scope.flatMapLatest { s ->
-        combine(activity.observeCounts(0L, s.conversationId), activity.observeCounts(startOfDay(0), s.conversationId)) { all, today -> Counts(s, all.total, today) }
+    private val counts: Flow<Counts> = combine(shownScope, hiddenIds, ::Pair).flatMapLatest { (s, ids) ->
+        combine(shownCounts(0L, s, ids), shownCounts(startOfDay(0), s, ids)) { all, today -> Counts(s, all.total, today) }
     }
 
-    /** Locked chats this session hasn't unlocked (docs/design/app-lock.md): their steps aren't listed here. */
-    private val hidden: Flow<dev.locus.core.model.AppLockStatus> =
-        (appLock?.status ?: kotlinx.coroutines.flow.flowOf(null)).map { it ?: dev.locus.core.model.AppLockStatus() }
+    /** What [scope] did since [since], without the [hidden] chats' part: a number would tell what one is up to. */
+    private fun shownCounts(since: Long, scope: Scope, hidden: Set<String>): Flow<AuditCounts> {
+        val all = activity.observeCounts(since, scope.conversationId)
+        if (scope.conversationId != null || hidden.isEmpty()) return all
+        return combine(all, combine(hidden.map { activity.observeCounts(since, it) }) { it.toList() }) { counts, left ->
+            AuditCounts((counts.total - left.sumOf { it.total }).coerceAtLeast(0), (counts.failed - left.sumOf { it.failed }).coerceAtLeast(0))
+        }
+    }
 
     private val sections: Flow<Pair<Window, List<DaySection>>> = combine(window, chats, hidden) { w, c, lock ->
         val shown = visibleEntries(w.entries, lock) { id -> c[id]?.openId }
@@ -223,7 +241,7 @@ class ActivityViewModel @Inject constructor(
             today = counts.today,
             expanded = open,
         )
-    }.filterNotNull().combine(filters) { state, f -> state.copy(filters = f) } // the search field follows typing at once
+    }.filterNotNull().combine(shownFilters) { state, f -> state.copy(filters = f) } // the search field follows typing at once
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ActivityUiState())
 
     private companion object {
@@ -308,3 +326,10 @@ internal fun visibleEntries(
     openIdOf: (String) -> String?,
 ): List<dev.locus.core.model.AuditEntry> =
     if (lock.settings.lockedChats.isEmpty()) entries else entries.filterNot { e -> lock.redactInApp(e.conversationId) || lock.redactInApp(openIdOf(e.conversationId)) }
+
+/** The ids of the locked chats this session hasn't unlocked and of their helpers ([openIds]: each chat's own id, or its parent's). Pure. */
+internal fun hiddenChats(openIds: Map<String, String?>, lock: dev.locus.core.model.AppLockStatus): Set<String> {
+    if (lock.settings.lockedChats.isEmpty()) return emptySet()
+    val helpers = openIds.filter { (id, openId) -> lock.redactInApp(id) || lock.redactInApp(openId) }.keys
+    return helpers + lock.settings.lockedChats.filter { lock.redactInApp(it) }
+}

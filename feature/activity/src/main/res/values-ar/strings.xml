@@ -32,6 +32,7 @@
     <string name="activity_empty_message">تُسجَّل هنا كل أداة يستخدمها الوكيل: ما شغّله، وهل وافقت عليه، وما الذي حدث.</string>
     <string name="activity_no_results_period_title">لا شيء في هذه الفترة</string>
     <string name="activity_no_results_filtered_title">لا توجد إجراءات مطابقة</string>
+    <string name="activity_no_results_under">لا شيء ضمن «%1$s»</string>
     <string name="activity_no_results_message">جرّب نطاقًا زمنيًا أوسع أو عوامل تصفية أقل.</string>
     <string name="activity_no_results_clear">محو عوامل التصفية</string>
     <string name="activity_list_load_older">تحميل نشاط أقدم</string>
@@ -39,6 +40,7 @@
     <string name="activity_filters_search_chat">البحث في إجراءات هذه المحادثة</string>
     <string name="activity_filters_search_all">البحث في الإجراءات والمحادثات</string>
     <string name="activity_filters_task">هذه المهمة · %1$s</string>
+    <string name="activity_filters_range">الفترة</string>
     <string name="activity_filters_range_today">اليوم</string>
     <string name="activity_filters_range_week">7 أيام</string>
     <string name="activity_filters_range_all">الكل</string>

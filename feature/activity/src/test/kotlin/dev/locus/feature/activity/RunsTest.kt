@@ -58,6 +58,25 @@ class RunsTest {
         assertEquals(before, after)
     }
 
+    @Test fun `a day's rows are its runs, and only an open one's calls`() {
+        val (first, second) = runs(call("a", 0), call("a", min), call("b", 60 * min))
+        assertEquals(listOf(DayRow.Head(first, false), DayRow.Head(second, false)), dayRows(listOf(first, second), emptySet(), emptySet()))
+        assertEquals(
+            listOf(DayRow.Head(first, false), DayRow.Head(second, true)) + second.entries.map { DayRow.Call(second, it) } + DayRow.Foot(second),
+            dayRows(listOf(first, second), setOf(second.key), emptySet()),
+        )
+    }
+
+    @Test fun `a long run shows its last 40 calls and says how many came before, until asked for all`() {
+        val run = runs(*Array(43) { call("a", it * 1_000L) }).single()
+        val short = dayRows(listOf(run), setOf(run.key), emptySet())
+        assertEquals(DayRow.Earlier(run, 3), short[1])
+        assertEquals(run.entries.drop(3), short.filterIsInstance<DayRow.Call>().map { it.entry })
+        val all = dayRows(listOf(run), setOf(run.key), setOf(run.key))
+        assertEquals(run.entries, all.filterIsInstance<DayRow.Call>().map { it.entry })
+        assertEquals("every row has its own key", all.size, all.map { it.key }.toSet().size)
+    }
+
     @Test fun `a helper's run is named after its job and its chat, or a deleted chat`() {
         assertEquals(UiText.Res(R.string.activity_helper_chat, "Research", UiText.Plain("Trip plans")), helperTitle("research", "Trip plans"))
         assertEquals(UiText.Res(R.string.activity_helper_chat, "Research", UiText.Res(R.string.activity_deleted_chat)), helperTitle("research", null))
