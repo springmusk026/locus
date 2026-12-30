@@ -12,10 +12,13 @@ import dev.locus.core.designsystem.chatTitleText
  * "The widget"): the header, the line under it, and each row's title and state.
  */
 internal object NeedsYouWords {
-    /** "3 things need you", "Nothing needs you"; "Needs you" while loading or after a failed read. */
+    /** "3 things need you"; "2 new results" when nothing else does; "Nothing needs you"; "Needs you" while loading or after a failed read. */
     fun header(res: Resources, model: NeedsYouWidgetModel): String = when (model) {
-        is NeedsYouWidgetModel.Shown ->
-            if (model.count == 0) res.getString(R.string.widget_needs_you_nothing) else res.getQuantityString(R.plurals.widget_needs_you_count, model.count, model.count)
+        is NeedsYouWidgetModel.Shown -> when {
+            model.asks > 0 -> res.getQuantityString(R.plurals.widget_needs_you_count, model.asks, model.asks)
+            model.results > 0 -> res.getQuantityString(R.plurals.widget_needs_you_results, model.results, model.results)
+            else -> res.getString(R.string.widget_needs_you_nothing)
+        }
         NeedsYouWidgetModel.Loading, NeedsYouWidgetModel.Failed -> res.getString(R.string.widget_needs_you_title)
     }
 

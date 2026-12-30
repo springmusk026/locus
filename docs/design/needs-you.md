@@ -110,13 +110,13 @@ Live approvals, questions, budget pauses and coding agents' asks have their own 
 
 Built 2026-12-18 (#325). Not yet tried on the phone. A third home-screen widget, **Needs you** (`LocusNeedsYouWidget`, 3×2, resizable down to 2 cells by 1), for "what needs me?" without opening Locus:
 
-- **The header** counts what Needs you on home counts (`NeedsYouFeed.count`: everything waiting in a chat, proposals that can still be approved, unread results): "3 things need you" with the caution-coloured dot, or "Nothing needs you" with a grey one. A tap opens home, where Needs you is (`LaunchActions.NEEDS_YOU`, which goes back to home from any screen, without the ask bar's keyboard).
+- **The header** counts what needs an answer, as home does: everything waiting in a chat and proposals that can still be approved. "3 things need you", and the whole widget is amber ([the look](android-bridge.md#the-look)). Results to read aren't among them since 2026-12-30 (look C, chosen by the owner from pictures, 2026-12-30): they don't need the user, so on their own they are "2 new results" on the neutral widget. With neither, "Nothing needs you". A tap opens home, where Needs you is (`LaunchActions.NEEDS_YOU`, which goes back to home from any screen, without the ask bar's keyboard).
 - **Rows**: the first three in Needs you's order (waiting, then proposals, then results), as many as fit (`WidgetLayout.needsYou`: one at two cells tall, three at the phone's 4×2; fewer with larger text, never cut). Each is the chat's or task's title over Locus's own phrase for its state: "Needs your approval", "Asks you a question", "Paused at its budget", "Needs you to sign in", "Needs you in the browser", "Proposed an action", "New result". Never what an approval, question, proposal or result says: no tool, summary, arguments or answer. Titles go through `WidgetText.clean` with the vault's values scrubbed, as the status widget's task titles; when the vault can't be read, rows show their state only.
 - **Taps**: a waiting item or a result opens its chat (`OpenChatLink`, as notifications), where its card is and where opening marks a result read; a proposal opens Needs you, where Approve is, as its notification does. Nothing is approved or answered from the widget. Every tap opens MainActivity, so the app lock asks first, and a locked chat's own gate asks again.
-- **Locked chats**: outside Locus a locked chat is never named, unlocked session or not (`AppLockSettings.lockedChats`, as the notifications and shortcuts): its row is "Locked chat" with "Waiting for you", "Proposed an action" or "New result", and still opens its chat, whose gate asks. **Lock Locus on**: only the count and "Open Locus to see what's waiting."; no rows.
+- **Locked chats**: outside Locus a locked chat is never named, unlocked session or not (`AppLockSettings.lockedChats`, as the notifications and shortcuts): its row is "Locked chat" with "Waiting for you", "Proposed an action" or "New result", and still opens its chat, whose gate asks. **Lock Locus on**: only the count (of what needs an answer, or of results) and "Open Locus to see what's waiting."; no rows.
 - **States**: "Loading…" until both the feed and the lock's settings are read (the widget waits up to 5 s for them before showing it), so nothing shows before it could be hidden; "Couldn't check what's waiting. Tap to open Locus." when reading fails, read again after 30 s (`needsYouWidgetStates`); the empty state above.
 - **Updates**: no periodic updates (`updatePeriodMillis` 0). `LocusWidgetUpdater` collects `NeedsYouWidgetFeed.state` only while a Needs you widget is placed (a check at start, then the receiver's `onEnabled`/`onDisabled`), and pushes only when the visible model changes (`distinctUntilChanged` on it: an item's age or a proposal's arguments change nothing), at most once a second. Needs you's own minute tick, for proposals expiring, runs while the widget is placed and Locus's process is alive.
-- Home screen only (`widgetCategory="home_screen"`), not the lock screen. Text and a vector dot, no bitmaps.
+- Home screen only (`widgetCategory="home_screen"`), not the lock screen. Text and vectors, no bitmaps.
 
 ## One list
 
@@ -161,6 +161,19 @@ A pop-up shows its buttons beside one line of text, and people press them there.
 - The text is one line, with no character that can't be seen, and fits the pop-up at the phone's width and font size.
 
 Otherwise the notification keeps Deny, says "Open Locus to answer", and its tap opens the card. Its opened text has the request, the reasons and the reviewer's note whole.
+
+### How notifications look
+
+Changed 2026-12-30 (look C, chosen by the owner from pictures, 2026-12-30). Android's own templates, as before: standard, BigText, Messaging and, for a plan's steps in a Live Update, ProgressStyle. No custom views, and never colorized, which a Live Update may not be. What Locus adds is the colour of the icon and buttons, which says a state as it does in the app (`NoticeLook`):
+
+| Colour | Notifications |
+|---|---|
+| Amber | Everything that waits for the user: approvals, questions, budget pauses, sign-ins, proposals, "tap to continue", and the live status while it waits |
+| Green | A run, a scheduled task or a job that finished |
+| Red | One that failed, a reply that wasn't sent, a failed backup |
+| Locus's own | The live status while it works, a stopped task, reminders, updates, downloads, remote mode |
+
+The title says the same in words. A locked chat's notice has Locus's own colour whichever way it ended, and so has the public version a secure lock screen shows. The colours are resources in core/data and core/ondevice (`colors.xml`, light and dark), since neither sees the design system; `NoticeColorsTest` (app) holds them together.
 
 ## Finished
 

@@ -52,10 +52,13 @@ sealed interface NeedsYouWidgetModel {
     data object Failed : NeedsYouWidgetModel
 
     /**
-     * [count] things need the user (as Needs you counts them), the first few as [items]. [hidden] with Lock Locus
-     * on: only the count, no rows. A count of 0 is "Nothing needs you".
+     * [asks] things wait for an answer (what waits in a chat, and proposals that can still be approved) and [results] are
+     * there to read: only the first need the user. The first few of both are [items]. [hidden] with Lock Locus on: only
+     * the counts, no rows. A [count] of 0 is "Nothing needs you".
      */
-    data class Shown(val count: Int, val items: List<NeedsYouWidgetItem> = emptyList(), val hidden: Boolean = false) : NeedsYouWidgetModel
+    data class Shown(val asks: Int, val items: List<NeedsYouWidgetItem> = emptyList(), val hidden: Boolean = false, val results: Int = 0) : NeedsYouWidgetModel {
+        val count: Int get() = asks + results
+    }
 }
 
 /** At most this many rows, however tall the widget. */
@@ -64,8 +67,8 @@ const val NEEDS_YOU_WIDGET_ITEMS = 3
 /**
  * The widget's model from Needs you's [feed]. Pure, so the choice, order and redaction are tested on the JVM.
  *
- * - The count is Needs you's own ([NeedsYouFeed.count]); rows are taken in its order: what's waiting in a chat,
- *   then proposals that can still be approved, then unread results.
+ * - The counts add up to Needs you's own ([NeedsYouFeed.count]), results apart from what asks; rows are taken in its
+ *   order: what's waiting in a chat, then proposals that can still be approved, then unread results.
  * - Outside Locus a locked chat is never named, unlocked session or not ([lock]'s locked chats, as the
  *   notifications and shortcuts treat them): its row is "Locked chat" with its state and nothing else.
  * - With Lock Locus on, only the count ([NeedsYouWidgetModel.Shown.hidden]).
@@ -78,7 +81,8 @@ fun needsYouWidgetModel(
     scrub: ((String) -> String)?,
     max: Int = NEEDS_YOU_WIDGET_ITEMS,
 ): NeedsYouWidgetModel.Shown {
-    if (lock.enabled) return NeedsYouWidgetModel.Shown(feed.count, hidden = true)
+    val asks = feed.count - feed.results.size
+    if (lock.enabled) return NeedsYouWidgetModel.Shown(asks, hidden = true, results = feed.results.size)
     fun locked(chatId: String) = chatId in lock.lockedChats
     fun title(text: String): String? = scrub?.let { WidgetText.clean(text, it, WidgetText.TITLE_MAX) }?.ifEmpty { null }
     val waiting = feed.waiting.asSequence().map { w ->
@@ -93,7 +97,7 @@ fun needsYouWidgetModel(
         val hide = locked(r.chatId)
         NeedsYouWidgetItem(NeedsYouKind.RESULT, if (hide) null else title(r.title), hide, r.chatId)
     }
-    return NeedsYouWidgetModel.Shown(feed.count, (waiting + proposals + results).take(max.coerceAtLeast(0)).toList())
+    return NeedsYouWidgetModel.Shown(asks, (waiting + proposals + results).take(max.coerceAtLeast(0)).toList(), results = feed.results.size)
 }
 
 private fun kindOf(w: Waiting): NeedsYouKind = when (w) {

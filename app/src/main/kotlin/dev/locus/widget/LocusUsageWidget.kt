@@ -2,6 +2,7 @@ package dev.locus.widget
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.Resources
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -16,36 +17,30 @@ import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionStartActivity
-import androidx.glance.appwidget.appWidgetBackground
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
-import androidx.glance.layout.Column
+import androidx.glance.layout.ColumnScope
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxHeight
-import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
-import androidx.glance.material3.ColorProviders
 import androidx.glance.text.FontWeight
-import androidx.glance.text.Text
 import androidx.glance.semantics.contentDescription
 import androidx.glance.semantics.semantics
-import androidx.glance.text.TextStyle
-import androidx.glance.unit.ColorProvider
 import dagger.hilt.android.EntryPointAccessors
 import dev.locus.LaunchActions
 import dev.locus.MainActivity
 import dev.locus.R
 import dev.locus.core.data.widget.UsageWidgetModel
-import dev.locus.core.designsystem.LocusDarkColors
-import dev.locus.core.designsystem.LocusLightColors
 import dev.locus.core.designsystem.Spacing
+import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.WidgetSizes
+import dev.locus.feature.analytics.limits.LimitWords
 import kotlinx.coroutines.flow.first
 
 /**
@@ -67,82 +62,79 @@ class LocusUsageWidget : GlanceAppWidget() {
         val open = insightsIntent(context)
         provideContent {
             val model by feed.usage.collectAsState(initial)
-            GlanceTheme(colors = Colors) { Content(context, model, open) }
+            GlanceTheme(colors = WidgetPalette) { UsageContent(context, model, open) }
         }
-    }
-
-    @Composable
-    private fun Content(context: Context, model: UsageWidgetModel, open: Intent) {
-        val colors = GlanceTheme.colors
-        val res = context.resources
-        val plan = WidgetLayout.usage(
-            LocalSize.current.height.value, res.configuration.fontScale, model.tokens != null, model.bars.isNotEmpty(), model.task != null, model.limit != null,
-        )
-        Column(
-            GlanceModifier.fillMaxSize().appWidgetBackground().cornerRadius(WidgetSizes.corner).background(colors.widgetBackground)
-                .padding(WidgetSizes.padding).clickable(actionStartActivity(open)),
-        ) {
-            // Glance's TextStyle takes Glance colour providers, from Locus's palettes through GlanceTheme.
-            if (plan.note) Line(UsageWords.note(res, model.note), colors.onSurfaceVariant)
-            Text(
-                UsageWords.figure(res, model.figure),
-                style = TextStyle(color = colors.onSurface, fontSize = WidgetSizes.headlineText, fontWeight = FontWeight.Medium),
-                maxLines = 1,
-            )
-            val tokens = model.tokens?.takeIf { plan.tokens }?.let { UsageWords.tokens(res, it) }
-            val requests = model.requests.takeIf { plan.requests && it > 0 }?.let { UsageWords.requests(res, it) }
-            // Tokens and requests, a line each, in one text: Glance allows at most ten children in a column.
-            listOfNotNull(tokens, requests).takeIf { it.isNotEmpty() }?.let { Line(it.joinToString("\n"), colors.onSurfaceVariant, maxLines = it.size) }
-            // The tightest plan or provider limit (docs/design/usage-limits.md), in the error colour at a limit.
-            model.limit?.takeIf { plan.limit }?.let { limit ->
-                val critical = dev.locus.feature.analytics.limits.LimitWords.headlineTone(limit) == dev.locus.core.designsystem.Tone.Critical
-                Line(dev.locus.feature.analytics.limits.LimitWords.headline(context, limit, System.currentTimeMillis()), if (critical) colors.error else colors.onSurfaceVariant)
-            }
-            model.task?.takeIf { plan.taskLines > 0 }?.let { task ->
-                Spacer(GlanceModifier.height(Spacing.sm))
-                Line(UsageWords.task(res, task), colors.primary, maxLines = plan.taskLines)
-            }
-            if (plan.strip) {
-                Spacer(GlanceModifier.defaultWeight())
-                Week(model.bars, plan.stripHeight.dp, res.getString(R.string.widget_usage_week_description))
-                Spacer(GlanceModifier.height(Spacing.xxs))
-                Line(UsageWords.week(res, model.week), colors.onSurfaceVariant)
-            }
-        }
-    }
-
-    /** The last seven days as bars, today last and in the accent colour: plain coloured boxes, no bitmaps. */
-    @Composable
-    private fun Week(bars: List<Float>, height: Dp, description: String) {
-        val colors = GlanceTheme.colors
-        val span = height - WidgetSizes.barMin
-        Row(
-            GlanceModifier.fillMaxWidth().height(height).semantics { contentDescription = description },
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            bars.forEachIndexed { i, fraction ->
-                Box(GlanceModifier.defaultWeight().fillMaxHeight().padding(horizontal = WidgetSizes.barGap / 2), contentAlignment = Alignment.BottomCenter) {
-                    Box(
-                        GlanceModifier.fillMaxWidth().height(WidgetSizes.barMin + span * fraction.coerceIn(0f, 1f)).cornerRadius(WidgetSizes.barCorner)
-                            .background(if (i == bars.lastIndex) colors.primary else colors.primaryContainer),
-                    ) {}
-                }
-            }
-        }
-    }
-
-    @Composable
-    private fun Line(text: String, color: ColorProvider, maxLines: Int = 1) {
-        Text(text, style = TextStyle(color = color, fontSize = WidgetSizes.lineText), maxLines = maxLines) // design-exception: Glance text takes a GlanceTheme colour provider (a Locus palette role), not Compose colours
     }
 
     private companion object {
-        val Colors = ColorProviders(light = LocusLightColors, dark = LocusDarkColors)
-
         /** Usage & limits: these figures, the limit line's source and a way on to Insights. */
         fun insightsIntent(context: Context): Intent = Intent(context, MainActivity::class.java)
             .setAction(LaunchActions.USAGE_LIMITS)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+    }
+}
+
+/** The usage widget's content: the figure, large, then what fits ([WidgetLayout.usage]). Red only at a limit, whose line then says so. */
+@Composable
+internal fun UsageContent(context: Context, model: UsageWidgetModel, open: Intent) {
+    val colors = GlanceTheme.colors
+    val res = context.resources
+    val size = LocalSize.current
+    val width = size.width.value - 2 * WidgetSizes.side.value
+    val figure = UsageWords.figure(res, model.figure)
+    val large = linesOf(context, figure, WidgetSizes.headlineText, width) == 1
+    val figureText = if (large) WidgetSizes.headlineText else WidgetSizes.headlineSmallText
+    val limitText = model.limit?.let { LimitWords.headline(context, it, System.currentTimeMillis()) }
+    val plan = WidgetLayout.usage(
+        size.height.value, textScale(context), model.tokens != null, model.bars.isNotEmpty(), model.task != null,
+        limitLines = limitText?.let { linesOf(context, it, WidgetSizes.lineText, width) } ?: 0,
+        figureLines = linesOf(context, figure, figureText, width),
+    )
+    val critical = plan.limit && model.limit?.let(LimitWords::headlineTone) == Tone.Critical
+    val state = if (critical) WidgetState.STOPPED else WidgetState.NEUTRAL
+    WidgetSurface(state, GlanceModifier.clickable(actionStartActivity(open))) {
+        if (plan.note) WidgetText(UsageWords.note(res, model.note), colors.onSurfaceVariant)
+        WidgetText(figure, colors.onSurface, figureText, plan.figureLines, FontWeight.Bold)
+        val tokens = model.tokens?.takeIf { plan.tokens }?.let { UsageWords.tokens(res, it) }
+        val requests = model.requests.takeIf { plan.requests && it > 0 }?.let { UsageWords.requests(res, it) }
+        // Tokens and requests, a line each, in one text: Glance allows at most ten children in a column.
+        listOfNotNull(tokens, requests).takeIf { it.isNotEmpty() }?.let { WidgetText(it.joinToString("\n"), colors.onSurfaceVariant, maxLines = it.size) }
+        // The tightest plan or provider limit (docs/design/usage-limits.md).
+        limitText?.takeIf { plan.limit }?.let { WidgetText(it, state.words(), maxLines = plan.limitLines) }
+        model.task?.takeIf { plan.taskLines > 0 }?.let { task ->
+            Spacer(GlanceModifier.height(Spacing.sm))
+            WidgetText(UsageWords.task(res, task), colors.primary, maxLines = plan.taskLines)
+        }
+        if (plan.strip) WeekStrip(res, model, plan.stripHeight.dp)
+    }
+}
+
+/** The week at the widget's end: its bars, and their total in words. */
+@Composable
+private fun ColumnScope.WeekStrip(res: Resources, model: UsageWidgetModel, height: Dp) {
+    Spacer(GlanceModifier.defaultWeight())
+    Week(model.bars, height, res.getString(R.string.widget_usage_week_description))
+    Spacer(GlanceModifier.height(Spacing.xxs))
+    WidgetText(UsageWords.week(res, model.week), GlanceTheme.colors.onSurfaceVariant)
+}
+
+/** The last seven days as bars, today last and in the accent colour: plain coloured boxes, no bitmaps. */
+@Composable
+private fun Week(bars: List<Float>, height: Dp, description: String) {
+    val colors = GlanceTheme.colors
+    val span = height - WidgetSizes.barMin
+    Row(
+        GlanceModifier.fillMaxWidth().height(height).semantics { contentDescription = description },
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        bars.forEachIndexed { i, fraction ->
+            Box(GlanceModifier.defaultWeight().fillMaxHeight().padding(horizontal = WidgetSizes.barGap / 2), contentAlignment = Alignment.BottomCenter) {
+                Box(
+                    GlanceModifier.fillMaxWidth().height(WidgetSizes.barMin + span * fraction.coerceIn(0f, 1f)).cornerRadius(WidgetSizes.barCorner)
+                        .background(if (i == bars.lastIndex) colors.primary else colors.primaryContainer),
+                ) {}
+            }
+        }
     }
 }
 

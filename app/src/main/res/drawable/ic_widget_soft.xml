@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The shape on a widget's neutral surface: Material's six-sided cookie, the quiet one in the app (Tone.iconShape). Tinted in code. A vector resource, not a bitmap (docs/design/android-bridge.md). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M34.39,41.9C33.58,42.37 32.83,42.93 32.15,43.59C32.13,43.61 32.1,43.63 32.08,43.65C27.57,48 20.43,47.99 15.93,43.64C14.58,42.33 12.93,41.37 11.11,40.85C11.08,40.84 11.05,40.83 11.02,40.82C5,39.09 1.44,32.91 2.96,26.83C3.42,25.01 3.42,23.1 2.96,21.27C2.95,21.23 2.95,21.2 2.94,21.17C1.43,15.09 5,8.91 11.02,7.19C12.84,6.68 14.49,5.72 15.85,4.41C15.87,4.39 15.9,4.37 15.92,4.35C20.43,0 27.57,0.01 32.07,4.36C33.42,5.67 35.07,6.63 36.89,7.15C36.92,7.16 36.95,7.17 36.98,7.18C43,8.91 46.56,15.09 45.04,21.17C44.58,22.99 44.58,24.9 45.04,26.73C45.05,26.77 45.05,26.8 45.06,26.83C46.57,32.91 43,39.09 36.98,40.81C36.07,41.06 35.2,41.43 34.39,41.9z" />
+</vector>

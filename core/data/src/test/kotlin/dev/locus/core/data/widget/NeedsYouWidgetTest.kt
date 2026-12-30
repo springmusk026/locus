@@ -62,6 +62,8 @@ class NeedsYouWidgetTest {
         val model = needsYouWidgetModel(feed, open, noScrub)
         // Two waiting, one proposal that can be approved (the expired one isn't counted), two results.
         assertEquals(5, model.count)
+        // A result only waits to be read: it's counted apart from what needs an answer.
+        assertEquals(3 to 2, model.asks to model.results)
         assertFalse(model.hidden)
         assertEquals(
             listOf(
@@ -124,11 +126,11 @@ class NeedsYouWidgetTest {
     }
 
     @Test
-    fun `with Lock Locus on only the count shows`() {
+    fun `with Lock Locus on only the counts show`() {
         val feed = NeedsYouFeed(listOf(approval("a"), question("b")), results = listOf(result("t1", "r2")))
         var scrubbed = 0
         val model = needsYouWidgetModel(feed, AppLockSettings(enabled = true), { scrubbed++; it })
-        assertEquals(NeedsYouWidgetModel.Shown(3, emptyList(), hidden = true), model)
+        assertEquals(NeedsYouWidgetModel.Shown(asks = 2, hidden = true, results = 1), model)
         assertEquals(0, scrubbed)
     }
 
