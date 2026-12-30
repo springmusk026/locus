@@ -37,10 +37,8 @@ import dev.locus.core.data.repository.SettingsRepository
 import dev.locus.core.data.speech.OwnVoiceSpeech
 import dev.locus.core.data.speech.SpeechPlayer
 import dev.locus.core.data.speech.VoiceFocus
-import dev.locus.core.designsystem.CardGroup
-import dev.locus.core.designsystem.GroupDivider
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.IconTile
-import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
@@ -152,42 +150,46 @@ internal fun VoiceSettingsPage(voice: VoiceSettings, onBack: () -> Unit, onChang
     val onDevice = remember { Build.VERSION.SDK_INT >= 31 && runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(context) }.getOrDefault(false) }
     val anyRecognizer = remember { SpeechRecognizer.isRecognitionAvailable(context) }
     SettingsPageScaffold(stringResource(R.string.settings_voice_title), onBack) {
-        item { SectionLabel(stringResource(R.string.settings_voice_speaking_section), SectionPadding) }
+        item { SectionLabel(stringResource(R.string.settings_voice_speaking_section), Modifier.setting(Setting.SpeechSpeed), large = true) }
         item {
-            CardGroup {
+            JoinedList {
                 // Drag freely; saved when let go, so the store isn't written on every frame.
-                var speed by remember(voice.rate) { mutableFloatStateOf(voice.rate) }
-                Column(Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md)) {
-                    Text(stringResource(R.string.settings_voice_speed, VoiceSettings.rateLabel(speed)), style = LocusType.cardTitle)
-                    SupportingText(
-                        stringResource(R.string.settings_voice_speed_note),
-                    )
-                    Slider(
-                        value = speed,
-                        onValueChange = { speed = it },
-                        onValueChangeFinished = { onChange { v -> v.copy(speechRate = speed) } },
-                        valueRange = VoiceSettings.MIN_RATE..VoiceSettings.MAX_RATE,
-                        // The stops between the two ends.
-                        steps = VoiceSettings.RATES.size - 2,
-                        modifier = Modifier.semantics { stateDescription = VoiceSettings.rateLabel(speed) },
+                piece {
+                    var speed by remember(voice.rate) { mutableFloatStateOf(voice.rate) }
+                    Column(Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md)) {
+                        Text(stringResource(R.string.settings_voice_speed, VoiceSettings.rateLabel(speed)), style = LocusType.cardTitle)
+                        SupportingText(
+                            stringResource(R.string.settings_voice_speed_note),
+                        )
+                        Slider(
+                            value = speed,
+                            onValueChange = { speed = it },
+                            onValueChangeFinished = { onChange { v -> v.copy(speechRate = speed) } },
+                            valueRange = VoiceSettings.MIN_RATE..VoiceSettings.MAX_RATE,
+                            // The stops between the two ends.
+                            steps = VoiceSettings.RATES.size - 2,
+                            modifier = Modifier.semantics { stateDescription = VoiceSettings.rateLabel(speed) },
+                        )
+                    }
+                }
+                piece {
+                    ListRow(
+                        title = stringResource(R.string.settings_voice_engine_title),
+                        modifier = Modifier.setting(Setting.SpeechEngine),
+                        subtitle = stringResource(R.string.settings_voice_engine_subtitle),
+                        // Read whole: the last words say what's there.
+                        subtitleMaxLines = 3,
+                        onClick = {
+                            runCatching { context.startActivity(Intent("com.android.settings.TTS_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                        },
+                        leading = { IconTile(LocusIcons.Speaker) },
+                        trailing = { RowChevron() },
                     )
                 }
-                GroupDivider(inset = Insets.iconRow)
-                ListRow(
-                    title = stringResource(R.string.settings_voice_engine_title),
-                    subtitle = stringResource(R.string.settings_voice_engine_subtitle),
-                    // Read whole: the last words say what's there.
-                    subtitleMaxLines = 3,
-                    onClick = {
-                        runCatching { context.startActivity(Intent("com.android.settings.TTS_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                    },
-                    leading = { IconTile(LocusIcons.Speaker) },
-                    trailing = { RowChevron() },
-                )
             }
         }
         ownVoiceSection(voice.own, own) { change -> onChange { it.copy(own = change(it.own)) } }
-        item { SectionLabel(stringResource(R.string.settings_voice_mode_section), SectionPadding) }
+        item { SectionLabel(stringResource(R.string.settings_voice_mode_section), large = true) }
         // No recognizer: voice mode can't listen, so its switches are off limits and one line says why.
         if (!anyRecognizer) {
             item {
@@ -200,33 +202,40 @@ internal fun VoiceSettingsPage(voice: VoiceSettings, onBack: () -> Unit, onChang
             }
         }
         item {
-            CardGroup {
-                SwitchRow(
-                    title = stringResource(R.string.settings_voice_listen_title),
-                    checked = voice.autoListen,
-                    onCheckedChange = { on -> onChange { it.copy(autoListen = on) } },
-                    subtitle = stringResource(R.string.settings_voice_listen_subtitle),
-                    icon = LocusIcons.Mic,
-                    enabled = anyRecognizer,
-                )
-                GroupDivider(inset = Insets.iconRow)
-                SwitchRow(
-                    title = stringResource(R.string.settings_voice_status_title),
-                    checked = voice.spokenStatus,
-                    onCheckedChange = { on -> onChange { it.copy(spokenStatus = on) } },
-                    subtitle = stringResource(R.string.settings_voice_status_subtitle),
-                    icon = LocusIcons.Activity,
-                    enabled = anyRecognizer,
-                )
-                GroupDivider(inset = Insets.iconRow)
-                SwitchRow(
-                    title = stringResource(R.string.settings_voice_interrupt_title),
-                    checked = voice.interruptByVoice,
-                    onCheckedChange = { on -> onChange { it.copy(interruptByVoice = on) } },
-                    subtitle = stringResource(R.string.settings_voice_interrupt_subtitle),
-                    icon = LocusIcons.Waveform,
-                    enabled = anyRecognizer,
-                )
+            JoinedList {
+                piece {
+                    SwitchRow(
+                        title = stringResource(R.string.settings_voice_listen_title),
+                        modifier = Modifier.setting(Setting.ListenAfterReply),
+                        checked = voice.autoListen,
+                        onCheckedChange = { on -> onChange { it.copy(autoListen = on) } },
+                        subtitle = stringResource(R.string.settings_voice_listen_subtitle),
+                        icon = LocusIcons.Mic,
+                        enabled = anyRecognizer,
+                    )
+                }
+                piece {
+                    SwitchRow(
+                        title = stringResource(R.string.settings_voice_status_title),
+                        modifier = Modifier.setting(Setting.SayStatus),
+                        checked = voice.spokenStatus,
+                        onCheckedChange = { on -> onChange { it.copy(spokenStatus = on) } },
+                        subtitle = stringResource(R.string.settings_voice_status_subtitle),
+                        icon = LocusIcons.Activity,
+                        enabled = anyRecognizer,
+                    )
+                }
+                piece {
+                    SwitchRow(
+                        title = stringResource(R.string.settings_voice_interrupt_title),
+                        modifier = Modifier.setting(Setting.Interrupt),
+                        checked = voice.interruptByVoice,
+                        onCheckedChange = { on -> onChange { it.copy(interruptByVoice = on) } },
+                        subtitle = stringResource(R.string.settings_voice_interrupt_subtitle),
+                        icon = LocusIcons.Waveform,
+                        enabled = anyRecognizer,
+                    )
+                }
             }
         }
         languageSection(voice.listenInAppLanguage, anyRecognizer) { on -> onChange { it.copy(listenInAppLanguage = on) } }
@@ -248,18 +257,21 @@ internal fun VoiceSettingsPage(voice: VoiceSettings, onBack: () -> Unit, onChang
 
 /** The language voice mode and dictation listen in: the recognizer's own, or Locus's (docs/design/voice-mode.md, "The language it listens in"). */
 private fun LazyListScope.languageSection(inAppLanguage: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
-    item { SectionLabel(stringResource(R.string.settings_voice_language_title), SectionPadding) }
+    item { SectionLabel(stringResource(R.string.settings_voice_language_title), Modifier.setting(Setting.ListenLanguage), large = true) }
     item {
-        CardGroup {
-            RadioRow(
-                stringResource(R.string.settings_voice_language_phone_title), selected = !inAppLanguage, onSelect = { onChange(false) },
-                subtitle = stringResource(R.string.settings_voice_language_phone_subtitle), subtitleMaxLines = Int.MAX_VALUE, titleMaxLines = 3, enabled = enabled,
-            )
-            GroupDivider()
-            RadioRow(
-                stringResource(R.string.settings_voice_language_app_title), selected = inAppLanguage, onSelect = { onChange(true) },
-                subtitle = stringResource(R.string.settings_voice_language_app_subtitle), subtitleMaxLines = Int.MAX_VALUE, titleMaxLines = 3, enabled = enabled,
-            )
+        JoinedList {
+            piece {
+                RadioRow(
+                    stringResource(R.string.settings_voice_language_phone_title), selected = !inAppLanguage, onSelect = { onChange(false) },
+                    subtitle = stringResource(R.string.settings_voice_language_phone_subtitle), subtitleMaxLines = Int.MAX_VALUE, titleMaxLines = 3, enabled = enabled,
+                )
+            }
+            piece {
+                RadioRow(
+                    stringResource(R.string.settings_voice_language_app_title), selected = inAppLanguage, onSelect = { onChange(true) },
+                    subtitle = stringResource(R.string.settings_voice_language_app_subtitle), subtitleMaxLines = Int.MAX_VALUE, titleMaxLines = 3, enabled = enabled,
+                )
+            }
         }
     }
     item { SectionNote(stringResource(R.string.settings_voice_language_note), NotePadding) }
@@ -267,15 +279,16 @@ private fun LazyListScope.languageSection(inAppLanguage: Boolean, enabled: Boole
 
 /** When what is said in voice mode goes: at the first pause, after a longer one, or at a tap (docs/design/voice-mode.md, "Pausing to think"). */
 private fun LazyListScope.pauseSection(pause: VoicePause, enabled: Boolean, onChange: (VoicePause) -> Unit) {
-    item { SectionLabel(stringResource(R.string.settings_voice_pause_title), SectionPadding) }
+    item { SectionLabel(stringResource(R.string.settings_voice_pause_title), Modifier.setting(Setting.WhenToSend), large = true) }
     item {
-        CardGroup {
-            VoicePause.entries.forEachIndexed { i, choice ->
-                if (i > 0) GroupDivider()
-                RadioRow(
-                    stringResource(choice.title), selected = choice == pause, onSelect = { onChange(choice) },
-                    subtitle = stringResource(choice.subtitle), subtitleMaxLines = Int.MAX_VALUE, enabled = enabled,
-                )
+        JoinedList {
+            VoicePause.entries.forEach { choice ->
+                piece {
+                    RadioRow(
+                        stringResource(choice.title), selected = choice == pause, onSelect = { onChange(choice) },
+                        subtitle = stringResource(choice.subtitle), subtitleMaxLines = Int.MAX_VALUE, enabled = enabled,
+                    )
+                }
             }
         }
     }

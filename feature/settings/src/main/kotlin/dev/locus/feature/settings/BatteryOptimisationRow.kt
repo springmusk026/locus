@@ -13,7 +13,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.core.net.toUri
 import dagger.hilt.android.qualifiers.ApplicationContext
-import dev.locus.core.designsystem.CardGroup
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusChip
@@ -56,29 +56,32 @@ internal object BatteryOptimisationPage {
 @Composable
 internal fun BatteryOptimisationRow(unrestricted: Boolean?, onOpen: (() -> Unit)? = null) {
     val context = LocalContext.current
-    CardGroup {
-        ListRow(
-            title = stringResource(R.string.settings_battery_optimisation_title),
-            subtitle = stringResource(
-                when (unrestricted) {
-                    true -> R.string.settings_battery_optimisation_unrestricted_subtitle
-                    false -> R.string.settings_battery_optimisation_optimised_subtitle
-                    null -> R.string.settings_battery_optimisation_unknown_subtitle
+    JoinedList {
+        piece {
+            ListRow(
+                title = stringResource(R.string.settings_battery_optimisation_title),
+                modifier = Modifier.setting(Setting.BatteryOptimisation),
+                subtitle = stringResource(
+                    when (unrestricted) {
+                        true -> R.string.settings_battery_optimisation_unrestricted_subtitle
+                        false -> R.string.settings_battery_optimisation_optimised_subtitle
+                        null -> R.string.settings_battery_optimisation_unknown_subtitle
+                    },
+                ),
+                subtitleMaxLines = Int.MAX_VALUE,
+                onClick = onOpen ?: { BatteryOptimisationPage.open(context) },
+                leading = { IconTile(LocusIcons.Settings) },
+                meta = unrestricted?.let { free ->
+                    {
+                        LocusChip(
+                            stringResource(if (free) R.string.settings_battery_optimisation_unrestricted else R.string.settings_battery_optimisation_optimised),
+                            modifier = Modifier.padding(top = Spacing.xs),
+                            tone = if (free) Tone.Neutral else Tone.Caution,
+                        )
+                    }
                 },
-            ),
-            subtitleMaxLines = Int.MAX_VALUE,
-            onClick = onOpen ?: { BatteryOptimisationPage.open(context) },
-            leading = { IconTile(LocusIcons.Settings) },
-            meta = unrestricted?.let { free ->
-                {
-                    LocusChip(
-                        stringResource(if (free) R.string.settings_battery_optimisation_unrestricted else R.string.settings_battery_optimisation_optimised),
-                        modifier = Modifier.padding(top = Spacing.xs),
-                        tone = if (free) Tone.Neutral else Tone.Caution,
-                    )
-                }
-            },
-            trailing = { Icon(LocusIcons.OpenExternal, contentDescription = null) },
-        )
+                trailing = { Icon(LocusIcons.OpenExternal, contentDescription = null) },
+            )
+        }
     }
 }

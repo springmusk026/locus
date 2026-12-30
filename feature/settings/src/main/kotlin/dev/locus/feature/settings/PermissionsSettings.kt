@@ -1,9 +1,11 @@
 package dev.locus.feature.settings
 
+import dev.locus.core.designsystem.ChoiceRow
+import dev.locus.core.designsystem.ShapedIcon
 import dev.locus.core.designsystem.disclosureTurn
+import androidx.annotation.StringRes
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.SettingsLinkIn
 import androidx.compose.animation.AnimatedVisibility
@@ -28,8 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import dev.locus.core.designsystem.Accent
-import dev.locus.core.designsystem.AccentTile
-import dev.locus.core.designsystem.CardGroup
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.Locus
@@ -50,7 +51,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import dev.locus.core.model.ReviewerMode
 import dev.locus.core.model.ToolPolicy
 import dev.locus.core.designsystem.SectionLabel
-import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.SwitchRow
 import android.content.res.Resources
 import androidx.compose.ui.platform.LocalResources
@@ -71,7 +71,7 @@ internal fun PermissionsSettings(
     onSwitchRetiring: (RetiringModel) -> Unit = {},
 ) {
     SettingsPageScaffold(stringResource(R.string.settings_permissions_title), onBack) {
-        item { SectionLabel(stringResource(R.string.settings_permissions_reviewer_section), SectionPadding) }
+        item { SectionLabel(stringResource(R.string.settings_permissions_reviewer_section), Modifier.setting(Setting.Reviewer), large = true) }
         item { ReviewerCard(state, onSetReviewerMode, onSetReviewerOutward) }
         // The reviewer runs on the helper model chosen by hand: the same warning as on its page.
         state.retirements.helper?.takeIf { state.reviewerMode != ReviewerMode.OFF }?.let { notice ->
@@ -83,19 +83,18 @@ internal fun PermissionsSettings(
                 NotePadding,
             )
         }
-        item { SectionLabel(stringResource(R.string.settings_permissions_tools_section), SectionPadding) }
+        item { SectionLabel(stringResource(R.string.settings_permissions_tools_section), Modifier.setting(Setting.Tools), large = true) }
         item { SectionNote(stringResource(R.string.settings_permissions_tools_note), Modifier.padding(top = Spacing.md, start = 0.dp)) }
         item {
             val groups = state.tools.groupBy { accentFor(it.name).first }.toSortedMap(compareBy { it.ordinal })
-            CardGroup {
-                groups.entries.forEachIndexed { i, (accent, tools) ->
-                    if (i > 0) GroupDivider(inset = Insets.iconRow)
-                    PermissionGroup(accent, tools, onSetPolicy)
+            JoinedList {
+                groups.entries.forEach { (accent, tools) ->
+                    piece { PermissionGroup(accent, tools, onSetPolicy) }
                 }
             }
         }
         item { SectionNote(stringResource(R.string.settings_permissions_always_ask_note), NotePadding) }
-        item { SectionLabel(stringResource(R.string.settings_permissions_remembered_section), SectionPadding) }
+        item { SectionLabel(stringResource(R.string.settings_permissions_remembered_section), Modifier.setting(Setting.Remembered), large = true) }
         item { RememberedCard(state.remembered, onRevoke, onRestore) }
         item {
             SectionNote(
@@ -115,25 +114,26 @@ private fun RememberedCard(rules: List<RememberedApproval>, onRevoke: (String) -
     val feedback = Locus.feedback
     val revoked = stringResource(R.string.settings_permissions_revoked)
     val undo = stringResource(dev.locus.core.designsystem.R.string.common_undo)
-    CardGroup {
+    JoinedList {
         if (rules.isEmpty()) {
-            ListRow(title = stringResource(R.string.settings_permissions_remembered_empty_title), subtitle = stringResource(R.string.settings_permissions_remembered_empty_subtitle))
+            piece { ListRow(title = stringResource(R.string.settings_permissions_remembered_empty_title), subtitle = stringResource(R.string.settings_permissions_remembered_empty_subtitle)) }
         }
-        rules.forEachIndexed { i, rule ->
-            if (i > 0) GroupDivider(inset = Insets.iconRow)
-            val (accent, icon) = accentFor(rule.tool)
-            ListRow(
-                title = rememberedTitle(LocalResources.current, rule),
-                subtitle = rememberedSubtitle(LocalResources.current, rule, System.currentTimeMillis()),
-                titleMaxLines = 2,
-                leading = { AccentTile(accent, icon, size = IconSize.tile) },
-                trailing = {
-                    TextButton(onClick = {
-                        onRevoke(rule.id)
-                        feedback.show(revoked, action = undo, onAction = { onRestore(rule) })
-                    }) { Text(stringResource(R.string.settings_permissions_revoke)) }
-                },
-            )
+        rules.forEach { rule ->
+            piece {
+                val icon = accentFor(rule.tool).second
+                ListRow(
+                    title = rememberedTitle(LocalResources.current, rule),
+                    subtitle = rememberedSubtitle(LocalResources.current, rule, System.currentTimeMillis()),
+                    titleMaxLines = 3,
+                    leading = { ShapedIcon(icon) },
+                    trailing = {
+                        TextButton(onClick = {
+                            onRevoke(rule.id)
+                            feedback.show(revoked, action = undo, onAction = { onRestore(rule) })
+                        }) { Text(stringResource(R.string.settings_permissions_revoke)) }
+                    },
+                )
+            }
         }
     }
 }
@@ -214,31 +214,29 @@ private fun reviewerLabels() = listOf(
 /** The reviewer's mode, the model it runs on, and whether it may approve outward-facing actions. */
 @Composable
 private fun ReviewerCard(state: SettingsUiState, onSetMode: (ReviewerMode) -> Unit, onSetOutward: (Boolean) -> Unit) {
-    CardGroup {
-        Column(Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            Segmented(
-                reviewerLabels(),
-                selected = state.reviewerMode.ordinal,
-                onSelect = { onSetMode(ReviewerMode.entries[it]) },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            val resources = LocalResources.current
-            val reviewerHint = reviewerModeHint(resources, state.reviewerMode, reviewerModelLabel(resources, state))
-            SupportingText(
-                reviewerHint,
-            )
-            // "… set a helper model in Settings → Helper model & extras": a link there.
-            SettingsLinkIn(reviewerHint, destination = SettingsDestination.Extras.takeIf { state.reviewerMode != ReviewerMode.OFF && reviewerHelper(state) == null })
+    ChoiceRow(stringResource(R.string.settings_permissions_reviewer_section), reviewerLabels(), selected = state.reviewerMode.ordinal, onSelect = { onSetMode(ReviewerMode.entries[it]) })
+    JoinedList(Modifier.padding(top = Spacing.sm)) {
+        piece {
+            Column(Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                val resources = LocalResources.current
+                val reviewerHint = reviewerModeHint(resources, state.reviewerMode, reviewerModelLabel(resources, state))
+                SupportingText(
+                    reviewerHint,
+                )
+                // "… set a helper model in Settings → Helper model & extras": a link there.
+                SettingsLinkIn(reviewerHint, destination = SettingsDestination.Extras.takeIf { state.reviewerMode != ReviewerMode.OFF && reviewerHelper(state) == null })
+            }
         }
         if (state.reviewerMode != ReviewerMode.OFF) {
-            GroupDivider(inset = Spacing.lg)
-            SwitchRow(
-                title = stringResource(R.string.settings_permissions_outward_title),
-                checked = state.reviewerApprovesOutward,
-                onCheckedChange = onSetOutward,
-                subtitle = stringResource(R.string.settings_permissions_outward_subtitle),
-                icon = LocusIcons.Globe,
-            )
+            piece {
+                SwitchRow(
+                    title = stringResource(R.string.settings_permissions_outward_title),
+                    checked = state.reviewerApprovesOutward,
+                    onCheckedChange = onSetOutward,
+                    subtitle = stringResource(R.string.settings_permissions_outward_subtitle),
+                    icon = LocusIcons.Globe,
+                )
+            }
         }
     }
 }
@@ -258,18 +256,17 @@ internal fun reviewerModelLabel(res: Resources, state: SettingsUiState): String 
     return res.getString(R.string.settings_summary_join, helper.name, dev.locus.core.model.ModelNames.display(state.helperModel.ifBlank { helper.model }))
 }
 
-@Composable
-private fun groupTitle(accent: Accent) = stringResource(
-    when (accent) {
-        Accent.Files -> R.string.settings_permissions_group_files
-        Accent.Web -> R.string.settings_permissions_group_web
-        Accent.Linux -> R.string.settings_permissions_group_linux
-        Accent.Memory -> R.string.settings_permissions_group_memory
-        Accent.Device -> R.string.settings_permissions_group_device
-        Accent.Connector -> R.string.settings_permissions_group_connector
-        Accent.Agent -> R.string.settings_permissions_group_other
-    },
-)
+/** What a group of tools is called, on the page and in Settings' search. */
+@StringRes
+internal fun groupTitle(accent: Accent): Int = when (accent) {
+    Accent.Files -> R.string.settings_permissions_group_files
+    Accent.Web -> R.string.settings_permissions_group_web
+    Accent.Linux -> R.string.settings_permissions_group_linux
+    Accent.Memory -> R.string.settings_permissions_group_memory
+    Accent.Device -> R.string.settings_permissions_group_device
+    Accent.Connector -> R.string.settings_permissions_group_connector
+    Accent.Agent -> R.string.settings_permissions_group_other
+}
 
 @Composable
 private fun policyLabels() = listOf(
@@ -292,10 +289,13 @@ private fun PermissionGroup(accent: Accent, tools: List<ToolRow>, onSetPolicy: (
     val counts = tools.groupingBy { it.policy }.eachCount()
     Column {
         ListRow(
-            title = groupTitle(accent),
+            title = stringResource(groupTitle(accent)),
+            modifier = Modifier.settingAnchor(Setting.tools(accent)),
             subtitle = policySummary(tools.size, counts),
+            titleMaxLines = 2,
+            subtitleMaxLines = 2,
             onClick = { expanded = !expanded },
-            leading = { AccentTile(accent, accentFor(tools.first().name).second, size = IconSize.tile) },
+            leading = { ShapedIcon(accentFor(tools.first().name).second) },
             trailing = {
                 Icon(
                     LocusIcons.Disclosure,

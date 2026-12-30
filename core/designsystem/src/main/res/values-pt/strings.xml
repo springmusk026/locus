@@ -672,7 +672,7 @@
     <string name="designsystem_budget_tokens_amount">%1$s tokens</string>
 
     <string name="designsystem_settings">Configurações</string>
-    <string name="designsystem_settings_models">Modelos</string>
+    <string name="designsystem_settings_models">Modelos e rede</string>
     <string name="designsystem_settings_on_device_models">Modelos no dispositivo</string>
     <string name="designsystem_settings_extras">Modelo auxiliar e extras</string>
     <string name="designsystem_settings_network">Rede</string>
@@ -681,7 +681,7 @@
     <string name="designsystem_settings_battery">Bateria e calor</string>
     <string name="designsystem_settings_voice">Voz</string>
     <string name="designsystem_settings_automation">Automação</string>
-    <string name="designsystem_settings_phone">Telefone</string>
+    <string name="designsystem_settings_phone">Telefone e automação</string>
     <string name="designsystem_settings_integrations">Integrações</string>
     <string name="designsystem_settings_ssh">Máquinas SSH</string>
     <string name="designsystem_settings_logins">Logins salvos</string>

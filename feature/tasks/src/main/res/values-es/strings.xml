@@ -204,7 +204,7 @@
     <string name="tasks_reminders_cancelled">Recordatorio cancelado: %1$s</string>
     <string name="tasks_reminders_clear">Borrar recordatorio: %1$s</string>
     <string name="tasks_reminders_note">Un recordatorio es una notificación de Locus; al mostrarse no se ejecuta nada.</string>
-    <string name="tasks_reminders_note_inexact">Un recordatorio es una notificación de Locus; al mostrarse no se ejecuta nada. Sin precisión exacta (Ajustes → Teléfono) puede aparecer hasta 10 minutos tarde.</string>
+    <string name="tasks_reminders_note_inexact">Un recordatorio es una notificación de Locus; al mostrarse no se ejecuta nada. Sin precisión exacta (Ajustes → Teléfono y automatización) puede aparecer hasta 10 minutos tarde.</string>
     <string name="tasks_reminders_shown">Mostrado a las %1$s</string>
     <string name="tasks_reminders_today">Hoy %1$s</string>
     <string name="tasks_reminders_tomorrow">Mañana %1$s</string>

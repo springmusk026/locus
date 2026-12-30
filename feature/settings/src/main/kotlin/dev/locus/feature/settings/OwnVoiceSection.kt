@@ -28,10 +28,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import dev.locus.core.designsystem.AddRow
 import dev.locus.core.designsystem.Banner
-import dev.locus.core.designsystem.CardGroup
-import dev.locus.core.designsystem.GroupDivider
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.InlineSpinner
 import dev.locus.core.designsystem.RadioRow
@@ -83,35 +83,39 @@ internal fun ownVoiceRetirement(own: OwnVoice, providers: List<ProviderConfig>, 
 
 /** The phone's voice or the user's own (docs/design/voice-mode.md, "Your own voice"), and the own one's provider, model and name. */
 internal fun LazyListScope.ownVoiceSection(own: OwnVoice, ui: OwnVoiceUi, onChange: ((OwnVoice) -> OwnVoice) -> Unit) {
-    item { SectionLabel(stringResource(R.string.settings_voice_own_section), SectionPadding) }
+    item { SectionLabel(stringResource(R.string.settings_voice_own_section), large = true) }
     item {
-        CardGroup {
-            RadioRow(
-                stringResource(R.string.settings_voice_phone_title), selected = !own.on, onSelect = { onChange { it.copy(on = false) } },
-                subtitle = stringResource(R.string.settings_voice_phone_subtitle), subtitleMaxLines = Int.MAX_VALUE,
-            )
-            GroupDivider()
-            RadioRow(
-                stringResource(R.string.settings_voice_own_title), selected = own.on, onSelect = { onChange { it.copy(on = true) } },
-                subtitle = stringResource(R.string.settings_voice_own_subtitle), subtitleMaxLines = Int.MAX_VALUE,
-            )
+        JoinedList {
+            piece {
+                RadioRow(
+                    stringResource(R.string.settings_voice_phone_title), selected = !own.on, onSelect = { onChange { it.copy(on = false) } },
+                    subtitle = stringResource(R.string.settings_voice_phone_subtitle), subtitleMaxLines = Int.MAX_VALUE,
+                )
+            }
+            piece {
+                RadioRow(
+                    stringResource(R.string.settings_voice_own_title), modifier = Modifier.setting(Setting.OwnVoice), selected = own.on, onSelect = { onChange { it.copy(on = true) } },
+                    subtitle = stringResource(R.string.settings_voice_own_subtitle), subtitleMaxLines = Int.MAX_VALUE,
+                )
+            }
         }
     }
     if (!own.on) return
     // The warning comes and goes while the model's name is typed, so from here on the items have keys: without them the
     // field would be another item then, and lose the focus and the keyboard in the middle of a word.
     ui.retirement?.let { status -> item(key = "own-voice-retirement") { OwnVoiceRetirement(status, own.model, onUsePhone = { onChange { it.copy(on = false) } }) } }
-    item(key = "own-voice-provider-title") { SectionLabel(stringResource(R.string.settings_voice_own_provider), SectionPadding) }
+    item(key = "own-voice-provider-title") { SectionLabel(stringResource(R.string.settings_voice_own_provider), large = true) }
     item(key = "own-voice-providers") {
-        CardGroup {
+        JoinedList {
             ui.providers.forEach { p ->
-                RadioRow(
-                    p.name, selected = p.id == own.providerId, onSelect = { onChange { it.copy(providerId = p.id) } },
-                    subtitle = providerHost(p), titleMaxLines = 2,
-                )
-                GroupDivider()
+                piece {
+                    RadioRow(
+                        p.name, selected = p.id == own.providerId, onSelect = { onChange { it.copy(providerId = p.id) } },
+                        subtitle = providerHost(p), titleMaxLines = 2,
+                    )
+                }
             }
-            AddRow(stringResource(R.string.settings_voice_own_add), onClick = ui.onOpenModels)
+            piece { AddRow(stringResource(R.string.settings_voice_own_add), onClick = ui.onOpenModels) }
         }
     }
     item(key = "own-voice-provider-note") { SectionNote(stringResource(R.string.settings_voice_own_provider_note), NotePadding) }
@@ -185,7 +189,7 @@ private fun NameField(value: String, label: Int, note: Int, onChange: (String) -
         label = { Text(stringResource(label)) },
         supportingText = { Text(stringResource(note)) },
         singleLine = true,
-        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
         modifier = modifier.fillMaxWidth(),
     )
 }

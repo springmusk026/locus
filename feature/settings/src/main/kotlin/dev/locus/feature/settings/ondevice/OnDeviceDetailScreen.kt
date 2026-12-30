@@ -2,6 +2,7 @@ package dev.locus.feature.settings.ondevice
 
 import dev.locus.core.designsystem.LocusScreen
 import dev.locus.core.designsystem.SheetFor
+import dev.locus.core.designsystem.StateSurface
 import dev.locus.core.ui.onDeviceDescriptionText
 import android.content.res.Configuration
 import androidx.annotation.StringRes
@@ -39,7 +40,6 @@ import kotlinx.coroutines.launch
 import dev.locus.core.designsystem.ChipFlow
 import dev.locus.core.designsystem.ErrorState
 import dev.locus.core.designsystem.IconTile
-import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.LocusIcons
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -48,15 +48,14 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.locus.core.designsystem.Banner
-import dev.locus.core.designsystem.CardGroup
+import dev.locus.core.designsystem.JoinedList
+import dev.locus.core.designsystem.JoinedListScope
 import dev.locus.core.designsystem.ConfirmSheet
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.InlineSpinner
 import dev.locus.core.designsystem.KeyValueRow
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LoadingState
 import dev.locus.core.designsystem.Locus
-import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.LocusTheme
@@ -155,7 +154,7 @@ internal fun OnDeviceModelDetail(state: DetailUiState, onBack: () -> Unit, actio
     val info = state.info
     val title = info?.name ?: stringResource(R.string.settings_ondevice_detail_model)
     // Named once the model is known, or can't be.
-    LocusScreen(title, onBack = onBack, opensAs = if (info == null && state.problem == null) "" else title) { padding ->
+    LocusScreen(title, onBack = onBack, largeTitle = true, opensAs = if (info == null && state.problem == null) "" else title) { padding ->
         val problem = state.problem
         when {
             // The model couldn't be looked up at all (offline, rate-limited, gated, gone): the screen's own error.
@@ -198,12 +197,12 @@ internal fun OnDeviceModelDetail(state: DetailUiState, onBack: () -> Unit, actio
             if (installed != null) {
                 if (installed.loadCrashed) item { LoadCrashedBanner() }
                 state.gpuOff?.let { off -> item { GpuOffBanner(off, actions.retryGpu) } }
-                item { SectionLabel(stringResource(R.string.settings_ondevice_detail_on_phone)) }
+                item { SectionLabel(stringResource(R.string.settings_ondevice_detail_on_phone), large = true) }
                 item { InstalledActions(state, installed, actions, onDelete = { confirmDelete = true }) }
-                item { SectionLabel(stringResource(R.string.settings_ondevice_detail_engine)) }
+                item { SectionLabel(stringResource(R.string.settings_ondevice_detail_engine), large = true) }
                 item { EngineFacts(state, installed) }
             } else {
-                item { SectionLabel(stringResource(R.string.settings_ondevice_detail_files)) }
+                item { SectionLabel(stringResource(R.string.settings_ondevice_detail_files), large = true) }
                 item { Files(state, actions.select, actions.retry) }
                 val hidden = state.options.count { !it.usable }
                 if (hidden > 0) {
@@ -212,12 +211,16 @@ internal fun OnDeviceModelDetail(state: DetailUiState, onBack: () -> Unit, actio
                 val d = state.download
                 if (d != null) {
                     item {
-                        CardGroup(Modifier.padding(top = Spacing.md)) {
-                            DownloadRows(
-                                d.copy(name = info.name),
-                                onPause = { actions.pause(d) }, onResume = { actions.resume(d) }, onCancel = { actions.cancel(d) },
-                                onUseMobileData = { actions.useMobileData(d) }, onOpen = null,
-                            )
+                        JoinedList(Modifier.padding(top = Spacing.md)) {
+                            piece {
+                                Column {
+                                    DownloadRows(
+                                        d.copy(name = info.name),
+                                        onPause = { actions.pause(d) }, onResume = { actions.resume(d) }, onCancel = { actions.cancel(d) },
+                                        onUseMobileData = { actions.useMobileData(d) }, onOpen = null,
+                                    )
+                                }
+                            }
                         }
                     }
                 } else {
@@ -225,7 +228,7 @@ internal fun OnDeviceModelDetail(state: DetailUiState, onBack: () -> Unit, actio
                     downloadNote(state)?.let { note -> item { SectionNote(stringResource(note), Modifier.padding(top = Spacing.sm)) } }
                 }
             }
-            item { SectionLabel(stringResource(R.string.settings_ondevice_detail_details)) }
+            item { SectionLabel(stringResource(R.string.settings_ondevice_detail_details), large = true) }
             item { Facts(info, state) }
             if (installed != null && !installed.hasTemplate) {
                 item { SectionNote(stringResource(R.string.settings_ondevice_detail_no_template), Modifier.padding(top = Spacing.sm)) }
@@ -257,7 +260,7 @@ internal fun OnDeviceModelDetail(state: DetailUiState, onBack: () -> Unit, actio
 /** What the model is (its description, else its fit) and its chips; the name is the top bar's. */
 @Composable
 private fun Header(state: DetailUiState, info: ModelInfo) {
-    LocusCard(Modifier.padding(top = Spacing.sm)) {
+    StateSurface(Tone.Neutral, Modifier.padding(top = Spacing.sm)) {
         SupportingText(
             info.description?.let { onDeviceDescriptionText(LocalResources.current, it) } ?: fitSentence(state.fit, state.installed?.ramBytes ?: state.selectedOption?.ramBytes, state.memory),
             style = LocusType.rowSupporting,
@@ -287,78 +290,80 @@ private fun FitBanners(state: DetailUiState) {
 
 @Composable
 private fun Files(state: DetailUiState, onSelect: (String) -> Unit, onRetry: () -> Unit) {
-    CardGroup {
-        state.options.filter { it.usable }.forEachIndexed { i, o ->
-            if (i > 0) GroupDivider(inset = Insets.iconRow)
-            val chosen = o.path == state.selected
-            val title = o.quant ?: o.kind?.asString() ?: o.fileName
-            val problem = o.problem?.asString()
-            val spoken = listOfNotNull(
-                title,
-                gb(o.sizeBytes),
-                stringResource(o.fit.spokenRes),
-                if (o.recommended) stringResource(R.string.settings_ondevice_detail_spoken_recommended) else null,
-                problem,
-            ).joinToString(stringResource(R.string.settings_ondevice_spoken_separator))
-            ListRow(
-                title = title,
-                subtitle = summaryJoin(
-                    listOfNotNull(
-                        gb(o.sizeBytes),
-                        o.ramBytes?.let { stringResource(R.string.settings_ondevice_detail_file_memory, MemoryGate.gb(it / MemoryGate.GIB)) },
-                        if (o.recommended) stringResource(R.string.settings_ondevice_detail_recommended) else null,
-                        problem,
+    JoinedList {
+        state.options.filter { it.usable }.forEach { o ->
+            piece {
+                val chosen = o.path == state.selected
+                val title = o.quant ?: o.kind?.asString() ?: o.fileName
+                val problem = o.problem?.asString()
+                val spoken = listOfNotNull(
+                    title,
+                    gb(o.sizeBytes),
+                    stringResource(o.fit.spokenRes),
+                    if (o.recommended) stringResource(R.string.settings_ondevice_detail_spoken_recommended) else null,
+                    problem,
+                ).joinToString(stringResource(R.string.settings_ondevice_spoken_separator))
+                ListRow(
+                    title = title,
+                    subtitle = summaryJoin(
+                        listOfNotNull(
+                            gb(o.sizeBytes),
+                            o.ramBytes?.let { stringResource(R.string.settings_ondevice_detail_file_memory, MemoryGate.gb(it / MemoryGate.GIB)) },
+                            if (o.recommended) stringResource(R.string.settings_ondevice_detail_recommended) else null,
+                            problem,
+                        ),
                     ),
-                ),
-                subtitleMaxLines = 3,
-                enabled = o.usable,
-                modifier = Modifier
-                    .selectable(selected = chosen, enabled = o.usable, role = Role.RadioButton) { onSelect(o.path) }
-                    .semantics(mergeDescendants = true) {
-                        contentDescription = spoken
-                    },
-                leading = { RadioButton(selected = chosen, onClick = null, enabled = o.usable) },
-                meta = if (o.usable) ({ ChipFlow { FitChip(o.fit) } }) else null,
-            )
+                    subtitleMaxLines = 3,
+                    enabled = o.usable,
+                    modifier = Modifier
+                        .selectable(selected = chosen, enabled = o.usable, role = Role.RadioButton) { onSelect(o.path) }
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = spoken
+                        },
+                    leading = { RadioButton(selected = chosen, onClick = null, enabled = o.usable) },
+                    meta = if (o.usable) ({ ChipFlow { FitChip(o.fit) } }) else null,
+                )
+            }
         }
         if (state.optionsLoading) {
-            GroupDivider(inset = Insets.iconRow)
-            ListRow(
-                title = stringResource(R.string.settings_ondevice_detail_listing),
-                leading = { IconTile(LocusIcons.Layers) },
-                trailing = { InlineSpinner(contentDescription = stringResource(R.string.settings_ondevice_detail_loading)) },
-            )
+            piece {
+                ListRow(
+                    title = stringResource(R.string.settings_ondevice_detail_listing),
+                    leading = { IconTile(LocusIcons.Layers) },
+                    trailing = { InlineSpinner(contentDescription = stringResource(R.string.settings_ondevice_detail_loading)) },
+                )
+            }
         }
-        EstimateRows(state, onRetry)
+        estimateRows(state, onRetry)
         state.optionsProblem?.let {
-            GroupDivider(inset = Insets.iconRow)
-            ListRow(title = stringResource(R.string.settings_ondevice_detail_listing_failed), subtitle = it.message.asString(), subtitleMaxLines = 3, leading = { IconTile(LocusIcons.Alert) })
+            piece { ListRow(title = stringResource(R.string.settings_ondevice_detail_listing_failed), subtitle = it.message.asString(), subtitleMaxLines = 3, leading = { IconTile(LocusIcons.Alert) }) }
         }
-        if (state.options.none { it.usable } && !state.optionsLoading) ListRow(title = stringResource(R.string.settings_ondevice_detail_no_file), leading = { IconTile(LocusIcons.Layers) })
+        if (state.options.none { it.usable } && !state.optionsLoading) piece { ListRow(title = stringResource(R.string.settings_ondevice_detail_no_file), leading = { IconTile(LocusIcons.Layers) }) }
     }
 }
 
 /** What's being worked out about the memory figures: the header being read, or the fallback in use (tap to read it again). */
-@Composable
-private fun EstimateRows(state: DetailUiState, onRetry: () -> Unit) {
+private fun JoinedListScope.estimateRows(state: DetailUiState, onRetry: () -> Unit) {
     if (state.estimateLoading) {
-        GroupDivider(inset = Insets.iconRow)
-        ListRow(
-            title = stringResource(R.string.settings_ondevice_detail_estimating),
-            titleMaxLines = 3,
-            leading = { IconTile(LocusIcons.Layers) },
-            trailing = { InlineSpinner(contentDescription = stringResource(R.string.settings_ondevice_detail_loading)) },
-        )
+        piece {
+            ListRow(
+                title = stringResource(R.string.settings_ondevice_detail_estimating),
+                titleMaxLines = 3,
+                leading = { IconTile(LocusIcons.Layers) },
+                trailing = { InlineSpinner(contentDescription = stringResource(R.string.settings_ondevice_detail_loading)) },
+            )
+        }
     }
     if (state.estimateRough) {
-        GroupDivider(inset = Insets.iconRow)
-        ListRow(
-            title = stringResource(R.string.settings_ondevice_detail_estimate_rough),
-            subtitle = stringResource(R.string.settings_ondevice_try_again),
-            titleMaxLines = 3,
-            onClick = onRetry,
-            leading = { IconTile(LocusIcons.Info) },
-        )
+        piece {
+            ListRow(
+                title = stringResource(R.string.settings_ondevice_detail_estimate_rough),
+                subtitle = stringResource(R.string.settings_ondevice_try_again),
+                titleMaxLines = 3,
+                onClick = onRetry,
+                leading = { IconTile(LocusIcons.Info) },
+            )
+        }
     }
 }
 
@@ -422,39 +427,41 @@ private fun GpuOffBanner(off: GpuOff, onRetry: () -> Unit) {
 private fun InstalledActions(state: DetailUiState, m: InstalledInfo, actions: DetailActions, onDelete: () -> Unit) {
     val engine = state.engine
     val mine = engine.modelId == m.modelId
-    CardGroup {
-        ListRow(title = stringResource(R.string.settings_ondevice_detail_new_chat), onClick = actions.newChat, leading = { IconTile(LocusIcons.Chats) })
-        GroupDivider(inset = Insets.iconRow)
-        if (state.isDefault) {
-            ListRow(title = stringResource(R.string.settings_ondevice_detail_is_default), subtitle = stringResource(R.string.settings_ondevice_detail_is_default_subtitle), subtitleMaxLines = 2, leading = { IconTile(LocusIcons.StarFilled) })
-        } else {
-            ListRow(title = stringResource(R.string.settings_ondevice_detail_set_default), subtitle = stringResource(R.string.settings_ondevice_detail_set_default_subtitle), subtitleMaxLines = 2, onClick = actions.setDefault, leading = { IconTile(LocusIcons.Star) })
+    JoinedList {
+        piece { ListRow(title = stringResource(R.string.settings_ondevice_detail_new_chat), onClick = actions.newChat, leading = { IconTile(LocusIcons.Chats) }) }
+        piece {
+            if (state.isDefault) {
+                ListRow(title = stringResource(R.string.settings_ondevice_detail_is_default), subtitle = stringResource(R.string.settings_ondevice_detail_is_default_subtitle), subtitleMaxLines = 2, leading = { IconTile(LocusIcons.StarFilled) })
+            } else {
+                ListRow(title = stringResource(R.string.settings_ondevice_detail_set_default), subtitle = stringResource(R.string.settings_ondevice_detail_set_default_subtitle), subtitleMaxLines = 2, onClick = actions.setDefault, leading = { IconTile(LocusIcons.Star) })
+            }
         }
         if (mine && engine.loaded) {
-            GroupDivider(inset = Insets.iconRow)
-            ListRow(
-                title = stringResource(R.string.settings_ondevice_detail_unload),
-                subtitle = stringResource(if (engine.busy) R.string.settings_ondevice_detail_unload_busy else R.string.settings_ondevice_detail_unload_subtitle),
-                subtitleMaxLines = 2,
-                onClick = actions.unload,
-                enabled = !engine.busy,
-                leading = { IconTile(LocusIcons.Stop) },
-            )
+            piece {
+                ListRow(
+                    title = stringResource(R.string.settings_ondevice_detail_unload),
+                    subtitle = stringResource(if (engine.busy) R.string.settings_ondevice_detail_unload_busy else R.string.settings_ondevice_detail_unload_subtitle),
+                    subtitleMaxLines = 2,
+                    onClick = actions.unload,
+                    enabled = !engine.busy,
+                    leading = { IconTile(LocusIcons.Stop) },
+                )
+            }
         }
         if (state.info?.engine == Engine.LiteRt) {
-            GroupDivider(inset = Insets.iconRow)
-            ListRow(
-                title = stringResource(if (engine.benchmarking) R.string.settings_ondevice_detail_benchmark_running else R.string.settings_ondevice_detail_benchmark),
-                subtitle = stringResource(R.string.settings_ondevice_detail_benchmark_subtitle),
-                subtitleMaxLines = 2,
-                onClick = actions.benchmark,
-                enabled = !engine.benchmarking && !(mine && engine.busy),
-                leading = { IconTile(LocusIcons.Gauge) },
-                trailing = { if (engine.benchmarking) InlineSpinner(contentDescription = stringResource(R.string.settings_ondevice_detail_benchmark_description)) },
-            )
+            piece {
+                ListRow(
+                    title = stringResource(if (engine.benchmarking) R.string.settings_ondevice_detail_benchmark_running else R.string.settings_ondevice_detail_benchmark),
+                    subtitle = stringResource(R.string.settings_ondevice_detail_benchmark_subtitle),
+                    subtitleMaxLines = 2,
+                    onClick = actions.benchmark,
+                    enabled = !engine.benchmarking && !(mine && engine.busy),
+                    leading = { IconTile(LocusIcons.Gauge) },
+                    trailing = { if (engine.benchmarking) InlineSpinner(contentDescription = stringResource(R.string.settings_ondevice_detail_benchmark_description)) },
+                )
+            }
         }
-        GroupDivider(inset = Insets.iconRow)
-        ListRow(title = stringResource(R.string.settings_ondevice_detail_delete), subtitle = stringResource(R.string.settings_ondevice_detail_frees, gb(m.sizeBytes)), onClick = onDelete, enabled = !(mine && engine.busy), leading = { IconTile(LocusIcons.Trash, tint = Locus.colors.critical) })
+        piece { ListRow(title = stringResource(R.string.settings_ondevice_detail_delete), subtitle = stringResource(R.string.settings_ondevice_detail_frees, gb(m.sizeBytes)), onClick = onDelete, enabled = !(mine && engine.busy), leading = { IconTile(LocusIcons.Trash, tint = Locus.colors.critical) }) }
     }
 }
 
@@ -463,18 +470,21 @@ private fun InstalledActions(state: DetailUiState, m: InstalledInfo, actions: De
 private fun EngineFacts(state: DetailUiState, m: InstalledInfo) {
     val engine = state.engine
     val mine = engine.modelId == m.modelId
-    CardGroup {
-        val resources = LocalResources.current
-        KeyValueRow(stringResource(R.string.settings_ondevice_detail_engine), backendText(resources, engine, m.modelId))
-        if (mine) {
-            loadedText(resources, engine)?.let { KeyValueRow(stringResource(R.string.settings_ondevice_detail_loaded), it) }
-            engine.lastTurn?.let { turn -> turnText(resources, turn)?.let { KeyValueRow(stringResource(R.string.settings_ondevice_detail_last_reply), it) } }
+    JoinedList {
+        piece {
+            Column {
+                val resources = LocalResources.current
+                KeyValueRow(stringResource(R.string.settings_ondevice_detail_engine), backendText(resources, engine, m.modelId))
+                if (mine) {
+                    loadedText(resources, engine)?.let { KeyValueRow(stringResource(R.string.settings_ondevice_detail_loaded), it) }
+                    engine.lastTurn?.let { turn -> turnText(resources, turn)?.let { KeyValueRow(stringResource(R.string.settings_ondevice_detail_last_reply), it) } }}
+                engine.benchmark?.takeIf { it.modelId == m.modelId }?.let { r -> KeyValueRow(stringResource(R.string.settings_ondevice_detail_benchmark_label), benchmarkText(resources, r).joinToString("\n"), mono = true, valueMaxLines = 6) }
+            }
         }
-        engine.benchmark?.takeIf { it.modelId == m.modelId }?.let { r -> KeyValueRow(stringResource(R.string.settings_ondevice_detail_benchmark_label), benchmarkText(resources, r).joinToString("\n"), mono = true, valueMaxLines = 6) }
     }
 }
 
-/** Facts as KeyValueRows in a CardGroup; the SHA-256 copies on tap; the model card (with its licence) opens in the browser. */
+/** Facts as KeyValueRows in one card; the SHA-256 copies on tap; the model card (with its licence) opens in the browser. */
 @Composable
 private fun Facts(info: ModelInfo, state: DetailUiState) {
     val uri = LocalUriHandler.current
@@ -483,52 +493,56 @@ private fun Facts(info: ModelInfo, state: DetailUiState) {
     val feedback = Locus.feedback
     val copied = stringResource(R.string.settings_ondevice_detail_sha_copied)
     val m = state.installed
-    CardGroup {
-        KeyValueRow(stringResource(R.string.settings_ondevice_detail_publisher), info.publisher.asString())
-        KeyValueRow(stringResource(R.string.settings_ondevice_offer_licence), dev.locus.core.ondevice.gguf.Licences.name(info.license) ?: stringResource(R.string.settings_ondevice_detail_licence_unknown))
-        info.params?.let { KeyValueRow(stringResource(R.string.settings_ondevice_offer_parameters), it) }
-        (m?.contextTokens ?: info.contextTokens)?.let { ctx ->
-            val trained = m?.trainedContext?.takeIf { it > ctx }
-            KeyValueRow(
-                stringResource(R.string.settings_ondevice_detail_context),
-                if (trained != null) {
-                    stringResource(R.string.settings_ondevice_detail_context_trained, ContextFit.tokensLabel(ctx), ContextFit.tokensLabel(trained))
-                } else {
-                    stringResource(R.string.settings_ondevice_detail_context_tokens, ContextFit.tokensLabel(ctx))
-                },
-            )
-        }
-        info.tools?.let {
-            KeyValueRow(
-                stringResource(R.string.settings_ondevice_tools),
-                when {
-                    it -> stringResource(R.string.settings_ondevice_detail_tools_yes)
-                    dev.locus.core.model.SmallModels.tooSmallForTools(info.params) -> stringResource(R.string.settings_ondevice_detail_tools_too_small, dev.locus.core.model.SmallModels.TOO_SMALL)
-                    else -> stringResource(R.string.settings_ondevice_detail_tools_no_template)
-                },
-            )
-        }
-        m?.let {
-            KeyValueRow(stringResource(R.string.settings_ondevice_detail_size), gb(it.sizeBytes))
-            it.ramBytes?.let { r -> KeyValueRow(stringResource(R.string.settings_ondevice_offer_memory), stringResource(R.string.settings_ondevice_detail_memory_value, MemoryGate.gb(r / MemoryGate.GIB))) }
-            it.quant?.let { q -> KeyValueRow(stringResource(R.string.settings_ondevice_offer_quantisation), q, mono = true) }
-            it.sha256?.let { sha ->
-                KeyValueRow(
-                    stringResource(if (it.verified) R.string.settings_ondevice_detail_sha_verified else R.string.settings_ondevice_detail_sha_unverified),
-                    sha,
-                    mono = true,
-                    onClick = {
-                        scope.launch {
-                            clipboard.setClipEntry(ClipEntry(android.content.ClipData.newPlainText("SHA-256", sha)))
-                            feedback.show(copied)
-                        }
-                    },
-                )
+    JoinedList {
+        piece {
+            Column {
+                KeyValueRow(stringResource(R.string.settings_ondevice_detail_publisher), info.publisher.asString())
+                KeyValueRow(stringResource(R.string.settings_ondevice_offer_licence), dev.locus.core.ondevice.gguf.Licences.name(info.license) ?: stringResource(R.string.settings_ondevice_detail_licence_unknown))
+                info.params?.let { KeyValueRow(stringResource(R.string.settings_ondevice_offer_parameters), it) }
+                (m?.contextTokens ?: info.contextTokens)?.let { ctx ->
+                    val trained = m?.trainedContext?.takeIf { it > ctx }
+                    KeyValueRow(
+                        stringResource(R.string.settings_ondevice_detail_context),
+                        if (trained != null) {
+                            stringResource(R.string.settings_ondevice_detail_context_trained, ContextFit.tokensLabel(ctx), ContextFit.tokensLabel(trained))
+                        } else {
+                            stringResource(R.string.settings_ondevice_detail_context_tokens, ContextFit.tokensLabel(ctx))
+                        },
+                    )
+                }
+                info.tools?.let {
+                    KeyValueRow(
+                        stringResource(R.string.settings_ondevice_tools),
+                        when {
+                            it -> stringResource(R.string.settings_ondevice_detail_tools_yes)
+                            dev.locus.core.model.SmallModels.tooSmallForTools(info.params) -> stringResource(R.string.settings_ondevice_detail_tools_too_small, dev.locus.core.model.SmallModels.TOO_SMALL)
+                            else -> stringResource(R.string.settings_ondevice_detail_tools_no_template)
+                        },
+                    )
+                }
+                m?.let {
+                    KeyValueRow(stringResource(R.string.settings_ondevice_detail_size), gb(it.sizeBytes))
+                    it.ramBytes?.let { r -> KeyValueRow(stringResource(R.string.settings_ondevice_offer_memory), stringResource(R.string.settings_ondevice_detail_memory_value, MemoryGate.gb(r / MemoryGate.GIB))) }
+                    it.quant?.let { q -> KeyValueRow(stringResource(R.string.settings_ondevice_offer_quantisation), q, mono = true) }
+                    it.sha256?.let { sha ->
+                        KeyValueRow(
+                            stringResource(if (it.verified) R.string.settings_ondevice_detail_sha_verified else R.string.settings_ondevice_detail_sha_unverified),
+                            sha,
+                            mono = true,
+                            onClick = {
+                                scope.launch {
+                                    clipboard.setClipEntry(ClipEntry(android.content.ClipData.newPlainText("SHA-256", sha)))
+                                    feedback.show(copied)
+                                }
+                            },
+                        )
+                    }
+                }
+                (m?.source ?: info.source?.asString())?.let { KeyValueRow(stringResource(R.string.settings_ondevice_detail_source), it, mono = true) }
+                // One row anatomy per card: the model card is a value that opens, like the SHA-256 above.
+                info.licenseUrl?.let { url -> KeyValueRow(stringResource(R.string.settings_ondevice_detail_model_card), url.removePrefix("https://"), onClick = { runCatching { uri.openUri(url) } }) }
             }
         }
-        (m?.source ?: info.source?.asString())?.let { KeyValueRow(stringResource(R.string.settings_ondevice_detail_source), it, mono = true) }
-        // One row anatomy per card: the model card is a value that opens, like the SHA-256 above.
-        info.licenseUrl?.let { url -> KeyValueRow(stringResource(R.string.settings_ondevice_detail_model_card), url.removePrefix("https://"), onClick = { runCatching { uri.openUri(url) } }) }
     }
 }
 

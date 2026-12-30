@@ -1,5 +1,7 @@
 package dev.locus.feature.settings
 
+import androidx.compose.ui.text.input.ImeAction
+import dev.locus.core.designsystem.RowChevron
 import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.SheetPages
 import dev.locus.core.designsystem.SheetWhen
@@ -17,7 +19,6 @@ import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.LoadingState
 import dev.locus.core.designsystem.LocalNetworkNote
-import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Meter
 import dev.locus.core.designsystem.Sizes
@@ -59,8 +60,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import dev.locus.core.data.network.NetworkSecretEdits
 import dev.locus.core.data.network.SavedNetworkSecrets
-import dev.locus.core.designsystem.CardGroup
-import dev.locus.core.designsystem.GroupDivider
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.Locus
@@ -99,7 +99,6 @@ import dev.locus.core.ui.UsageLimitsRow
 import dev.locus.core.ui.providerName
 import java.net.URI
 import java.util.UUID
-import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.AddRow
 import dev.locus.core.designsystem.SwitchRow
 import dev.locus.core.designsystem.radioChoice
@@ -138,8 +137,12 @@ internal fun ModelsSettings(
     connectionTestActions: ConnectionTestActions = ConnectionTestActions.None,
     /** A retirement warning's Switch (docs/design/model-retirements.md): the only path that changes a retiring model. */
     onSwitchRetiring: (RetiringModel) -> Unit = {},
+    /** Helper model and extras, and Network, which are opened from here. */
+    onOpen: (SettingsPage) -> Unit = {},
+    /** A provider whose form is open from the start, by id; empty for the choice of a new one. */
+    openProvider: String? = null,
 ) {
-    var editing by rememberSaveable(stateSaver = EditingSaver) { mutableStateOf<Editing?>(null) }
+    var editing by rememberSaveable(stateSaver = EditingSaver) { mutableStateOf(openProvider?.let { id -> openedEditing(state, id) }) }
     LaunchedEffect(openDraft, state.providerDrafts) {
         if (openDraft != null && state.providerDrafts.any { it.draft.id == openDraft }) {
             editing = Editing.Draft(openDraft)
@@ -149,7 +152,7 @@ internal fun ModelsSettings(
         }
     }
 
-    SettingsPageScaffold(stringResource(R.string.settings_models_title), onBack) {
+    SettingsPageScaffold(stringResource(R.string.settings_models_title), onBack, ready = !state.loading) {
         // Until the providers are read, a spinner rather than an empty "Add a provider" that jumps when they arrive.
         if (state.loading) {
             item { LoadingState(Modifier.fillParentMaxSize()) }
@@ -167,35 +170,35 @@ internal fun ModelsSettings(
                 )
             }
         }
-        item { SectionLabel(stringResource(R.string.settings_models_providers_section), SectionPadding) }
+        item { SectionLabel(stringResource(R.string.settings_models_providers_section), Modifier.setting(Setting.Providers), large = true) }
         item {
-            CardGroup {
-                state.providers.forEachIndexed { i, row ->
-                    if (i > 0) GroupDivider(inset = Insets.iconRow)
-                    ListRow(
-                        title = providerName(row.config.name),
-                        subtitle = row.config.model.takeIf { it.isNotBlank() }?.let { dev.locus.core.model.ModelNames.display(it) } ?: stringResource(R.string.settings_models_not_set),
-                        titleMaxLines = 2,
-                        onClick = { editing = Editing.Provider(row.config, isNew = false, hasKey = row.hasKey, isDefault = row.isDefault, hasBackupKeys = row.hasBackupKeys) },
-                        // The provider's own mark, the same on every screen; the model is named in the subtitle.
-                        leading = { ProviderBadge(row.config.name, row.config.baseUrl, row.config.format == ApiFormat.ON_DEVICE, size = IconSize.tile) },
-                        trailing = {
-                            when {
-                                row.config.addressUnconfirmed -> StatusPill(stringResource(R.string.settings_models_pill_check_address), Tone.Caution)
-                                row.config.signsIn && !row.hasKey -> StatusPill(stringResource(R.string.settings_models_pill_signed_out), Tone.Caution)
-                                row.config.requiresKey && !row.hasKey -> StatusPill(stringResource(R.string.settings_models_pill_no_key), Tone.Caution)
-                                row.isDefault -> StatusPill(stringResource(R.string.settings_models_pill_default), Tone.Brand)
-                            }
-                        },
-                    )
+            JoinedList {
+                state.providers.forEach { row ->
+                    piece {
+                        ListRow(
+                            title = providerName(row.config.name),
+                            modifier = Modifier.settingAnchor(Setting.provider(row.config.id)),
+                            subtitle = row.config.model.takeIf { it.isNotBlank() }?.let { dev.locus.core.model.ModelNames.display(it) } ?: stringResource(R.string.settings_models_not_set),
+                            titleMaxLines = 2,
+                            onClick = { editing = row.editing() },
+                            // The provider's own mark, the same on every screen; the model is named in the subtitle.
+                            leading = { ProviderBadge(row.config.name, row.config.baseUrl, row.config.format == ApiFormat.ON_DEVICE, size = IconSize.tile) },
+                            trailing = {
+                                when {
+                                    row.config.addressUnconfirmed -> StatusPill(stringResource(R.string.settings_models_pill_check_address), Tone.Caution)
+                                    row.config.signsIn && !row.hasKey -> StatusPill(stringResource(R.string.settings_models_pill_signed_out), Tone.Caution)
+                                    row.config.requiresKey && !row.hasKey -> StatusPill(stringResource(R.string.settings_models_pill_no_key), Tone.Caution)
+                                    row.isDefault -> StatusPill(stringResource(R.string.settings_models_pill_default), Tone.Brand)
+                                }
+                            },
+                        )
+                    }
                 }
                 // Drafts the agent proposed: listed with the providers, inert until reviewed.
-                state.providerDrafts.forEachIndexed { i, row ->
-                    if (i > 0 || state.providers.isNotEmpty()) GroupDivider(inset = Insets.iconRow)
-                    ProviderDraftListRow(row) { editing = Editing.Draft(row.draft.id) }
+                state.providerDrafts.forEach { row ->
+                    piece { ProviderDraftListRow(row) { editing = Editing.Draft(row.draft.id) } }
                 }
-                if (state.providers.isNotEmpty() || state.providerDrafts.isNotEmpty()) GroupDivider(inset = Insets.iconRow)
-                AddRow(stringResource(R.string.settings_models_add_provider)) { editing = Editing.PickPreset }
+                piece { Box(Modifier.setting(Setting.AddProvider)) { AddRow(stringResource(R.string.settings_models_add_provider)) { editing = Editing.PickPreset } } }
             }
         }
         // A default model its maker retires: one warning per provider, right under them.
@@ -215,24 +218,45 @@ internal fun ModelsSettings(
             )
         }
         // What's left of balances and plans, one tap from where providers are set up (docs/design/usage-limits.md).
-        item { UsageLimitsRow(Modifier.padding(top = Spacing.lg)) }
+        item { UsageLimitsRow(Modifier.padding(top = Spacing.lg).setting(Setting.UsageLimits)) }
         // Coding agents aren't a default model: each chat picks one in its model sheet.
         if (onOpenAgents != null) {
             item {
-                CardGroup(Modifier.padding(top = Spacing.lg)) {
-                    ListRow(
-                        title = stringResource(R.string.settings_models_agents_title),
-                        subtitle = stringResource(R.string.settings_models_agents_note),
-                        subtitleMaxLines = 3,
-                        onClick = onOpenAgents,
-                        leading = { IconTile(LocusIcons.Terminal) },
-                    )
+                JoinedList(Modifier.padding(top = Spacing.lg)) {
+                    piece {
+                        ListRow(
+                            title = stringResource(R.string.settings_models_agents_title),
+                            modifier = Modifier.setting(Setting.CodingAgents),
+                            subtitle = stringResource(R.string.settings_models_agents_note),
+                            subtitleMaxLines = 3,
+                            onClick = onOpenAgents,
+                            leading = { IconTile(LocusIcons.Terminal) },
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            JoinedList(Modifier.padding(top = Spacing.lg)) {
+                PagesUnderModels.forEach { page ->
+                    piece {
+                        ListRow(
+                            title = stringResource(page.title),
+                            subtitle = if (page == SettingsPage.Extras) extrasSummary(state) else networkSummary(LocalResources.current, state.network),
+                            titleMaxLines = 2,
+                            subtitleMaxLines = 4,
+                            onClick = { onOpen(page) },
+                            leading = { IconTile(page.icon) },
+                            trailing = { RowChevron() },
+                        )
+                    }
                 }
             }
         }
 
         if (state.providers.any { it.config.format != ApiFormat.ON_DEVICE }) {
-            item { SectionLabel(stringResource(R.string.settings_models_backup_section), SectionPadding) }
+            item { SectionLabel(stringResource(R.string.settings_models_backup_section), Modifier.setting(Setting.BackupModels), large = true) }
             item {
                 BackupModels(
                     chain = state.fallbackModels,
@@ -254,16 +278,19 @@ internal fun ModelsSettings(
             item { SectionNote(backupScopeNote(LocalResources.current, state.backupScopes), NotePadding) }
         }
 
-        item { SectionLabel(stringResource(R.string.settings_models_details_section), SectionPadding) }
+        item { SectionLabel(stringResource(R.string.settings_models_details_section), large = true) }
         item {
-            CardGroup {
-                SwitchRow(
-                    title = stringResource(R.string.settings_models_catalog_title),
-                    checked = state.modelCatalog,
-                    onCheckedChange = onSetModelCatalog,
-                    subtitle = stringResource(R.string.settings_models_catalog_subtitle),
-                    icon = LocusIcons.Library,
-                )
+            JoinedList {
+                piece {
+                    SwitchRow(
+                        title = stringResource(R.string.settings_models_catalog_title),
+                        modifier = Modifier.setting(Setting.ModelDetails),
+                        checked = state.modelCatalog,
+                        onCheckedChange = onSetModelCatalog,
+                        subtitle = stringResource(R.string.settings_models_catalog_subtitle),
+                        icon = LocusIcons.Library,
+                    )
+                }
             }
         }
         item {
@@ -273,24 +300,27 @@ internal fun ModelsSettings(
             )
         }
 
-        item { SectionLabel(stringResource(R.string.settings_models_phone_section), SectionPadding) }
+        item { SectionLabel(stringResource(R.string.settings_models_phone_section), large = true) }
         item {
-            CardGroup {
-                val installed = state.onDeviceModels.count { it.second == ModelState.Ready } + state.ggufModels.size
-                val used = state.onDeviceModels.filter { it.second == ModelState.Ready }.sumOf { it.first.sizeBytes } + state.ggufModels.sumOf { it.model.sizeBytes }
-                val downloading = state.onDeviceModels.count { it.second is ModelState.Downloading }
-                ListRow(
-                    title = stringResource(R.string.settings_models_on_device_title),
-                    subtitle = summaryJoin(
-                        listOfNotNull(
-                            if (installed == 0) stringResource(R.string.settings_models_none_installed) else pluralStringResource(R.plurals.settings_models_installed, installed, installed, gb(used)),
-                            if (downloading > 0) pluralStringResource(R.plurals.settings_models_downloading, downloading, downloading) else null,
+            JoinedList {
+                piece {
+                    val installed = state.onDeviceModels.count { it.second == ModelState.Ready } + state.ggufModels.size
+                    val used = state.onDeviceModels.filter { it.second == ModelState.Ready }.sumOf { it.first.sizeBytes } + state.ggufModels.sumOf { it.model.sizeBytes }
+                    val downloading = state.onDeviceModels.count { it.second is ModelState.Downloading }
+                    ListRow(
+                        title = stringResource(R.string.settings_models_on_device_title),
+                        modifier = Modifier.setting(Setting.OnDeviceModels),
+                        subtitle = summaryJoin(
+                            listOfNotNull(
+                                if (installed == 0) stringResource(R.string.settings_models_none_installed) else pluralStringResource(R.plurals.settings_models_installed, installed, installed, gb(used)),
+                                if (downloading > 0) pluralStringResource(R.plurals.settings_models_downloading, downloading, downloading) else null,
+                            ),
                         ),
-                    ),
-                    onClick = onOpenOnDeviceModels,
-                    leading = { IconTile(LocusIcons.Phone) },
-                    trailing = { dev.locus.core.designsystem.RowChevron() },
-                )
+                        onClick = onOpenOnDeviceModels,
+                        leading = { IconTile(LocusIcons.Phone) },
+                        trailing = { dev.locus.core.designsystem.RowChevron() },
+                    )
+                }
             }
         }
     }
@@ -366,7 +396,8 @@ internal fun ModelsSettings(
                 },
                 onMakeDefault = {
                     onSetDefault(e.config.id)
-                    editing = null
+                    // The form stays, with what was typed in it.
+                    editing = e.copy(isDefault = true)
                 },
                 isLast = state.providers.none { it.config.id != e.config.id },
                 onDismiss = {
@@ -377,6 +408,24 @@ internal fun ModelsSettings(
             )
         }
     }
+}
+
+private val PagesUnderModels = SettingsPage.entries.filter { it.parent == SettingsPage.Models }
+
+private fun ProviderRow.editing() = Editing.Provider(config, isNew = false, hasKey = hasKey, isDefault = isDefault, hasBackupKeys = hasBackupKeys)
+
+/** The form of provider [id], or for an empty one the choice of a new provider. */
+private fun openedEditing(state: SettingsUiState, id: String): Editing? =
+    if (id.isEmpty()) Editing.PickPreset else state.providers.firstOrNull { it.config.id == id }?.editing()
+
+/** "Helper: automatic · 2 of 3 extras on" */
+@Composable
+internal fun extrasSummary(state: SettingsUiState): String {
+    val helper = state.providers.firstOrNull { it.config.id == state.helperProviderId }?.config
+    val helperText = helper?.let { stringResource(R.string.settings_hub_extras_helper_named, providerName(it.name)) }
+        ?: if (state.helperAutomatic) stringResource(R.string.settings_hub_extras_helper_automatic) else stringResource(R.string.settings_hub_extras_helper_chat_model)
+    val extras = listOf(state.autoTitle, state.suggestFollowUps, state.reflectAfterTasks)
+    return summaryJoin(helperText, pluralStringResource(R.plurals.settings_hub_extras_count, extras.count { it }, extras.count { it }, extras.size))
 }
 
 private fun gb(bytes: Long) = "%.1f".format(bytes / 1e9)
@@ -404,39 +453,39 @@ private fun pickerSummary(list: dev.locus.core.data.repository.ModelList?, choic
 /** The fallback chain, in the order it's tried: move a model up, remove it, or add one. */
 @Composable
 private fun BackupModels(chain: List<ModelRef>, providers: List<ProviderConfig>, onChange: (List<ModelRef>) -> Unit, onAdd: () -> Unit) {
-    CardGroup {
+    JoinedList {
         chain.forEachIndexed { i, ref ->
             val provider = providers.firstOrNull { it.id == ref.providerId } ?: return@forEachIndexed
-            val model = ref.model.ifBlank { provider.model }
-            val name = dev.locus.core.model.ModelNames.display(model)
-            if (i > 0) GroupDivider(inset = Insets.iconRow)
-            ListRow(
-                title = name,
-                subtitle = stringResource(R.string.settings_models_backup_position, i + 1, providerName(provider.name)),
-                leading = { ProviderBadge(provider.name, provider.baseUrl, false, size = IconSize.tile, model = model) },
-                trailing = {
-                    // Side by side with no gap: each 48dp button has its own room around the icon, and the
-                    // trailing share at 360dp holds two whole buttons only without the row's spacing.
-                    androidx.compose.foundation.layout.Row {
-                        if (i > 0) {
-                            androidx.compose.material3.IconButton(onClick = { onChange(FallbackChain.moveUp(chain, i)) }) {
-                                androidx.compose.material3.Icon(
-                                    LocusIcons.Disclosure,
-                                    contentDescription = stringResource(R.string.settings_models_backup_earlier, name),
-                                    modifier = Modifier.rotate(DISCLOSURE_UP),
-                                )
+            piece {
+                val model = ref.model.ifBlank { provider.model }
+                val name = dev.locus.core.model.ModelNames.display(model)
+                ListRow(
+                    title = name,
+                    subtitle = stringResource(R.string.settings_models_backup_position, i + 1, providerName(provider.name)),
+                    leading = { ProviderBadge(provider.name, provider.baseUrl, false, size = IconSize.tile, model = model) },
+                    trailing = {
+                        // Side by side with no gap: each 48dp button has its own room around the icon, and the
+                        // trailing share at 360dp holds two whole buttons only without the row's spacing.
+                        androidx.compose.foundation.layout.Row {
+                            if (i > 0) {
+                                androidx.compose.material3.IconButton(onClick = { onChange(FallbackChain.moveUp(chain, i)) }) {
+                                    androidx.compose.material3.Icon(
+                                        LocusIcons.Disclosure,
+                                        contentDescription = stringResource(R.string.settings_models_backup_earlier, name),
+                                        modifier = Modifier.rotate(DISCLOSURE_UP),
+                                    )
+                                }
+                            }
+                            androidx.compose.material3.IconButton(onClick = { onChange(chain - ref) }) {
+                                androidx.compose.material3.Icon(LocusIcons.Close, contentDescription = stringResource(R.string.settings_models_backup_remove, name))
                             }
                         }
-                        androidx.compose.material3.IconButton(onClick = { onChange(chain - ref) }) {
-                            androidx.compose.material3.Icon(LocusIcons.Close, contentDescription = stringResource(R.string.settings_models_backup_remove, name))
-                        }
-                    }
-                },
-            )
+                    },
+                )
+            }
         }
         if (chain.size < FallbackChain.MAX) {
-            if (chain.isNotEmpty()) GroupDivider(inset = Insets.iconRow)
-            AddRow(stringResource(R.string.settings_models_backup_add), onClick = onAdd)
+            piece { AddRow(stringResource(R.string.settings_models_backup_add), onClick = onAdd) }
         }
     }
 }
@@ -459,19 +508,23 @@ private fun FallbackPicker(
         onDismiss = onDismiss,
         action = stringResource(R.string.settings_models_backup_picker_action),
         actionEnabled = provider != null && model.ifBlank { provider.model }.isNotBlank(),
+        unsavedChanges = model.isNotBlank() || id != providers.firstOrNull()?.id,
         onAction = { provider?.let { onAdd(ModelRef(it.id, model.ifBlank { it.model })) } },
     ) {
-        CardGroup {
-            providers.forEachIndexed { i, p ->
-                if (i > 0) GroupDivider(inset = Insets.iconRow)
-                val select = { if (id != p.id) { id = p.id; model = "" } }
-                RadioRow(
-                    title = providerName(p.name),
-                    selected = id == p.id,
-                    onSelect = select,
-                    subtitle = p.model.takeIf { it.isNotBlank() }?.let { dev.locus.core.model.ModelNames.display(it) } ?: stringResource(R.string.settings_models_not_set),
-                    leading = { ProviderBadge(p.name, p.baseUrl, false, size = IconSize.tile, model = p.model) },
-                )
+        JoinedList {
+            providers.forEach { p ->
+                piece {
+                    val select = { if (id != p.id) { id = p.id; model = "" } }
+                    RadioRow(
+                        title = providerName(p.name),
+                        selected = id == p.id,
+                        onSelect = select,
+                        subtitle = p.model.takeIf { it.isNotBlank() }?.let { dev.locus.core.model.ModelNames.display(it) } ?: stringResource(R.string.settings_models_not_set),
+                        leading = { ProviderBadge(p.name, p.baseUrl, false, size = IconSize.tile, model = p.model) },
+                        titleMaxLines = 2,
+                        subtitleMaxLines = 2,
+                    )
+                }
             }
         }
         if (provider != null) {
@@ -492,17 +545,18 @@ private fun FallbackPicker(
 @Composable
 private fun PresetPicker(onPick: (ProviderPreset) -> Unit, onDismiss: () -> Unit, chatGptPlan: Boolean = true) {
     LocusSheet(title = stringResource(R.string.settings_models_add_provider), subtitle = stringResource(R.string.settings_models_preset_subtitle), onDismiss = onDismiss) {
-        CardGroup {
-            ProviderPresets.offered(chatGptPlan).forEachIndexed { i, preset ->
-                if (i > 0) GroupDivider(inset = Insets.iconRow)
-                ListRow(
-                    title = preset.displayName(LocalResources.current),
-                    subtitle = preset.noteText(LocalResources.current),
-                    titleMaxLines = 2,
-                    subtitleMaxLines = Int.MAX_VALUE,
-                    onClick = { onPick(preset) },
-                    leading = { ProviderBadge(preset.name, preset.baseUrl, preset.format == ApiFormat.ON_DEVICE, size = IconSize.tile) },
-                )
+        JoinedList {
+            ProviderPresets.offered(chatGptPlan).forEach { preset ->
+                piece {
+                    ListRow(
+                        title = preset.displayName(LocalResources.current),
+                        subtitle = preset.noteText(LocalResources.current),
+                        titleMaxLines = 2,
+                        subtitleMaxLines = Int.MAX_VALUE,
+                        onClick = { onPick(preset) },
+                        leading = { ProviderBadge(preset.name, preset.baseUrl, preset.format == ApiFormat.ON_DEVICE, size = IconSize.tile) },
+                    )
+                }
             }
         }
     }
@@ -574,15 +628,17 @@ private fun ProviderEditor(
 
     // Which of its models the model sheet lists (docs/design/model-picker.md); for a saved provider, beside its model.
     val pickerRow = @Composable {
-        if (!editing.isNew) CardGroup {
-            ListRow(
-                title = stringResource(R.string.settings_models_picker_title),
-                subtitle = pickerSummary(pickerModels.lists[initial.id], pickerModels.choices[initial.id], initial.model),
-                subtitleMaxLines = 2,
-                onClick = { pickerActions.prepare(); browsing = true },
-                leading = { IconTile(LocusIcons.Library) },
-                trailing = { dev.locus.core.designsystem.RowChevron() },
-            )
+        if (!editing.isNew) JoinedList {
+            piece {
+                ListRow(
+                    title = stringResource(R.string.settings_models_picker_title),
+                    subtitle = pickerSummary(pickerModels.lists[initial.id], pickerModels.choices[initial.id], initial.model),
+                    subtitleMaxLines = 2,
+                    onClick = { pickerActions.prepare(); browsing = true },
+                    leading = { IconTile(LocusIcons.Library) },
+                    trailing = { dev.locus.core.designsystem.RowChevron() },
+                )
+            }
         }
     }
 
@@ -624,7 +680,7 @@ private fun ProviderEditor(
             }
         },
     ) {
-        ProseField(name, { name = it }, label = stringResource(R.string.settings_models_name), singleLine = true)
+        ProseField(name, { name = it }, label = stringResource(R.string.settings_models_name), singleLine = true, keyboardOptions = KeyboardOptions(imeAction = if (onDevice) ImeAction.Done else ImeAction.Next))
         if (onDevice) {
             OnDeviceModelPicker(onDeviceModels, pausedBytes, ramWarnings, selected = model, onSelect = { model = it }, onAction = onModelAction)
             GgufModelChoices(ggufModels, selected = model, onSelect = { model = it })
@@ -642,7 +698,7 @@ private fun ProviderEditor(
                 label = { Text(stringResource(R.string.settings_models_base_url)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
                 supportingText = (
                     urlWarning ?: if (initial.addressUnconfirmed) {
                         UiText.Res(if (initial.requiresKey) R.string.settings_models_address_changed else R.string.settings_models_address_changed_no_key)
@@ -707,7 +763,7 @@ private fun ProviderEditor(
                 label = { Text(stringResource(R.string.settings_models_context_window)) },
                 placeholder = { Text(stringResource(R.string.settings_models_context_window_placeholder)) },
                 singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = if (signsIn) ImeAction.Done else ImeAction.Next),
                 supportingText = { Text(stringResource(R.string.settings_models_context_window_hint)) },
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -839,7 +895,7 @@ private fun LongestReplyField(value: String, onValue: (String) -> Unit, problem:
         },
         singleLine = true,
         isError = problem != null,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
         supportingText = { Text(problem?.asString() ?: stringResource(R.string.settings_models_longest_reply_hint)) },
         modifier = Modifier.fillMaxWidth(),
     )
@@ -926,6 +982,8 @@ internal fun ModelField(
             label = { Text(stringResource(R.string.settings_models_model)) },
             placeholder = { Text(stringResource(if (loading) R.string.settings_models_loading else R.string.settings_models_pick)) },
             singleLine = true,
+            // Done: what follows is a list to pick from, or a button to load it.
+            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
             modifier = Modifier.fillMaxWidth(),
             trailingIcon = {
                 if (models.isNotEmpty()) TextButton(onClick = { open = !open }) { Text(if (open) stringResource(R.string.settings_models_hide) else pluralStringResource(R.plurals.settings_models_count, models.size, models.size)) }
@@ -955,19 +1013,21 @@ private fun loadFailure(e: Throwable): UiText =
 /** The models that match what's typed in [ModelField]; a tap picks one. */
 @Composable
 private fun ModelMatches(matches: List<RemoteModel>, onPick: (RemoteModel) -> Unit) {
-    CardGroup {
-        Column(Modifier.heightIn(max = Sizes.inlineScroll).verticalScroll(rememberScrollState())) {
-            matches.forEach { m ->
-                Row(
-                    Modifier.fillMaxWidth().clickable { onPick(m) }.padding(horizontal = Spacing.md, vertical = Spacing.sm),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ModelLogo(m.id, size = IconSize.large)
-                    Column(Modifier.weight(1f).padding(start = Spacing.sm)) {
-                        Text(m.displayName, style = LocusType.rowSupporting)
-                        if (m.displayName != m.id) SupportingText(m.id, style = LocusType.mono)
+    JoinedList {
+        piece {
+            Column(Modifier.heightIn(max = Sizes.inlineScroll).verticalScroll(rememberScrollState())) {
+                matches.forEach { m ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onPick(m) }.padding(horizontal = Spacing.md, vertical = Spacing.sm),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ModelLogo(m.id, size = IconSize.large)
+                        Column(Modifier.weight(1f).padding(start = Spacing.sm)) {
+                            Text(m.displayName, style = LocusType.rowSupporting)
+                            if (m.displayName != m.id) SupportingText(m.id, style = LocusType.mono)
+                        }
+                        m.contextWindow?.let { SupportingText(compactCount(it.toLong()), style = LocusType.mono) }
                     }
-                    m.contextWindow?.let { SupportingText(compactCount(it.toLong()), style = LocusType.mono) }
                 }
             }
         }

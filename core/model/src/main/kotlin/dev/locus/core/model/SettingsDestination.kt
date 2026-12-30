@@ -7,47 +7,59 @@ import kotlinx.serialization.Serializable
  * argument of the app's Settings route, so a hint, a banner's action or an error can take the user
  * to the page it talks about instead of naming it.
  *
- * [path] is the page as the app writes it after "Settings": the hub row's own words, so a link reads
- * the same as the row it lands on.
+ * [path] is the page as the app writes it after "Settings": the pages' own titles from the hub down, so a
+ * link reads the same as the rows that lead there.
  */
 @Serializable
 enum class SettingsDestination(val path: List<String>) {
-    Models(listOf("Models")),
+    Models(listOf("Models and network")),
     /** Its own screen (not a page inside Settings), reached from Models and the chat's model picker. */
-    OnDeviceModels(listOf("Models", "On-device models")),
-    Extras(listOf("Helper model & extras")),
-    Network(listOf("Network")),
+    OnDeviceModels(listOf("Models and network", "On-device models")),
+    Extras(listOf("Models and network", "Helper model and extras")),
+    Network(listOf("Models and network", "Network")),
     Agent(listOf("Agent")),
     Permissions(listOf("Permissions")),
-    Battery(listOf("Battery & heat")),
+    Battery(listOf("Battery and heat")),
     Voice(listOf("Voice")),
-    Automation(listOf("Automation")),
+    /** Whether other apps may start tasks: a part of the Phone page. */
+    Automation(listOf("Phone and automation", "Automation")),
     /** Calendar edits and reminders (docs/design/phone-integrations.md). */
-    Phone(listOf("Phone")),
+    Phone(listOf("Phone and automation")),
     Integrations(listOf("Integrations")),
     Ssh(listOf("SSH machines")),
     Logins(listOf("Saved logins")),
-    Backup(listOf("Backup & restore")),
+    Backup(listOf("Backup and restore")),
     /**
      * Importing chats from ChatGPT or Claude (docs/design/import-chats.md) on a page of its own, with how
-     * to get the export: what onboarding's Done step and Home's setup card open. Backup & restore lists the
+     * to get the export: what onboarding's Done step and Home's setup card open. Backup and restore lists the
      * same import too.
      */
-    ImportChats(listOf("Backup & restore", "Import from ChatGPT or Claude")),
-    About(listOf("About & privacy")),
-    Diagnostics(listOf("About & privacy", "Diagnostics")),
-    SelfTest(listOf("About & privacy", "Diagnostics", "Self-test")),
-    Storage(listOf("About & privacy", "Diagnostics", "Storage")),
+    ImportChats(listOf("Backup and restore", "Import from ChatGPT or Claude")),
+    About(listOf("About and privacy")),
+    Diagnostics(listOf("About and privacy", "Diagnostics")),
+    SelfTest(listOf("About and privacy", "Diagnostics", "Self-test")),
+    Storage(listOf("About and privacy", "Diagnostics", "Storage")),
     ;
 
     /** The page's own name: the last part of [path] ("Diagnostics", "SSH machines"). */
     val title: String get() = path.last()
 
     companion object {
-        /** What text calls each page. Older messages say "Providers" for Models and "Integrations & connectors". */
+        /**
+         * What text calls each page: its title, the short name many messages use ("Settings → Models"), and what it was called
+         * before 2026-12-30, which saved chats and logs still say ("Settings → Automation", "Battery & heat").
+         */
         private val byLabel: Map<String, SettingsDestination> = buildMap {
             SettingsDestination.entries.filter { it.path.size == 1 }.forEach { put(it.path.single().lowercase(), it) }
+            put("models", Models)
             put("providers", Models)
+            put("helper model & extras", Extras)
+            put("network", Network)
+            put("battery & heat", Battery)
+            put("automation", Automation)
+            put("phone", Phone)
+            put("backup & restore", Backup)
+            put("about & privacy", About)
             put("integrations & connectors", Integrations)
             put("helper model", Extras)
             put("about", About)
@@ -79,6 +91,9 @@ enum class SettingsDestination(val path: List<String>) {
             val next = parts.getOrNull(1)?.lowercase().orEmpty()
             return when {
                 page == Models && next.startsWith("on-device models") -> OnDeviceModels
+                page == Models && next.startsWith("helper model") -> Extras
+                page == Models && next.startsWith("network") -> Network
+                page == Phone && next.startsWith("automation") -> Automation
                 page == Backup && next.startsWith("import from chatgpt") -> ImportChats
                 page == About && next.startsWith("diagnostics") -> diagnosticsPage(parts.getOrNull(2)?.lowercase().orEmpty())
                 else -> page

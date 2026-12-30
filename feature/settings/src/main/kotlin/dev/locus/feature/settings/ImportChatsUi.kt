@@ -17,12 +17,10 @@ import android.content.res.Resources
 import dev.locus.core.data.chatimport.ExportProblem
 import dev.locus.core.data.chatimport.ImportTexts
 import dev.locus.core.designsystem.Banner
-import dev.locus.core.designsystem.CardGroup
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.ChipFlow
 import dev.locus.core.designsystem.ChipVariant
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconTile
-import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusIcons
@@ -54,19 +52,22 @@ internal fun LazyListScope.importChatsSection(
     /** Opens Library → Memory's "Suggest memories from imported chats"; offered once chats were written. Never runs by itself. */
     onSuggestMemories: () -> Unit = {},
 ) {
-    item { SectionLabel(stringResource(R.string.settings_import_section), SectionPadding) }
+    item { SectionLabel(stringResource(R.string.settings_import_section), large = true) }
     item {
-        CardGroup {
-            ListRow(
-                title = stringResource(R.string.settings_import_title),
-                subtitle = stringResource(R.string.settings_import_subtitle),
-                titleMaxLines = 3,
-                subtitleMaxLines = 4,
-                onClick = onImport,
-                enabled = enabled && state.step == ImportStep.Idle,
-                leading = { IconTile(LocusIcons.Chats) },
-                trailing = { RowChevron() },
-            )
+        JoinedList {
+            piece {
+                ListRow(
+                    title = stringResource(R.string.settings_import_title),
+                    modifier = Modifier.setting(Setting.ImportChats),
+                    subtitle = stringResource(R.string.settings_import_subtitle),
+                    titleMaxLines = 3,
+                    subtitleMaxLines = 4,
+                    onClick = onImport,
+                    enabled = enabled && state.step == ImportStep.Idle,
+                    leading = { IconTile(LocusIcons.Chats) },
+                    trailing = { RowChevron() },
+                )
+            }
         }
     }
     state.outcome?.let { outcome ->
@@ -179,53 +180,56 @@ private fun PreviewSheet(step: ImportStep.Preview, onChoose: (Set<Int>?) -> Unit
     val plan = step.plan
     LocusSheet(title = stringResource(R.string.settings_import_preview_title), onDismiss = onClose) {
         if (summary.truncated) Banner(text = stringResource(R.string.settings_import_truncated), tone = Tone.Caution)
-        CardGroup {
-            summary.sources.forEachIndexed { i, source ->
-                if (i > 0) GroupDivider(inset = Insets.iconRow)
-                ListRow(
-                    title = pluralStringResource(R.plurals.settings_import_found, source.chats, count(source.chats), source.name),
-                    subtitle = years(source.firstYear, source.lastYear),
-                    titleMaxLines = 3,
-                    leading = { IconTile(LocusIcons.Chats) },
-                )
+        JoinedList {
+            summary.sources.forEach { source ->
+                piece {
+                    ListRow(
+                        title = pluralStringResource(R.plurals.settings_import_found, source.chats, count(source.chats), source.name),
+                        subtitle = years(source.firstYear, source.lastYear),
+                        titleMaxLines = 3,
+                        leading = { IconTile(LocusIcons.Chats) },
+                    )
+                }
             }
             if (summary.sources.isEmpty()) {
-                ListRow(title = stringResource(R.string.settings_import_none_found), titleMaxLines = 3, leading = { IconTile(LocusIcons.Chats) })
+                piece { ListRow(title = stringResource(R.string.settings_import_none_found), titleMaxLines = 3, leading = { IconTile(LocusIcons.Chats) }) }
             }
             val skipped = summary.unreadable
             if (skipped > 0) {
-                GroupDivider(inset = Insets.iconRow)
-                ListRow(
-                    title = pluralStringResource(R.plurals.settings_import_skipped, skipped, count(skipped)),
-                    subtitle = stringResource(R.string.settings_import_skipped_subtitle),
-                    titleMaxLines = 3,
-                    subtitleMaxLines = 4,
-                    leading = { IconTile(LocusIcons.Skip) },
-                )
+                piece {
+                    ListRow(
+                        title = pluralStringResource(R.plurals.settings_import_skipped, skipped, count(skipped)),
+                        subtitle = stringResource(R.string.settings_import_skipped_subtitle),
+                        titleMaxLines = 3,
+                        subtitleMaxLines = 4,
+                        leading = { IconTile(LocusIcons.Skip) },
+                    )
+                }
             }
             if (summary.empty > 0) {
-                GroupDivider(inset = Insets.iconRow)
-                ListRow(title = pluralStringResource(R.plurals.settings_import_empty, summary.empty, count(summary.empty)), titleMaxLines = 3, leading = { IconTile(LocusIcons.Skip) })
+                piece { ListRow(title = pluralStringResource(R.plurals.settings_import_empty, summary.empty, count(summary.empty)), titleMaxLines = 3, leading = { IconTile(LocusIcons.Skip) }) }
             }
             if (plan.unchanged > 0) {
-                GroupDivider(inset = Insets.iconRow)
-                ListRow(
-                    title = pluralStringResource(R.plurals.settings_import_already, plan.unchanged, count(plan.unchanged)),
-                    subtitle = stringResource(R.string.settings_import_already_subtitle),
-                    titleMaxLines = 3,
-                    subtitleMaxLines = 4,
-                    leading = { IconTile(LocusIcons.Check) },
-                )
+                piece {
+                    ListRow(
+                        title = pluralStringResource(R.plurals.settings_import_already, plan.unchanged, count(plan.unchanged)),
+                        subtitle = stringResource(R.string.settings_import_already_subtitle),
+                        titleMaxLines = 3,
+                        subtitleMaxLines = 4,
+                        leading = { IconTile(LocusIcons.Check) },
+                    )
+                }
             }
             if (plan.notImported > 0) {
-                GroupDivider(inset = Insets.iconRow)
-                ListRow(
-                    title = pluralStringResource(R.plurals.settings_import_files_left, plan.notImported, count(plan.notImported)),
-                    subtitle = stringResource(R.string.settings_import_files_left_subtitle),
-                    titleMaxLines = 3,
-                    subtitleMaxLines = 4,
-                    leading = { IconTile(LocusIcons.Image) },
-                )
+                piece {
+                    ListRow(
+                        title = pluralStringResource(R.plurals.settings_import_files_left, plan.notImported, count(plan.notImported)),
+                        subtitle = stringResource(R.string.settings_import_files_left_subtitle),
+                        titleMaxLines = 3,
+                        subtitleMaxLines = 4,
+                        leading = { IconTile(LocusIcons.Image) },
+                    )
+                }
             }
         }
         if (summary.perYear.size > 1) {

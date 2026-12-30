@@ -114,7 +114,7 @@ Locus 让一个能力强的模型在你的手机上动手做事：Linux shell、
 - **语音模式：** 免提对话，使用同样的工具和批准流程，借助 Android 的语音服务，不保留任何音频（[语音模式](docs/design/voice-mode.md)）。
 - **入口：** 启动器和 Direct Share 快捷方式、快捷设置图块、选中文字后的“询问 Locus”、默认助理角色，以及供 Tasker 和 Automate 使用的可选自动化 intent（[Android 桥接](docs/design/android-bridge.md)）。
 - **主屏幕小部件：** 一个状态小部件，显示 Locus 正在做什么和最近一次定时任务的结果（还会显示下一次运行，并按尺寸排布内容）；以及一个用量小部件，显示今天的花费或令牌数和最近七天的情况（[小部件](docs/design/android-bridge.md#the-widget)）。
-- **你的语言：** Locus 的界面提供英语、西班牙语、葡萄牙语（巴西）、简体中文和阿拉伯语（从右到左）。“设置 → 语言”可以单独为 Locus 选择语言（Android 13 及以上；更早的手机跟随系统语言）。模型读取的内容仍是英语，而它会用你写给它的语言回答（[本地化](docs/design/localization.md)）。
+- **你的语言：** Locus 的界面提供英语、西班牙语、葡萄牙语（巴西）、简体中文和阿拉伯语（从右到左）。“设置 → 外观与语言”可以单独为 Locus 选择语言（Android 13 及以上；更早的手机跟随系统语言）。模型读取的内容仍是英语，而它会用你写给它的语言回答（[本地化](docs/design/localization.md)）。
 - **日历、提醒和转交：** 在你选定的一个日历上创建、编辑和删除日程；可稍后提醒、重启后仍然有效的提醒；新建联系人、“另存为”和剪贴板交给系统处理，全程由你确认（[手机集成](docs/design/phone-integrations.md)）。
 - **Telegram 远程：** 在你的机器人对话中批准后台请求，或给它发消息来启动任务。默认关闭（[Telegram 远程](docs/design/telegram-remote.md)）。
 
@@ -288,7 +288,7 @@ Locus 是免费的。你按使用量直接向模型提供商付费，价格由�
 <details>
 <summary><strong>支持哪些语言？</strong></summary>
 
-应用提供英语、西班牙语、葡萄牙语（巴西）、简体中文和阿拉伯语（从右到左）；在 Android 13 及以上版本可以在“设置 → 语言”中选择。翻译借助 AI 完成，并检查过含义和一致性，但还没有经过母语者审校，欢迎指正（[CONTRIBUTING.md](CONTRIBUTING.md#translations)）。模型会用你写给它的语言回答。
+应用提供英语、西班牙语、葡萄牙语（巴西）、简体中文和阿拉伯语（从右到左）；在 Android 13 及以上版本可以在“设置 → 外观与语言”中选择。翻译借助 AI 完成，并检查过含义和一致性，但还没有经过母语者审校，欢迎指正（[CONTRIBUTING.md](CONTRIBUTING.md#translations)）。模型会用你写给它的语言回答。
 </details>
 
 <details>

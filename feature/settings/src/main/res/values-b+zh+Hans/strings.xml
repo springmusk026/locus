@@ -4,42 +4,17 @@
     <!-- Settings hub -->
     <string name="settings_hub_title">设置</string>
     <string name="settings_hub_loading">正在加载…</string>
-    <string name="settings_hub_section_providers">提供商</string>
-    <string name="settings_hub_models_title">模型</string>
-    <string name="settings_hub_pill_needs_review">待审核</string>
-    <string name="settings_hub_pill_set_up">已设置</string>
-    <string name="settings_hub_pill_signed_out">已退出登录</string>
-    <string name="settings_hub_pill_no_key">无密钥</string>
-    <string name="settings_hub_extras_title">辅助模型与附加功能</string>
-    <string name="settings_hub_network_title">网络</string>
     <string name="settings_hub_section_how_it_works">Locus 的工作方式</string>
-    <string name="settings_hub_agent_title">智能体</string>
-    <string name="settings_hub_permissions_title">权限</string>
-    <string name="settings_hub_battery_title">电池与发热</string>
-    <string name="settings_hub_battery_summary">手机过热或电量低时哪些任务会等待</string>
-    <string name="settings_hub_voice_title">语音</string>
-    <string name="settings_hub_voice_summary">朗读速度与语音模式</string>
-    <string name="settings_hub_automation_title">自动化</string>
-    <string name="settings_hub_automation_summary">其他应用，以及将 Locus 用作助手</string>
-    <string name="settings_hub_phone_title">手机</string>
-    <string name="settings_hub_phone_summary">日历修改与提醒</string>
+    <string name="settings_hub_battery_summary">手机过热时等待</string>
+    <string name="settings_hub_voice_summary">朗读、语音模式</string>
+    <string name="settings_hub_phone_summary">日历、提醒、其他应用</string>
     <string name="settings_hub_section_connections">连接</string>
-    <string name="settings_hub_integrations_title">集成与连接器</string>
-    <string name="settings_hub_remote_on">远程已开启</string>
     <string name="settings_hub_remote_on_description">Telegram 远程模式已开启</string>
-    <string name="settings_hub_ssh_title">SSH 主机</string>
-    <string name="settings_hub_logins_title">已保存的登录</string>
-    <string name="settings_hub_logins_summary">Locus 可代你登录的网站</string>
-    <string name="settings_hub_section_data">数据</string>
-    <string name="settings_hub_backup_title">备份与恢复</string>
-    <string name="settings_hub_backup_summary">加密备份；导入 ChatGPT 和 Claude 对话</string>
-    <string name="settings_hub_language_title">语言</string>
-    <string name="settings_hub_about_title">关于与隐私</string>
-    <string name="settings_hub_about_summary">哪些数据会离开这部手机，以及初始设置</string>
+    <string name="settings_hub_logins_summary">Locus 可以登录的网站</string>
+    <string name="settings_hub_backup_summary">加密备份、导入</string>
+    <string name="settings_hub_about_summary">哪些数据会离开这部手机</string>
     <string name="settings_hub_models_draft_named">%1$s 待审核</string>
-    <string name="settings_hub_models_default">%1$s · 默认</string>
     <string name="settings_hub_models_none">尚无提供商</string>
-    <string name="settings_hub_models_no_default">无默认项</string>
     <string name="settings_hub_models_signed_out">%1$s 已退出登录</string>
     <string name="settings_hub_models_no_key">%1$s 没有密钥</string>
     <string name="settings_hub_extras_helper_named">辅助模型：%1$s</string>
@@ -48,11 +23,11 @@
     <plurals name="settings_hub_extras_count">
         <item quantity="other">%1$d/%2$d 项附加功能</item>
     </plurals>
-    <string name="settings_hub_agent_summary">身份、指令与任务预算</string>
-    <string name="settings_hub_agent_custom">已设置自定义指令</string>
-    <string name="settings_hub_permissions_summary">哪些操作无需询问即可运行</string>
-    <string name="settings_hub_permissions_reviewer_on">审查器已开启</string>
+    <string name="settings_hub_agent_summary">身份与指令</string>
+    <string name="settings_hub_agent_custom">你的指令已启用</string>
+    <string name="settings_hub_permissions_reviewer_on">安全审查器已开启</string>
     <string name="settings_hub_integrations_none">尚未连接任何服务</string>
+    <string name="settings_hub_list_join">%1$s、%2$s</string>
     <string name="settings_hub_integrations_names">已连接 %1$s</string>
     <plurals name="settings_hub_integrations_count">
         <item quantity="other">已连接 %1$d 个</item>
@@ -67,6 +42,132 @@
     <plurals name="settings_hub_ssh_machines">
         <item quantity="other">%1$d 台主机</item>
     </plurals>
+    <!-- Search in Settings, and what its hub says. settings_find_…: everyday words a setting is found by, never shown. -->
+    <string name="settings_hub_section_this_app">此应用</string>
+    <string name="settings_hub_new_chats_use">新对话使用</string>
+    <string name="settings_hub_change_model">更换模型</string>
+    <string name="settings_hub_change_model_note">用于新对话和定时任务。每个对话都可在其模型菜单中改用其他模型。</string>
+    <string name="settings_hub_use_model">使用此模型</string>
+    <string name="settings_hub_no_model">尚无模型</string>
+    <string name="settings_hub_add_key">添加密钥</string>
+    <string name="settings_hub_sign_in">登录</string>
+    <string name="settings_hub_models_check_address">请检查 %1$s 的地址</string>
+    <string name="settings_hub_permissions_asks">执行有风险的操作前会询问</string>
+    <string name="settings_hub_theme_system">跟随系统主题</string>
+    <string name="settings_hub_theme_light">浅色主题</string>
+    <string name="settings_hub_theme_dark">深色主题</string>
+    <string name="settings_search_hint">搜索设置</string>
+    <string name="settings_search_none_title">未找到设置</string>
+    <string name="settings_search_none_body">换个词试试，例如“电池”或“密码”。</string>
+    <plurals name="settings_search_found">
+        <item quantity="other">%1$d 项设置</item>
+    </plurals>
+    <plurals name="settings_hub_permissions_loosened">
+        <item quantity="other">%1$d 个工具不再询问</item>
+    </plurals>
+    <string name="settings_find_theme">深色模式，浅色模式，夜间模式，白天，外观</string>
+    <string name="settings_find_pure_black">深色，纯黑，OLED，AMOLED</string>
+    <string name="settings_find_wallpaper">莫奈取色，动态颜色，主题色，壁纸，Material You</string>
+    <string name="settings_find_text_size">字体大小，字号，大字体，小字体，缩放</string>
+    <string name="settings_find_start">启动，打开，首页，继续</string>
+    <string name="settings_find_language">翻译，英语，西班牙语，葡萄牙语，中文，阿拉伯语</string>
+    <string name="settings_find_providers">AI 公司，服务商，供应商，账号，模型，OpenAI，Anthropic，Gemini，默认模型</string>
+    <string name="settings_find_add_provider">新建，连接，登录，ChatGPT，Claude，OpenRouter</string>
+    <string name="settings_find_api_key">令牌，密钥，密码，凭据</string>
+    <string name="settings_find_backup_keys">第二个密钥，轮换，限流</string>
+    <string name="settings_find_base_url">端点，服务器，地址，自定义，自建，Ollama，LM Studio</string>
+    <string name="settings_find_effort">思考，推理，更聪明，更快，费用</string>
+    <string name="settings_find_context">上下文，记忆，token 上限，长对话</string>
+    <string name="settings_find_longest_reply">输出上限，最大 token，回复长度，被截断</string>
+    <string name="settings_find_picker">隐藏模型，模型列表，收藏，选择模型</string>
+    <string name="settings_find_test">检查，测试，不能用，错误</string>
+    <string name="settings_find_headers">请求头，HTTP 头，授权，网关</string>
+    <string name="settings_find_fields">JSON，参数，温度，top_p</string>
+    <string name="settings_find_http1">HTTP/2，代理问题，连接问题</string>
+    <string name="settings_find_usage">余额，额度，配额，花费，套餐</string>
+    <string name="settings_find_coding_agents">Claude Code，Codex，Gemini CLI，Kiro，编程</string>
+    <string name="settings_find_backup_models">备用，第二个模型，出错时，故障</string>
+    <string name="settings_find_model_details">价格，目录，models.dev，视觉</string>
+    <string name="settings_find_on_device">离线，本地，下载，GGUF，Gemma，llama，隐私</string>
+    <string name="settings_find_model">哪个模型，模型名称，切换模型，更换模型</string>
+    <string name="settings_find_search_models">下载模型，GGUF，查找模型，HF</string>
+    <string name="settings_find_model_url">下载链接，模型地址，GGUF 链接</string>
+    <string name="settings_find_import_model">GGUF 文件，模型文件，添加模型，LiteRT</string>
+    <string name="settings_find_helper_model">小模型，便宜，后台，摘要，省钱</string>
+    <string name="settings_find_chat_names">标题，重命名，自动命名</string>
+    <string name="settings_find_follow_ups">建议，下一个问题，提示</string>
+    <string name="settings_find_learn">技能，记忆，改进，记住</string>
+    <string name="settings_find_prompts">模板，提示词，编辑，标题，摘要</string>
+    <string name="settings_find_proxy">代理，VPN，SOCKS，Tor，公司网络，无法访问</string>
+    <string name="settings_find_certificates">证书，CA，SSL，TLS，HTTPS，自签名，安全</string>
+    <string name="settings_find_import_certificate">CA，PEM，CRT，添加证书</string>
+    <string name="settings_find_identity">名字，性格，人设，身份</string>
+    <string name="settings_find_instructions">系统提示词，规则，偏好，回答方式，语气</string>
+    <string name="settings_find_budget">限额，费用，花费，停止，token，时间</string>
+    <string name="settings_find_memory">记住，忘记，记忆，保存，关于我</string>
+    <string name="settings_find_disclosure">签名，邮件结尾，AI 撰写，说明</string>
+    <string name="settings_find_clearing">缓存，费用，长对话，清理，节省 token</string>
+    <string name="settings_find_helper_reports">子智能体，后台，自动继续</string>
+    <string name="settings_find_helper_time">子智能体，超时，分钟，太久</string>
+    <string name="settings_find_task_steps">定时，例行任务，最多，自动化</string>
+    <string name="settings_find_reviewer">安全，第二意见，审查，自动批准</string>
+    <string name="settings_find_reviewer_outward">发送，发布，自动批准</string>
+    <string name="settings_find_tools">允许，询问，禁止，总是询问，不再询问，安全</string>
+    <string name="settings_find_remembered">始终允许，撤销，取消权限，批准</string>
+    <string name="settings_find_battery_optimisation">后台被杀，后台停止，不受限制，熄屏，省电</string>
+    <string name="settings_find_pause">发烫，过热，省电模式，暂停</string>
+    <string name="settings_find_ask_on_device">本地模型，发烫，热，提醒</string>
+    <string name="settings_find_tasks_battery">低电量，定时，计划</string>
+    <string name="settings_find_tasks_charging">充电器，插电，定时，夜间</string>
+    <string name="settings_find_tasks_wifi">移动数据，流量，wifi，WLAN，定时</string>
+    <string name="settings_find_downloads">移动数据，流量，wifi，WLAN，本地模型</string>
+    <string name="settings_find_speech_speed">朗读，更快，更慢，语速，TTS</string>
+    <string name="settings_find_speech_engine">TTS，语音引擎，下载语音，口音</string>
+    <string name="settings_find_own_voice">ElevenLabs，OpenAI 语音，克隆声音，自然语音</string>
+    <string name="settings_find_listen">免提，连续对话，麦克风</string>
+    <string name="settings_find_say_status">进度，播报，说出</string>
+    <string name="settings_find_interrupt">打断，停止说话，插话，麦克风</string>
+    <string name="settings_find_listen_language">语音识别，听写，口音，转写</string>
+    <string name="settings_find_when_to_send">停顿，沉默，打断我，思考时间</string>
+    <string name="settings_find_calendar">日程，活动，预约，会议，Google 日历</string>
+    <string name="settings_find_reminder_timing">闹钟，准时，延迟，提醒</string>
+    <string name="settings_find_notifications">通知，提示音，静音，提醒</string>
+    <string name="settings_find_text_selection">复制，选中，分享，其他应用，菜单</string>
+    <string name="settings_find_automation">Tasker，MacroDroid，intent，快捷方式</string>
+    <string name="settings_find_answered_apps">允许的应用，禁止的应用，Tasker，忘记</string>
+    <string name="settings_find_assistant">语音助手，Google 助理，Gemini，主屏幕按钮，长按</string>
+    <string name="settings_find_developers">intent，权限名，API，开发</string>
+    <string name="settings_find_integrations">API 密钥，服务，网页搜索，应用，连接</string>
+    <string name="settings_find_connectors">MCP，插件，扩展，服务器</string>
+    <string name="settings_find_home">Home Assistant，智能家居，NAS，灯</string>
+    <string name="settings_find_machines">电脑，服务器，VPS，笔记本，树莓派，终端</string>
+    <string name="settings_find_add_machine">连接电脑，服务器，VPS，私钥</string>
+    <string name="settings_find_connection_drops">断线，离线，编程智能体，继续工作，小时</string>
+    <string name="settings_find_add_login">密码，用户名，网站，两步验证，2FA，TOTP</string>
+    <string name="settings_find_back_up_now">导出，保存，新手机，换机，迁移</string>
+    <string name="settings_find_backup_workspace">文件，文件夹，项目，大小</string>
+    <string name="settings_find_backup_vault">API 密钥，密码，凭据，登录</string>
+    <string name="settings_find_auto_backup">每天，每周，定期，自动，导出</string>
+    <string name="settings_find_auto_backup_often">每天，每周，自动备份</string>
+    <string name="settings_find_auto_backup_folder">位置，云端硬盘，SD 卡，下载</string>
+    <string name="settings_find_auto_backup_keep">旧备份，删除，数量，空间</string>
+    <string name="settings_find_auto_backup_password">加密，忘记密码，自动备份</string>
+    <string name="settings_find_restore">导入，恢复，新手机，打开备份</string>
+    <string name="settings_find_import_chats">历史记录，迁移，导出，zip，旧对话</string>
+    <string name="settings_find_updates">新版本，升级，更新，最新</string>
+    <string name="settings_find_beta">测试版，预览版，抢先体验</string>
+    <string name="settings_find_privacy_map">隐私，发送什么，服务器，跟踪，数据</string>
+    <string name="settings_find_privacy_policy">法律，隐私条款，数据保护</string>
+    <string name="settings_find_lock">指纹，面容，PIN，生物识别，密码，隐藏对话，应用锁</string>
+    <string name="settings_find_lock_after">超时，分钟，立即，指纹</string>
+    <string name="settings_find_setup">欢迎页，引导，重新开始，Linux</string>
+    <string name="settings_find_version">版本号，哪个版本，应用信息</string>
+    <string name="settings_find_telegram_channel">社区，新闻，消息，公告，电报</string>
+    <string name="settings_find_wake_time">耗电，后台时间，电量使用</string>
+    <string name="settings_find_phone_memory">内存，RAM，应用关闭，崩溃</string>
+    <string name="settings_find_problems">错误，日志，崩溃，报告</string>
+    <string name="settings_find_storage">空间，已满，缓存，回收站，删除，清理，快照</string>
+    <string name="settings_find_check_providers">测试，密钥，连接，状态</string>
 
     <!-- Shared by Settings pages -->
     <string name="settings_summary_join">%1$s · %2$s</string>
@@ -249,13 +350,14 @@
     <string name="settings_privacy_backup_title">备份</string>
     <string name="settings_privacy_backup_body">Locus 已关闭 Android 云备份。备份只会写入你选择的文件。</string>
     <string name="settings_about_reliability_section">可靠性</string>
-    <string name="settings_about_diagnostics_title">诊断</string>
     <string name="settings_about_diagnostics_subtitle">自检、存储空间，以及近期的崩溃和退出</string>
     <string name="settings_about_setup_section">初始设置</string>
     <string name="settings_about_setup_title">重新运行初始设置</string>
     <string name="settings_about_setup_subtitle">重新走一遍首次使用的步骤</string>
     <string name="settings_about_section">关于</string>
     <string name="settings_about_app_subtitle">开源、本地优先的智能体</string>
+    <string name="settings_about_telegram_title">Telegram 频道</string>
+    <string name="settings_about_telegram_subtitle">新闻和新版本</string>
 
     <!-- Settings → Helper prompts -->
     <string name="settings_helper_prompt_explain_title">在对话的第一条回复之后发送给辅助模型。其回答的第一行会成为对话标题。</string>
@@ -384,7 +486,7 @@
     <string name="settings_phone_not_now">暂不</string>
     <string name="settings_phone_blocked_title">已在 Android 中关闭</string>
     <string name="settings_phone_blocked_open">打开应用信息</string>
-    <string name="settings_phone_title">手机</string>
+    <string name="settings_phone_title">手机与自动化</string>
     <string name="settings_phone_calendar_section">Locus 可修改的日历</string>
     <string name="settings_phone_checking">正在检查日历权限…</string>
     <string name="settings_phone_allow_title">允许访问日历</string>
@@ -483,9 +585,7 @@
     <string name="settings_diagnostics_share_title">分享诊断信息</string>
     <string name="settings_diagnostics_title">诊断</string>
     <string name="settings_diagnostics_tools_section">工具</string>
-    <string name="settings_diagnostics_self_test_title">自检</string>
     <string name="settings_diagnostics_self_test_subtitle">检查密钥、数据库、存储、通知和 Linux</string>
-    <string name="settings_diagnostics_storage_title">存储空间</string>
     <string name="settings_diagnostics_storage_subtitle">Locus 各部分的占用情况与清理</string>
     <string name="settings_diagnostics_battery_section">电池</string>
     <string name="settings_diagnostics_wake_title">息屏运行时间（过去 24 小时）</string>
@@ -526,7 +626,6 @@
     <string name="settings_selftest_providers_none">未设置任何云端提供商。</string>
     <string name="settings_selftest_providers_network">会使用网络。</string>
     <string name="settings_selftest_providers_note">默认关闭。开启后，下次运行时会用各云端提供商自己的密钥，向其自身地址请求模型列表，以确认它能响应并接受该密钥。不会发送其他任何内容，密钥也绝不会发往其他地方。其余检查都只在这部手机上进行，此处的任何内容都不会被保存或分享。</string>
-    <string name="settings_selftest_result">结果：%1$s</string>
     <string name="settings_selftest_checking">正在检查…</string>
     <string name="settings_selftest_all_good">所有已检查项均正常</string>
     <string name="settings_selftest_progress_description">自检，已完成 %1$s</string>
@@ -558,8 +657,7 @@
     </plurals>
 
     <!-- Settings → Integrations & connectors -->
-    <string name="settings_integrations_title">集成与连接器</string>
-    <string name="settings_integrations_section">集成</string>
+    <string name="settings_integrations_title">集成</string>
     <string name="settings_integrations_mcp_using">正在使用其 MCP 服务器</string>
     <string name="settings_integrations_mcp_available">有可用的 MCP 服务器</string>
     <string name="settings_integrations_connected">已连接</string>
@@ -967,7 +1065,7 @@
     </plurals>
 
     <!-- Settings → Models -->
-    <string name="settings_models_title">模型</string>
+    <string name="settings_models_title">模型与网络</string>
     <string name="settings_models_providers_section">提供商</string>
     <string name="settings_models_not_set">未设置模型</string>
     <string name="settings_models_pill_check_address">请核对地址</string>
@@ -1192,6 +1290,7 @@
 
     <!-- Settings → Models → On-device models → Search -->
     <string name="settings_ondevice_search_title">在 Hugging Face 搜索</string>
+    <string name="settings_ondevice_search_order">排序方式</string>
     <string name="settings_ondevice_search_placeholder">模型名称，例如 qwen 2b</string>
     <string name="settings_ondevice_search_note">只列出带有 Locus 可运行文件的模型。打开其中一个可选择大小。搜索时只会把你输入的词发送到 huggingface.co。</string>
     <string name="settings_ondevice_search_searching">正在搜索“%1$s”</string>
@@ -1347,7 +1446,7 @@
     <string name="settings_permissions_reviewer_hint_off">设为“询问”的操作总会询问你。</string>
     <string name="settings_permissions_reviewer_hint_asks">检查设为“询问”的操作：明显没问题的直接运行，明显有问题的予以阻止，其余的询问你。使用%1$s。</string>
     <string name="settings_permissions_reviewer_hint_all">还会检查已允许且会做出更改的操作；未通过的会交给你决定。使用%1$s。</string>
-    <string name="settings_permissions_reviewer_own_model">每个对话自己的模型（在“设置 → 辅助模型与附加功能”中设置辅助模型可更快）</string>
+    <string name="settings_permissions_reviewer_own_model">每个对话自己的模型（在“设置 → 模型与网络 → 辅助模型与附加功能”中设置辅助模型可更快）</string>
 
     <!-- Settings → Backup & restore: progress, outcomes and errors -->
     <string name="settings_backup_progress_backing_up">正在备份</string>
@@ -1459,7 +1558,7 @@
     <string name="settings_integrations_mcpfirst_body_not_ready">“%1$s”暂时无法使用。在它恢复之前，新对话使用内置的 %2$s 工具。</string>
 
     <!-- Settings: agent cost note, saved logins and self-test messages -->
-    <string name="settings_agent_cost_note">费用需要模型价格：请在“设置 → 模型”中开启模型详情（models.dev）。</string>
+    <string name="settings_agent_cost_note">费用需要模型价格：请在“设置 → 模型与网络”中开启模型详情（models.dev）。</string>
     <string name="settings_logins_problem">目前无法打开已保存的登录。%1$s</string>
     <string name="settings_logins_problem_locked">保管库已锁定。</string>
     <string name="settings_logins_save_failed">无法保存登录信息。</string>
@@ -1693,7 +1792,7 @@
     <string name="settings_engine_stop_crash">Locus %1$s关闭：设备端引擎崩溃了。</string>
     <string name="settings_engine_stop_unknown">Locus %1$s关闭，Android 没有记录原因。</string>
     <string name="settings_engine_stop_memory">Android %1$s关闭了 Locus 以释放内存。请关闭其他应用，或使用更小的模型。</string>
-    <string name="settings_engine_stop_gpu_off">为避免再次发生，%1$s 现在在这台手机的 CPU 上运行：更慢，但更稳定。你可以在 设置 → 模型 → 设备端模型 中再次尝试 GPU。</string>
+    <string name="settings_engine_stop_gpu_off">为避免再次发生，%1$s 现在在这台手机的 CPU 上运行：更慢，但更稳定。你可以在 设置 → 模型与网络 → 设备端模型 中再次尝试 GPU。</string>
     <string name="settings_engine_stop_again">如果再次发生，请重启手机或尝试更小的模型。</string>
     <string name="settings_ondevice_gpu_off_title">此模型已关闭 GPU</string>
     <string name="settings_ondevice_gpu_off_load">在 GPU 上加载此模型时 Locus 关闭了（%1$s）。它现在在 CPU 上运行：更慢，但更稳定。</string>
@@ -1761,11 +1860,9 @@
     </plurals>
 
     <!-- Settings → Appearance -->
-    <string name="settings_hub_appearance_title">外观</string>
-    <string name="settings_hub_appearance_summary">主题、颜色和对话文字大小</string>
-    <string name="settings_appearance_title">外观</string>
+    <string name="settings_appearance_title">外观与语言</string>
     <string name="settings_appearance_theme_section">主题</string>
-    <string name="settings_appearance_theme_system">跟随系统</string>
+    <string name="settings_appearance_theme_system">系统</string>
     <string name="settings_appearance_theme_system_subtitle">浅色或深色，与手机设置一致</string>
     <string name="settings_appearance_theme_light">浅色</string>
     <string name="settings_appearance_theme_dark">深色</string>

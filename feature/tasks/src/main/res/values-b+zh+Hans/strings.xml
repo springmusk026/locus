@@ -196,7 +196,7 @@
     <string name="tasks_reminders_cancelled">已取消提醒：%1$s</string>
     <string name="tasks_reminders_clear">清除提醒：%1$s</string>
     <string name="tasks_reminders_note">提醒是 Locus 发出的通知；提醒显示时不会运行任何内容。</string>
-    <string name="tasks_reminders_note_inexact">提醒是 Locus 发出的通知；提醒显示时不会运行任何内容。未开启精确定时（设置 → 手机）时，提醒最多可能延迟 10 分钟。</string>
+    <string name="tasks_reminders_note_inexact">提醒是 Locus 发出的通知；提醒显示时不会运行任何内容。未开启精确定时（设置 → 手机与自动化）时，提醒最多可能延迟 10 分钟。</string>
     <string name="tasks_reminders_shown">已于 %1$s 显示</string>
     <string name="tasks_reminders_today">今天 %1$s</string>
     <string name="tasks_reminders_tomorrow">明天 %1$s</string>

@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -19,26 +17,24 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import dev.locus.core.data.updates.StoreRestart
 import dev.locus.core.data.updates.StoreUpdateState
 import dev.locus.core.designsystem.Banner
-import dev.locus.core.designsystem.CardGroup
-import dev.locus.core.designsystem.GroupDivider
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.InlineSpinner
-import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.ListRow
-import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusIcons
-import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.Meter
 import dev.locus.core.designsystem.MeterSize
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
+import dev.locus.core.designsystem.StateHeader
+import dev.locus.core.designsystem.StateSurface
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
 
@@ -51,27 +47,30 @@ internal const val PLAY_LISTING = "https://play.google.com/store/apps/details?id
  * when the user says so, never in the middle of an agent task.
  */
 internal fun LazyListScope.storeUpdatesSection(ui: StoreUpdatesUi, actions: StoreUpdateActions) {
-    item { SectionLabel(stringResource(R.string.settings_updates_section), SectionPadding) }
+    item { SectionLabel(stringResource(R.string.settings_updates_section), Modifier.setting(Setting.Updates), large = true) }
     item {
-        CardGroup {
-            ListRow(
-                stringResource(R.string.settings_updates_by_store, STORE_NAME),
-                subtitle = stringResource(R.string.settings_updates_store_note),
-                titleMaxLines = 2,
-                subtitleMaxLines = Int.MAX_VALUE,
-                leading = { IconTile(LocusIcons.Info) },
-            )
-            GroupDivider(Insets.iconRow)
-            val checking = ui.state == StoreUpdateState.Checking
-            ListRow(
-                title = stringResource(R.string.settings_updates_store_check),
-                subtitle = storeStatusLine(LocalResources.current, ui),
-                subtitleMaxLines = 2,
-                onClick = actions.check,
-                enabled = !checking,
-                leading = { IconTile(LocusIcons.Regenerate) },
-                trailing = if (checking) ({ InlineSpinner(contentDescription = stringResource(R.string.settings_updates_checking_description)) }) else null,
-            )
+        JoinedList {
+            piece {
+                ListRow(
+                    stringResource(R.string.settings_updates_by_store, STORE_NAME),
+                    subtitle = stringResource(R.string.settings_updates_store_note),
+                    titleMaxLines = 2,
+                    subtitleMaxLines = Int.MAX_VALUE,
+                    leading = { IconTile(LocusIcons.Info) },
+                )
+            }
+            piece {
+                val checking = ui.state == StoreUpdateState.Checking
+                ListRow(
+                    title = stringResource(R.string.settings_updates_store_check),
+                    subtitle = storeStatusLine(LocalResources.current, ui),
+                    subtitleMaxLines = 2,
+                    onClick = actions.check,
+                    enabled = !checking,
+                    leading = { IconTile(LocusIcons.Regenerate) },
+                    trailing = if (checking) ({ InlineSpinner(contentDescription = stringResource(R.string.settings_updates_checking_description)) }) else null,
+                )
+            }
         }
     }
     when (val s = ui.state) {
@@ -98,9 +97,10 @@ internal fun LazyListScope.storeUpdatesSection(ui: StoreUpdatesUi, actions: Stor
 @Composable
 private fun StoreUpdateCard(ui: StoreUpdatesUi, actions: StoreUpdateActions) {
     val urgent = (ui.state as? StoreUpdateState.Available)?.urgent == true
-    LocusCard(Modifier.padding(top = Spacing.sm), glow = if (urgent) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) {
+    val tone = if (urgent) Tone.Critical else Tone.Brand
+    StateSurface(tone, Modifier.padding(top = Spacing.sm)) {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            Text(stringResource(cardTitle(ui.state)), Modifier.semantics { heading() }, style = LocusType.cardTitle)
+            StateHeader(stringResource(cardTitle(ui.state)), tone)
             when (val s = ui.state) {
                 is StoreUpdateState.Available -> AvailableControls(s, ui, actions)
                 StoreUpdateState.Pending -> Waiting(stringResource(R.string.settings_updates_store_pending))
@@ -128,17 +128,11 @@ private fun AvailableControls(s: StoreUpdateState.Available, ui: StoreUpdatesUi,
     val fullScreenOnly = !s.flexibleAllowed && s.immediateAllowed
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         when {
-            urgent -> Banner(text = stringResource(if (ui.busy) R.string.settings_updates_store_urgent_busy else R.string.settings_updates_store_urgent), tone = Tone.Critical)
+            urgent -> SupportingText(stringResource(if (ui.busy) R.string.settings_updates_store_urgent_busy else R.string.settings_updates_store_urgent))
             fullScreenOnly -> SupportingText(stringResource(if (ui.busy) R.string.settings_updates_store_immediate_busy else R.string.settings_updates_store_immediate_note))
             else -> SupportingText(stringResource(R.string.settings_updates_store_available_note))
         }
-        Button(
-            onClick = actions.update,
-            enabled = s.flexibleAllowed || (fullScreenOnly && !ui.busy),
-            modifier = Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget),
-        ) {
-            Text(stringResource(R.string.settings_updates_store_update))
-        }
+        MainButton(stringResource(R.string.settings_updates_store_update), actions.update, Modifier.fillMaxWidth().padding(top = Spacing.sm), enabled = s.flexibleAllowed || (fullScreenOnly && !ui.busy))
         TextButton(onClick = { uri.openUri(PLAY_LISTING) }, modifier = Modifier.heightIn(min = Sizes.touchTarget)) {
             Text(stringResource(R.string.settings_updates_store_whats_new))
         }
@@ -149,9 +143,7 @@ private fun AvailableControls(s: StoreUpdateState.Available, ui: StoreUpdatesUi,
 @Composable
 private fun StalledControls(ui: StoreUpdatesUi, actions: StoreUpdateActions) {
     SupportingText(stringResource(if (ui.busy) R.string.settings_updates_store_immediate_busy else R.string.settings_updates_store_stalled_note))
-    Button(onClick = actions.update, enabled = !ui.busy, modifier = Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget)) {
-        Text(stringResource(R.string.settings_updates_store_resume))
-    }
+    MainButton(stringResource(R.string.settings_updates_store_resume), actions.update, Modifier.fillMaxWidth().padding(top = Spacing.sm), enabled = !ui.busy)
 }
 
 private fun cardTitle(state: StoreUpdateState): Int = when (state) {
@@ -168,9 +160,7 @@ private fun RestartControls(ui: StoreUpdatesUi, actions: StoreUpdateActions) {
     when (ui.restart) {
         StoreRestart.None -> {
             SupportingText(stringResource(if (ui.busy) R.string.settings_updates_store_ready_busy else R.string.settings_updates_store_ready_note))
-            Button(onClick = actions.restart, modifier = Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget)) {
-                Text(stringResource(if (ui.busy) R.string.settings_updates_store_restart_after_task else R.string.settings_updates_store_restart))
-            }
+            MainButton(stringResource(if (ui.busy) R.string.settings_updates_store_restart_after_task else R.string.settings_updates_store_restart), actions.restart, Modifier.fillMaxWidth().padding(top = Spacing.sm))
         }
         StoreRestart.WaitingForTask, StoreRestart.Restarting -> {
             Waiting(stringResource(if (ui.restart == StoreRestart.Restarting) R.string.settings_updates_store_restarting else R.string.settings_updates_store_waiting_note))

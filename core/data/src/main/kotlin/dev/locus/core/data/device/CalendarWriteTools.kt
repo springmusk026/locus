@@ -145,7 +145,7 @@ internal class CalendarWriter(
         return when (phone.calendarWriteAccess()) {
             is UserPick.Picked -> null
             UserPick.Cancelled -> "The user didn't allow Locus to change the calendar. Don't ask again unless they bring it up; " +
-                "they can allow it in Settings → Phone."
+                "they can allow it in Settings → Phone and automation."
             UserPick.NotOnScreen -> NOT_ON_SCREEN_WRITE
         }
     }
@@ -160,7 +160,7 @@ internal class CalendarWriter(
         val picked = choice.current()
         picked.calendarId?.let { id ->
             val found = picked.pickedFrom(calendars) ?: throw ToolException(
-                "The calendar picked in Settings → Phone (“${picked.calendarName.ifBlank { "#$id" }}”) is gone, was renamed or can't be changed now. " +
+                "The calendar picked in Settings → Phone and automation (“${picked.calendarName.ifBlank { "#$id" }}”) is gone, was renamed or can't be changed now. " +
                     "Ask the user to pick one there again.",
             )
             if (found.id != id) choice.save(found)
@@ -177,7 +177,7 @@ internal class CalendarWriter(
         val event = data.event(id) ?: throw ToolException("There's no event with id $id. Use calendar_read to find its id.")
         if (event.calendarId != calendar.id) {
             throw ToolException(
-                "That event isn't in “${calendar.name}”, the only calendar Locus may change (Settings → Phone). " +
+                "That event isn't in “${calendar.name}”, the only calendar Locus may change (Settings → Phone and automation). " +
                     "Locus can't change it; the user can, in their calendar app.",
             )
         }
@@ -209,7 +209,7 @@ internal class CalendarCreate(private val w: CalendarWriter) : Tool {
 
     override val spec = ToolSpec(
         DeviceIntegrations.CALENDAR_CREATE,
-        "Add an event to the user's calendar on the phone (the calendar they picked for Locus in Settings → Phone; it syncs " +
+        "Add an event to the user's calendar on the phone (the calendar they picked for Locus in Settings → Phone and automation; it syncs " +
             "to that calendar's account). Times are in the phone's time zone as ISO local date-times (2026-11-10T15:30), or " +
             "with an offset (2026-11-10T15:30+01:00); an all-day event takes dates (2026-11-10). Adding guests makes the " +
             "calendar's server email them invitations, so only add guests the user asked for.",
@@ -281,7 +281,7 @@ internal class CalendarUpdate(private val w: CalendarWriter) : Tool {
 
     override val spec = ToolSpec(
         DeviceIntegrations.CALENDAR_UPDATE,
-        "Change an event in the calendar Locus may change (Settings → Phone). Find its id with calendar_read. Only the " +
+        "Change an event in the calendar Locus may change (Settings → Phone and automation). Find its id with calendar_read. Only the " +
             "fields given change. A repeating event can only be changed as a whole series (series: true); Locus doesn't " +
             "change single occurrences. New guests get invitations by email.",
         ObjectSchema()
@@ -376,7 +376,7 @@ internal class CalendarDelete(private val w: CalendarWriter) : Tool {
 
     override val spec = ToolSpec(
         DeviceIntegrations.CALENDAR_DELETE,
-        "Delete an event from the calendar Locus may change (Settings → Phone). Find its id with calendar_read. The user " +
+        "Delete an event from the calendar Locus may change (Settings → Phone and automation). Find its id with calendar_read. The user " +
             "always confirms. A repeating event can only be deleted as a whole series (series: true).",
         ObjectSchema()
             .integer("event_id", "The event's id from calendar_read.", required = true)

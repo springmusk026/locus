@@ -43,28 +43,28 @@ def page(tap, text, name, **more):
 
 
 SETTINGS = [
-    page("Models", "^Model details$", "Models", low=True, title="^Models$", inside=[
+    page("Models and network", "^Providers$", "Models", title="^Models and network$", inside=[
+        page("Helper model and extras", "^Chat extras$", "Extras"),
+        page("Network", "^Default proxy$", "Network"),
         Screen("^On-device models$", "^Discover$", "OnDeviceModelsRoute", low=True, title="^On-device models$", inside=[
             Screen("^Search Hugging Face$", "^Model name, e.g. qwen 2b$", "OnDeviceSearchRoute"),
         ]),
     ]),
-    page("Helper model & extras", "^Chat extras$", "Extras"),
-    page("Network", "^Default proxy$", "Network"),
     page("Agent", "^Custom instructions$", "Agent", title="^Agent$", inside=[
         Screen("^Agent identity$", "^How should it talk[?]$", "PersonaRoute", low=True),
     ]),
     page("Permissions", "^Safety reviewer$", "Permissions"),
-    page("Battery & heat", "^Right now$", "Battery"),
     page("Voice", "^Speaking$", "Voice"),
-    page("Automation", "^Let other apps start tasks$", "Automation"),
-    page("Phone", "^Calendar Locus may change$", "Phone"),
-    page("Integrations & connectors", "^Integrations$", "Integrations"),
+    page("Battery and heat", "^Right now$", "Battery"),
+    page("Phone and automation", "^Calendar Locus may change$", "Phone"),
+    page("Integrations", "^Connectors$", "Integrations", low=True),
     page("SSH machines", "^Machines$", "Ssh"),
     page("Saved logins", "^Add a login$", "Logins"),
-    page("Backup & restore", "^Back up now$", "Backup"),
-    page("Appearance", "^Pure black$", "Appearance"),
-    page("Language", "^Español$", "Language"),
-    page("About & privacy", "^What leaves this phone$", "About", title="^About & privacy$", inside=[
+    page("Appearance and language", "^Pure black$", "Appearance", title="^Appearance and language$", inside=[
+        page("Language", "^Español$", "Language"),
+    ]),
+    page("Backup and restore", "^Back up now$", "Backup"),
+    page("About and privacy", "^Where your data goes$", "About", title="^About and privacy$", inside=[
         page("Where your data goes", "^AI models$", "Privacy"),
         page("Diagnostics", "^Tools$", "Diagnostics", title="^Diagnostics$", inside=[
             page("Self-test", "^Checks$", "SelfTest"),
@@ -95,7 +95,7 @@ SCREENS = [
     Screen("^Projects$", "^Workspace folder$", "ProjectEditRoute"),
     Screen(TITLE, MESSAGE, "ChatRoute"),
     Screen("^All chats$", "^1 chat$", "ConversationsRoute"),
-    Screen("^Settings$", "^Helper model & extras$", "SettingsRoute", title="^Settings$", inside=SETTINGS),
+    Screen("^Settings$", "^Models and network$", "SettingsRoute", title="^Settings$", inside=SETTINGS),
 ]
 
 # Every other route and Settings page, and why it isn't opened here. The debug build's ScreensOpenTest opens them all.
@@ -109,7 +109,7 @@ NOT_OPENED = {
     "ProjectsRoute": "home links to it once there is a project",
     "ProjectRoute": "needs a project",
     "ProjectRulesRoute": "needs a project",
-    "Settings page ImportChats": "home and setup link to it; Backup & restore has the same import",
+    "Settings page ImportChats": "home and setup link to it; Backup and restore has the same import",
 }
 # Setup and home are on screen before SCREENS starts.
 ON_THE_WAY = {"OnboardingRoute", "ConversationsRoute"}

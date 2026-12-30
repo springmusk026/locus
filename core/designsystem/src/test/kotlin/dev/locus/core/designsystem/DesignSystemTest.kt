@@ -61,8 +61,8 @@ class DesignSystemTest {
 
     @Test
     fun `a settings link is written the way the hint text was`() {
-        assertEquals("Settings → Models", settingsPath(dev.locus.core.model.SettingsDestination.Models))
-        assertEquals("Settings → About & privacy → Diagnostics", settingsPath(dev.locus.core.model.SettingsDestination.Diagnostics))
+        assertEquals("Settings → Models and network", settingsPath(dev.locus.core.model.SettingsDestination.Models))
+        assertEquals("Settings → About and privacy → Diagnostics", settingsPath(dev.locus.core.model.SettingsDestination.Diagnostics))
         assertEquals("Settings, SSH machines", destinationSpeech(settingsPath(dev.locus.core.model.SettingsDestination.Ssh)))
         // A chat error that names a page gets a button; one that doesn't, doesn't.
         assertTrue(hasSettingsAction("OpenAI has no API key. Add it in Settings → Models."))
