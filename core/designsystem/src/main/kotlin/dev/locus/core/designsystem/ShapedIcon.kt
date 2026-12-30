@@ -13,6 +13,7 @@ import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
@@ -37,6 +38,12 @@ fun ShapedIcon(
         Tone.Brand -> colors.primaryContainer to colors.onPrimaryContainer
         else -> tone.color() to colors.background
     }
+    IconInShape(icon, fill, on, shape, size, modifier, contentDescription)
+}
+
+/** [icon] in [on] on a [shape] of [fill]: what [ShapedIcon], [IconTile] and a [StateHeader] draw. */
+@Composable
+internal fun IconInShape(icon: ImageVector, fill: Color, on: Color, shape: IconShape, size: Dp, modifier: Modifier = Modifier, contentDescription: String? = null) {
     Box(modifier.size(size).background(fill, shape.toShape()), contentAlignment = Alignment.Center) {
         Icon(icon, contentDescription = contentDescription, tint = on, modifier = Modifier.size(size * ICON_SHARE))
     }

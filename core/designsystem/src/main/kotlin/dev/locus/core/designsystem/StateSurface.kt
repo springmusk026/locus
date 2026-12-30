@@ -118,7 +118,15 @@ fun StateHeader(
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        if (icon != null && !isLargeFont()) ShapedIcon(icon, Modifier.padding(end = Spacing.lg), tone, shape, IconSize.hero)
+        if (icon != null && !isLargeFont()) {
+            val room = Modifier.padding(end = Spacing.lg)
+            // A Brand surface is the quiet container itself, so the shape on it is the accent.
+            if (tone == Tone.Brand) {
+                IconInShape(icon, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary, shape, IconSize.hero, room)
+            } else {
+                ShapedIcon(icon, room, tone, shape, IconSize.hero)
+            }
+        }
         Column(Modifier.weight(1f)) {
             if (label != null) Text(label, style = LocusType.label.directedBy(label), color = if (tone == Tone.Brand) MaterialTheme.colorScheme.onPrimaryContainer else tone.onContainer())
             Text(title, Modifier.semantics { heading() }, style = LocusType.screenTitle.directedBy(title))
