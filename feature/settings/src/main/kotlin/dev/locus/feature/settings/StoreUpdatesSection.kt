@@ -17,7 +17,6 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import dev.locus.core.data.updates.StoreRestart
@@ -28,13 +27,13 @@ import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.InlineSpinner
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusIcons
-import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.Meter
 import dev.locus.core.designsystem.MeterSize
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
+import dev.locus.core.designsystem.StateHeader
 import dev.locus.core.designsystem.StateSurface
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
@@ -98,9 +97,10 @@ internal fun LazyListScope.storeUpdatesSection(ui: StoreUpdatesUi, actions: Stor
 @Composable
 private fun StoreUpdateCard(ui: StoreUpdatesUi, actions: StoreUpdateActions) {
     val urgent = (ui.state as? StoreUpdateState.Available)?.urgent == true
-    StateSurface(if (urgent) Tone.Critical else Tone.Brand, Modifier.padding(top = Spacing.sm)) {
+    val tone = if (urgent) Tone.Critical else Tone.Brand
+    StateSurface(tone, Modifier.padding(top = Spacing.sm)) {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            Text(stringResource(cardTitle(ui.state)), Modifier.semantics { heading() }, style = LocusType.cardTitle)
+            StateHeader(stringResource(cardTitle(ui.state)), tone)
             when (val s = ui.state) {
                 is StoreUpdateState.Available -> AvailableControls(s, ui, actions)
                 StoreUpdateState.Pending -> Waiting(stringResource(R.string.settings_updates_store_pending))
