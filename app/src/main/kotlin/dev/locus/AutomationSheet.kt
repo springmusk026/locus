@@ -57,7 +57,7 @@ internal fun AutomationSheet(p: AutomationPrompt, answers: AutomationAnswers) {
     LocusSheet(title = stringResource(R.string.app_automation_request_title), onDismiss = answers.decline) {
         // Another app waits for an answer: amber, as every request in Locus.
         StateSurface(Tone.Caution) {
-            StateHeader(stringResource(R.string.app_automation_asked, who, p.request.summary), Tone.Caution, icon = LocusIcons.Plug)
+            RequestHeader(p)
             requestTexts(p.request).forEach { (name, text) -> RequestText(name, text) }
             JoinedButtons(
                 quiet = ButtonSpec(stringResource(R.string.app_automation_deny), answers.decline),
@@ -79,6 +79,20 @@ internal fun AutomationSheet(p: AutomationPrompt, answers: AutomationAnswers) {
     }
 }
 
+/** Who asked for what. The app's own name can be anything, so the package Android vouches for stands under it. */
+@Composable
+private fun RequestHeader(p: AutomationPrompt) {
+    val known = p.caller.packageName
+    val name = p.caller.label?.takeIf { it.isNotBlank() && known != null } ?: p.caller.shown
+    val asked = stringResource(R.string.app_automation_asked, name, p.request.summary)
+    StateHeader(
+        title = if (known == null) asked.replaceFirstChar(Char::titlecase) else asked,
+        tone = Tone.Caution,
+        below = known?.takeIf { it != name },
+        icon = LocusIcons.Plug,
+    )
+}
+
 /** The text the app sent, by its input's name (null: the request's only text). */
 internal fun requestTexts(request: AutomationRequest): List<Pair<String?, String>> = when (request) {
     is AutomationRequest.StartChat -> listOf(null to request.prompt)
@@ -92,8 +106,8 @@ internal fun requestTexts(request: AutomationRequest): List<Pair<String?, String
 private fun RequestText(name: String?, text: String) {
     var all by rememberSaveable(name) { mutableStateOf(text.length <= SHOWN_FIRST) }
     val shown = if (all) text else text.take(SHOWN_FIRST) + "…"
-    Column {
-        SupportingText(if (name == null) "“$shown”" else "$name: $shown")
+    Column(Modifier.padding(top = Spacing.md)) {
+        Text(if (name == null) "“$shown”" else "$name: $shown", style = LocusType.body)
         if (!all) TextButton(onClick = { all = true }) { Text(stringResource(R.string.app_automation_show_all, text.length)) }
     }
 }
