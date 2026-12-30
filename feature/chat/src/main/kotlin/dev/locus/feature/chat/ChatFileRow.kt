@@ -99,9 +99,10 @@ internal fun FileListRow(
     roomySubtitle: AnnotatedString = subtitle,
     /** At the row's end in place of the ⋮, whose menu then opens with a long press alone. */
     trailing: (@Composable () -> Unit)? = null,
+    /** Whether its menu is open: given by a list whose rows move, so it stays with its file. */
+    menu: RowMenu = remember { RowMenu() },
     leading: (@Composable () -> Unit)? = null,
 ) {
-    var menu by remember { mutableStateOf(false) }
     val lines = if (dev.locus.core.ui.largeFont()) 2 else 1
     val more = stringResource(R.string.chat_sentfile_more, name)
     Row(
@@ -110,8 +111,8 @@ internal fun FileListRow(
                 enabled = enabled,
                 onClickLabel = if (onClick != null) clickLabel else more,
                 onLongClickLabel = more,
-                onLongClick = { menu = true }.takeIf { items.isNotEmpty() },
-                onClick = { if (onClick != null) onClick() else if (items.isNotEmpty()) menu = true },
+                onLongClick = { menu.open = true }.takeIf { items.isNotEmpty() },
+                onClick = { if (onClick != null) onClick() else if (items.isNotEmpty()) menu.open = true },
             )
             // One stop for TalkBack: the row's label, the tap on a double tap, the menu's actions as custom actions.
             .clearAndSetSemantics {
@@ -130,9 +131,9 @@ internal fun FileListRow(
         Box {
             when {
                 trailing != null -> trailing()
-                items.isNotEmpty() -> MoreButton(more) { menu = true }
+                items.isNotEmpty() -> MoreButton(more) { menu.open = true }
             }
-            FileMenu(menu, items, onDismiss = { menu = false })
+            FileMenu(menu.open, items, onDismiss = { menu.open = false })
         }
     }
 }

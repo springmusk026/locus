@@ -19,12 +19,14 @@ import dev.locus.core.llm.ChatGptErrors
 import dev.locus.core.llm.LlmErrorText
 import dev.locus.core.model.BackupLimit
 import dev.locus.core.model.ChargedPart
+import dev.locus.core.model.CheckState
 import dev.locus.core.model.ModelNames
 import dev.locus.core.model.ReceiptCost
 import dev.locus.core.model.ReceiptModel
 import dev.locus.core.model.TaskOutcome
 import dev.locus.core.model.TaskReceipt
 import dev.locus.core.model.Verification
+import dev.locus.core.model.worstEnd
 import dev.locus.core.ondevice.OnDeviceFormat
 import dev.locus.core.ondevice.TurnSpeed
 import java.time.Instant
@@ -431,17 +433,8 @@ internal fun receiptCost(resources: Resources, r: TaskReceipt): String? {
 }
 
 /** "tests passed", "build failed" ([TaskReceipts.checksLabel]); null when nothing was checked. */
-internal fun receiptChecks(resources: Resources, r: TaskReceipt): String? {
-    if (r.checks.isEmpty()) return null
-    val state = when {
-        r.checks.any { it.passed == false } -> CheckState.FAILED
-        r.checks.any { it.passed == null } -> CheckState.TIMED_OUT
-        r.checks.any { it.uncertain } -> CheckState.UNCLEAR
-        r.checks.any { it.outdated } -> CheckState.OUTDATED
-        else -> CheckState.PASSED
-    }
-    return resources.getString(checkPhrase(r.checks.map { it.kind }.toSet().singleOrNull(), state))
-}
+internal fun receiptChecks(resources: Resources, r: TaskReceipt): String? =
+    worstEnd(r.checkEnds)?.let { (kind, state) -> resources.getString(checkPhrase(kind, state)) }
 
 /** "tests passed", "build failed"; "checks …" for lint and type checks, and for more than one [kind] together (null). */
 internal fun checkPhrase(kind: Verification.Kind?, state: CheckState): Int = when (kind) {
@@ -455,7 +448,7 @@ private fun testsPhrase(state: CheckState): Int = when (state) {
     CheckState.TIMED_OUT -> R.string.chat_receipt_tests_timed_out
     CheckState.UNCLEAR -> R.string.chat_receipt_tests_finished
     CheckState.OUTDATED -> R.string.chat_receipt_tests_outdated
-    CheckState.PASSED -> R.string.chat_receipt_tests_passed
+    CheckState.MAYBE_OUTDATED, CheckState.PASSED -> R.string.chat_receipt_tests_passed
 }
 
 private fun buildPhrase(state: CheckState): Int = when (state) {
@@ -463,7 +456,7 @@ private fun buildPhrase(state: CheckState): Int = when (state) {
     CheckState.TIMED_OUT -> R.string.chat_receipt_build_timed_out
     CheckState.UNCLEAR -> R.string.chat_receipt_build_finished
     CheckState.OUTDATED -> R.string.chat_receipt_build_outdated
-    CheckState.PASSED -> R.string.chat_receipt_build_passed
+    CheckState.MAYBE_OUTDATED, CheckState.PASSED -> R.string.chat_receipt_build_passed
 }
 
 private fun checksPhrase(state: CheckState): Int = when (state) {
@@ -471,7 +464,7 @@ private fun checksPhrase(state: CheckState): Int = when (state) {
     CheckState.TIMED_OUT -> R.string.chat_receipt_checks_timed_out
     CheckState.UNCLEAR -> R.string.chat_receipt_checks_finished
     CheckState.OUTDATED -> R.string.chat_receipt_checks_outdated
-    CheckState.PASSED -> R.string.chat_receipt_checks_passed
+    CheckState.MAYBE_OUTDATED, CheckState.PASSED -> R.string.chat_receipt_checks_passed
 }
 
 /** "2 passed · 1 failed" ([TaskReceipts.checksDetail]). */

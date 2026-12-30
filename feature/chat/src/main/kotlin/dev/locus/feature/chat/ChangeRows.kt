@@ -6,6 +6,7 @@ import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.padding
 import android.content.res.Resources
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -142,7 +143,7 @@ internal fun changeMenu(change: TrackedChange, onOpen: ((String) -> Unit)?, onUn
  * one, so the name keeps the width. A tap opens its diff and history; a long press holds [items], as the diff's ⋮ does.
  */
 @Composable
-internal fun ChangeFileRow(change: TrackedChange, items: List<FileMenuItem>, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ChangeFileRow(change: TrackedChange, items: List<FileMenuItem>, onClick: () -> Unit, modifier: Modifier = Modifier, menu: RowMenu = remember { RowMenu() }) {
     val resources = LocalResources.current
     val name = change.path.substringAfterLast('/')
     val time = change.updatedAt.takeIf { it > 0 }?.let { relativeTime(it) }
@@ -162,6 +163,7 @@ internal fun ChangeFileRow(change: TrackedChange, items: List<FileMenuItem>, onC
         // Undone reads from the strike-through and the "Undone" tag, not from faint text alone.
         nameStyle = if (change.undone) LocusType.rowTitleStrong.copy(textDecoration = TextDecoration.LineThrough) else LocusType.rowTitleStrong,
         trailing = { if (counts != null && !large) Text(counts, Modifier.padding(start = Spacing.md), style = LocusType.mono) },
+        menu = menu,
     )
 }
 

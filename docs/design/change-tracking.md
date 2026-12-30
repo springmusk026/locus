@@ -174,6 +174,8 @@ The coding harness tells the agent to verify its work with the project's tests o
 - **When no test names were found**, the card shows the first error lines instead: Gradle's "What went wrong", compiler `e:`/`error:` lines and `file:line:` errors, or else the last lines of output.
 - Colour codes are stripped. The card shows at most 8 names and says how many more there are.
 
+**Commands over SSH.** `ssh_exec` answers with the same status line, so a build or test there is a card too, with its machine.
+
 **When the exit status can't be trusted.** `run_command` doesn't set `pipefail`, so a pipeline exits with its last program's status: `npm test 2>&1 | tail -30` exits 0 when tests fail. `Verification.exitTrusted` reads the command: a check step piped into something (without `set -o pipefail`), a check followed by another step joined with `;` or a newline, and any `||` make the status untrustworthy; steps joined by `&&` keep it, and quoted text is ignored. Every recognised step counts, so `npm run build | tail; npm run lint` is untrustworthy even though lint ran last. `Outcome.verdict` is then:
 
 | Exit | Trusted, no failing tests listed | Untrusted, or failing tests listed |

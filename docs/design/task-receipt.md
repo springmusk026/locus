@@ -9,18 +9,27 @@ A task is one message from you and everything it sets off: the agent's steps, it
 | How it ended | Title | Line under it | Colour |
 |---|---|---|---|
 | Tests passed | 44 tests passed (or "Tests passed" when the runner gave no count) | Done in 5m 12s · 3 files changed | green |
-| A check failed, timed out, is unclear, or files changed after it | 2 tests failed · Tests timed out · Tests finished · Tests passed, then files changed | the same | amber, never green |
-| Changed code, nothing tested | 3 files changed | Done in 5m 12s · no tests run | green |
+| A check failed | 2 tests failed · Build failed | the same | red, as in the steps above it |
+| A check timed out, is unclear, or files changed after it | Tests timed out · Tests finished · Tests passed, then files changed | the same | amber |
+| Tests passed, but a later command may have changed files where Locus doesn't see it | 44 tests passed | the same; the details say why | none |
+| Changed code, nothing tested | 3 files changed | Done in 5m 12s · no tests run | none |
+| Something ran that may have tested it, and Locus can't tell how that went | 3 files changed | Done in 5m 12s | none |
+| Changed only notes or pictures | 3 files changed | Done in 5m 12s | green |
 | Only checks | Tests passed | Done in 5m 12s | as above, with no files under it |
 | Stopped, paused, interrupted | Stopped by you | 5m 12s · 3 files changed · tests passed | none |
-| Failed | Failed | 5m 12s · 3 files changed | red |
+| Failed | Failed | 5m 12s · 3 files changed | none, its icon red: the error itself is above the composer |
 | Undone, all or some | Undid the changes to 3 files · 1 of 3 files undone | Done in 5m 12s · tests passed before the undo | none |
 
-- **Each kind of check counts by its last run** (`checkEnds`): a failure fixed and run again is a pass, but only if the later run checks at least the same (`Verification.covers`); after a narrower one it is "finished", in amber. The worst kind is the title, the others are in the line. It says "passed", never "verified". The details, the export and notifications keep every run, as below.
+- **Colour is state, as in the whole app.** Red has failed, amber needs a look, green is done. Green only where all of it is true: `RunResultTableTest` holds every combination of files, tests, place and end.
+- **Each kind of check counts by its last run** (`checkEnds`, core/model): a failure fixed and run again is a pass, but only if the later run is in the same place (machine and folder) and checks at least the same (`Verification.covers`); after a narrower one it is "finished", in amber. The worst kind is the title, the others are in the line. It says "passed", never "verified". The result, the details' first line, Home, notifications and the export all read this one source; the details' Checks field also counts every run.
+- **Checks count wherever a command ran** (`TaskChecks`, core/agent): here, over SSH (`ssh_exec`), by a helper or a project rule (from Activity, which keeps the start of the output, so they have no number), and in a coding agent's steps (`agentChecks`: its exit code, a failed call, or the runner's own count).
+- **Locus says only what it knows.** "No tests run" needs every command to be one Locus knows: reads, git, installs, file work. A project's own script, a job started on a machine, a run that never answered or a connector that runs things leaves the claim out, and the colour (`TaskReceipt.checksUnknown`). A coding agent may do things it doesn't show, so without a test in its steps nothing is claimed there either.
+- **The number is the sum of the runner's tallies** (`TestTallies`): cargo's unit and doc tests, npm's workspaces. A failure in any of them counts. When they may count the same tests twice, or the output was cut, there's no number.
+- **A run's checks and files belong together, whatever parts it has.** A message sent while it runs splits the chat, not the run: the files under the first part and the tests in the second give one result, and undoing the files changes it.
 - **Colour is for now.** Only the chat's latest result is filled, and only while nothing runs, failed above the composer or asks for the user. An earlier one is a plain card with its icon in the state's colour.
-- **Nothing jumps when a run ends.** While it runs the same part stands there as "Changed 3 files" with their line counts; the end changes its words and its colour comes in.
+- **Nothing jumps when a run ends.** While it runs the same part stands there as "Changed 3 files" with their line counts; the end changes its words and its colour comes in. An open diff, "Show all" and a question about undoing stay as they are, and the buttons keep their height at every font size.
 - A run that paused and went on has a quiet line for each pause, above the result.
-- A tap opens the details. The reply's own fact (below) isn't said again. A coding agent doesn't say what it tested, so nothing is claimed about tests, and it has no details to open.
+- A tap opens the details. The reply's own fact (below) isn't said again. A coding agent's result has no details to open.
 
 A card after every message would be clutter, so any other run is quieter:
 
@@ -39,7 +48,7 @@ The details sheet:
 | Tokens in and out, and the share read from cache | `usage` on the same messages and events |
 | Estimated cost | models.dev prices, as the task budget uses them (#37). "Cost unknown" when no price is known; "≈$0.04+" when some requests went to a model without one |
 | Files changed, linking to the changes card | Tracked changes (#68) of the task's turns, undone ones left out |
-| Checks passed and failed, and passed then out of date (below), linking to the first card that isn't a clean pass | `run_command` calls recognised as builds and tests (#74), and tracked changes after them |
+| Checks passed and failed, and passed then out of date (below), linking to the first card that isn't a clean pass | Commands recognised as builds and tests (#74), here, over SSH, by helpers and project rules, and tracked changes after them |
 | Approvals: asked, you approved, you declined, blocked by a policy or the reviewer; each opens those Activity entries | The audit log of the chat and its helpers in the task's time. A budget pause's Continue isn't an approval |
 | Outside content read, when the run was tainted, and whether earlier messages had already tainted it | `Taint.sourcesIn` over the task's messages and the context it started with (#72) |
 | Helpers it started | Helper chats whose parent call is in the task |
@@ -80,12 +89,12 @@ Folder names are read inside the project's (or the run's) folder, so a project a
 
 **What it reads.** The tracked changes of the turns the task's messages belong to, up to the task's end (a task that goes on after a parked approval or Continue starts in the middle of a turn, so turns are read from the whole chat), one per edit in their history (`CodeChanges`, core/data), or the row itself (its last time, call and tool) after a restored backup, which keeps no history. A turn of the task with no tracked row at all (its rows were pruned with the chat's oldest turns) counts its successful file tool calls from the transcript instead (`TranscriptEdits`), so an old receipt doesn't turn back into "passed"; a path the turn first made (`copy_path`, or a `write_file` that didn't replace a file) and last deleted was made and removed within it and isn't a change. Calls are named by their reply and their id, since ids repeat in chats saved before they were unique; a tracked change knows only its call id, so when that id repeats it's ordered by time. A run's start comes from this chat's Activity entry within the task's time, else from the result that follows its reply. When a project chat's project can't be read, nothing is judged out of date rather than the whole workspace. Commands' changes are only there in projects with "Snapshot before shell commands" ([shell snapshots](shell-snapshots.md)) or a linked machine's sync ([remote execution](remote-execution.md)); `ssh_exec` and connectors' are never tracked.
 
-**What Locus can't see.** When a kind's last run passed and isn't known to be out of date, but a later `run_command`, `ssh_exec`, `ssh_job_start`, `linux_service_start` or `sftp_download` ran that does more than read, check or commit (`git add`, `commit`, `push`, `status` and reads are fine) and whose changes aren't tracked in this chat, the result stays "passed" and the details and export add one quiet line: "A later command may have changed files. Locus doesn't track that in this chat." In a project that tracks commands it's left out, unless that command's snapshot was skipped (its `ShellNote`). "Tracked" follows the project's setting as it is now, not as it was when the command ran.
+**What Locus can't see.** When a kind's last run passed and isn't known to be out of date, but a later `run_command`, `ssh_exec`, `ssh_job_start`, `linux_service_start` or `sftp_download` ran that does more than read, check or commit (`git add`, `commit`, `push`, `status` and reads are fine) and whose changes aren't tracked in this chat, the result stays "passed", without the green, and the details and export add one quiet line: "A later command may have changed files. Locus doesn't track that in this chat." In a project that tracks commands it's left out, unless that command's snapshot was skipped (its `ShellNote`). "Tracked" follows the project's setting as it is now, not as it was when the command ran.
 
 **What it says.** `ReceiptCheck.outdatedBy` holds the first five paths (as the chat names them) and `outdatedCount` all of them; such a run isn't `confirmed`.
 
-- The line: "tests passed, then files changed" (the build's and checks' alike). Failed wins over timed out, over unclear, over out of date, over passed.
-- The Checks field: "1 passed · 1 out of date", then "Changed after the tests: src/a.kt, src/b.kt, src/c.kt and 2 more", in caution, and it opens the first run that isn't a clean pass. The export and TalkBack read the same lines. A finished task with an out-of-date run gets the caution tone on its result, as for a failed check.
+- The line: "tests passed, then files changed" (the build's and checks' alike). How each kind ended (above), the worst first: failed, timed out, unclear, out of date, passed.
+- The Checks field: "1 passed · 1 out of date", then "Changed after the tests: src/a.kt, src/b.kt, src/c.kt and 2 more", in caution, and it opens the first run that isn't a clean pass. The export and TalkBack read the same lines. A finished task with an out-of-date run gets the caution tone on its result.
 - A workflow's `tests_pass` (and `build_pass`, `check_pass`) is "not checked": "The last test run passed, but files changed after it: src/a.kt". With only the quiet line it stays passed, and its note says the same. A drafted workflow doesn't take an out-of-date pass as a success criterion.
 - A scheduled run's notification line is the summary, so it says the same.
 - Not changed: the build and test row in the turn's work section (`CheckGroupRow`) still shows each run's own result. It gets the turn's steps only, not the task's tracked changes or whether the task has finished, so it can't apply the rule without new inputs.

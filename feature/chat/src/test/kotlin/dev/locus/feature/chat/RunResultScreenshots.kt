@@ -18,8 +18,8 @@ import org.robolectric.annotation.Config
 /** How a run went, in each of its states (docs/design/task-receipt.md, "What it shows"). */
 class RunResultScreenshots : ScreenshotTest() {
 
-    private fun check(kind: Verification.Kind, passed: Boolean?, outdated: List<String> = emptyList()) =
-        ReceiptCheck("a1", "c-${kind.name}", kind, passed, outdatedBy = outdated, outdatedCount = outdated.size)
+    private fun check(kind: Verification.Kind, passed: Boolean?, outdated: List<String> = emptyList(), tests: Int? = null) =
+        ReceiptCheck("a1", "c-${kind.name}", kind, passed, outdatedBy = outdated, outdatedCount = outdated.size, tests = tests)
 
     private fun receipt(outcome: TaskOutcome, vararg checks: ReceiptCheck, files: Int = 3, detail: String? = null) = TaskReceipt(
         taskId = "t", conversationId = "c", outcome = outcome, detail = detail, startedAt = Fx.T0, endedAt = Fx.T0 + 312_000, steps = 6,
@@ -29,7 +29,7 @@ class RunResultScreenshots : ScreenshotTest() {
 
     @Composable
     private fun Result(receipt: TaskReceipt, files: List<TrackedChange> = emptyList(), current: Boolean = true) {
-        val item = ChatItem.Receipt("receipt:${receipt.outcome}", receipt, current = current)
+        val item = ChatItem.Receipt("receipt:${receipt.outcome}", receipt, files = files, current = current)
         val changes = files.takeIf { it.isNotEmpty() }?.let { ChatItem.Changes("a1:changes", "a1", it, result = item) }
         RunResultItem(item, ReceiptActions(), settled = true, changes, ChangeActions())
     }
@@ -38,11 +38,12 @@ class RunResultScreenshots : ScreenshotTest() {
     private val some = Fx.changes.take(2)
 
     @Test
-    fun checked() = snap("result-checked", heightDp = 1200, variants = Variant.look) {
+    fun checked() = snap("result-checked", heightDp = 1500, variants = Variant.look) {
         OnScreen {
             Result(receipt(TaskOutcome.DONE, check(tests, true), check(Verification.Kind.BUILD, true)), some)
-            Result(receipt(TaskOutcome.DONE, check(tests, false)), some)
+            Result(receipt(TaskOutcome.DONE, check(tests, false, tests = 2)), some)
             Result(receipt(TaskOutcome.DONE, check(tests, true, outdated = listOf("src/a.kt"))), some)
+            Result(receipt(TaskOutcome.DONE, check(tests, null)), some)
             Result(receipt(TaskOutcome.DONE, check(tests, true), files = 0))
         }
     }
@@ -55,6 +56,14 @@ class RunResultScreenshots : ScreenshotTest() {
             Result(receipt(TaskOutcome.FAILED, detail = "Anthropic returned HTTP 529: Overloaded"), some)
             Result(receipt(TaskOutcome.DONE, check(tests, false), files = 0))
             Result(receipt(TaskOutcome.DONE, check(tests, true)), some, current = false)
+        }
+    }
+
+    @Test
+    fun largeFont() = snap("result-font200", heightDp = 1900, variants = listOf(Variant.Font200)) {
+        OnScreen {
+            RunResultItem(null, ReceiptActions(), settled = false, ChatItem.Changes("a1:changes", "a1", some), ChangeActions())
+            Result(receipt(TaskOutcome.DONE, check(tests, false, tests = 2)), some)
         }
     }
 
@@ -72,7 +81,7 @@ class RunResultScreenshots : ScreenshotTest() {
     fun arabic() = snap("result-ar", heightDp = 900, variants = Variant.look) {
         OnScreen {
             Result(receipt(TaskOutcome.DONE, check(tests, true)), Fx.changes)
-            Result(receipt(TaskOutcome.DONE, check(tests, false)), some)
+            Result(receipt(TaskOutcome.DONE, check(tests, false, tests = 2)), some)
         }
     }
 

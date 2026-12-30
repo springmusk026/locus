@@ -40,6 +40,8 @@ import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.color
 import dev.locus.core.model.ApprovalDecision
 import dev.locus.core.model.ChargedPart
+import dev.locus.core.model.CheckEnd
+import dev.locus.core.model.CheckState
 import dev.locus.core.model.ReceiptApprovals
 import dev.locus.core.model.TaskActivityFilter
 import dev.locus.core.model.TaskOutcome
@@ -74,13 +76,25 @@ internal fun receiptTone(outcome: TaskOutcome): Tone = when (outcome) {
 internal fun receiptTone(r: TaskReceipt): Tone = if (r.waiting) Tone.Caution else receiptTone(r.outcome)
 
 /**
- * A result's tone: its outcome's, except a task that finished while a kind of check ([checks]) ended in anything but a
- * pass (failed, timed out, unclear, or passed and then files changed), or a workflow's own check failed: that asks for a
- * look (caution) rather than reading as all well.
+ * A result's tone: its outcome's, except that a task which finished reads as its checks ended ([checksTone]): done with
+ * failed tests isn't done well. A workflow's own check that failed counts like a failed test. [untested]: code changed and
+ * nothing checked it.
  */
-internal fun receiptLineTone(r: TaskReceipt, checks: List<CheckEnd> = checkEnds(r)): Tone {
-    val wrong = checks.any { it.state != CheckState.PASSED } || r.workflow?.checks?.any { it.passed == false } == true
-    return if (r.outcome == TaskOutcome.DONE && wrong) Tone.Caution else receiptTone(r)
+internal fun receiptLineTone(r: TaskReceipt, untested: Boolean = false): Tone = when {
+    r.outcome != TaskOutcome.DONE -> receiptTone(r)
+    r.workflow?.checks?.any { it.passed == false } == true -> Tone.Critical
+    else -> checksTone(r.checkEnds, unsure = r.checksUnknown || untested)
+}
+
+/**
+ * The colour of a finished run by how its [checks] ended: red has failed, amber needs a look (timed out, unclear, files
+ * changed after), green is done. None while something isn't known: [unsure], or a pass that a later command may have undone.
+ */
+internal fun checksTone(checks: List<CheckEnd>, unsure: Boolean): Tone = when (checks.firstOrNull()?.state) {
+    CheckState.FAILED -> Tone.Critical
+    CheckState.TIMED_OUT, CheckState.UNCLEAR, CheckState.OUTDATED -> Tone.Caution
+    CheckState.MAYBE_OUTDATED -> Tone.Neutral
+    CheckState.PASSED, null -> if (unsure) Tone.Neutral else Tone.Live
 }
 
 /**
@@ -226,23 +240,28 @@ internal fun ReplyDetailsSheet(rows: List<Pair<String, String>>, onDismiss: () -
 }
 
 /**
- * A run's result in Locus's chat: over [files] when the turn changed some ([ChangesCard]), a surface of its own when it only
- * ran checks, and one quiet line for a run that made nothing and didn't simply finish with a reply (failed, stopped,
- * paused). A tap opens its receipt. See docs/design/task-receipt.md. [settled]: nothing in the chat runs or asks now.
+ * What a run made and how it went, in Locus's chat: [item]'s result over the turn's changed [files] ([ChangesCard]), a
+ * surface of its own when it only ran checks, and one quiet line for a run that made nothing and didn't simply finish with
+ * a reply (failed, stopped, paused). [item] is null while the run goes on: the files stand there alone, in this same part,
+ * so what's open stays open when it ends. A tap opens its receipt. [settled]: nothing in the chat runs or asks now.
  */
 @Composable
-internal fun RunResultItem(item: ChatItem.Receipt, actions: ReceiptActions, settled: Boolean, files: ChatItem.Changes? = null, changes: ChangeActions = ChangeActions()) {
-    var open by rememberSaveable(item.key) { mutableStateOf(false) }
+internal fun RunResultItem(item: ChatItem.Receipt?, actions: ReceiptActions, settled: Boolean, files: ChatItem.Changes? = null, changes: ChangeActions = ChangeActions()) {
+    var open by rememberSaveable(files?.key ?: item?.key) { mutableStateOf(false) }
+    val head = item?.let { resultHead(it, loud = files != null || it.asResult, settled) { open = true } }
+    if (files != null) ChangesCard(files, changes, head = head) else head?.let { ResultRow(it, loud = item.asResult) }
+    if (item != null) SheetWhen(open) { ReceiptSheet(item.receipt, actions, onDismiss = { open = false }) }
+}
+
+@Composable
+private fun resultHead(item: ChatItem.Receipt, loud: Boolean, settled: Boolean, onOpen: () -> Unit): ResultHead {
     val resources = LocalResources.current
-    val loud = files != null || item.asResult
-    val result = remember(item, files, loud, resources) {
-        val r = runResult(resources, item, files?.files.orEmpty())
+    val result = remember(item, loud, resources) {
+        val r = runResult(resources, item)
         // The quiet line says it all at once, its approvals too.
         if (loud) r else r.copy(title = receiptSummary(resources, item.receipt), detail = "")
     }
-    val head = ResultHead(result, stringResource(R.string.chat_receipt_task, result.line), filled = settled && item.current, onOpen = { open = true })
-    if (files != null) ChangesCard(files, changes, head = head) else ResultRow(head, loud)
-    SheetWhen(open) { ReceiptSheet(item.receipt, actions, onDismiss = { open = false }) }
+    return ResultHead(result, stringResource(R.string.chat_receipt_task, result.line), filled = fillsResult(item.receipt.outcome, item.current, settled), onOpen)
 }
 
 /**

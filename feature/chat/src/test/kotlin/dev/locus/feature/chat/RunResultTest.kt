@@ -40,21 +40,20 @@ class RunResultTest {
 
     private val files = (1..3).map { file(it) }
 
-    private fun ran(command: String, exit: Int, output: String, key: String = "c1"): ChatItem.Verification {
-        val content = "Exit code $exit (13.0 s)\n$output"
-        val outcome = Verification.ofRunCommand("""{"command":"$command"}""", content, isError = exit != 0)!!
-        val result = dev.locus.core.model.Part.ToolResult(key, "run_command", content, isError = exit != 0)
-        return ChatItem.Verification("m:$key", ChatItem.ToolCall("m:$key", "run_command", """{"command":"$command"}""", result), outcome)
+    /** A check as a receipt has it, from what its command printed. */
+    private fun ran(command: String, exit: Int, output: String, id: String = "c1"): ReceiptCheck {
+        val o = Verification.ofRunCommand("""{"command":"$command"}""", "Exit code $exit (13.0 s)\n$output", isError = exit != 0)!!
+        return ReceiptCheck("m", id, o.command.kind, o.passed, uncertain = o.verdict == Verification.Verdict.UNCERTAIN, tests = o.tests, scope = Verification.scope(command))
     }
 
-    private fun result(r: TaskReceipt, changed: List<TrackedChange> = files, runs: List<ChatItem.Verification> = emptyList(), resources: Resources = testResources) =
-        runResult(resources, ChatItem.Receipt("receipt:t", r, checks = checkEnds(r, runs.associateBy { it.key })), changed)
+    private fun result(r: TaskReceipt, changed: List<TrackedChange> = files, resources: Resources = testResources) =
+        runResult(resources, ChatItem.Receipt("receipt:t", r, files = changed))
 
     private fun assertReads(title: String, detail: String, tone: Tone, result: RunResult) = assertEquals(Triple(title, detail, tone), Triple(result.title, result.detail, result.tone))
 
     @Test
     fun `tests that passed are the title, with how many when the runner said`() {
-        assertReads("44 tests passed", "Done in 5m 12s · 3 files changed", Tone.Live, result(receipt, runs = listOf(ran("npm test", 0, "Tests:       44 passed, 44 total"))))
+        assertReads("44 tests passed", "Done in 5m 12s · 3 files changed", Tone.Live, result(receipt.copy(checks = listOf(ran("npm test", 0, "Tests:       44 passed, 44 total")))))
         assertReads("Tests passed", "Done in 5m 12s · 3 files changed", Tone.Live, result(receipt))
         assertReads("Tests passed", "Done in 5m 12s · 3 files changed · build passed", Tone.Live, result(receipt.copy(checks = listOf(build, test))))
         assertReads("Tests passed", "Done in 5m 12s", Tone.Live, result(receipt.copy(files = 0), changed = emptyList()))
@@ -63,31 +62,39 @@ class RunResultTest {
     @Test
     fun `a check that didn't end in a pass is never green, and the worst one is the title`() {
         val failed = receipt.copy(checks = listOf(build, test.copy(passed = false)))
-        assertReads("Tests failed", "Done in 5m 12s · 3 files changed · build passed", Tone.Caution, result(failed))
-        assertReads("2 tests failed", "Done in 5m 12s · 3 files changed", Tone.Caution, result(receipt.copy(checks = listOf(test.copy(passed = false))), runs = listOf(ran("npm test", 1, "Tests:       2 failed, 42 passed, 44 total"))))
+        assertReads("Tests failed", "Done in 5m 12s · 3 files changed · build passed", Tone.Critical, result(failed))
+        assertReads("2 tests failed", "Done in 5m 12s · 3 files changed", Tone.Critical, result(receipt.copy(checks = listOf(ran("npm test", 1, "Tests:       2 failed, 42 passed, 44 total")))))
         assertReads("Tests timed out", "Done in 5m 12s · 3 files changed", Tone.Caution, result(receipt.copy(checks = listOf(test.copy(passed = null)))))
         assertReads("Tests passed, then files changed", "Done in 5m 12s · 3 files changed", Tone.Caution, result(receipt.copy(checks = listOf(test.copy(outdatedBy = listOf("src/f1.ts"), outdatedCount = 1)))))
         assertReads("Tests finished", "Done in 5m 12s · 3 files changed", Tone.Caution, result(receipt.copy(checks = listOf(test.copy(uncertain = true)))))
+        // A later command may have changed files where Locus doesn't see it: the details say so, and it isn't green.
+        assertReads("Tests passed", "Done in 5m 12s · 3 files changed", Tone.Neutral, result(receipt.copy(checks = listOf(test.copy(mayBeOutdated = true)))))
     }
 
     @Test
     fun `a failure that was fixed and run again is a pass, but not one that only a narrower run follows`() {
-        val r = receipt.copy(checks = listOf(ReceiptCheck("m", "c0", Verification.Kind.TEST, false), test))
-        val before = ran("npm test", 1, "Tests:       3 failed, 41 passed, 44 total", key = "c0")
-        assertEquals("44 tests passed", result(r, runs = listOf(before, ran("npm test", 0, "Tests:       44 passed, 44 total"))).title)
-        val narrower = result(r, runs = listOf(before, ran("npm test -- src/f1.test.ts", 0, "Tests:       3 passed, 3 total")))
-        assertReads("Tests finished", "Done in 5m 12s · 3 files changed", Tone.Caution, narrower)
-        // Without the runs' cards nothing says what the second run covered.
-        assertEquals(Tone.Caution, result(r).tone)
+        val before = ran("npm test", 1, "Tests:       3 failed, 41 passed, 44 total", id = "c0")
+        fun after(later: ReceiptCheck) = receipt.copy(checks = listOf(before, later))
+        val fixed = after(ran("npm test", 0, "Tests:       44 passed, 44 total"))
+        assertReads("44 tests passed", "Done in 5m 12s · 3 files changed", Tone.Live, result(fixed))
+        // Its details, Home and the export read the same receipt.
+        assertTrue("tests passed" in receiptSummary(testResources, fixed) && "failed" !in receiptSummary(testResources, fixed))
+        assertNull(receiptChecksTone(fixed))
+        assertReads("Tests finished", "Done in 5m 12s · 3 files changed", Tone.Caution, result(after(ran("npm test -- src/f1.test.ts", 0, "Tests:       3 passed, 3 total"))))
+        // The same tests on another machine say nothing about these.
+        assertEquals(Tone.Caution, result(after(ran("npm test", 0, "Tests:       44 passed, 44 total").copy(place = "build-server:/workspace"))).tone)
+        // Without what the runs ran on, nothing says the second one covered the first.
+        assertEquals(Tone.Caution, result(after(test)).tone)
     }
 
     @Test
     fun `changed code that nothing tested says so, notes and a coding agent's turn don't`() {
         val untested = receipt.copy(checks = emptyList())
-        assertReads("3 files changed", "Done in 5m 12s · no tests run", Tone.Live, result(untested))
+        assertReads("3 files changed", "Done in 5m 12s · no tests run", Tone.Neutral, result(untested))
+        assertReads("3 files changed", "Done in 5m 12s", Tone.Neutral, result(untested.copy(checksUnknown = true)))
         assertReads("1 file changed", "Done in 5m 12s", Tone.Live, result(untested.copy(files = 1), changed = listOf(file(1, "notes.md"))))
         val turn = turnResult(testResources, TaskOutcome.DONE, "Done", 252_000, "$0.04", files)
-        assertReads("3 files changed", "Done in 4m 12s · $0.04", Tone.Live, turn)
+        assertReads("3 files changed", "Done in 4m 12s · $0.04", Tone.Neutral, turn)
     }
 
     @Test
@@ -96,6 +103,14 @@ class RunResultTest {
         assertReads("Failed", "5m 12s · 3 files changed · tests passed", Tone.Critical, result(receipt.copy(outcome = TaskOutcome.FAILED, detail = "HTTP 529")))
         val turn = turnResult(testResources, TaskOutcome.STOPPED, "Stopped by you", null, null, files)
         assertReads("Stopped by you", "3 files changed", Tone.Neutral, turn)
+    }
+
+    @Test
+    fun `the colour fills the latest result, but never that of a run an error ended`() {
+        assertTrue(fillsResult(TaskOutcome.DONE, current = true, settled = true))
+        assertFalse(fillsResult(TaskOutcome.DONE, current = false, settled = true))
+        assertFalse(fillsResult(TaskOutcome.DONE, current = true, settled = false))
+        assertFalse(fillsResult(TaskOutcome.FAILED, current = true, settled = true))
     }
 
     @Test
@@ -115,27 +130,19 @@ class RunResultTest {
     fun `it reads in the user's language`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val spanish = context.createConfigurationContext(Configuration(context.resources.configuration).apply { setLocale(Locale.forLanguageTag("es")) }).resources
-        assertEquals("44 pruebas superadas", result(receipt, runs = listOf(ran("npm test", 0, "Tests:       44 passed, 44 total")), resources = spanish).title)
-    }
-
-    @Test
-    fun `counts come from the runner's own tally`() {
-        fun count(command: String, output: String) = testCount(ran(command, 0, output).outcome, CheckState.PASSED)
-        assertEquals(12, count("pytest", "===== 12 passed in 0.52s ====="))
-        assertEquals(44, count("npx vitest run", " Tests  44 passed (44)"))
-        assertNull(count("npm test", "ok"))
+        assertEquals("44 pruebas superadas", result(receipt.copy(checks = listOf(ran("npm test", 0, "Tests:       44 passed, 44 total"))), resources = spanish).title)
     }
 
     @Test
     fun `only the last run of a turn is its result, and only the chat's latest may take a colour`() {
         val parked = receipt.copy(taskId = "p", outcome = TaskOutcome.PARKED)
-        val shown = turnReceipts(listOf(parked, receipt), hasReply = true, hasFiles = true, emptyMap())
+        val shown = turnReceipts(listOf(parked, receipt), hasReply = true, hasFiles = true) { files }
         assertEquals("receipt:t", shown.onCard?.key)
         assertEquals(listOf(false), shown.earlier.map { it.asResult || it.attached })
         assertTrue(shown.resultBelow)
         assertTrue(shown.last.single().attached)
         // A plain answer: no result, one quiet fact beside the reply.
-        val answer = turnReceipts(listOf(receipt.copy(files = 0, checks = emptyList())), hasReply = true, hasFiles = false, emptyMap())
+        val answer = turnReceipts(listOf(receipt.copy(files = 0, checks = emptyList())), hasReply = true, hasFiles = false) { emptyList() }
         assertFalse(answer.resultBelow || answer.last.single().asResult)
         assertTrue(answer.last.single().attached)
 

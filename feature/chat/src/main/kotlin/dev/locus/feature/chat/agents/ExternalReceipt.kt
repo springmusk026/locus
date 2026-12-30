@@ -6,6 +6,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.data.acp.AgentTurnRecord
 import dev.locus.core.data.repository.TrackedChange
+import dev.locus.core.model.CheckEnd
 import dev.locus.core.model.TaskOutcome
 import dev.locus.feature.chat.ChangeActions
 import dev.locus.feature.chat.ChangesCard
@@ -14,6 +15,7 @@ import dev.locus.feature.chat.R
 import dev.locus.feature.chat.ResultHead
 import dev.locus.feature.chat.ResultRow
 import dev.locus.feature.chat.RunResult
+import dev.locus.feature.chat.fillsResult
 import dev.locus.feature.chat.turnResult
 
 /**
@@ -32,13 +34,13 @@ internal fun TurnLine(row: ExternalRow.Receipt) {
 
 @Composable
 private fun turnHead(row: ExternalRow.Receipt, files: List<TrackedChange>, settled: Boolean): ResultHead? {
-    val result = turnResult(LocalResources.current, row.record, files) ?: return null
-    return ResultHead(result, stringResource(R.string.external_receipt_turn, result.line), filled = settled && row.current, onOpen = null)
+    val result = turnResult(LocalResources.current, row.record, files, row.checks) ?: return null
+    return ResultHead(result, stringResource(R.string.external_receipt_turn, result.line), filled = fillsResult(row.record.outcome, row.current, settled), onOpen = null)
 }
 
 /** "3 files changed", "Done in 4m 12s · $0.04"; null while the turn hasn't ended. */
-internal fun turnResult(resources: Resources, record: AgentTurnRecord, files: List<TrackedChange>): RunResult? = record.outcome?.let { outcome ->
-    turnResult(resources, outcome, turnOutcomeLabel(resources, outcome), record.durationMs, record.cost?.let { formatCost(it, record.currency) }, files)
+internal fun turnResult(resources: Resources, record: AgentTurnRecord, files: List<TrackedChange>, checks: List<CheckEnd> = emptyList()): RunResult? = record.outcome?.let { outcome ->
+    turnResult(resources, outcome, turnOutcomeLabel(resources, outcome), record.durationMs, record.cost?.let { formatCost(it, record.currency) }, files, checks)
 }
 
 /** How a turn ended, in the words Locus's own receipts use; a refusal is the agent's. */

@@ -81,7 +81,7 @@ class ReceiptItemsTest {
     fun `the run's result heads its changed files, and the next message makes it history`() {
         val changes = items.filterIsInstance<ChatItem.Changes>().single()
         assertEquals("t1", changes.result?.receipt?.taskId)
-        assertEquals(listOf(CheckEnd(dev.locus.core.model.Verification.Kind.TEST, CheckState.PASSED)), changes.result?.checks)
+        assertEquals(listOf(dev.locus.core.model.CheckEnd(dev.locus.core.model.Verification.Kind.TEST, dev.locus.core.model.CheckState.PASSED)), changes.result?.receipt?.checkEnds)
         assertFalse(changes.result!!.current)
         // The reply over it doesn't say the run's time again.
         assertTrue(items.filterIsInstance<ChatItem.Assistant>().single().resultBelow)

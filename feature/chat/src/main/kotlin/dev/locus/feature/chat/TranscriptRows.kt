@@ -99,13 +99,9 @@ internal data class CheckGroup(val kind: dev.locus.core.model.Verification.Kind,
     val latest: CheckRun get() = runs.last()
 }
 
-/** The command a run_command call runs, from its arguments; null for anything else. */
+/** The command a call runs, here or over SSH, from its arguments; null for anything else. */
 internal fun commandOf(call: ChatItem.ToolCall): String? =
-    if (call.name != "run_command") null
-    else runCatching {
-        (kotlinx.serialization.json.Json.parseToJsonElement(call.argumentsJson) as kotlinx.serialization.json.JsonObject)["command"]
-            ?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
-    }.getOrNull()
+    if (call.name in dev.locus.core.model.CommandCalls.TOOLS) dev.locus.core.model.CommandCalls.command(call.argumentsJson) else null
 
 /**
  * A step that belongs to a [CheckGroup]: a finished verification, or a build or test run_command

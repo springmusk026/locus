@@ -1853,7 +1853,7 @@ private fun TranscriptCard(item: ChatItem, activeTool: String?, settled: Boolean
         is ChatItem.ProviderDraft -> ProviderDraftCard(item)
         is ChatItem.TaskDraft -> TaskDraftCard(item)
         is ChatItem.Noted -> NotedRows(item, actions.noted)
-        is ChatItem.Changes -> item.result?.let { RunResultItem(it, actions.receipts, settled, item, actions.changes) } ?: ChangesCard(item, actions.changes)
+        is ChatItem.Changes -> RunResultItem(item.result, actions.receipts, settled, item, actions.changes)
         is ChatItem.Receipt -> if (!item.attached) RunResultItem(item, actions.receipts, settled)
         else -> Unit
     }

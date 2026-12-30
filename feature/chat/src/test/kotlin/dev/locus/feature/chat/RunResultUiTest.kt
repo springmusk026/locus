@@ -10,6 +10,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import dev.locus.core.designsystem.ButtonSpec
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -142,6 +150,71 @@ class RunResultUiTest {
         compose.waitForIdle()
         compose.onNodeWithText("File 2 of 3").assertExists()
         compose.onNode(hasText("edit of 2", substring = true)).assertDoesNotExist()
+    }
+
+    /** The run's part of the chat, before and after it ends. */
+    @Composable
+    private fun Run(ended: Boolean, changed: List<TrackedChange> = files, actions: ChangeActions = ChangeActions()) {
+        val item = ChatItem.Receipt("receipt:t", receipt, files = changed)
+        RunResultItem(item.takeIf { ended }, ReceiptActions(), settled = true, ChatItem.Changes("m:changes", "m", changed, result = item.takeIf { ended }), actions)
+    }
+
+    @Test
+    fun `what is open stays open when the run ends`() {
+        var ended by mutableStateOf(false)
+        val many = files + (4..6).map { files[0].copy(id = it.toLong(), path = "src/f$it.ts") }
+        show { Run(ended, many) }
+        compose.onNode(hasText("Show all", substring = true) and hasClickAction()).performScrollTo().performClick()
+        compose.onNodeWithText("f6.ts", useUnmergedTree = true).assertExists()
+        compose.onNode(hasText("Undo all") and hasClickAction()).performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Undo the changes to 6 files?").assertExists()
+        ended = true
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Task: Tests passed", substring = true).assertExists()
+        compose.onNodeWithText("f6.ts", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Undo the changes to 6 files?").assertExists()
+    }
+
+    @Test
+    fun `an open diff stays open when the run ends`() {
+        var ended by mutableStateOf(false)
+        show { Run(ended) }
+        compose.onNode(hasText("Review changes") and hasClickAction()).performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Next file").performClick()
+        ended = true
+        compose.waitForIdle()
+        compose.onNodeWithText("File 2 of 3").assertExists()
+    }
+
+    @Test
+    fun `a file's open menu stays with it when a file comes in above`() {
+        var changed by mutableStateOf(files.takeLast(2))
+        show { Run(ended = false, changed, ChangeActions()) }
+        compose.onNodeWithContentDescription("f3.ts", substring = true).performScrollTo().performTouchInput { longClick() }
+        compose.waitForIdle()
+        compose.onNodeWithText("Copy path").assertExists()
+        changed = files
+        compose.waitForIdle()
+        compose.onNodeWithText("Copy path").assertExists()
+    }
+
+    @Test
+    fun `at a large font the buttons are as tall when the run ends as while it went on`() {
+        val height = { filled: Boolean, tag: String ->
+            @Composable {
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f)) {
+                    ResultButtons(filled, ButtonSpec("Undo all", {}), ButtonSpec("Review changes", {}), Modifier.testTag(tag))
+                }
+            }
+        }
+        show {
+            height(false, "quiet")()
+            height(true, "main")()
+        }
+        val (quiet, main) = listOf("quiet", "main").map { compose.onNodeWithTag(it).fetchSemanticsNode().size.height }
+        assertEquals(main, quiet)
     }
 
     @Test

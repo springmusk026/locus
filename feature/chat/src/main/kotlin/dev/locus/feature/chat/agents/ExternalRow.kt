@@ -1,5 +1,6 @@
 package dev.locus.feature.chat.agents
 
+import dev.locus.core.data.acp.AcpToolCall
 import dev.locus.core.data.acp.AcpToolKind
 import dev.locus.core.data.acp.AgentTurnRecord
 import dev.locus.core.data.acp.AcpToolStatus
@@ -10,6 +11,8 @@ import dev.locus.core.data.acp.ExternalPhase
 import dev.locus.core.data.acp.ExternalQueued
 import dev.locus.core.data.acp.LocalFileRefs
 import dev.locus.core.data.repository.TrackedChange
+import dev.locus.core.model.CheckEnd
+import dev.locus.core.model.checkEnds
 
 /**
  * One row of an external-agent chat, in the normal chat's shapes (docs/design/external-agents.md, "The
@@ -71,9 +74,10 @@ internal sealed interface ExternalRow {
 
     /**
      * How a turn that changed no files went, once it ended (docs/design/external-agents.md, "After a turn"): its
-     * [record] has the outcome, the time and the cost the agent reported. [current]: the chat's latest turn.
+     * [record] has the outcome, the time and the cost the agent reported. [current]: the chat's latest turn. [checks]: the
+     * tests, builds and checks its steps show ([agentChecks]).
      */
-    data class Receipt(val turn: String, val record: AgentTurnRecord, val current: Boolean = true) : ExternalRow {
+    data class Receipt(val turn: String, val record: AgentTurnRecord, val current: Boolean = true, val checks: List<CheckEnd> = emptyList()) : ExternalRow {
         override val key: String get() = "$turn:receipt"
     }
 
@@ -231,6 +235,9 @@ private class RowBuilder(
     private val run = mutableListOf<ExternalItem>()
     private var turn: String? = null
 
+    /** Every tool call of the turn, for what it tested. */
+    private val calls = mutableListOf<AcpToolCall>()
+
     /** The agent has read outside content by this point in the chat. */
     private var outside = false
 
@@ -243,6 +250,7 @@ private class RowBuilder(
             }
             is ExternalItem.Tool -> {
                 run += item
+                calls += item.call
                 if (item.call.kind.readsOutside) outside = true
             }
             is ExternalItem.Thought -> if (inWork) run += item else row(ExternalRow.Thought(item))
@@ -282,10 +290,12 @@ private class RowBuilder(
 
     fun closeTurn() {
         flush()
+        val checks = checkEnds(agentChecks(calls))
+        calls.clear()
         val t = turn ?: return
         val files = changed[t].orEmpty()
         // A turn's receipt once it ended; a turn still running (or sent again, running anew) has none yet.
-        val receipt = receipts[t]?.takeIf { it.endedAt != null && it.outcome != null }?.let { ExternalRow.Receipt(t, it, current = t == lastTurn) }
+        val receipt = receipts[t]?.takeIf { it.endedAt != null && it.outcome != null }?.let { ExternalRow.Receipt(t, it, current = t == lastTurn, checks) }
         if (files.isNotEmpty()) rows += ExternalRow.Changes(t, files, receipt) else if (receipt != null) rows += receipt
     }
 }

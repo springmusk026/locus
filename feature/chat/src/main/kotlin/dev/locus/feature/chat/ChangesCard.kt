@@ -195,6 +195,7 @@ internal fun ChangesCard(item: ChatItem.Changes, actions: ChangeActions, modifie
     // Remembered per card, scrolled away and back and rotated included.
     var all by rememberSaveable(item.key + ":all") { mutableStateOf(false) }
     var confirm by remember(item.key) { mutableStateOf<Confirm?>(null) }
+    val menus = remember(item.key) { HashMap<Long, RowMenu>() }
     val scope = rememberCoroutineScope()
     val undoable = item.files.filter { !it.undone && it.canUndo }
     val openFile = LocalOpenWorkspaceFile.current
@@ -209,8 +210,8 @@ internal fun ChangesCard(item: ChatItem.Changes, actions: ChangeActions, modifie
         JoinedList {
             result(shownHead)
             shownFiles(item.files, all).forEach { change ->
-                // Keyed by the change: a row's menu stays with it when rows above it come or go.
-                piece { key(change.id) { ChangeFileRow(change, menu(change), onClick = { open = change.id }) } }
+                // A list's pieces go by their place, so a row's open menu is kept by its change: it stays when rows above come or go.
+                piece { key(change.id) { ChangeFileRow(change, menu(change), onClick = { open = change.id }, menu = menus.getOrPut(change.id) { RowMenu() }) } }
             }
             if (collapsible(item.files.size)) piece { ShowAllRow(all, item.files.size, inset = Spacing.lg, onToggle = { all = !all }) }
             // Commands of this turn whose changes weren't tracked: so the card never reads as complete when it isn't.

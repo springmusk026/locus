@@ -35,12 +35,6 @@ internal fun receiptCheckLines(resources: Resources, r: TaskReceipt): List<Strin
 internal fun receiptChecksText(resources: Resources, r: TaskReceipt): String =
     (listOf(receiptChecksDetail(resources, r)) + receiptCheckLines(resources, r)).joinToString("\n")
 
-/**
- * The Checks field's tone: all failed is critical; some failed, or a pass that files changed after, asks for a look
- * (caution, so the passed count doesn't read as failed); otherwise none.
- */
-internal fun receiptChecksTone(r: TaskReceipt): Tone? = when {
-    r.checks.isNotEmpty() && r.checks.all { it.passed == false } -> Tone.Critical
-    r.checks.any { it.passed == false || it.outdated } -> Tone.Caution
-    else -> null
-}
+/** The Checks field's tone, as the run's result has it: null where all is well, or can't be said. */
+internal fun receiptChecksTone(r: TaskReceipt): Tone? =
+    r.checkEnds.takeIf { it.isNotEmpty() }?.let { checksTone(it, unsure = false) }?.takeIf { it == Tone.Critical || it == Tone.Caution }
