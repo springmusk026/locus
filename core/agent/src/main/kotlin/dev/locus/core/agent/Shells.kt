@@ -28,6 +28,9 @@ internal object Shells {
         }
     }
 
+    /** The command string in a shell's [args] (`-c x`, `-lc x`, `--command=x`), or null when there is none. */
+    fun command(args: List<String>): String? = args.indexOfFirst(::commandFlag).takeIf { it >= 0 }?.let { commandString(args, it) }
+
     private fun commandFlag(a: String) = SHELL_C.matches(a) || a == "--command" || a.startsWith("--command=")
 
     /** `-s`, alone or in a bundle: the shell reads its script from its input. */

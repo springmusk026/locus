@@ -70,6 +70,9 @@ class KeepsFilesTest {
         /** Whether this tree and another may be one inside the other. */
         var overlaps = false
 
+        /** What asking that does. */
+        var onAsk: (() -> Unit)? = null
+
         /** Whether the last write was given as a stream from a file, not as bytes held in memory. */
         var streamed = false
 
@@ -80,7 +83,10 @@ class KeepsFilesTest {
         override fun root() = entry(vaultDir)
         override fun list(path: List<String>) = at(path).let { d -> d.listFiles().orEmpty().map(::entry).let { onList?.invoke(d, it) ?: it } }
         override fun listAll(path: List<String>) = incomplete?.let { throw DocTreeException(Problem.FAILED, it) } ?: list(path)
-        override fun mayHold(other: DocTree) = overlaps
+        override fun mayHold(other: DocTree): Boolean {
+            onAsk?.invoke()
+            return overlaps
+        }
         override fun open(path: List<String>): InputStream = at(path).let { f -> onOpen?.invoke(f) ?: f.inputStream() }
         override fun write(path: List<String>, content: InputStream) {
             streamed = (content as OwnWrites.Hashed).source !is java.io.ByteArrayInputStream
@@ -251,6 +257,7 @@ class KeepsFilesTest {
 
     /** Writes half of what it's given, [times] times, then as usual: a disk that is full for a while. */
     private fun fullDisk(times: Int) {
+        ws.origins.of("") // Its record of files from outside is made on first use, apart from the write that fails.
         var left = times
         NoFollowFiles.opener = object : NoFollowOpener by JvmNoFollowOpener {
             override fun open(path: Path, create: Boolean): NoFollowOpener.Opened {
@@ -516,6 +523,85 @@ class KeepsFilesTest {
     }
 
     @Test
+    fun `a rename the storage app reports as failed after making it takes the mark along`() = runTest {
+        fun mark(path: String) = ws.origins.of(ws.connected!!.target(path)!!.originKey)
+        val docs = FileOrigin.of(FileOrigin.Kind.CONNECTOR, "docs")
+        vault("in").mkdirs()
+        vault("in/a.md").writeText("theirs")
+        ws.origins.mark(ws.connected!!.target("folders/vault/in/a.md")!!.originKey, docs)
+        val works: (File, String) -> String = { f, name -> f.renameTo(File(f.parentFile, name)); throw DocTreeException(Problem.FAILED, "it stopped") }
+        storage.onRename = works
+        assertFalse(run("move_path", "from" to "folders/vault/in/a.md", "to" to "folders/vault/in/b.md").isError)
+        assertFalse(run("move_path", "from" to "folders/vault/in", "to" to "folders/vault/out").isError)
+        assertEquals(listOf(null, null, docs), listOf("folders/vault/in/a.md", "folders/vault/in/b.md", "folders/vault/out/b.md").map(::mark))
+        // One that didn't happen leaves the mark where it was.
+        storage.onRename = { _, _ -> throw DocTreeException(Problem.FAILED, "it stopped") }
+        assertTrue(run("move_path", "from" to "folders/vault/out/b.md", "to" to "folders/vault/out/c.md").isError)
+        assertEquals(listOf(docs, null), listOf("folders/vault/out/b.md", "folders/vault/out/c.md").map(::mark))
+        // A storage app that picks another name: the mark is there, not at the name asked for.
+        storage.onRename = { f, _ -> "c (1).md".also { f.renameTo(File(f.parentFile, it)) } }
+        run("move_path", "from" to "folders/vault/out/b.md", "to" to "folders/vault/out/c.md")
+        assertEquals(listOf(null, docs), listOf("folders/vault/out/c.md", "folders/vault/out/c (1).md").map(::mark))
+    }
+
+    @Test
+    fun `a file is known by its mark through another connection that holds it`() = runTest {
+        fun key(path: String) = ws.connected!!.target(path)!!.originKey
+        val docs = FileOrigin.of(FileOrigin.Kind.CONNECTOR, "docs")
+        // As if "docs" were the folder Vault/notes, or one around it.
+        ws.origins.mark(key("folders/vault/notes/in/a.md"), docs)
+        assertEquals(null, ws.origins.of(key("folders/docs/in/a.md")))
+        storage.overlaps = true
+        val seen = Workspace(File(tmp, "files/workspace"), File(tmp, "other"), connectedFolders = source).also { it.origins.mark(key("folders/vault/notes/in/a.md"), docs) }.origins
+        assertEquals(docs, seen.of(key("folders/docs/in/a.md")))
+        assertEquals(docs, seen.of(key("folders/docs/a.md")))
+        listOf("folders/docs/in/b.md", "folders/docs/b/a.md", "folders/docs/in").forEach { assertEquals(null, seen.of(key(it)), it) }
+        assertEquals(null, seen.of("in/a.md"))
+        // Going the other way, and a folder's record.
+        seen.mark(key("folders/docs/sub") + "/", docs)
+        assertEquals(docs, seen.of(key("folders/vault/notes/sub/c.md")))
+    }
+
+    @Test
+    fun `a mark known through another connection goes along with a move`() = runTest {
+        fun key(path: String) = ws.connected!!.target(path)!!.originKey
+        val docs = FileOrigin.of(FileOrigin.Kind.CONNECTOR, "docs")
+        vault("in").mkdirs()
+        vault("in/a.md").writeText("theirs")
+        storage.overlaps = true
+        ws.origins.mark(key("folders/vault/notes/in/a.md"), docs)
+        assertFalse(run("move_path", "from" to "folders/docs/in/a.md", "to" to "folders/docs/in/b.md").isError)
+        assertEquals(docs, ws.origins.of(key("folders/docs/in/b.md")))
+        assertFalse(run("move_path", "from" to "folders/docs/in/b.md", "to" to "b.md").isError)
+        assertEquals(docs, ws.origins.of("b.md"))
+    }
+
+    @Test
+    fun `two folders count as overlapping until the storage app says, and it is asked again`() {
+        fun key(path: String) = ws.connected!!.target(path)!!.originKey
+        val docs = FileOrigin.of(FileOrigin.Kind.CONNECTOR, "docs")
+        ws.origins.mark(key("folders/vault/notes/in/a.md"), docs)
+        // One that never answers holds nothing up for long.
+        val answer = java.util.concurrent.CountDownLatch(1)
+        storage.onAsk = { answer.await(); throw DocTreeException(Problem.FAILED, "it stopped") }
+        val asked = java.util.concurrent.FutureTask { List(20) { ws.origins.of(key("folders/docs/in/a.md")) } }
+        Thread(asked).start()
+        val seen = runCatching { asked.get(10, java.util.concurrent.TimeUnit.SECONDS) }
+        answer.countDown()
+        assertEquals(List(20) { docs }, seen.getOrThrow())
+        // One that fails: the same.
+        now += 60_000
+        assertEquals(docs, ws.origins.of(key("folders/docs/in/a.md")))
+        // Its answer is asked for again after a while, and kept.
+        storage.onAsk = null
+        now += 60_000
+        assertEquals(null, ws.origins.of(key("folders/docs/in/a.md")))
+        storage.onAsk = { throw DocTreeException(Problem.FAILED, "it stopped") }
+        now += 60_000
+        assertEquals(null, ws.origins.of(key("folders/docs/in/a.md")))
+    }
+
+    @Test
     fun `a workspace move that has to copy and fails puts back what it replaced`() = runTest {
         site()
         link("site/0-first.md", "a.md")
@@ -536,6 +622,17 @@ class KeepsFilesTest {
         assertTrue(file("old/run.sh").canExecute())
         assertTrue(FileTrees.isLink(file("old/0-first.md")))
         assertFalse(file("site").exists())
+    }
+
+    @Test
+    fun `a copy that fails leaves no record of where its content came from`() = runTest {
+        site()
+        ws.origins.mark("site/a.md", FileOrigin.of(FileOrigin.Kind.AGENT))
+        fullDisk(times = 1)
+        val args = mapOf("from" to JsonPrimitive("site/a.md"), "to" to JsonPrimitive("copy.md"))
+        assertTrue(runCatching { tools["copy_path"]!!.execute(JsonObject(args)) }.isFailure)
+        assertFalse(file("copy.md").exists())
+        assertEquals(listOf(true, false), listOf("site/a.md", "copy.md").map { ws.origins.of(it) != null })
     }
 
     // ---- Names a listing can't be trusted with

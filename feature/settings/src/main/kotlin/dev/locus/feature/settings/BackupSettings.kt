@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -70,10 +71,12 @@ internal fun BackupRoute(
     viewModel: BackupViewModel = hiltViewModel(),
     imports: ImportChatsViewModel = hiltViewModel(),
     auto: AutoBackupViewModel = hiltViewModel(),
+    lock: AppLockSettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val autoState by auto.state.collectAsStateWithLifecycle()
-    val autoController = rememberAutoBackupController(auto)
+    val (unlock, unlockProblem) = rememberBackupUnlock(lock.appLock)
+    val autoController = rememberAutoBackupController(auto, unlock)
     val notificationsOff = rememberNotificationsOff()
     val importState by imports.state.collectAsStateWithLifecycle()
     val pickExport = rememberImportChatsFlow(imports)
@@ -88,7 +91,7 @@ internal fun BackupRoute(
         onBack = onBack,
         onIncludeWorkspace = viewModel::setIncludeWorkspace,
         onIncludeVault = viewModel::setIncludeVault,
-        onBackUp = { askPassword = true },
+        onBackUp = { unlock.run(BackupUnlockPlace.Manual) { askPassword = true } },
         onCancelBackup = viewModel::cancelBackup,
         onDismissResult = viewModel::dismissResult,
         onRestore = { open.launch(arrayOf("*/*")) },
@@ -99,19 +102,24 @@ internal fun BackupRoute(
         autoBackup = autoState.copy(notificationsOff = notificationsOff),
         autoBackupActions = autoController.actions,
         recoveryActions = recoveryActions,
+        unlockProblem = unlockProblem,
     )
-    AutoBackupSheets(autoController, autoState)
+    AutoBackupSheets(autoController, autoState, unlockProblem)
 
     SheetWhen(askPassword) {
         NewPasswordSheet(
             includesVault = state.includeVault,
             fields = viewModel.passwords,
             onDismiss = { askPassword = false; viewModel.passwords.clear() },
+            // Again here, before a file is made: Locus may have locked its chats while the sheet was open.
             onDone = { password ->
-                askPassword = false
-                viewModel.setBackupPassword(password)
-                save.launch("locus-${LocalDate.now()}.locusbackup")
+                unlock.run(BackupUnlockPlace.Manual) {
+                    askPassword = false
+                    viewModel.setBackupPassword(password)
+                    save.launch("locus-${LocalDate.now()}.locusbackup")
+                }
             },
+            problem = unlockProblem?.let { stringResource(it.message) },
         )
     }
     RestoreSheet(
@@ -120,6 +128,7 @@ internal fun BackupRoute(
         fields = viewModel.passwords,
         onUnlock = viewModel::unlock,
         onConfirm = viewModel::confirmRestore,
+        onWithPermissions = viewModel::setWithPermissions,
         onDismiss = viewModel::closeRestore,
         onChooseAnother = { viewModel.closeRestore(); open.launch(arrayOf("*/*")) },
     )
@@ -152,6 +161,8 @@ internal fun BackupSettings(
     autoBackupActions: AutoBackupActions = AutoBackupActions.None,
     /** Saving and deleting the earlier backups kept after a failed backup ([BackupUiState.recovery]). */
     recoveryActions: RecoveryActions = RecoveryActions.None,
+    /** Why the unlock asked for before a backup didn't work (docs/design/app-lock.md, "Backups"). */
+    unlockProblem: BackupUnlockProblem? = null,
 ) {
     val estimate = state.estimate
     val busy = state.backupProgress != null
@@ -204,6 +215,7 @@ internal fun BackupSettings(
                 )
             }
         }
+        unlockProblem(unlockProblem, BackupUnlockPlace.Manual)
         state.backupProgress?.let { progress ->
             item { ProgressCard(progress, onCancel = onCancelBackup) }
         }
@@ -239,7 +251,7 @@ internal fun BackupSettings(
                 NotePadding,
             )
         }
-        autoBackup?.let { autoBackupSection(it, autoBackupActions, enabled = !busy) }
+        autoBackup?.let { autoBackupSection(it, autoBackupActions, enabled = !busy, unlockProblem) }
 
         item { SectionLabel(stringResource(R.string.settings_backup_restore_section), SectionPadding) }
         item {
@@ -259,6 +271,11 @@ internal fun BackupSettings(
 
         importChatsSection(importState, enabled = !busy, onImport = onImportChats, onDismissOutcome = onDismissImport, onSuggestMemories = onSuggestMemories)
     }
+}
+
+/** The banner under the row at [place] that an unlock was asked from, when it didn't work. */
+internal fun LazyListScope.unlockProblem(problem: BackupUnlockProblem?, place: BackupUnlockPlace) {
+    if (problem?.place == place) item { Banner(stringResource(problem.message), Tone.Critical, NotePadding) }
 }
 
 @Composable
@@ -289,24 +306,25 @@ private fun ProgressCard(progress: BackupProgress, onCancel: (() -> Unit)? = nul
  * holds: they survive turning the phone but never go into the saved-state Bundle, and they're emptied
  * once the password is taken or the sheet is closed (docs/design/backup.md, "The password in memory").
  * The strength meter and a too-short or too-easy error show under the first field once something is
- * typed in it and the person has moved on.
+ * typed in it and the person has moved on. [problem]: why Continue didn't go on (a failed unlock).
  */
 @Composable
-internal fun NewPasswordSheet(includesVault: Boolean, fields: BackupPasswordFields, onDismiss: () -> Unit, onDone: (String) -> Unit) {
+internal fun NewPasswordSheet(includesVault: Boolean, fields: BackupPasswordFields, onDismiss: () -> Unit, onDone: (String) -> Unit, problem: String? = null) {
     val password = fields.password
     val again = fields.again
     // Whether the first field was left with something in it: its error waits until then, not the first key.
     var leftPassword by rememberSaveable { mutableStateOf(false) }
-    val problem = backupPasswordProblem(password, again)
+    val passwordProblem = backupPasswordProblem(password, again)
     val strength = passwordStrength(password)
     val firstFieldError = (leftPassword || again.isNotEmpty()) && password.isNotEmpty() &&
-        problem in setOf(PasswordProblem.TooShort, PasswordProblem.Blank, PasswordProblem.TooWeak)
+        passwordProblem in setOf(PasswordProblem.TooShort, PasswordProblem.Blank, PasswordProblem.TooWeak)
     LocusSheet(
         title = stringResource(R.string.settings_backup_password_title),
         subtitle = stringResource(if (includesVault) R.string.settings_backup_password_subtitle_keys else R.string.settings_backup_password_subtitle),
         onDismiss = onDismiss,
         action = stringResource(R.string.settings_backup_password_action),
-        actionEnabled = problem == null,
+        actionEnabled = passwordProblem == null,
+        problem = problem,
         onAction = { onDone(password) },
     ) {
         PasswordField(
@@ -316,7 +334,7 @@ internal fun NewPasswordSheet(includesVault: Boolean, fields: BackupPasswordFiel
             isError = firstFieldError,
             supportingText = when {
                 !firstFieldError -> pluralStringResource(R.plurals.settings_backup_password_hint, MIN_PASSWORD, MIN_PASSWORD)
-                problem == PasswordProblem.TooWeak -> stringResource(R.string.settings_backup_password_weak)
+                passwordProblem == PasswordProblem.TooWeak -> stringResource(R.string.settings_backup_password_weak)
                 else -> stringResource(R.string.settings_backup_password_too_short, MIN_PASSWORD)
             },
             modifier = Modifier.onFocusChanged { if (!it.isFocused && password.isNotEmpty()) leftPassword = true },
@@ -406,6 +424,8 @@ private fun RestoreSheet(
     onDismiss: () -> Unit,
     /** Closes this sheet and opens the file picker again, for a file that isn't a backup. */
     onChooseAnother: () -> Unit = {},
+    /** "Also restore these permissions" in the preview. */
+    onWithPermissions: (Boolean) -> Unit = {},
 ) {
     SheetPages(step.takeIf { it != RestoreStep.Idle }) { step ->
         when (step) {
@@ -453,6 +473,7 @@ private fun RestoreSheet(
                     tone = Tone.Critical,
                 )
                 ManifestPreview(step.manifest)
+                BackupPermissionsCard(step.manifest.permissions, step.withPermissions, onWithPermissions)
                 Button(
                     onClick = onConfirm,
                     // Off while a task runs or the phone hasn't room: the banners above say why.
@@ -500,6 +521,9 @@ private fun ManifestPreview(manifest: BackupManifest) {
                 leading = { IconTile(sectionIcon(section.name)) },
             )
         }
+    }
+    if (manifest.proxySignInsLeftOut) {
+        Banner(title = stringResource(R.string.settings_backup_signins_title), text = stringResource(R.string.settings_backup_signins_text), tone = Tone.Caution)
     }
 }
 

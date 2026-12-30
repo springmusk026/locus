@@ -1,5 +1,8 @@
 package dev.locus.feature.chat
 
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.SideEffect
 import dev.locus.core.designsystem.LocusScreen
 import dev.locus.core.designsystem.PredictivePages
 import dev.locus.core.designsystem.SheetFor
@@ -366,8 +369,8 @@ internal class HomeActions(
     val onPinChats: (Collection<String>, Boolean) -> Unit = { _, _ -> },
     /** The chats to export, as files are made from them; locked ones this session hasn't unlocked never come back. */
     val exportChats: suspend (List<String>) -> List<ChatToExport> = { emptyList() },
-    /** Saves an export into the workspace and returns its path; null where saving isn't offered. */
-    val onSaveExport: (suspend (name: String, file: java.io.File) -> String)? = null,
+    /** Saves a chat's export into the workspace and returns its path; null where saving isn't offered. */
+    val onSaveExport: (suspend (id: String, name: String, file: java.io.File) -> String)? = null,
     /** Of these chats, those an export may still hand on now (a lock may have come on while the files were made). */
     val exportable: (Collection<String>) -> Set<String> = { it.toSet() },
     /** A chat's "Add to home screen" (docs/design/android-bridge.md); null where it isn't offered. */
@@ -634,6 +637,7 @@ private fun HomeList(
     val recent = state.rows.filter { it !== featured && !it.conversation.pinned && !it.isScheduledRun }
     LazyColumn(
         Modifier.fillMaxSize(),
+        state = rememberHomeListState(above = listOf(!state.hasProvider, remoteModeUntil != null, featured != null, waitingBanner != null)),
         contentPadding = PaddingValues(
             start = Spacing.lg,
             end = Spacing.lg,
@@ -688,6 +692,23 @@ private fun HomeList(
         // With no model yet, the connect card is the whole first-run page: starters and "ask anything" need one.
         if (state.rows.isEmpty() && state.hasProvider) emptyHomeItems(state.offerImport, actions, onStarters)
     }
+}
+
+/**
+ * Home's scroll place. A list keeps to the item it shows first, so at the top a card that comes in [above] the launcher would
+ * be out of sight, and the list one item down once it's gone. When what is [above] changes, a list at its top stays there.
+ */
+@Composable
+private fun rememberHomeListState(above: List<Boolean>): LazyListState {
+    val list = rememberLazyListState()
+    val seen = remember { arrayOf(above) }
+    // After composing and before the list is laid out, so the change never shows out of place.
+    SideEffect {
+        val atTop = list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0
+        if (seen[0] != above && atTop && !list.isScrollInProgress) list.requestScrollToItem(0)
+        seen[0] = above
+    }
+    return list
 }
 
 /** "Connect a model": straight to Settings → Models, where providers are added; back returns here. Stays until one is. */

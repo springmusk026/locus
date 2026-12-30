@@ -4,6 +4,7 @@ import dev.locus.core.agent.tools.Workspace
 import dev.locus.core.model.FileTrees
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
 import java.io.File
 
 /**
@@ -80,6 +81,32 @@ fun interface OutputSpill {
      * agent's file tools name it, or null when it couldn't be saved.
      */
     suspend fun save(toolName: String, text: String): String?
+
+    /** [save] for a result with outside text in it, which the file is remembered to hold ([origin]; [dev.locus.core.agent.tools.FileOrigins]). */
+    suspend fun save(toolName: String, text: String, origin: FileOrigin?): String? = save(toolName, text)
+
+    /** Remembers that the file a tool saved itself at [path] ([ToolResult.savedTo]) holds [origin]; returns [path], or null when that failed and the file went. */
+    suspend fun remember(path: String, origin: FileOrigin): String? = path
+
+    /** The [FileOrigin.label] of the files with a record that [command], run in [cwd], names ([LocalOutput.named]); null for none, or only the workspace's own output. */
+    suspend fun named(command: String, cwd: String?): String? = null
+}
+
+/** The most names in one command that [WorkspaceOutputSpill.named] looks up on disk, where a link may lead elsewhere. */
+private const val MAX_NAMED = 200
+
+/** The longest path Linux takes. */
+private const val MAX_PATH = 4096
+
+/** The [OutputSpill.named] files of a [toolName] call with [args]; null for anything but a run_command. */
+internal suspend fun OutputSpill.namedBy(toolName: String, args: JsonObject?): String? =
+    (if (toolName == "run_command") args?.str("command") else null)?.let { named(it, args?.str("cwd")) }
+
+/** What the file holds that all of [content], a [toolName] call's result, is saved to; null when that is nothing from outside. */
+suspend fun OutputSpill.originOf(toolName: String, args: JsonObject, content: String): FileOrigin? {
+    val local = Taint.isLocalResult(toolName, args, content)
+    val named = if (local) namedBy(toolName, args) else null
+    return if (!Taint.isSource(toolName, content)) null else named?.let { FileOrigin.written(setOf(it)) } ?: FileOrigin.result(toolName, local)
 }
 
 /**
@@ -90,15 +117,36 @@ class WorkspaceOutputSpill(
     private val workspace: Workspace,
     private val scrubber: suspend () -> SecretScrubber = { SecretScrubber() },
 ) : OutputSpill {
-    override suspend fun save(toolName: String, text: String): String? = withContext(Dispatchers.IO) {
+    override suspend fun save(toolName: String, text: String): String? = save(toolName, text, origin = null)
+
+    override suspend fun save(toolName: String, text: String, origin: FileOrigin?): String? = withContext(Dispatchers.IO) {
         runCatching {
             val dir = workspace.resolve(SavedOutput.DIR)
             val file = File(dir, SavedOutput.name(toolName))
             // Linux can leave a link at the name, or swap a folder on the way for one; replace the
             // name, and refuse a linked folder, rather than write through either.
+            // Remembered first: a file whose origin couldn't be kept isn't made.
+            origin?.let { workspace.origins.mark(workspace.originKey(file), it) }
             FileTrees.writeReplacing(workspace.base, file, scrubber().scrub(text))
             runCatching { SavedOutput.prune(dir) }
             workspace.relative(file)
         }.getOrNull()
+    }
+
+    override suspend fun remember(path: String, origin: FileOrigin): String? = withContext(Dispatchers.IO) {
+        val file = runCatching { workspace.resolve(path) }.getOrNull()
+        runCatching { path.also { workspace.origins.mark(workspace.originKey(file!!), origin) } }.getOrElse { file?.delete(); null }
+    }
+
+    override suspend fun named(command: String, cwd: String?): String? = withContext(Dispatchers.IO) {
+        val root = workspace.originKey(workspace.root).let { if (it == ".") "" else "$it/" }
+        val names = LocalOutput.named(command, cwd).filter { it.length <= MAX_PATH }.map { it.removePrefix(WorkspacePaths.WORKSPACE).trimStart('/') }
+        val origins = names.flatMapIndexed { i, path ->
+            // The names after the first ones as they are written.
+            val key = if (i >= MAX_NAMED) root + path else runCatching { workspace.originKey(workspace.resolve(path.ifEmpty { "." })) }.getOrNull()
+            // A folder's own record is under its name with a "/".
+            key?.let { listOfNotNull(workspace.origins.of(it), workspace.origins.of("$it/")) }.orEmpty()
+        }
+        FileOrigin.labelOf(origins.filter { it.kind != FileOrigin.Kind.OWN_OUTPUT })
     }
 }

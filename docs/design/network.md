@@ -20,7 +20,8 @@ catalogue keep using the shared client and connect directly.
 - `AppSettings.network` (`NetworkDefaults`): the default proxy and the imported certificates (PEM,
   subject, SHA-256, expiry, "all providers"). Certificates are public, so they live in settings.
 - In the vault: `provider-header:<providerId>:<lowercase name>` for each header value and
-  `proxy:<providerId>` or `proxy:*default` for proxy credentials (JSON username and password). Both
+  `proxy:<providerId>:<address>` or `proxy:*default:<address>` for proxy credentials (JSON username and
+  password), with the address of the proxy they were saved for ("A proxy's password belongs to its address"). Both
   are outside `provider:` (so they never count as the API key) and outside `connector:` (so no
   connector can name them). Removing a header, a proxy sign-in or the provider removes them.
 
@@ -75,6 +76,20 @@ go out. Everything else goes to the proxy. LAN servers are not bypassed; such a 
   using the same SOCKS proxy with different accounts share the last one saved.
 - Target names are resolved by the proxy (OkHttp passes unresolved addresses for SOCKS).
 
+#### A proxy's password belongs to its address
+
+A proxy's user name and password are saved for one address: protocol, host and port (`ProxyConfig.address`,
+`http://proxy.example:3128`). `ProviderHttpClients` reads them for that address and sends them nowhere else. When the
+proxy is another one, because the user changed it or a restored backup brought it, there is no password for it: the
+default proxy's row says "Password needed again for this address", and the proxy's fields say it too. Saving a proxy at
+a new address removes the old address's password; one saved without changing the address keeps it.
+
+A password saved without an address (up to 0.6.1) is tied once to the proxy its provider, or the default, has at that moment
+(`ProxyPasswords.bind`); with no such proxy it is removed. That runs at start, before a proxy is saved or used, and
+when a backup is opened for a restore. It waits, and removes nothing, while the vault is closed or the settings' seal
+can't be checked (`AppSettings.endpointsUnchecked`: the proxies set aren't known then). At a restore the backup's proxies
+then come back without a sign-in, and the preview says so.
+
 ### Custom CA certificates
 
 Options on Android:
@@ -122,7 +137,7 @@ seal keeps it: it changes how Locus connects, not where to. It's in the settings
 ## Tests
 
 core/model `HeaderRulesTest`; core/data `ProviderHeadersTest`, `ProxySelectionTest` (includes an
-end-to-end HTTP proxy with Basic auth and the loopback bypass), `CustomTrustTest` (an HTTPS server
+end-to-end HTTP proxy with Basic auth, a password that stays with its proxy, and the loopback bypass), `CustomTrustTest` (an HTTPS server
 signed by a test CA; fixtures made with keytool in `src/test/resources/network`),
 `NetworkSettingsRepositoryTest`; feature/settings `NetworkSettingsTest`.
 

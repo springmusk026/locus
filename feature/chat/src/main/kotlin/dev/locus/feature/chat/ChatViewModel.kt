@@ -12,6 +12,7 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.locus.core.agent.ApprovalRequest
 import dev.locus.core.browser.AgentBrowser
+import dev.locus.core.data.agent.originOf
 import dev.locus.core.data.agent.AgentRunner
 import dev.locus.core.data.agent.RunState
 import dev.locus.core.data.repository.ConversationRepository
@@ -1843,7 +1844,7 @@ class ChatViewModel @AssistedInject constructor(
     }
 
     /** Copies a chat export into the workspace's `exports` folder (never overwriting); returns its workspace path. */
-    suspend fun saveExport(name: String, source: java.io.File): String = saveChatExport(files, name, source)
+    suspend fun saveExport(name: String, source: java.io.File): String = saveChatExport(files, name, source, conversations.originOf(conversationId))
 
     /** Writes an artifact's source into the workspace's `artifacts` folder (never overwriting); returns its workspace path. */
     suspend fun saveArtifact(name: String, content: String): String = kotlinx.coroutines.withContext(Dispatchers.IO) {
@@ -1853,7 +1854,7 @@ class ChatViewModel @AssistedInject constructor(
         var n = 2
         while (target.exists()) target = files.resolve("artifacts/$stem ($n).$extension").also { n++ }
         // Never through a link a Linux program left at the name or on the way.
-        files.writeText(target, content)
+        files.write(target, createNew = true, origin = conversations.originOf(conversationId)) { it.write(content.toByteArray()) }
         files.relative(target)
     }
 

@@ -365,7 +365,7 @@ class HomeScreenshots : ScreenshotTest() {
      */
     @Test
     fun selectExportLargeFont() = snap("home-select-export-large", heightDp = 1200, variants = listOf(Variant.Font200)) {
-        ExportChatsSheet(ExportPlan(listOf("c2", "x1"), lockedOut = 1), load = { emptyList() }, allowed = { it.toSet() }, onSave = { _, _ -> "" }, onDone = {}, onDismiss = {}, readScrub = { read })
+        ExportChatsSheet(ExportPlan(listOf("c2", "x1"), lockedOut = 1), load = { emptyList() }, allowed = { it.toSet() }, onSave = { _, _, _ -> "" }, onDone = {}, onDismiss = {}, readScrub = { read })
     }
 
     private val read = dev.locus.core.data.export.ShareScrub(ChatExport.PATTERNS_ONLY, keysRead = true)
@@ -374,7 +374,7 @@ class HomeScreenshots : ScreenshotTest() {
     @Test
     fun selectExportKeysUnread() = snap("home-select-export-keys-unread", heightDp = 1000) {
         ExportChatsSheet(
-            ExportPlan(listOf("c2", "x1"), lockedOut = 0), load = { emptyList() }, allowed = { it.toSet() }, onSave = { _, _ -> "" }, onDone = {}, onDismiss = {},
+            ExportPlan(listOf("c2", "x1"), lockedOut = 0), load = { emptyList() }, allowed = { it.toSet() }, onSave = { _, _, _ -> "" }, onDone = {}, onDismiss = {},
             readScrub = { dev.locus.core.data.export.ShareScrub(ChatExport.PATTERNS_ONLY, keysRead = false) },
         )
     }
@@ -384,7 +384,7 @@ class HomeScreenshots : ScreenshotTest() {
     fun selectExportUnlock() = snap("home-select-export-unlock", heightDp = 1000) {
         ExportChatsSheet(
             ExportPlan(listOf("c2", "x1"), lockedOut = 1),
-            load = { emptyList() }, allowed = { it.toSet() }, onSave = { _, _ -> "" }, onDone = {}, onDismiss = {}, onUnlock = {},
+            load = { emptyList() }, allowed = { it.toSet() }, onSave = { _, _, _ -> "" }, onDone = {}, onDismiss = {}, onUnlock = {},
         )
     }
 

@@ -33,6 +33,9 @@ object UntrustedContent {
     /** Whether [text] holds a marked block, i.e. a result carried outside text into the run (see docs/design/taint.md). */
     fun isMarked(text: String): Boolean = text.contains(OPEN)
 
+    /** What follows the last closing marker in [text] ("" without one): Locus's own words, which nothing inside the markers can write. */
+    internal fun afterLast(text: String): String = text.substringAfterLast(CLOSE, "").trimStart()
+
     /**
      * [text] without the markers and the note after them, for showing to the user (the chat's tool
      * rows, verification cards and terminal view). The model always gets the marked text.

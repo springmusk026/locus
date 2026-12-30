@@ -1,5 +1,10 @@
 package dev.locus.core.browser
 
+import dev.locus.core.agent.FileOrigin
+import dev.locus.core.agent.tools.TrashEntry
+import dev.locus.core.agent.tools.Workspace
+import java.io.File
+
 /**
  * Console messages and failed requests of one tab since its last navigation, for debugging pages
  * (typically a dev server started in the Linux workspace). A bounded ring, newest last.
@@ -60,6 +65,15 @@ object SavePaths {
     fun default(url: String, format: String, stamp: String): String {
         val host = BrowserArgs.host(url).substringBefore(':').removePrefix("www.").replace(Regex("[^A-Za-z0-9.-]"), "-").ifBlank { "page" }
         return "browser/$host-$stamp${FORMATS.getValue(format)}"
+    }
+
+    /**
+     * Before a page from [url] is saved as [file]. Reversible by default: an overwritten file's old contents go to the
+     * trash. Where the page came from is remembered with the file (docs/design/taint.md, "Files from outside").
+     */
+    fun prepare(workspace: Workspace, file: File, url: String) {
+        if (file.exists()) workspace.backup(file, TrashEntry.Reason.OVERWRITTEN)
+        workspace.origins.mark(workspace.originKey(file), FileOrigin.of(FileOrigin.Kind.DOWNLOAD, PickedElement.hostOf(url)))
     }
 
     /** [path] with the format's extension added when it has none. */

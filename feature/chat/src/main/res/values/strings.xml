@@ -1883,6 +1883,8 @@
     <string name="chat_rules_add">Add a rule</string>
     <string name="chat_rules_suspended_title">Rules changed outside Locus</string>
     <string name="chat_rules_suspended_banner">Suspended rules do nothing. Open each one, read it, and resume it if it\'s yours.</string>
+    <string name="chat_rules_restored_title">Rules from a backup</string>
+    <string name="chat_rules_restored_banner">Rules that run a command are suspended after a restore. Open each one, read it, and resume it if it\'s yours.</string>
     <string name="chat_rules_no_linux">Linux isn\'t installed, so rules that run commands are inactive. Block rules still apply.</string>
     <string name="chat_rules_no_linux_short">Linux isn\'t installed: this rule won\'t run until it is.</string>
     <string name="chat_rules_open_linux">Open Workspace</string>
@@ -1908,6 +1910,7 @@
     <string name="chat_rules_save">Save</string>
     <string name="chat_rules_resume">Resume</string>
     <string name="chat_rules_suspended_editor">This rule was changed outside Locus. Read it all before you resume it; delete it if you didn\'t write it.</string>
+    <string name="chat_rules_restored_editor">This rule came with a backup. Read it all before you resume it; delete it if you didn\'t write it.</string>
     <string name="chat_rules_name">Name</string>
     <string name="chat_rules_name_hint">Lint after edit</string>
     <string name="chat_rules_when">When</string>
@@ -2968,6 +2971,7 @@
     <string name="chat_home_draft_quote">Quote</string>
     <string name="chat_receipt_source_quoted_replies">quoted replies</string>
     <string name="chat_receipt_source_earlier_chats">earlier chats</string>
+    <string name="chat_receipt_source_files">files from outside</string>
     <string name="chat_tool_picture_only_you">Only you can see this picture. It wasn\'t sent to the model.</string>
     <string name="chat_tool_pictures_only_you">Only you can see these pictures. They weren\'t sent to the model.</string>
     <plurals name="chat_tool_pictures_too_large">

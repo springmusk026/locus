@@ -420,11 +420,14 @@
 
     <!-- Library → Connectors: reviewing an MCP server's tool changes -->
     <string name="library_toolchanges_badge_changed">Tools changed</string>
+    <string name="library_toolchanges_badge_restored">Tools to review</string>
     <string name="library_toolchanges_badge_duplicate">Tool listed twice</string>
     <string name="library_toolchanges_summary_both">%1$s since you approved this server, and %2$s. Chats don\'t get them until you review and approve.</string>
     <string name="library_toolchanges_review">Review changes</string>
     <string name="library_toolchanges_sheet_title">Review tool changes</string>
     <string name="library_toolchanges_sheet_body">“%1$s” lists these tools, and you haven\'t approved them as they are now: they\'re new to Locus, or described differently from when you approved them. The description is what the AI reads, so it can steer it. Approve only what you expect; it applies to new chats.</string>
+    <string name="library_toolchanges_sheet_title_restored">Review tools</string>
+    <string name="library_toolchanges_sheet_body_restored">“%1$s” came with a backup, so its tools wait until you approve them. The description is what the AI reads, so it can steer it. Approve only what you expect; it applies to every chat.</string>
     <string name="library_toolchanges_until_approved">Until you approve, chats can\'t call these tools. Removing the server under Connectors stops it entirely.</string>
     <string name="library_toolchanges_chip_new">New</string>
     <string name="library_toolchanges_chip_hints_changed">Hints changed</string>
@@ -433,6 +436,7 @@
     <string name="library_toolchanges_chip_duplicate">Listed twice</string>
     <string name="library_toolchanges_duplicate">The server lists more than one tool with this name, so Locus can\'t tell which one a call would reach. Every copy is held back until the server lists it once; approving doesn\'t change that.</string>
     <string name="library_toolchanges_record_changed">Locus\'s record of this tool was changed outside Locus, so it can\'t vouch for it.</string>
+    <string name="library_toolchanges_restored">This tool came with a backup. Read what it says before you approve it.</string>
     <string name="library_toolchanges_only_hints">Only its hints changed: whether it says it reads, writes or deletes. That decides whether calls ask you first.</string>
     <string name="library_toolchanges_diff_description">Description</string>
     <string name="library_toolchanges_diff_arguments">Arguments</string>
@@ -443,6 +447,10 @@
     <plurals name="library_toolchanges_summary_changed">
         <item quantity="one">%1$d tool changed since you approved this server. Chats don\'t get it until you review and approve.</item>
         <item quantity="other">%1$d tools changed since you approved this server. Chats don\'t get them until you review and approve.</item>
+    </plurals>
+    <plurals name="library_toolchanges_summary_restored">
+        <item quantity="one">%1$d tool waits for your review after a restore. Chats don\'t get it until you approve.</item>
+        <item quantity="other">%1$d tools wait for your review after a restore. Chats don\'t get them until you approve.</item>
     </plurals>
     <plurals name="library_toolchanges_summary_duplicate">
         <item quantity="one">%1$d tool name is listed more than once by this server, so every copy is held back. Chats can\'t use it until the server lists it once.</item>
@@ -647,6 +655,7 @@
     <string name="library_memory_saved_from_import">Suggested from an imported chat; you accepted it</string>
     <string name="library_memory_taint_imported_chat">an imported chat</string>
     <string name="library_memory_taint_earlier_chat">an earlier chat</string>
+    <string name="library_memory_taint_file">a file from outside</string>
     <string name="library_memory_taint_memory_note">a memory note from outside content</string>
     <plurals name="library_suggest_subtitle">
         <item quantity="one">The helper model reads your %1$s imported chat and suggests notes. Nothing is saved until you accept.</item>

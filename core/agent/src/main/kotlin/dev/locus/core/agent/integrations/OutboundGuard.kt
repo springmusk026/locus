@@ -4,8 +4,6 @@ import dev.locus.core.agent.Taint
 import dev.locus.core.agent.ToolCallContext
 import dev.locus.core.model.LocalNetwork
 import kotlinx.coroutines.currentCoroutineContext
-import kotlin.coroutines.AbstractCoroutineContextElement
-import kotlin.coroutines.CoroutineContext
 
 /**
  * Link-safe sending for one message ([OutboundText]): the hosts that may stay links, and the checks each reach-me
@@ -63,14 +61,6 @@ class OutboundGuard(val trusted: Set<String>) {
         return all.take(maxParts - 1) + fit(last, limit)
     }
 
-    /**
-     * A guard set for a call run outside a run, from its chat's history: Run anyway on an idle chat that read outside
-     * content or private data ([current]).
-     */
-    class ForChat(val guard: OutboundGuard) : AbstractCoroutineContextElement(ForChat) {
-        companion object Key : CoroutineContext.Key<ForChat>
-    }
-
     companion object {
         /** How much longer link-safe text can be than what it was made from (a `.` becomes `[.]`). */
         private const val GROWTH = 3
@@ -96,13 +86,10 @@ class OutboundGuard(val trusted: Set<String>) {
         }
 
         /**
-         * The guard for the call running now: its run's ([forCall]), or, for a call run outside a run (Run anyway on
-         * an idle chat), the one set from the chat's history ([ForChat]). Null when neither gives one.
+         * The guard for the call running now: its run's ([forCall]), which Run anyway on an idle chat makes from the
+         * chat's history. Null when that gives none.
          */
-        suspend fun current(): OutboundGuard? {
-            val context = currentCoroutineContext()
-            return forCall(context[ToolCallContext]) ?: context[ForChat]?.guard
-        }
+        suspend fun current(): OutboundGuard? = forCall(currentCoroutineContext()[ToolCallContext])
 
         /**
          * A guard for text that was already made link-safe for its run ([OutboundText.neutralise]): it trusts exactly

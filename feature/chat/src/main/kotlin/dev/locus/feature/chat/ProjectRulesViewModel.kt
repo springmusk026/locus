@@ -31,8 +31,10 @@ data class RuleDraft(
     val timeout: String = ProjectRule.DEFAULT_TIMEOUT.toString(),
     val message: String = "",
     val enabled: Boolean = true,
-    /** The stored rule was suspended (changed outside Locus): saving it resumes it. */
+    /** The stored rule was suspended (changed outside Locus, or [restored]): saving it resumes it. */
     val suspended: Boolean = false,
+    /** It's suspended because it came with a backup. */
+    val restored: Boolean = false,
     val createdAt: Long = 0,
 ) {
     fun toRule(id: String, now: Long) = ProjectRule(
@@ -52,7 +54,7 @@ data class RuleDraft(
     val problem: RuleProblem? get() = toRule(id ?: "new", 1).problem()
 
     companion object {
-        fun of(r: ProjectRule) = RuleDraft(r.id, r.name, r.trigger, r.pattern, r.command, r.timeoutSeconds.toString(), r.message, r.enabled, r.suspended, r.createdAt)
+        fun of(r: ProjectRule) = RuleDraft(r.id, r.name, r.trigger, r.pattern, r.command, r.timeoutSeconds.toString(), r.message, r.enabled, r.suspended, r.restored, r.createdAt)
     }
 }
 
@@ -69,6 +71,9 @@ data class ProjectRulesState(
     val editing: RuleDraft? = null,
 ) {
     val suspended: Int get() = rules.count { it.suspended }
+
+    /** Every suspended rule is so because it came with a backup, and none was changed outside Locus. */
+    val restored: Boolean get() = rules.filter { it.suspended }.run { isNotEmpty() && all { it.restored } }
     val full: Boolean get() = rules.size >= ProjectRule.MAX_PER_PROJECT
 }
 

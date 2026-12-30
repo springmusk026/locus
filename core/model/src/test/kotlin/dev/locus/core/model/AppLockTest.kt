@@ -136,6 +136,15 @@ class AppLockTest {
     }
 
     @Test
+    fun `what takes every chat out asks as opening a locked one does`() {
+        val locked = AppLockStatus(AppLockSettings(lockedChats = setOf("c")), available = true)
+        assertTrue(locked.lockedChatsNeedAuth, "whether or not Lock Locus is on")
+        assertFalse(locked.copy(session = unlocked).lockedChatsNeedAuth, "already unlocked")
+        assertFalse(locked.copy(available = false).lockedChatsNeedAuth, "no screen lock")
+        assertFalse(AppLockStatus(AppLockSettings(enabled = true), available = true).lockedChatsNeedAuth, "no locked chat")
+    }
+
+    @Test
     fun `the session key changes when the session locks and differs between processes`() {
         val a = AppLockStatus(session = unlocked, process = "p1")
         val relocked = a.copy(session = LockSessions.lock(a.session))

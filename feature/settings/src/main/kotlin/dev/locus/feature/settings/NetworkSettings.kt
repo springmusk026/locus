@@ -158,8 +158,9 @@ internal fun NetworkSettings(
             CardGroup {
                 ListRow(
                     title = proxy?.let { stringResource(R.string.settings_network_proxy_address, it.type.label(), it.host, it.port) } ?: stringResource(R.string.settings_network_no_proxy),
-                    subtitle = proxy?.let { stringResource(if (it.hasCredentials) R.string.settings_network_with_sign_in else R.string.settings_network_no_sign_in) }
-                        ?: stringResource(R.string.settings_network_direct),
+                    titleMaxLines = 2,
+                    subtitle = stringResource(proxySubtitle(proxy, state.saved)),
+                    subtitleMaxLines = Int.MAX_VALUE,
                     onClick = { editingProxy = true },
                     leading = { IconTile(LocusIcons.Server) },
                     trailing = { RowChevron() },
@@ -221,7 +222,7 @@ internal fun NetworkSettings(
     }
 
     SheetFor(state.takeIf { editingProxy }) { state ->
-        DefaultProxySheet(proxy, credentialsSaved = SavedNetworkSecrets.DEFAULT_SCOPE in state.saved.proxyScopes, onSave = { p, c, done ->
+        DefaultProxySheet(proxy, passwordSaved = { state.saved.hasProxyPassword(SavedNetworkSecrets.DEFAULT_SCOPE, it) }, onSave = { p, c, done ->
             onSetProxy(p, c) { problem -> if (problem == null) editingProxy = false else done(problem) }
         }, onDismiss = { editingProxy = false })
     }
@@ -245,8 +246,17 @@ internal fun certificateUse(res: Resources, cert: TrustedCertificate, users: Lis
     else -> res.getQuantityString(R.plurals.settings_network_cert_use_count, users.size, users.size)
 }
 
+/** What the default proxy's row says under its address. */
+private fun proxySubtitle(proxy: ProxyConfig?, saved: SavedNetworkSecrets): Int = when {
+    proxy == null -> R.string.settings_network_direct
+    !proxy.hasCredentials -> R.string.settings_network_no_sign_in
+    saved.hasProxyPassword(SavedNetworkSecrets.DEFAULT_SCOPE, proxy) -> R.string.settings_network_with_sign_in
+    else -> R.string.settings_network_password_needed
+}
+
+/** [passwordSaved]: whether the vault has a password for the proxy given; the answer changes as its address is edited. */
 @Composable
-private fun DefaultProxySheet(proxy: ProxyConfig?, credentialsSaved: Boolean, onSave: (ProxyConfig?, Pair<String, String>?, SaveResult) -> Unit, onDismiss: () -> Unit) {
+private fun DefaultProxySheet(proxy: ProxyConfig?, passwordSaved: (ProxyConfig) -> Boolean, onSave: (ProxyConfig?, Pair<String, String>?, SaveResult) -> Unit, onDismiss: () -> Unit) {
     var enabled by rememberSaveable { mutableStateOf(proxy != null) }
     var type by rememberSaveable { mutableStateOf(proxy?.type ?: ProxyType.HTTP) }
     var host by rememberSaveable { mutableStateOf(proxy?.host.orEmpty()) }
@@ -256,6 +266,7 @@ private fun DefaultProxySheet(proxy: ProxyConfig?, credentialsSaved: Boolean, on
     var password by rememberTypedSecret("default-proxy-password")
     var saveError by remember { mutableStateOf<UiText?>(null) }
     val config = ProxyConfig(type, host.trim(), port.toIntOrNull() ?: 0, hasCredentials = auth).takeIf { it.isValid }
+    val credentialsSaved = config != null && passwordSaved(config)
     val needsCredentials = auth && !credentialsSaved && user.isEmpty() && password.isEmpty()
     LocusSheet(
         title = stringResource(R.string.settings_network_proxy_section),
@@ -279,6 +290,7 @@ private fun DefaultProxySheet(proxy: ProxyConfig?, credentialsSaved: Boolean, on
                 user = user, onUser = { user = it },
                 password = password, onPassword = { password = it },
                 credentialsSaved = credentialsSaved,
+                passwordNeeded = proxy?.hasCredentials == true && config != null && !credentialsSaved,
             )
         }
     }

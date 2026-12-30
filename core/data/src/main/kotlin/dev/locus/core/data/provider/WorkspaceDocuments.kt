@@ -49,6 +49,8 @@ internal class WorkspaceDocuments(private val workspace: Workspace) {
         inside(parent, target)
         val made = if (directory) target.mkdir() else target.createNewFile()
         if (!made) throw IllegalStateException("Cannot create $displayName")
+        // Whatever was at this path before, this one is another app's, for the user.
+        workspace.origins.forget(workspace.originKey(target))
         return target
     }
 
@@ -62,7 +64,12 @@ internal class WorkspaceDocuments(private val workspace: Workspace) {
         refuseProtected(file)
         refuseProtected(target)
         inside(parent, target)
-        if (target.exists() || !file.renameTo(target)) throw IllegalStateException("Cannot rename to $displayName")
+        if (target.exists()) throw IllegalStateException("Cannot rename to $displayName")
+        val key = workspace.originKey(file)
+        workspace.origins.copied(key, workspace.originKey(target))
+        val renamed = file.renameTo(target)
+        workspace.origins.forget(if (renamed) key else workspace.originKey(target))
+        if (!renamed) throw IllegalStateException("Cannot rename to $displayName")
         return target
     }
 

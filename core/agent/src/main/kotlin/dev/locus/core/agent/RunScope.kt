@@ -54,7 +54,10 @@ class RunScope(
             taint = when {
                 taint == null -> other.taint
                 other.taint == null -> taint
-                else -> TaintSeed(taint.sources + other.taint.sources, taint.trustedHosts intersect other.taint.trustedHosts, taint.privateReads + other.taint.privateReads)
+                else -> TaintSeed(
+                    taint.sources + other.taint.sources, taint.trustedHosts intersect other.taint.trustedHosts,
+                    taint.privateReads + other.taint.privateReads, taint.fromOutside + other.taint.fromOutside,
+                )
             },
             skills = when {
                 skills == null -> other.skills

@@ -1,6 +1,7 @@
 package dev.locus.core.data.mcp
 
 import dev.locus.core.agent.ChatScope
+import dev.locus.core.agent.FileOrigin
 import dev.locus.core.agent.ToolCallContext
 import dev.locus.core.agent.tools.Workspace
 import dev.locus.core.data.acp.FreeNames
@@ -151,7 +152,7 @@ class McpFiles(private val workspace: Workspace, private val maxRoom: Long = MAX
             var created = false
             var done = false
             return try {
-                workspace.write(target, createNew = true) { out ->
+                workspace.write(target, createNew = true, origin = FileOrigin.of(FileOrigin.Kind.CONNECTOR, connector)) { out ->
                     created = true
                     writeBytes(out, bytes)
                 }

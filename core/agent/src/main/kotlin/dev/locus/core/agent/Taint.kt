@@ -82,11 +82,12 @@ object Taint {
      * The name a taint source is recorded under once [isSource] said so: the tool's name, except for a
      * memory note saved after reading outside content, which is named for where its text came from
      * ("a memory note from an imported chat", [dev.locus.core.agent.home.MemoryTrust.sourceOf]), and one of the
-     * user's own chats, which is [EarlierChats.SOURCE].
+     * user's own chats, which is [EarlierChats.SOURCE]. A file that came from outside is named for where it came from ([FileOrigin.label]).
      */
     fun sourceName(toolName: String, content: String): String = when {
         toolName in MEMORY_READS -> dev.locus.core.agent.home.MemoryTrust.sourceOf(content) ?: toolName
         toolName in EarlierChats.TOOLS && EarlierChats.isOwn(content) -> EarlierChats.SOURCE
+        toolName in FileOrigin.READERS -> FileOrigin.sourceIn(content) ?: toolName
         else -> toolName
     }
 
@@ -116,18 +117,19 @@ object Taint {
 
     /**
      * [isLocalOutput] for a call that returned [content]: also a chat read back that had itself read nothing but the
-     * workspace's own output ([EarlierChats]).
+     * workspace's own output ([EarlierChats]), and a file Locus wrote itself after reading outside content ([FileOrigin.own]).
      */
     fun isLocalResult(toolName: String, args: JsonObject?, content: String): Boolean =
-        isLocalOutput(toolName, args) || (toolName in EarlierChats.TOOLS && EarlierChats.isLocal(content))
+        isLocalOutput(toolName, args) || (toolName in EarlierChats.TOOLS && EarlierChats.isLocal(content)) ||
+            (toolName in FileOrigin.READERS && FileOrigin.sourceIn(content)?.let(FileOrigin::isOwn) == true)
 
     /**
      * The sources already in [history]: tool results, and outside text Locus added to a user turn (a helper's report, a "Run anyway" result,
      * a quoted reply that had read some).
      * With [skipLocal], results that are the workspace's own output ([isLocalResult]) don't count: what
-     * remembered approvals treat as outside content.
+     * remembered approvals treat as outside content. [forFiles] is for [outsideFor].
      */
-    fun sourcesIn(history: List<Message>, skipLocal: Boolean = false): Set<String> = buildSet {
+    fun sourcesIn(history: List<Message>, skipLocal: Boolean = false, forFiles: Boolean = false): Set<String> = buildSet {
         // A call_tool's result is stored under that name; what it read is the tool it ran (an MCP server's
         // tool ran as mcp_call). See docs/design/tool-discovery.md.
         val ranAs = history.asSequence().flatMap { it.toolCalls }.filter { it.name == DiscoveryTools.CALL_TOOL }
@@ -141,6 +143,7 @@ object Taint {
                     val name = if (r.toolName == DiscoveryTools.CALL_TOOL) ranAs[r.callId] ?: r.toolName else r.toolName
                     val own = r.callId in local || (skipLocal && isLocalResult(name, null, r.content))
                     if (isSource(name, r.content) && !own) add(sourceName(name, r.content))
+                    else if (forFiles) FileOrigin.behind(name, r.content)?.let(::add)
                 }
                 Role.USER -> {
                     // A run another app started through the automation intents (docs/design/android-bridge.md).
@@ -157,7 +160,7 @@ object Taint {
                     }
                     m.parts.forEach { p ->
                         // A compaction summary of a run that had read outside text (docs/design/compaction.md).
-                        if (p is Part.Checkpoint) addAll(p.untrustedSources)
+                        if (p is Part.Checkpoint) addAll(if (forFiles) p.outsideSources ?: p.untrustedSources else p.untrustedSources.filterNot { skipLocal && FileOrigin.isOwn(it) })
                         // Passages the user quoted: as strong as what their chat had read when quoted, never stronger
                         // (docs/design/quote-reply.md, "Trust"); never "a call you ran", though an outside one is marked.
                         if (p is Part.Text && ModeNote.isQuotes(p.text)) {
@@ -174,6 +177,12 @@ object Taint {
             }
         }
     }
+
+    /**
+     * The sources in [history] that count for a file written after them ([FileOrigin.written]): outside content, and files
+     * that go back to it ([FileOrigin.behind]), but not the workspace's own output, so local work leaves the user's files as they are.
+     */
+    fun outsideFor(history: List<Message>): Set<String> = sourcesIn(history, skipLocal = true, forFiles = true)
 
     /**
      * Hosts the user named in what they typed: links, and bare domains such as "bbc.co.uk". Only the
@@ -485,4 +494,10 @@ object Taint {
  * hosts its user named (a helper's task is the agent's words, not the user's, so it adds none), and
  * the private data it has read ([Taint.disclosureReason]: a helper may have been told what it was).
  */
-data class TaintSeed(val sources: Set<String>, val trustedHosts: Set<String>, val privateReads: Set<String> = emptySet())
+data class TaintSeed(
+    val sources: Set<String>,
+    val trustedHosts: Set<String>,
+    val privateReads: Set<String> = emptySet(),
+    /** What counts for the files the run writes ([Taint.outsideFor]): [sources] without the workspace's own output. */
+    val fromOutside: Set<String> = sources,
+)

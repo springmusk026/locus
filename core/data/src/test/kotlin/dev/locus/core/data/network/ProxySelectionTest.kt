@@ -94,55 +94,81 @@ class ProxySelectionTest {
         assertNull(ProviderHttpClients.readProxyCredentials("""{"username":"","password":""}"""))
     }
 
+    /** A local HTTP proxy that demands Basic auth and records what it is sent; asked without being a proxy, it answers itself. */
+    private class LocalProxy : AutoCloseable {
+        /** Each request's URI and Proxy-Authorization header. */
+        val seen: MutableList<Pair<String, String?>> = Collections.synchronizedList(mutableListOf())
+        private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/") { ex ->
+                val auth = ex.requestHeaders.getFirst("Proxy-Authorization")
+                seen += ex.requestURI.toString() to auth
+                val absolute = ex.requestURI.isAbsolute
+                val (status, body) = when {
+                    absolute && auth == null -> 407 to ""
+                    absolute -> 200 to "via-proxy"
+                    else -> 200 to "direct"
+                }
+                if (status == 407) ex.responseHeaders.add("Proxy-Authenticate", "Basic realm=\"corp\"")
+                val bytes = body.toByteArray()
+                ex.sendResponseHeaders(status, if (bytes.isEmpty()) -1 else bytes.size.toLong())
+                if (bytes.isNotEmpty()) ex.responseBody.use { it.write(bytes) } else ex.close()
+            }
+            start()
+        }
+        val port: Int = server.address.port
+        val config = ProxyConfig(ProxyType.HTTP, "127.0.0.1", port, hasCredentials = true)
+
+        override fun close() = server.stop(0)
+    }
+
+    private val secrets = SecretStore(InMemoryDataStore(emptyMap()))
+    private fun clients(settings: AppSettings) =
+        ProviderHttpClients(HttpClient(MockEngine { respond("shared") }), OkHttpProviderEngines(OkHttpClient()), secrets, InMemoryDataStore(settings))
+
+    private val remote = ProviderConfig("p1", "P", ApiFormat.OPENAI_CHAT, "http://api.example.test/v1", "m")
+    private val alice = "Basic " + Base64.getEncoder().encodeToString("alice:s3cret-pw".toByteArray())
+    private suspend fun savePassword(scope: String, proxy: ProxyConfig) =
+        secrets.put(SecretStore.proxyCredentials(scope, proxy.address), ProviderHttpClients.writeProxyCredentials("alice", "s3cret-pw"))
+
     /**
-     * End to end with OkHttp: a local HTTP proxy that demands Basic auth. A provider's request goes to
-     * it with the vault's credentials; a request to 127.0.0.1 goes straight to the server.
+     * End to end with OkHttp: a provider's request goes to the proxy with the vault's credentials; a request to
+     * 127.0.0.1 goes straight to the server.
      */
     @Test
     fun `requests go through an HTTP proxy with its credentials, loopback goes direct`() = runTest {
-        val seen = Collections.synchronizedList(mutableListOf<Pair<String, String?>>())
-        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        server.createContext("/") { ex ->
-            val auth = ex.requestHeaders.getFirst("Proxy-Authorization")
-            seen += ex.requestURI.toString() to auth
-            val absolute = ex.requestURI.isAbsolute
-            val (status, body) = when {
-                absolute && auth == null -> 407 to ""
-                absolute -> 200 to "via-proxy"
-                else -> 200 to "direct"
-            }
-            if (status == 407) ex.responseHeaders.add("Proxy-Authenticate", "Basic realm=\"corp\"")
-            val bytes = body.toByteArray()
-            ex.sendResponseHeaders(status, if (bytes.isEmpty()) -1 else bytes.size.toLong())
-            if (bytes.isNotEmpty()) ex.responseBody.use { it.write(bytes) } else ex.close()
-        }
-        server.start()
-        try {
-            val port = server.address.port
-            val proxy = ProxyConfig(ProxyType.HTTP, "127.0.0.1", port, hasCredentials = true)
-            val secrets = SecretStore(InMemoryDataStore(emptyMap()))
-            secrets.put(SecretStore.proxyCredentials(SecretStore.DEFAULT_PROXY_SCOPE), ProviderHttpClients.writeProxyCredentials("alice", "s3cret-pw"))
-            val clients = ProviderHttpClients(
-                HttpClient(MockEngine { respond("shared") }),
-                OkHttpProviderEngines(OkHttpClient()),
-                secrets,
-                InMemoryDataStore(AppSettings(network = NetworkDefaults(proxy = proxy))),
-            )
+        LocalProxy().use { proxy ->
+            savePassword(SecretStore.DEFAULT_PROXY_SCOPE, proxy.config)
+            val clients = clients(AppSettings(network = NetworkDefaults(proxy = proxy.config)))
 
-            val remote = ProviderConfig("p1", "P", ApiFormat.OPENAI_CHAT, "http://api.example.test/v1", "m")
             val viaProxy = clients.clientFor(remote).http.get("http://api.example.test/v1/models")
             assertEquals("via-proxy", viaProxy.bodyAsText())
-            assertEquals("http://api.example.test/v1/models", seen.last().first)
-            val expected = "Basic " + Base64.getEncoder().encodeToString("alice:s3cret-pw".toByteArray())
-            assertEquals(expected, seen.last().second)
+            assertEquals("http://api.example.test/v1/models" to alice, proxy.seen.last())
 
-            val local = remote.copy(id = "p2", baseUrl = "http://127.0.0.1:$port/v1")
-            val direct = clients.clientFor(local).http.get("http://127.0.0.1:$port/v1/models")
+            val local = remote.copy(id = "p2", baseUrl = "http://127.0.0.1:${proxy.port}/v1")
+            val direct = clients.clientFor(local).http.get("http://127.0.0.1:${proxy.port}/v1/models")
             assertEquals("direct", direct.bodyAsText())
-            assertEquals("/v1/models", seen.last().first)
-            assertTrue(seen.none { it.first.contains("127.0.0.1") && it.first.startsWith("http") }, "a loopback request reached the proxy")
-        } finally {
-            server.stop(0)
+            assertEquals("/v1/models", proxy.seen.last().first)
+            assertTrue(proxy.seen.none { it.first.contains("127.0.0.1") && it.first.startsWith("http") }, "a loopback request reached the proxy")
+        }
+    }
+
+    @Test
+    fun `a password goes to the proxy it was saved for and to no other, default or a provider's own`() = runTest {
+        LocalProxy().use { mine ->
+            LocalProxy().use { other ->
+                savePassword(SecretStore.DEFAULT_PROXY_SCOPE, mine.config)
+                savePassword(remote.id, mine.config)
+                fun own(proxy: LocalProxy) = remote.copy(network = ProviderNetwork(proxyMode = ProxyMode.CUSTOM, proxy = proxy.config))
+                val moved = clients(AppSettings(network = NetworkDefaults(proxy = other.config), providers = listOf(own(other))))
+                listOf(remote, own(other)).forEach { moved.clientFor(it).http.get("http://api.example.test/v1/models") }
+                assertEquals(setOf(null), other.seen.map { it.second }.toSet())
+
+                val back = clients(AppSettings(network = NetworkDefaults(proxy = mine.config), providers = listOf(own(mine))))
+                listOf(remote, own(mine)).forEach {
+                    assertEquals("via-proxy", back.clientFor(it).http.get("http://api.example.test/v1/models").bodyAsText())
+                    assertEquals(alice, mine.seen.last().second)
+                }
+            }
         }
     }
 }

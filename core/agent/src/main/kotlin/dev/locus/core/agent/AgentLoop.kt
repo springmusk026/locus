@@ -978,7 +978,7 @@ class AgentLoop(
                 // A background summary keeps the turns after it, and the request didn't fit: summarise all of it.
                 unused(early.leftover())
                 early.tried = false
-                if (compact(conversation, transcript, serving, cacheKey, serverBudget, budget, setup, taint.sources, overflow = true)) {
+                if (compact(conversation, transcript, serving, cacheKey, serverBudget, budget, setup, taint, overflow = true)) {
                     summarised = true
                     continue
                 }
@@ -1233,6 +1233,7 @@ class AgentLoop(
             review?.trust(added)
             // A call result Locus added (Run anyway) taints the rest of this run, as it would the next one.
             taint.sources += Taint.sourcesIn(listOf(added))
+            taint.fromOutside += Taint.outsideFor(listOf(added))
             taint.privateReads += Taint.privateReadsIn(listOf(added))
             // A helper's notes come from the agent that started it, not from the user.
             if (limits.taint == null) {
@@ -1258,8 +1259,8 @@ class AgentLoop(
         if (step > compactedAtStep + 1 && Compaction.due(used, setup, pending)) {
             // The summary started in the background when there is one (waiting for it if it's still out),
             // else the ordinary one.
-            val compacted = useEarly(conversation, transcript, serving, budget, setup, taint.sources, context, early) ||
-                compact(conversation, transcript, serving, cacheKey, serverBudget, budget, setup, taint.sources, overflow = false)
+            val compacted = useEarly(conversation, transcript, serving, budget, setup, taint, context, early) ||
+                compact(conversation, transcript, serving, cacheKey, serverBudget, budget, setup, taint, overflow = false)
             if (compacted) compactedAtStep = step
             early.tried = false
         } else if (setup.background && startsEarly(s) && Compaction.due(used, setup, pending, early = true)) {
@@ -1415,6 +1416,7 @@ class AgentLoop(
     private fun addRuleTaint(run: RuleRun, taint: RunTaint) {
         taint.sources += run.taintLabel
         if (!run.local) taint.outside += run.taintLabel
+        if (!run.local) taint.fromOutside += run.taintLabel
     }
 
     companion object {
@@ -1568,7 +1570,7 @@ class AgentLoop(
         budget: RunBudget?,
         setup: CompactionSetup,
         /** What the run has read from outside ([Taint]); the checkpoint keeps it, so a later run starts tainted. */
-        tainted: Set<String>,
+        taint: RunTaint,
         overflow: Boolean,
     ): Boolean {
         if (transcript.size < MIN_COMPACT_MESSAGES) {
@@ -1612,7 +1614,7 @@ class AgentLoop(
             return false
         }
         val text = turn.text.trim()
-        val checkpoint = Message(ids(), conversation.id, Role.USER, listOf(Compaction.checkpoint(text, transcript, setup.contextWindow, tainted)), clock())
+        val checkpoint = Message(ids(), conversation.id, Role.USER, listOf(Compaction.checkpoint(text, transcript, setup.contextWindow, taint.sources, taint.fromOutside)), clock())
         val replaced = transcript.size
         store.append(checkpoint)
         emit(AgentEvent.MessageAppended(checkpoint))
@@ -1764,7 +1766,7 @@ class AgentLoop(
         serving: Serving,
         budget: RunBudget?,
         setup: CompactionSetup,
-        tainted: Set<String>,
+        taint: RunTaint,
         /** How full the context is now, in tokens. */
         context: Int,
         early: EarlySummary,
@@ -1806,7 +1808,7 @@ class AgentLoop(
         }
         recordReply(budget, turn, summary.estimate, servedBy.first, turn.servedModel ?: servedBy.second, durationMs)
         // It covers what it read: the run's taint so far, and whatever the summarised part read.
-        val part = Compaction.checkpoint(text, covered, setup.contextWindow, tainted).copy(coversUpTo = last.id)
+        val part = Compaction.checkpoint(text, covered, setup.contextWindow, taint.sources, taint.fromOutside).copy(coversUpTo = last.id)
         val checkpoint = Message(ids(), conversation.id, Role.USER, listOf(part), clock())
         store.append(checkpoint)
         emit(AgentEvent.MessageAppended(checkpoint))
@@ -2322,7 +2324,10 @@ class AgentLoop(
         // Concurrent sets: calls that run together read them while finished ones add to them.
         RunTaint(
             sources = concurrentSetOf(limits.taint?.sources.orEmpty() + Taint.sourcesIn(history) + extra),
-            outside = concurrentSetOf(limits.taint?.sources.orEmpty() + Taint.sourcesIn(history, skipLocal = true) + extra),
+            // A file Locus wrote itself is no outside content here in the run it came from either (FileOrigin.own).
+            outside = concurrentSetOf((limits.taint?.sources.orEmpty() + extra).filterNot(FileOrigin::isOwn) + Taint.sourcesIn(history, skipLocal = true)),
+            // [extra] holds the workspace's own output too: what [history] shows to be that doesn't count.
+            fromOutside = Taint.outsideFor(history).let { read -> concurrentSetOf(limits.taint?.fromOutside.orEmpty() + read + (extra - (Taint.sourcesIn(history) - read))) },
             userHosts = concurrentSetOf(
                 limits.taint?.trustedHosts
                     ?: Taint.hostsIn(config.reviewer?.trustedMessages ?: trustedUserMessages(history, limit = Int.MAX_VALUE)),
@@ -2465,17 +2470,24 @@ class AgentLoop(
     ): Pair<Part.ToolResult, AgentEvent> {
         val call = ran.call
         val decision = ran.decision
-        val result = ran.result
+        var result = ran.result
         val reviewed = ran.review
         val startedAt = ran.startedAt
         // From here on the run has read whatever this call brought in. Locus's own refusals don't count.
+        var origin: FileOrigin? = null
         if (decision in RAN && Taint.isSource(call.name, result.content)) {
             // A flagged memory note or an earlier chat is named for where its text came from (Taint.sourceName).
             val source = Taint.sourceName(call.name, result.content)
             taint.sources += source
             // For remembered approvals, a plain local command's output is the workspace's own (Taint.isLocalResult).
-            val local = Taint.isLocalResult(call.name, runCatching { LlmJson.parseToJsonElement(call.argumentsJson) as? JsonObject }.getOrNull(), result.content)
+            val args = runCatching { LlmJson.parseToJsonElement(call.argumentsJson) as? JsonObject }.getOrNull()
+            val local = Taint.isLocalResult(call.name, args, result.content)
             if (!local) taint.outside += source
+            // The files from outside a local command names count for what the run writes afterwards.
+            val named = if (local) withContext(ChatScope.element(limits.project)) { config.spill?.namedBy(call.name, args) } else null
+            named?.let { result = result.copy(content = FileOrigin.naming(result.content, it)) }
+            taint.fromOutside += listOfNotNull(source.takeIf { !local }, named, FileOrigin.behind(call.name, result.content).takeIf { local })
+            origin = named?.let { FileOrigin.written(setOf(it)) } ?: FileOrigin.result(call.name, local)
         }
         // ...and whatever private data it read, and the addresses it has opened (Taint.disclosureReason).
         if (decision in RAN && !result.isError && Taint.isPrivateRead(call.name)) taint.privateReads += call.name
@@ -2486,7 +2498,7 @@ class AgentLoop(
         // From here on the skill it loaded is active, and its manifest applies (SkillScope).
         if (decision in RAN && call.name == "skill_use" && !result.isError) SkillScope.loadedName(result.content)?.let { taint.skills.active += it }
 
-        val bounded = bound(ran.tool, call.name, result)
+        val bounded = bound(ran.tool, call.name, result, origin)
         if (audit) {
             recorded?.add(call.id)
             store.record(
@@ -2944,14 +2956,18 @@ class AgentLoop(
      * ([AgentConfig.inlineResultChars]) and all of it is saved to a workspace file the result names,
      * the file a tool saved itself ([ToolResult.savedTo], run_command) or one [AgentConfig.spill]
      * writes. Tools that page their own output, and results that couldn't be saved, are only capped at
-     * [AgentConfig.maxResultChars]. Marked outside text stays marked (see [LongOutput]).
+     * [AgentConfig.maxResultChars]. Marked outside text stays marked (see [LongOutput]), and the saved file is
+     * remembered as coming from [origin], when the result had outside text in it.
      */
-    private suspend fun bound(tool: Tool?, name: String, result: ToolResult): ToolResult {
+    private suspend fun bound(tool: Tool?, name: String, result: ToolResult, origin: FileOrigin?): ToolResult {
         val content = result.content
         if (tool?.pagesOwnOutput == true || (content.length <= config.inlineResultChars && result.savedTo == null)) {
             return if (content.length > config.maxResultChars) result.copy(content = LongOutput.shorten(content, config.maxResultChars, null)) else result
         }
-        val savedTo = result.savedTo ?: config.spill?.let { spill -> withContext(ChatScope.element(limits.project)) { spill.save(name, content) } }
+        val savedTo = withContext(ChatScope.element(limits.project)) {
+            result.savedTo?.let { path -> if (origin == null) path else config.spill?.remember(path, origin) ?: path.takeIf { config.spill == null } }
+                ?: config.spill?.save(name, content, origin)
+        }
         val limit = if (savedTo != null) config.inlineResultChars else config.maxResultChars
         return result.copy(content = LongOutput.shorten(content, limit, savedTo), savedTo = savedTo)
     }
@@ -3067,6 +3083,8 @@ class AgentLoop(
          * ([Taint.isLocalOutput]), which is the workspace's own. Offers ([named]) and command rules look at these.
          */
         val outside: MutableSet<String>,
+        /** What counts for the files the run writes ([Taint.outsideFor]): [outside], and files that go back to it. */
+        val fromOutside: MutableSet<String>,
         val userHosts: MutableSet<String>,
         val userText: MutableList<String>,
         val skills: RunSkills,
@@ -3155,7 +3173,7 @@ class AgentLoop(
                 Taint.disclosureReason(tool, args, privateReads.ifEmpty { setOf("a call beside this one") }, trusted, reached) != null
         }
 
-        fun seed() = TaintSeed(sources.toSet(), userHosts.toSet(), privateReads.toSet())
+        fun seed() = TaintSeed(sources.toSet(), userHosts.toSet(), privateReads.toSet(), fromOutside.toSet())
     }
 
     private enum class ReviewAction { RUN, BLOCK, ASK }

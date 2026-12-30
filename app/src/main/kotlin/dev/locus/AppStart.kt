@@ -16,6 +16,7 @@ import dev.locus.core.data.integrity.PolicyIntegrity
 import dev.locus.core.data.linux.LinuxAutostart
 import dev.locus.core.data.lock.AppLock
 import dev.locus.core.data.mcp.ConnectorImages
+import dev.locus.core.data.network.NetworkSettingsRepository
 import dev.locus.core.data.provider.WorkspaceDocumentsProvider
 import dev.locus.core.data.repository.ChatDeleter
 import dev.locus.core.data.repository.TemporaryChats
@@ -134,8 +135,11 @@ class LaterStarts @Inject constructor(
     private val temporaryChats: dagger.Lazy<TemporaryChats>,
     private val runRetention: dagger.Lazy<RunRetention>,
     private val tasks: dagger.Lazy<TaskRepository>,
+    private val network: dagger.Lazy<NetworkSettingsRepository>,
 ) {
     suspend fun start() {
+        // A proxy password saved before passwords had an address gets the one of the proxy set now (docs/design/network.md).
+        step(diagnostics) { network.get().bindProxyPasswords() }
         // Pinned and recent chats as launcher and Direct Share shortcuts (docs/design/android-bridge.md).
         step(diagnostics) { shortcuts.get().start() }
         // Linux services the user set to start when Locus opens, once it's on screen (docs/design/linux-health.md).

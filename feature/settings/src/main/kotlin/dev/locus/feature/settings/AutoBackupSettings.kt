@@ -75,35 +75,41 @@ internal enum class AutoPasswordSheet { None, Setup, Change }
 
 /**
  * The route's side of automatic backups: the password sheet and the folder picker. Turning on asks for
- * the password first, then the folder; both are needed before anything is scheduled.
+ * the password first, then the folder; both are needed before anything is scheduled. With a locked chat, what makes
+ * backups or decides who can open them asks for the unlock first ([BackupUnlock]).
  */
 @Stable
 internal class AutoBackupController(
     val viewModel: AutoBackupViewModel,
     sheetState: MutableState<AutoPasswordSheet>,
     private val folderPicker: ManagedActivityResultLauncher<Uri?, Uri?>,
+    private val unlock: BackupUnlock,
 ) {
     var sheet by sheetState
 
     val actions = AutoBackupActions(
-        onSwitch = { on -> if (on) sheet = AutoPasswordSheet.Setup else viewModel.turnOff() },
+        onSwitch = { on -> if (on) unlocked { sheet = AutoPasswordSheet.Setup } else viewModel.turnOff() },
         onEveryDays = viewModel::setEveryDays,
         onKeep = viewModel::setKeep,
-        onPickFolder = { folderPicker.launch(null) },
-        onChangePassword = { sheet = AutoPasswordSheet.Change },
-        onBackUpNow = viewModel::backUpNow,
+        onPickFolder = { unlocked { folderPicker.launch(null) } },
+        onChangePassword = { unlocked { sheet = AutoPasswordSheet.Change } },
+        onBackUpNow = { unlocked { viewModel.backUpNow() } },
         onDismissNotice = viewModel::dismissNotices,
         onCountOthers = viewModel.others::ask,
     )
 
+    private fun unlocked(action: () -> Unit) = unlock.run(BackupUnlockPlace.Automatic, action)
+
     fun passwordDone(password: String) {
         val setup = sheet == AutoPasswordSheet.Setup
-        sheet = AutoPasswordSheet.None
-        if (setup) {
-            viewModel.setupPassword(password)
-            folderPicker.launch(null)
-        } else {
-            viewModel.changePassword(password)
+        unlocked {
+            sheet = AutoPasswordSheet.None
+            if (setup) {
+                viewModel.setupPassword(password)
+                folderPicker.launch(null)
+            } else {
+                viewModel.changePassword(password)
+            }
         }
     }
 
@@ -114,16 +120,20 @@ internal class AutoBackupController(
 }
 
 @Composable
-internal fun rememberAutoBackupController(viewModel: AutoBackupViewModel): AutoBackupController {
+internal fun rememberAutoBackupController(viewModel: AutoBackupViewModel, unlock: BackupUnlock): AutoBackupController {
     // Only which sheet is open is saved; the password itself stays in the view model.
     val sheet = rememberSaveable { mutableStateOf(AutoPasswordSheet.None) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { viewModel.pickedFolder(it) }
     // The route's view model is the same for as long as the route is shown.
-    return remember(sheet, picker) { autoBackupController(viewModel, sheet, picker) }
+    return remember(sheet, picker, unlock) { autoBackupController(viewModel, sheet, picker, unlock) }
 }
 
-private fun autoBackupController(viewModel: AutoBackupViewModel, sheet: MutableState<AutoPasswordSheet>, picker: ManagedActivityResultLauncher<Uri?, Uri?>) =
-    AutoBackupController(viewModel, sheet, picker)
+private fun autoBackupController(
+    viewModel: AutoBackupViewModel,
+    sheet: MutableState<AutoPasswordSheet>,
+    picker: ManagedActivityResultLauncher<Uri?, Uri?>,
+    unlock: BackupUnlock,
+) = AutoBackupController(viewModel, sheet, picker, unlock)
 
 /** Whether Locus may post notifications, checked again each time the screen comes back (the user may change it). */
 @Composable
@@ -139,7 +149,7 @@ internal fun rememberNotificationsOff(): Boolean {
 
 /** The same new-password sheet as a manual backup (the same strength rules, autofill off), and counting others. */
 @Composable
-internal fun AutoBackupSheets(controller: AutoBackupController, state: AutoBackupUiState) {
+internal fun AutoBackupSheets(controller: AutoBackupController, state: AutoBackupUiState, unlockProblem: BackupUnlockProblem? = null) {
     OtherBackupsSheet(state, onConfirm = controller.viewModel.others::confirm, onDismiss = controller.viewModel.others::dismiss)
     SheetWhen(controller.sheet != AutoPasswordSheet.None) {
         NewPasswordSheet(
@@ -147,14 +157,16 @@ internal fun AutoBackupSheets(controller: AutoBackupController, state: AutoBacku
             fields = controller.viewModel.passwords,
             onDismiss = controller::dismiss,
             onDone = controller::passwordDone,
+            problem = unlockProblem?.let { stringResource(it.message) },
         )
     }
 }
 
 /** Settings → Backup & restore → Automatic backups (docs/design/backup.md, "Automatic backups"). */
-internal fun LazyListScope.autoBackupSection(state: AutoBackupUiState, actions: AutoBackupActions, enabled: Boolean) {
+internal fun LazyListScope.autoBackupSection(state: AutoBackupUiState, actions: AutoBackupActions, enabled: Boolean, unlockProblem: BackupUnlockProblem? = null) {
     item { SectionLabel(stringResource(R.string.settings_auto_backup_section), SectionPadding) }
     item { AutoBackupCard(state, actions) }
+    unlockProblem(unlockProblem, BackupUnlockPlace.Automatic)
     if (state.enabled && state.otherBackups > 0) item { OtherBackupsNote(state, actions) }
     if (state.saveFailed) {
         item {

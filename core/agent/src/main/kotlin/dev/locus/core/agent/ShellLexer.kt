@@ -27,8 +27,12 @@ internal class ShellLexer(
     private val hereDocs: Boolean = true,
 ) {
     private var i = start
-    private val out = CommandBuilder()
+    private val own = if (depth > 0) ShellGroup(null, apart = true) else null
+    private val out = CommandBuilder(own)
     private val inner = mutableListOf<SimpleCommand>()
+
+    /** Notes a lexer that reads a substitution of the current command. */
+    private val held: (ShellLexer) -> Unit = { out.substitutions += listOfNotNull(it.own) }
     private var parens = 0
 
     /** For a nested lexer: the index after its closing `)`, or -1 while it's open. */
@@ -102,6 +106,7 @@ internal class ShellLexer(
             out.patternSeparator(c)
         } else {
             out.endCommand()
+            out.group = out.group.after(c)
             parens = (parens + PARENS.getOrDefault(c, 0)).coerceAtLeast(0)
         }
         if (c == ';' && text.getOrNull(i + 1) in CASE_ENDS) out.patternNext()
@@ -130,9 +135,9 @@ internal class ShellLexer(
      */
     private fun substitute(at: Int, split: Boolean = false): Int {
         val read: Pair<List<SimpleCommand>?, Int> = if (text[at] == '`') {
-            ShellText.backquoted(text, at)?.let { (command, after) -> ShellLexer(command, depth + 1).commands() to after } ?: (null to -1)
+            ShellText.backquoted(text, at)?.let { (command, after) -> ShellLexer(command, depth + 1).also(held).commands() to after } ?: (null to -1)
         } else {
-            ShellLexer(text, depth + 1, at + 2, nested = true).let { it.commands() to it.end }
+            ShellLexer(text, depth + 1, at + 2, nested = true).also(held).let { it.commands() to it.end }
         }
         val commands = read.first
         if (commands != null) {

@@ -276,6 +276,7 @@ class RunTextUiTest {
             base.copy(outcome = TaskOutcome.TOOL_LOOP, detail = "Stopped: the model kept calling tools it can't use."),
             base.copy(outcome = TaskOutcome.PARKED, detail = "Write notes.md", waiting = true),
             base.copy(outcome = TaskOutcome.PARKED, detail = "Write notes.md"),
+            base.copy(outsideContent = TaskReceipts.OutsideSource.entries.map { it.label }),
         )
         variants.forEach { r ->
             assertEquals(TaskReceipts.summary(r), receiptSummary(english, r))

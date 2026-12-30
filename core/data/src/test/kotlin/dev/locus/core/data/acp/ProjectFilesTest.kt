@@ -27,6 +27,7 @@ class ProjectFilesTest {
     private fun files(): Pair<ProjectFiles, File> {
         val base = tmp.newFolder("workspace")
         val ws = Workspace(base, tmp.newFolder("trash"))
+        ws.origins.of("") // Its record of files from outside is made on first use, apart from the writes tested here.
         return ProjectFiles(ws, ChangeRecorder { recorded += it }) to base
     }
 

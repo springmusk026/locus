@@ -1952,6 +1952,8 @@
     <string name="chat_rules_add">Adicionar uma regra</string>
     <string name="chat_rules_suspended_title">Regras alteradas fora do Locus</string>
     <string name="chat_rules_suspended_banner">Regras suspensas não fazem nada. Abra cada uma, leia e retome se for sua.</string>
+    <string name="chat_rules_restored_title">Regras de um backup</string>
+    <string name="chat_rules_restored_banner">Regras que executam um comando ficam suspensas depois de uma restauração. Abra cada uma, leia e retome se for sua.</string>
     <string name="chat_rules_no_linux">O Linux não está instalado, então as regras que executam comandos estão inativas. As regras de bloqueio continuam valendo.</string>
     <string name="chat_rules_no_linux_short">O Linux não está instalado: esta regra só será executada depois disso.</string>
     <string name="chat_rules_open_linux">Abrir Espaço de trabalho</string>
@@ -1977,6 +1979,7 @@
     <string name="chat_rules_save">Salvar</string>
     <string name="chat_rules_resume">Retomar</string>
     <string name="chat_rules_suspended_editor">Esta regra foi alterada fora do Locus. Leia tudo antes de retomá-la; exclua se não foi você que a escreveu.</string>
+    <string name="chat_rules_restored_editor">Esta regra veio de um backup. Leia tudo antes de retomá-la; exclua se não foi você que a escreveu.</string>
     <string name="chat_rules_name">Nome</string>
     <string name="chat_rules_name_hint">Lint após editar</string>
     <string name="chat_rules_when">Quando</string>
@@ -3032,6 +3035,7 @@
     <string name="chat_home_draft_quote">Citação</string>
     <string name="chat_receipt_source_quoted_replies">respostas citadas</string>
     <string name="chat_receipt_source_earlier_chats">chats anteriores</string>
+    <string name="chat_receipt_source_files">arquivos de origem externa</string>
     <string name="chat_tool_picture_only_you">Só você pode ver esta imagem. Ela não foi enviada ao modelo.</string>
     <string name="chat_tool_pictures_only_you">Só você pode ver estas imagens. Elas não foram enviadas ao modelo.</string>
     <plurals name="chat_tool_pictures_too_large">

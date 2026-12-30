@@ -1,5 +1,7 @@
 package dev.locus.core.data.ssh
 
+import dev.locus.core.agent.FileOrigin
+import dev.locus.core.model.FileTrees
 import java.util.Locale
 import dev.locus.core.agent.ApprovalPreview
 import dev.locus.core.agent.ObjectSchema
@@ -357,7 +359,7 @@ private class SftpDownload(private val ssh: SshService, private val workspace: W
                 else -> {
                     val target = workspace.resolve(destination)
                     if (target.isDirectory) throw ToolException("Destination is a folder; give a file path.")
-                    val bytes = file(fs, remote, target)
+                    val bytes = file(fs, host, remote, target)
                     ToolResult("Downloaded ${SftpLimits.size(bytes)} to ${workspace.relative(target)} in ${SftpLimits.took(started)}.")
                 }
             }
@@ -394,12 +396,14 @@ private class SftpDownload(private val ssh: SshService, private val workspace: W
         val base = destination.trim().trimEnd('/')
         val bytes = java.util.concurrent.atomic.AtomicLong()
         val skipped = java.util.Collections.synchronizedList(mutableListOf<String>())
-        SftpTransfer.forEachConcurrent(files, SftpLimits.PARALLEL_FILES) { (rel, _) ->
-            val target = runCatching { workspace.resolve(if (base.isEmpty()) rel else "$base/$rel") }.getOrNull()
+        val targets = files.map { (rel, _) -> rel to runCatching { workspace.resolve(if (base.isEmpty()) rel else "$base/$rel") }.getOrNull() }
+        // The new ones in one save, before any is written; one that replaces a file is marked as it does ([file]).
+        workspace.origins.mark(targets.mapNotNull { it.second }.filterNot(FileTrees::exists).map(workspace::originKey), FileOrigin.of(FileOrigin.Kind.MACHINE, host))
+        SftpTransfer.forEachConcurrent(targets, SftpLimits.PARALLEL_FILES) { (rel, target) ->
             if (target == null || target.isDirectory) {
                 skipped += rel
             } else {
-                bytes.addAndGet(file(fs, "$remote/$rel", target))
+                bytes.addAndGet(file(fs, host, "$remote/$rel", target))
             }
         }
         val into = workspace.relative(workspace.resolve(base))
@@ -416,8 +420,8 @@ private class SftpDownload(private val ssh: SshService, private val workspace: W
         )
     }
 
-    /** Downloads [remote] to [target] (from [Workspace.resolve]) through a temporary file; returns its size. */
-    private suspend fun file(fs: SftpFs, remote: String, target: java.io.File): Long {
+    /** Downloads [remote] on [host] to [target] (from [Workspace.resolve]) through a temporary file; returns its size. */
+    private suspend fun file(fs: SftpFs, host: String, remote: String, target: java.io.File): Long {
         val tmp = java.io.File(target.parentFile, ".${target.name}.part")
         // Linux can leave a link at the temporary name: remove it. The folders are made and the file
         // opened without following a link, and its real place is checked before a byte is written
@@ -434,6 +438,7 @@ private class SftpDownload(private val ssh: SshService, private val workspace: W
             throw ToolException("$remote is larger than 100 MB.")
         }
         if (target.exists()) workspace.backup(target, dev.locus.core.agent.tools.TrashEntry.Reason.OVERWRITTEN)
+        workspace.origins.mark(workspace.originKey(target), FileOrigin.of(FileOrigin.Kind.MACHINE, host))
         java.nio.file.Files.move(tmp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
         return bytes
     }
