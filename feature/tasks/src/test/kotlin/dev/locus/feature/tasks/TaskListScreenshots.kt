@@ -109,7 +109,7 @@ class TaskListScreenshots : ScreenshotTest() {
 
     /** Opened on amber and on red: the last result is still there, and a failed run's source says that it's offline. */
     @Test
-    fun problemsOpened() = show("tasks-list-problems-opened", heightDp = 2700, steps = listOf("Standup prep", "Backup alerts", "Invoices").map { Step.Tap(it) }) {
+    fun problemsOpened() = show("tasks-list-problems-opened", heightDp = 3600, steps = listOf("Standup prep", "Backup alerts", "Invoices").map { Step.Tap(it) }) {
         val standup = g.tasks.create("Standup prep", "Before standup, list what I did yesterday.", 60, trigger = TaskTrigger(TriggerSource.CALENDAR))
         ran(standup, Run(1_500, "Two reviews and the release notes."))
         g.tasks.setTriggerState(standup, TriggerState(health = TriggerHealth.NO_PERMISSION, message = "Locus can't read the calendar."))
