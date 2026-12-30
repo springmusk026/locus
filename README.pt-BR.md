@@ -16,6 +16,7 @@ Use sua própria chave, seu plano do ChatGPT, um servidor local ou um modelo no 
 [![Get it on GitHub](https://img.shields.io/badge/Get%20it%20on-GitHub-181717?logo=github&logoColor=white)](https://github.com/springmusk026/locus/releases/latest)
 [![Google Play: closed test](https://img.shields.io/badge/Google%20Play-Participe%20do%20teste-01875F?logo=googleplay&logoColor=white)](#download-e-atualizações)
 [![Track with Obtainium](https://img.shields.io/badge/Track%20with-Obtainium-6F42C1)](#download-e-atualizações)
+[![Canal no Telegram](https://img.shields.io/badge/Telegram-%40LocusAIAgent-26A5E4?logo=telegram&logoColor=white)](https://t.me/LocusAIAgent)
 [![Sponsor](https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-EA4AAA?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/springmusk026)
 
 [Download](#download-e-atualizações) · [Recursos](#recursos) · [Capturas](#capturas-de-tela) · [Segurança](#modelo-de-segurança-e-privacidade) · [Vídeo de lançamento](docs/media/locus-launch.mp4) · [Roteiro](docs/ROADMAP.md) · [Perguntas frequentes](#perguntas-frequentes)
@@ -298,7 +299,7 @@ Sim, com um modelo no aparelho: o Gemma 4 pelo LiteRT-LM ou um modelo GGUF pelo 
 
 ## Como contribuir
 
-Relatos de bugs e ideias são bem-vindos em [Issues](https://github.com/springmusk026/locus/issues/new/choose). Para código, leia o [CONTRIBUTING.md](CONTRIBUTING.md) e abra uma issue antes de qualquer coisa grande. Dúvidas vão para o [SUPPORT.md](SUPPORT.md), e espera-se que todos sigam o [Código de Conduta](CODE_OF_CONDUCT.md).
+Novidades e novas versões são publicadas no [canal do Telegram](https://t.me/LocusAIAgent). Relatos de bugs e ideias são bem-vindos em [Issues](https://github.com/springmusk026/locus/issues/new/choose). Para código, leia o [CONTRIBUTING.md](CONTRIBUTING.md) e abra uma issue antes de qualquer coisa grande. Dúvidas vão para o [SUPPORT.md](SUPPORT.md), e espera-se que todos sigam o [Código de Conduta](CODE_OF_CONDUCT.md).
 
 ## Patrocinadores
 
