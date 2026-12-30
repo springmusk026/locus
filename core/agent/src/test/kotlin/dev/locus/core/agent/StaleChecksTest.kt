@@ -196,7 +196,7 @@ class StaleChecksTest {
         val r = receipt()
         assertEquals(listOf("src/x.ts"), r.tests.outdatedBy)
         assertTrue(r.check(Verification.Kind.BUILD).confirmed)
-        assertEquals("checks passed, then files changed", TaskReceipts.checksLabel(r))
+        assertEquals("tests passed, then files changed", TaskReceipts.checksLabel(r))
         assertEquals("1 passed · 1 out of date", TaskReceipts.checksDetail(r))
     }
 

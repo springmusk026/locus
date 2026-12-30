@@ -13,7 +13,6 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusTheme
-import dev.locus.core.designsystem.accentFor
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -57,8 +56,7 @@ class StepsFailedChipTest {
                     expected = Locus.colors.onCriticalContainer
                     StepsCard(
                         firstKey = "m1:w1",
-                        count = 3,
-                        accents = listOf("web_search", "fetch_url", "write_file").map(::accentFor),
+                        line = "Read 1 file, changed 2 files",
                         collapsible = true,
                         failed = 1,
                         anyRunning = false,

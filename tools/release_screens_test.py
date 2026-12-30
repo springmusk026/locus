@@ -75,9 +75,11 @@ SETTINGS = [
 
 SCREENS = [
     Screen("^Library(,|$)", "^About you$", "LibraryRoute", title="^Library$", inside=[
-        Screen("^Skills$", "^(No skills yet|Prompts)$", "LibraryRoute", tab=True),
-        Screen("^Connectors$", "^Services Locus can use", "LibraryRoute", tab=True),
-        Screen("^Helpers$", "^Helpers are agents Locus can hand", "LibraryRoute", tab=True),
+        # In the bar's order, each with a text near its top that no other kind has. A waiting tab says "Skills, 1 needs you".
+        Screen("^Skills(,|$)", "^No skills yet$", "LibraryRoute", tab=True),
+        Screen("^Prompts(,|$)", "^Browse starter prompts$", "LibraryRoute", tab=True),
+        Screen("^Connectors(,|$)", "^No connectors yet$", "LibraryRoute", tab=True),
+        Screen("^Helpers(,|$)", "^Your helpers$", "LibraryRoute", tab=True),
     ]),
     Screen("^Tasks, none yet$", "^No tasks yet$", "TasksRoute", title="^Scheduled tasks$", inside=[
         Screen("^New task$", "^What should Locus do", "TasksRoute"),

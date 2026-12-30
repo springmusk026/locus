@@ -63,7 +63,8 @@ class AgentStreamStartTest {
         val script = listOf(Segment("before the reply", "", rests = true), Segment("reply", text))
         val frames = SteadyStream(compose, first, screen = { reply -> AgentChat(reply, thought) }).record(script, SLOW) {}.stream
         val line = ApplicationProvider.getApplicationContext<Context>().getString(R.string.external_working, claude.name)
-        val isStatus = { shown: String -> shown == line }
+        // The run's time may stand after the words (RunningLine).
+        val isStatus = { shown: String -> shown == line || shown.startsWith("$line · ") }
         val vacuous = startVacuity(frames, opening, isStatus)
         assertTrue(vacuous.isEmpty(), "The run didn't show what the checks need:\n" + vacuous.joinToString("\n"))
         val found = steadyStart(frames, opening, isStatus)

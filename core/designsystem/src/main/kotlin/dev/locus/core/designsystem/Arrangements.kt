@@ -53,7 +53,7 @@ fun ChipRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> U
  * header action and a dense [KeyValueRow]'s label stack instead of squeezing the text beside them.
  */
 @Composable
-internal fun isLargeFont(): Boolean = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
+fun isLargeFont(): Boolean = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
 
 private const val LARGE_FONT_SCALE = 1.5f
 

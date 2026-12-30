@@ -4,12 +4,13 @@
     <string name="library_action_approve">Aprovar</string>
     <string name="library_action_cancel">Cancelar</string>
     <string name="library_action_dismiss">Dispensar</string>
+    <string name="library_action_details">Detalhes</string>
     <string name="library_action_edit">Editar</string>
     <string name="library_action_not_now">Agora não</string>
-    <string name="library_action_ok">OK</string>
     <string name="library_action_reject">Rejeitar</string>
     <string name="library_action_remove">Remover</string>
     <string name="library_action_replace">Substituir</string>
+    <string name="library_action_review">Revisar</string>
     <string name="library_action_save">Salvar</string>
     <string name="library_action_try_again">Tentar de novo</string>
     <string name="library_badge_needs_review">Para revisar</string>
@@ -18,25 +19,16 @@
     <string name="library_title">Biblioteca</string>
     <string name="library_tab_memory">Memória</string>
     <string name="library_tab_skills">Habilidades</string>
+    <string name="library_tab_prompts">Prompts</string>
     <string name="library_tab_connectors">Conectores</string>
     <string name="library_tab_helpers">Ajudantes</string>
+    <string name="library_kind_label">Mostrar</string>
+    <plurals name="library_kind_needs_you">
+        <item quantity="one">%1$s, %2$d precisa de você</item>
+        <item quantity="many">%1$s, %2$d precisam de você</item>
+        <item quantity="other">%1$s, %2$d precisam de você</item>
+    </plurals>
     <string name="library_load_failed_title">Não foi possível abrir a Biblioteca</string>
-    <string name="library_review_line">Para revisar: %1$s</string>
-    <plurals name="library_review_skills">
-        <item quantity="one">%1$d habilidade</item>
-        <item quantity="many">%1$d habilidades</item>
-        <item quantity="other">%1$d habilidades</item>
-    </plurals>
-    <plurals name="library_review_connectors">
-        <item quantity="one">%1$d conector</item>
-        <item quantity="many">%1$d conectores</item>
-        <item quantity="other">%1$d conectores</item>
-    </plurals>
-    <plurals name="library_review_helpers">
-        <item quantity="one">%1$d ajudante</item>
-        <item quantity="many">%1$d ajudantes</item>
-        <item quantity="other">%1$d ajudantes</item>
-    </plurals>
     <string name="library_memory_empty_title">Nada lembrado ainda</string>
     <string name="library_memory_empty_body">Conforme vocês trabalham juntos, o Locus salva aqui suas preferências, fatos que você compartilha e lições das tarefas. Chats de um projeto são salvos na memória desse projeto. Você pode editar ou excluir qualquer coisa.</string>
     <string name="library_memory_intro">O que o Locus aprendeu sobre você e seu trabalho. Ele lê o índice no início de cada chat.</string>
@@ -74,8 +66,8 @@
     <string name="library_about_keep">Manter</string>
     <string name="library_about_size">%1$,d de %2$,d caracteres</string>
     <string name="library_about_full">Cheio. O Locus junta ou remove linhas antes de anotar mais, e você também pode esquecer linhas.</string>
-    <string name="library_lessons_title">Lições para revisar</string>
     <string name="library_lessons_intro">O Locus quis lembrar disto depois de tarefas que leram conteúdo externo, então aguarda você. Uma lição mantida continua marcada como conteúdo externo.</string>
+    <string name="library_lessons_label">Lição para revisar</string>
     <string name="library_lessons_project">Para o projeto “%1$s”</string>
     <string name="library_lessons_replaces">Substitui a nota salva com o mesmo nome.</string>
     <string name="library_lessons_dismiss">Descartar</string>
@@ -114,6 +106,11 @@
     <string name="library_connectors_signing_in_title">Entrando</string>
     <string name="library_connectors_signing_in_body">Conclua o login em “%1$s” no navegador e volte aqui.</string>
     <string name="library_connectors_intro">Serviços que o Locus pode usar. Adicione um servidor MCP (online, ou local no Linux), ou peça ao Locus para “conectar a &lt;serviço&gt;”: ele redige um conector e você adiciona a chave aqui, assim a IA nunca a vê.</string>
+    <string name="library_connectors_empty_title">Nenhum conector ainda</string>
+    <string name="library_connectors_add">Adicionar um conector</string>
+    <string name="library_connectors_in_use">Em uso</string>
+    <string name="library_connectors_mcp_door">Servidores MCP</string>
+    <string name="library_connectors_mcp_door_body">Conhecidos, como GitHub ou Notion, ou qualquer outro pelo endereço ou comando</string>
     <string name="library_connectors_subtitle_mcp">Servidor MCP · %1$s</string>
     <plurals name="library_connectors_subtitle_operations">
         <item quantity="one">%1$s · %2$d operação</item>
@@ -134,10 +131,10 @@
     <string name="library_connectors_replace_key">Substituir chave</string>
     <string name="library_connectors_add_key">Adicionar chave</string>
     <string name="library_connectors_what_always_asks">O que sempre pergunta</string>
-    <string name="library_connectors_add_service">Adicionar um serviço</string>
     <string name="library_connectors_add_mcp">Adicionar um servidor MCP</string>
     <string name="library_connectors_custom_subtitle_remote">Um servidor do Model Context Protocol acessível por HTTP (Streamable HTTP).</string>
     <string name="library_connectors_custom_subtitle_local">Um servidor que o Locus inicia dentro do sistema Linux quando um chat precisa dele, e para quando fica ocioso.</string>
+    <string name="library_connectors_custom_where">Onde ele roda</string>
     <string name="library_connectors_custom_remote">Remoto (HTTP)</string>
     <string name="library_connectors_custom_local">Local (Linux)</string>
     <string name="library_connectors_custom_name">Nome</string>
@@ -171,7 +168,9 @@
     <string name="library_changed_outside_confirm_title">Aprovar uma alteração feita fora do Locus?</string>
     <string name="library_changed_outside_confirm_body">O Locus seguirá “%2$s” (%1$s) como está agora, em cada novo chat. Faça isso só se foi você quem alterou.</string>
     <string name="library_helpers_intro">Ajudantes são agentes a quem o Locus pode passar uma tarefa específica, cada um com seu próprio contexto novo e só as ferramentas que sua função exige. Eles perguntam a você antes de qualquer coisa que precise de aprovação, e o trabalho deles aparece como etapas aninhadas no chat.</string>
-    <string name="library_helpers_empty">Você ainda não tem ajudantes próprios. Peça ao Locus para “criar um ajudante que…” e ele redige um para você revisar aqui.</string>
+    <string name="library_helpers_empty">Nenhum seu ainda</string>
+    <string name="library_helpers_empty_body">Peça ao Locus para “criar um ajudante que…” e ele redige um para você revisar aqui.</string>
+    <string name="library_helpers_own_label">Seus ajudantes</string>
     <string name="library_helpers_built_in_label">Integrados</string>
     <string name="library_helpers_built_in_icon">Ajudante integrado</string>
     <string name="library_helpers_own_icon">Seu ajudante</string>
@@ -195,8 +194,8 @@
     <string name="library_skills_import">Importar uma habilidade</string>
     <string name="library_skills_workflows_label">Fluxos de trabalho</string>
     <string name="library_skills_workflows_note">Tarefas que você salvou para rodar de novo com novas entradas, as mesmas ferramentas e as mesmas aprovações.</string>
-    <string name="library_skills_label">Habilidades</string>
     <string name="library_skills_note">Instruções reutilizáveis que o Locus segue. As que ele redige ou você importa aguardam aqui sua revisão.</string>
+    <string name="library_skills_own_label">Suas habilidades</string>
     <string name="library_skills_file_subtitle">%1$s · %2$s</string>
     <string name="library_skills_binary_file">Um arquivo binário, não exibido aqui.</string>
     <string name="library_skills_grown_title">Aprovar novas permissões?</string>
@@ -224,10 +223,7 @@
     <string name="library_skills_importing_title">Importando</string>
     <string name="library_skills_importing_body">%1$s…</string>
     <string name="library_skills_import_failed_title">Não foi possível importar</string>
-    <string name="library_skills_imported_title">Importada para revisão</string>
-    <string name="library_skills_imported_body">“%1$s” é um rascunho abaixo. Nada nela é usado até você aprovar.</string>
-    <string name="library_skills_review_waiting_title">Revise a importação</string>
-    <string name="library_skills_review_waiting_body">“%1$s” está esperando você ler o que ela precisa.</string>
+    <string name="library_skills_imported_body">“%1$s” é um rascunho e está no início desta página. Nada nele é usado até você aprovar.</string>
     <string name="library_skills_import_sheet_subtitle">Uma Agent Skill é uma pasta com um SKILL.md. Ela é salva como rascunho para você revisar; nada roda até você aprovar.</string>
     <string name="library_skills_import_action">Importar</string>
     <string name="library_skills_import_link_label">Link do GitHub</string>
@@ -242,6 +238,8 @@
     <string name="library_skills_review_save_draft">Salvar como rascunho</string>
     <string name="library_skills_review_save_new_name">Salvar com novo nome</string>
     <string name="library_skills_review_new_name">Novo nome</string>
+    <string name="library_skills_review_choice">Manter as duas ou substituir</string>
+    <string name="library_skills_review_keep_both">Manter as duas</string>
     <string name="library_skills_review_accept">Aceito as novas permissões</string>
     <string name="library_skills_review_replace_yours">Substituir a sua</string>
     <string name="library_skills_review_replace_draft">Substituir o rascunho</string>
@@ -320,10 +318,10 @@
     <string name="library_mcp_saved_key_title">Usar a chave salva para %1$s</string>
     <string name="library_mcp_saved_key_subtitle">De Configurações → Integrações, em vez de colar uma</string>
     <string name="library_mcp_saved_key_blocked">A chave salva de %1$s só é enviada a %2$s. Coloque esse endereço de volta ou cole uma chave.</string>
+    <string name="library_mcp_saved_key_address_back">Restaurar o endereço</string>
     <string name="library_mcp_local_runs_inside">Roda dentro do sistema Linux do Locus quando um chat precisa dele.</string>
     <string name="library_mcp_local_needs">Requer %1$s. O Locus não o instala: faça isso uma vez com run_command ou o terminal do Linux.</string>
     <string name="library_mcp_local_stored">Fica criptografada e é entregue apenas ao processo deste servidor.</string>
-    <string name="library_mcp_picker_template_subtitle">%1$s · %2$s</string>
     <string name="library_localmcp_linux_missing_title">O Linux não está instalado</string>
     <string name="library_localmcp_linux_missing_body">Servidores locais rodam no sistema Linux do Locus, que ainda não está instalado. Instale-o em %1$s. Você pode adicionar o servidor agora; ele não poderá iniciar até lá.</string>
     <string name="library_localmcp_command_label">Comando</string>
@@ -342,8 +340,7 @@
     <string name="library_localmcp_example_needs">%1$s · requer %2$s</string>
     <string name="library_localmcp_badge_running">Em execução</string>
     <string name="library_localmcp_badge_starting">Iniciando</string>
-    <string name="library_localmcp_badge_failed">Com falha</string>
-    <string name="library_localmcp_badge_stopped">Parado</string>
+    <string name="library_localmcp_failed_label">Não iniciou</string>
     <string name="library_localmcp_subtitle">Servidor MCP local · roda no Linux</string>
     <string name="library_localmcp_command_draft">Ao aprovar, o Locus pode executar este comando dentro do sistema Linux quando um chat usar este servidor:</string>
     <string name="library_localmcp_command_active">Comando, executado em /workspace dentro do Linux:</string>
@@ -371,10 +368,8 @@
     <string name="library_service_not_encrypted">Sem criptografia</string>
     <string name="library_service_test">Testar conexão</string>
     <string name="library_service_add_failed">Não foi possível adicionar</string>
-    <string name="library_service_testing">Testando</string>
     <string name="library_service_result_works">Funciona</string>
     <string name="library_service_result_failed">Com falha</string>
-    <string name="library_service_connection">Conexão</string>
     <string name="library_service_trying">Testando o endereço com a chave…</string>
     <string name="library_service_can_do">O que o Locus pode fazer</string>
     <string name="library_service_reads">Lê</string>
@@ -410,6 +405,8 @@
     <string name="library_toolchanges_sheet_title_restored">Revisar ferramentas</string>
     <string name="library_toolchanges_sheet_body_restored">“%1$s” veio de um backup, então as ferramentas dele aguardam sua aprovação. A descrição é o que a IA lê, então ela pode influenciá-la. Aprove só o que você espera; vale para todos os chats.</string>
     <string name="library_toolchanges_until_approved">Até você aprovar, os chats não podem chamar estas ferramentas. Remover o servidor em Conectores o interrompe por completo.</string>
+    <string name="library_toolchanges_newer_title">As ferramentas mudaram enquanto você lia</string>
+    <string name="library_toolchanges_newer_body">Nada foi aprovado. É assim que estão agora: leia-as de novo desde o início antes de aprovar.</string>
     <string name="library_toolchanges_chip_new">Nova</string>
     <string name="library_toolchanges_chip_hints_changed">Dicas alteradas</string>
     <string name="library_toolchanges_chip_changed">Alterada</string>
@@ -466,11 +463,6 @@
         <item quantity="many">A descrição dela tem %1$d caracteres ocultos (texto que uma pessoa não consegue ver). O Locus os remove antes de a IA ler.</item>
         <item quantity="other">A descrição dela tem %1$d caracteres ocultos (texto que uma pessoa não consegue ver). O Locus os remove antes de a IA ler.</item>
     </plurals>
-    <plurals name="library_toolchanges_more_lines">
-        <item quantity="one">… mais %1$d linha</item>
-        <item quantity="many">… mais %1$d linhas</item>
-        <item quantity="other">… mais %1$d linhas</item>
-    </plurals>
     <string name="library_toollist_title">Lista de ferramentas incompleta</string>
     <plurals name="library_toollist_cap">
         <item quantity="one">Este servidor oferece mais ferramentas do que o Locus lê. O Locus só lê %1$d ferramenta da lista, então os chats não podem usar o resto.</item>
@@ -499,8 +491,6 @@
     <string name="library_error_remove_connector">Não foi possível remover o conector</string>
     <string name="library_error_save_key">Não foi possível salvar a chave</string>
     <string name="library_error_confirm_key">Não foi possível confirmar a chave</string>
-    <string name="library_error_add_named">Não foi possível adicionar %1$s</string>
-    <string name="library_error_add_server">Não foi possível adicionar o servidor</string>
     <string name="library_error_add_server_body">Não foi possível adicionar o servidor.</string>
     <string name="library_error_start_server">Não foi possível iniciar o servidor</string>
     <string name="library_error_stop_server">Não foi possível parar o servidor</string>
@@ -603,9 +593,9 @@
         <item quantity="many">%1$d ignoradas: as notas mudaram nesse meio-tempo</item>
         <item quantity="other">%1$d ignoradas: as notas mudaram nesse meio-tempo</item>
     </plurals>
-    <string name="library_prompts_label">Prompts</string>
     <string name="library_prompts_note">Textos que você envia com frequência. Digite / na caixa vazia, ou toque em + → Inserir um prompt, para colocá-lo na caixa e conferir antes de enviar.</string>
     <string name="library_prompts_new">Novo prompt</string>
+    <string name="library_prompts_starters_body">Prontos por função, para adicionar e adaptar ao seu jeito</string>
     <string name="library_prompts_icon">Prompt salvo</string>
     <string name="library_prompts_move_up">Mover para cima</string>
     <string name="library_prompts_move_down">Mover para baixo</string>

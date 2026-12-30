@@ -1,6 +1,5 @@
 package dev.locus.feature.library
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -21,9 +20,7 @@ import dev.locus.core.designsystem.SectionNote
 /** What Library → Memory's search found, in place of the notes: how many, then the same rows as the list, or that none match. */
 internal fun LazyListScope.memorySearchResults(
     state: MemorySearchState,
-    library: Library,
-    onOpenChat: (String) -> Unit,
-    actions: MemoryNoteActions,
+    notes: NotesView,
     onClear: () -> Unit,
     onRetry: () -> Unit,
 ) {
@@ -47,31 +44,23 @@ internal fun LazyListScope.memorySearchResults(
                 ) { OutlinedButton(onClick = onClear) { Text(stringResource(R.string.library_memory_search_clear)) } }
             }
         } else {
-            matches(state.matches, library, onOpenChat, actions)
+            matches(state.matches, notes)
         }
     }
 }
 
-private fun LazyListScope.matches(found: MemoryMatches, library: Library, onOpenChat: (String) -> Unit, actions: MemoryNoteActions) {
+private fun LazyListScope.matches(found: MemoryMatches, notes: NotesView) {
     item(key = "search-count") {
         SectionNote(pluralStringResource(R.plurals.library_memory_search_count, found.count, found.count), Modifier.announced())
     }
     if (found.full) item(key = "search-full") { SectionNote(stringResource(R.string.library_memory_search_full, MemoryMatches.MAX)) }
     if (found.general.isNotEmpty()) {
-        item(key = "search-general") {
-            Column {
-                SectionLabel(stringResource(R.string.library_memory_general_label))
-                MemoryCard(found.general.map { MemoryTarget(it) }, library, onOpenChat, actions)
-            }
-        }
+        item(key = "search-general") { SectionLabel(stringResource(R.string.library_memory_general_label), large = true) }
+        noteRows(found.general.map { MemoryTarget(it) }, notes)
     }
     found.projects.forEach { project ->
-        item(key = "search-${project.projectId}") {
-            Column {
-                SectionLabel(project.projectName)
-                MemoryCard(project.topics.map { MemoryTarget(it, project) }, library, onOpenChat, actions)
-            }
-        }
+        item(key = "search-${project.projectId}") { SectionLabel(project.projectName, large = true) }
+        noteRows(project.topics.map { MemoryTarget(it, project) }, notes)
     }
 }
 

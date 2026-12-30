@@ -121,6 +121,9 @@ object StaleChecks {
     private const val ABSENT = "absent"
     private const val RUN_COMMAND = "run_command"
 
+    /** Whether [command] may change files ([CommandSteps.changesFiles]), for a coding agent's own commands. */
+    fun mayChange(command: String?): Boolean = CommandSteps.changesFiles(command)
+
     /** One run's view of the chat: where each call stands relative to it, and which folder it covers. */
     private class Timeline(val run: Run, private val calls: List<Call>, val scope: Scope) {
         private val position = calls.withIndex().filter { it.value.id.isNotEmpty() }.associate { it.value.key to it.index }

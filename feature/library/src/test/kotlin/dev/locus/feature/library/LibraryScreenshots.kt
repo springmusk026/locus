@@ -22,9 +22,6 @@ import dev.locus.core.data.repository.PromptRepository
 import dev.locus.core.data.repository.WorkflowRepository
 import dev.locus.core.database.ProjectDao
 import dev.locus.core.database.ProjectEntity
-import dev.locus.core.designsystem.CardGroup
-import dev.locus.core.designsystem.GroupDivider
-import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.model.SavedPrompt
 import dev.locus.core.model.SavedWorkflow
@@ -34,6 +31,7 @@ import dev.locus.core.model.WorkflowParam
 import dev.locus.core.model.WorkflowParamType
 import dev.locus.core.screenshot.ScreenshotTest
 import dev.locus.core.screenshot.Step
+import dev.locus.core.screenshot.Variant
 import dev.locus.core.testing.MainDispatcherRule
 import dev.locus.core.testing.TestGraph
 import java.io.File
@@ -373,8 +371,8 @@ class LibraryScreenshots : ScreenshotTest() {
     fun memorySearchFailed() = snap("library-memory-search-failed", heightDp = 700) {
         androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding) {
             memorySearchResults(
-                MemorySearchState.Failed, dev.locus.core.data.repository.Library(memory = emptyList(), skills = emptyList(), connectors = emptyList()),
-                onOpenChat = {}, MemoryNoteActions({}, {}, {}), onClear = {}, onRetry = {},
+                MemorySearchState.Failed, NotesView(dev.locus.core.data.repository.Library(memory = emptyList(), skills = emptyList(), connectors = emptyList())) {},
+                onClear = {}, onRetry = {},
             )
         }
     }
@@ -573,7 +571,7 @@ class LibraryScreenshots : ScreenshotTest() {
         val g = populated()
         val vm = main.own(LibraryViewModel(g.library))
         vm.ready { it.library.skills.size == 3 }
-        snap("library-skills", heightDp = 2800, content = screen(vm, workflows(g, listOf(invoiceWorkflow to null, digestWorkflow to null)), 1, prompts = prompts(savedPrompts)))
+        snap("library-skills", heightDp = 2800, content = screen(vm, workflows(g, listOf(invoiceWorkflow to null, digestWorkflow to null)), 1))
     }
 
     /** A workflow written in Arabic, opened in an English app (#974). */
@@ -589,14 +587,26 @@ class LibraryScreenshots : ScreenshotTest() {
         snapAfter("library-arabic-workflow", listOf(Step.Tap(workflow.name)), heightDp = 1400, content = screen(vm, workflows(g, listOf(workflow to null)), 1))
     }
 
-    /** Saved prompts with no skills or workflows yet: the tab lists them, the first opened, with Import a skill under Skills. */
+    /** The prompts, then one opened: its full text, what it asks for, and its actions. */
     @Test
-    fun skillsPromptsOnly() {
-        val g = TestGraph(scope)
-        val vm = main.own(LibraryViewModel(g.library))
+    fun promptList() {
+        val vm = main.own(LibraryViewModel(TestGraph(scope).library))
         vm.ready()
-        // The first prompt opened: its full text, what it asks for, and its actions.
-        snapAfter("library-skills-prompts", listOf(dev.locus.core.screenshot.Step.Tap("Translate")), heightDp = 1400, content = screen(vm, workflows(g), 1, prompts = prompts(savedPrompts)))
+        snap("library-prompts", content = screen(vm, workflows(TestGraph(scope)), 4, prompts = prompts(savedPrompts)))
+    }
+
+    @Test
+    fun promptOpen() {
+        val vm = main.own(LibraryViewModel(TestGraph(scope).library))
+        vm.ready()
+        snapAfter("library-prompts-open", listOf(Step.Tap("Translate")), content = screen(vm, workflows(TestGraph(scope)), 4, prompts = prompts(savedPrompts)))
+    }
+
+    @Test
+    fun promptsEmpty() {
+        val vm = main.own(LibraryViewModel(TestGraph(scope).library))
+        vm.ready()
+        snap("library-prompts-empty", content = screen(vm, workflows(TestGraph(scope)), 4))
     }
 
     @Test
@@ -632,6 +642,35 @@ class LibraryScreenshots : ScreenshotTest() {
         val vm = main.own(LibraryViewModel(g.library))
         vm.ready { it.library.agents.size == 1 }
         snap("library-helpers-tainted-draft", heightDp = 1400, content = screen(vm, workflows(g), 3))
+    }
+
+    // ---- The rest of the looks: the accent, black, a wide window, landscape
+
+    @Test
+    fun looks() {
+        val g = populated(withModel)
+        val vm = main.own(LibraryViewModel(g.library))
+        vm.ready { it.library.memory.size == 4 && it.library.connectors.size == 5 }
+        snap("library-memory-look", variants = listOf(Variant.BlueOnBlack) + Variant.wide, content = screen(vm, workflows(g), 0, tidy = tidy(g), suggest = suggest(g), about = about(g)))
+    }
+
+    @Test
+    fun connectorsLooks() {
+        val (g, vm) = connectorsToReview()
+        snap("library-connectors-look", variants = listOf(Variant.BlueOnBlack) + Variant.wide, content = screen(vm, workflows(g), 2))
+    }
+
+    @Test
+    fun connectorsLandscape() {
+        val (g, vm) = connectorsToReview()
+        snap("library-connectors-landscape", heightDp = 360, variants = listOf(Variant.Light700), content = screen(vm, workflows(g), 2))
+    }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "+ar")
+    fun connectorsArabic() {
+        val (g, vm) = connectorsToReview()
+        snap("library-connectors-arabic", variants = listOf(Variant.Light360, Variant.Font200), content = screen(vm, workflows(g), 2))
     }
 
     // ---- Empty, loading and failure
@@ -723,6 +762,12 @@ class LibraryScreenshots : ScreenshotTest() {
     @Test
     fun mcpToolChanges() = snap("library-mcp-tool-changes", heightDp = 1800) {
         McpToolChangesSheet("Linear", toolChanges, onApprove = {}, onDismiss = {})
+    }
+
+    /** The server listed other tools while these were read: nothing was approved, and the new list is shown. */
+    @Test
+    fun mcpToolChangesNewer() = snap("library-mcp-tool-changes-newer", heightDp = 2000) {
+        McpToolChangesSheet("Linear", toolChanges, onApprove = {}, onDismiss = {}, changed = true)
     }
 
     @Test
@@ -819,7 +864,7 @@ class LibraryScreenshots : ScreenshotTest() {
     @Test
     fun skillText() = snap("library-skill-text", heightDp = 400) {
         val text = "## Steps\n\n1. Run `pdftotext -layout` on each invoice.\n2. Append one row to `invoices.csv`.\n\n```sh\npdftotext -layout in.pdf\nwc -l invoices.csv\n```\n\nIt's done when every invoice has a row."
-        androidx.compose.material3.Surface { SourceMarkdown(text, androidx.compose.ui.Modifier.codeWell()) }
+        androidx.compose.material3.Surface { SourceMarkdown(text, androidx.compose.ui.Modifier.padding(Spacing.lg)) }
     }
 
     // ---- Sheets
@@ -839,7 +884,7 @@ class LibraryScreenshots : ScreenshotTest() {
 
     @Test
     fun importSheet() = snap("library-sheet-import", heightDp = 700) {
-        CallPrivate(SKILLS, "ImportSheet", {}, { _: String -> }, {})
+        CallPrivate(SKILLS, "ImportSheet", null, {}, { _: String -> }, {})
     }
 
     @Test
@@ -895,7 +940,7 @@ class LibraryScreenshots : ScreenshotTest() {
 
     @Test
     fun servicePicker() = snap("library-sheet-service-picker", heightDp = 1900) {
-        ServicePicker(onPickService = {}, onPickMcp = {}, onDismiss = {})
+        ServicePicker(onPickService = {}, onPickMcp = {}, onMcpServers = {}, onDismiss = {})
     }
 
     /** Jellyfin: the quoted MediaBrowser header, the admin-key note and its read-only operations. */
@@ -1011,27 +1056,25 @@ class LibraryScreenshots : ScreenshotTest() {
         kotlinx.coroutines.flow.MutableStateFlow::class.java.getMethod("setValue", Any::class.java).invoke(pending, mapOf("linear" to toolChanges))
         val vm = main.own(LibraryViewModel(g.library))
         vm.ready { it.library.connectors.size == 6 }
-        vm.addLocalMcpServer("Broken", "", emptyList(), emptyList())
-        runBlocking { withTimeout(10_000) { vm.signInStatus.first { it is SignInStatus.Failed } } }
         return g to vm
     }
 
     @Test
     fun connectorsReview() {
         val (g, vm) = connectorsToReview()
-        snap("library-connectors-review", heightDp = 2200, content = screen(vm, workflows(g), 2))
+        snap("library-connectors-review", heightDp = 1400, content = screen(vm, workflows(g), 2))
     }
 
     @Test
     fun connectorsToolChangesSheet() {
         val (g, vm) = connectorsToReview()
-        snapAfter("library-connectors-review-tools", listOf(Step.Tap("Review changes")), heightDp = 1800, content = screen(vm, workflows(g), 2))
+        snapAfter("library-connectors-review-tools", listOf(Step.Tap("Linear"), Step.Tap("Review changes")), heightDp = 2400, content = screen(vm, workflows(g), 2))
     }
 
     @Test
     fun connectorsHomeRules() {
         val (g, vm) = connectorsToReview()
-        snapAfter("library-connectors-home-rules", listOf(Step.Tap("Home Assistant", 1), Step.Tap("What always asks")), heightDp = 1200, content = screen(vm, workflows(g), 2))
+        snapAfter("library-connectors-home-rules", listOf(Step.Tap("Home Assistant"), Step.Tap("What always asks")), heightDp = 2400, content = screen(vm, workflows(g), 2))
     }
 
     @Test
@@ -1039,7 +1082,7 @@ class LibraryScreenshots : ScreenshotTest() {
         val g = populated()
         val vm = main.own(LibraryViewModel(g.library))
         vm.ready { it.library.connectors.size == 5 }
-        snapAfter("library-connectors-key", listOf(Step.Tap("Todoist"), Step.Tap("Replace key")), heightDp = 900, content = screen(vm, workflows(g), 2))
+        snapAfter("library-connectors-key", listOf(Step.Tap("Todoist"), Step.Tap("Replace key")), heightDp = 1600, content = screen(vm, workflows(g), 2))
     }
 
     @Test
@@ -1047,7 +1090,7 @@ class LibraryScreenshots : ScreenshotTest() {
         val g = populated()
         val vm = main.own(LibraryViewModel(g.library))
         vm.ready { it.library.connectors.size == 5 }
-        snapAfter("library-connectors-remove", listOf(Step.Tap("Todoist"), Step.Tap("Remove")), heightDp = 900, content = screen(vm, workflows(g), 2))
+        snapAfter("library-connectors-remove", listOf(Step.Tap("Todoist"), Step.Tap("Remove")), heightDp = 1600, content = screen(vm, workflows(g), 2))
     }
 
     @Test
@@ -1055,11 +1098,25 @@ class LibraryScreenshots : ScreenshotTest() {
         val g = populated()
         val vm = main.own(LibraryViewModel(g.library))
         vm.ready { it.library.connectors.size == 5 }
-        snapAfter("library-connectors-custom-remote", listOf(Step.Tap("Add an MCP server"), Step.Tap("Custom server")), heightDp = 1200, content = screen(vm, workflows(g), 2))
+        snapAfter("library-connectors-custom-remote", listOf(Step.Tap("Add a connector"), Step.Tap("MCP servers"), Step.Tap("Custom server")), heightDp = 1200, content = screen(vm, workflows(g), 2))
     }
 
+    /** A server that couldn't be added: the form is still there, with why above it. */
+    @Test
+    fun connectorsCustomFailed() {
+        val g = populated()
+        val vm = main.own(LibraryViewModel(g.library))
+        vm.ready { it.library.connectors.size == 5 }
+        vm.addLocalMcpServer("Broken", "", emptyList(), emptyList())
+        runBlocking { withTimeout(10_000) { vm.serviceSetup.first { it.error != null } } }
+        snapAfter("library-connectors-custom-failed", toCustom, heightDp = 1200, content = screen(vm, workflows(g), 2))
+    }
+
+    /** At 200% the choices stand behind one row (`library-connectors-custom-remote` shows it), so a tap on a choice needs the other sizes. */
+    private val sideBySide = Variant.phone.filter { it.fontScale == 1f }
+
     /** The name of the header or parameter appears between the address and the key: the third field. */
-    private val toCustom = listOf(Step.Tap("Add an MCP server"), Step.Tap("Custom server"))
+    private val toCustom = listOf(Step.Tap("Add a connector"), Step.Tap("MCP servers"), Step.Tap("Custom server"))
 
     @Test
     fun connectorsCustomHeader() {
@@ -1067,7 +1124,7 @@ class LibraryScreenshots : ScreenshotTest() {
         val vm = main.own(LibraryViewModel(g.library))
         vm.ready { it.library.connectors.size == 5 }
         val typed = listOf(Step.Tap("Header"), Step.Type("Team notes", 0), Step.Type("https://notes.okafor.dev/mcp", 1), Step.Type("X-Api-Key", 2), Step.Type("sk-notes-1", 3))
-        snapAfter("library-connectors-custom-header", toCustom + typed, heightDp = 1200, content = screen(vm, workflows(g), 2))
+        snapAfter("library-connectors-custom-header", toCustom + typed, heightDp = 1400, variants = sideBySide, content = screen(vm, workflows(g), 2))
     }
 
     /** The key in the address, with its warning, and a name that can't be one. */
@@ -1077,11 +1134,13 @@ class LibraryScreenshots : ScreenshotTest() {
         val vm = main.own(LibraryViewModel(g.library))
         vm.ready { it.library.connectors.size == 5 }
         val typed = listOf(Step.Tap("Address"), Step.Type("Team notes", 0), Step.Type("https://notes.okafor.dev/mcp", 1), Step.Type("api key", 2))
-        snapAfter("library-connectors-custom-address", toCustom + typed, heightDp = 1300, content = screen(vm, workflows(g), 2))
+        snapAfter("library-connectors-custom-address", toCustom + typed, heightDp = 1400, variants = sideBySide, content = screen(vm, workflows(g), 2))
     }
 
     /** How the key is sent and its name come back after a rotation (the key itself: [FormSecretsStateTest]), and Add saves them. */
+    // A phone's height: in Robolectric's default 470dp "Add a connector" is the list's last row, not a button under it.
     @Test
+    @org.robolectric.annotation.Config(qualifiers = "+h900dp")
     fun customKeyChoiceSurvivesRotationAndIsAdded() {
         val typed = listOf(Step.Tap("Address"), Step.Type("Team notes", 0), Step.Type("https://notes.okafor.dev/mcp", 1), Step.Type("api_key", 2), Step.Type("sk-notes-1", 3))
         val rotated = populated()
@@ -1104,8 +1163,8 @@ class LibraryScreenshots : ScreenshotTest() {
         val vm = main.own(LibraryViewModel(g.library))
         vm.ready { it.library.connectors.size == 5 }
         snapAfter(
-            "library-connectors-custom-local", listOf(Step.Tap("Add an MCP server"), Step.Tap("Custom server"), Step.Tap("Local (Linux)")),
-            heightDp = 1600, content = screen(vm, workflows(g), 2),
+            "library-connectors-custom-local", listOf(Step.Tap("Add a connector"), Step.Tap("MCP servers"), Step.Tap("Custom server"), Step.Tap("Local (Linux)")),
+            heightDp = 1600, variants = sideBySide, content = screen(vm, workflows(g), 2),
         )
     }
 
@@ -1114,7 +1173,7 @@ class LibraryScreenshots : ScreenshotTest() {
         val g = populated()
         val vm = main.own(LibraryViewModel(g.library))
         vm.ready { it.library.connectors.size == 5 }
-        snapAfter("library-connectors-services", listOf(Step.Tap("Add a service")), heightDp = 1900, content = screen(vm, workflows(g), 2))
+        snapAfter("library-connectors-services", listOf(Step.Tap("Add a connector")), heightDp = 1900, content = screen(vm, workflows(g), 2))
     }
 
     @Test
@@ -1122,7 +1181,7 @@ class LibraryScreenshots : ScreenshotTest() {
         val g = populated()
         val vm = main.own(LibraryViewModel(g.library))
         vm.ready { it.library.connectors.size == 5 }
-        snapAfter("library-connectors-service-jellyfin", listOf(Step.Tap("Add a service"), Step.Tap("Jellyfin")), heightDp = 1600, content = screen(vm, workflows(g), 2))
+        snapAfter("library-connectors-service-jellyfin", listOf(Step.Tap("Add a connector"), Step.Tap("Jellyfin")), heightDp = 1600, content = screen(vm, workflows(g), 2))
     }
 
     @Test
@@ -1135,23 +1194,16 @@ class LibraryScreenshots : ScreenshotTest() {
 
     /** A server that didn't start, opened: its reason, its stderr, Try again and "Fix with …" (docs/design/fix-with-agent.md). */
     @Test
-    fun localMcpFailed() = snapAfter("library-local-mcp-failed", listOf(Step.Tap("Files")), heightDp = 900) {
+    fun localMcpFailed() = snapAfter("library-local-mcp-failed", listOf(Step.Tap("Details")), heightDp = 900) {
         val files = Connector(
             id = "files", kind = "mcp", name = "Files", description = "Reads and writes files under /workspace.",
             local = Connector.Local("npx -y @modelcontextprotocol/server-filesystem /workspace"), createdBy = "user",
         )
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            CardGroup(Modifier.padding(Spacing.lg)) {
-                LocalMcpRow(
-                    ConnectorEntry(files, draft = false, hasSecret = true, health = LocalMcpHealth.Failed("it exited with code 127", "sh: npx: not found")),
-                    onAddSecret = {}, onStart = {}, onStop = {}, onApprove = {}, onReject = {}, onRemove = {},
-                )
-            }
-        }
+        LocalServers(ConnectorEntry(files, draft = false, hasSecret = true, health = LocalMcpHealth.Failed("it exited with code 127", "sh: npx: not found")))
     }
 
     @Test
-    fun localMcpRows() = snap("library-local-mcp-states", heightDp = 900) {
+    fun localMcpRows() = snap("library-local-mcp-states", heightDp = 1000) {
         val fetch = Connector(
             id = "fetch", kind = "mcp", name = "Fetch", description = "Fetches web pages as Markdown.",
             local = Connector.Local("uvx mcp-server-fetch"), createdBy = "user",
@@ -1162,19 +1214,26 @@ class LibraryScreenshots : ScreenshotTest() {
             id = "brave-search", name = "Brave Search", description = "Web and news search from Brave's index.",
             local = Connector.Local("npx -y @brave/brave-search-mcp-server", env = listOf(Connector.EnvVar("BRAVE_API_KEY", "brave-search-brave-api-key"))),
         )
-        val rows = listOf(
+        LocalServers(
             ConnectorEntry(fetch, draft = false, hasSecret = true, health = LocalMcpHealth.Running(since = 1_793_000_000_000L)),
             ConnectorEntry(git, draft = false, hasSecret = true, health = LocalMcpHealth.Starting),
             ConnectorEntry(files, draft = false, hasSecret = true, health = LocalMcpHealth.Failed("exited with code 127", "sh: npx: not found")),
             ConnectorEntry(brave, draft = true, hasSecret = false, missingSecrets = listOf("brave-search-brave-api-key")),
         )
+    }
+
+    /** The Connectors page over [entries], with what its rows open. */
+    @androidx.compose.runtime.Composable
+    private fun LocalServers(vararg entries: ConnectorEntry) {
+        val ui = androidx.compose.runtime.remember {
+            fun <T> state() = androidx.compose.runtime.mutableStateOf<T?>(null)
+            ConnectorsTabState(state(), state(), state(), state(), state())
+        }
+        val actions = androidx.compose.runtime.remember { main.own(LibraryViewModel(TestGraph(scope).library)).connectorActions() }
+        val view = ConnectorsView(entries.toList(), emptyMap())
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            CardGroup(Modifier.padding(Spacing.lg)) {
-                rows.forEachIndexed { i, entry ->
-                    if (i > 0) GroupDivider(inset = Insets.iconRow)
-                    LocalMcpRow(entry, onAddSecret = {}, onStart = {}, onStop = {}, onApprove = {}, onReject = {}, onRemove = {})
-                }
-            }
+            ConnectorsPage(view, ui, onAddingMcp = {}, actions)
+            ConnectorHost(view, ui, onAddingMcp = {}, actions)
         }
     }
 
@@ -1185,14 +1244,7 @@ class LibraryScreenshots : ScreenshotTest() {
             id = "brave-search", kind = "mcp", name = "Brave Search", description = "Web and news search from Brave's index.",
             local = Connector.Local("npx -y @brave/brave-search-mcp-server --api-key REMOVED", listOf("--max-tokens", "4096")), createdBy = "user",
         )
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            CardGroup(Modifier.padding(Spacing.lg)) {
-                LocalMcpRow(
-                    ConnectorEntry(brave, draft = false, hasSecret = true, health = LocalMcpHealth.Stopped()),
-                    onAddSecret = {}, onStart = {}, onStop = {}, onApprove = {}, onReject = {}, onRemove = {},
-                )
-            }
-        }
+        LocalServers(ConnectorEntry(brave, draft = false, hasSecret = true, health = LocalMcpHealth.Stopped()))
     }
 
     @Test

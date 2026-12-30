@@ -642,7 +642,7 @@
     <string name="ui_prompt_starters">تصفّح الموجّهات الجاهزة</string>
     <string name="ui_starter_title">الموجّهات الجاهزة</string>
     <string name="ui_starter_subtitle">موجّهات جاهزة لما تفعله. أضف واحدًا أو مجموعة كاملة.</string>
-    <string name="ui_starter_note">الموجّهات المضافة ملكك: تظهر عند كتابة / في مربع الرسالة، ويمكنك تعديلها أو إزالتها من المكتبة ← المهارات ← الموجّهات.</string>
+    <string name="ui_starter_note">الموجّهات المضافة ملكك: تظهر عند كتابة / في مربع الرسالة، ويمكنك تعديلها أو إزالتها من المكتبة ← الموجّهات.</string>
     <string name="ui_starter_add">إضافة</string>
     <string name="ui_starter_added">تمت إضافة %1$s</string>
     <plurals name="ui_starter_add_all">

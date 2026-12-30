@@ -1,5 +1,7 @@
 package dev.locus.feature.chat.agents
 
+import dev.locus.core.data.acp.AcpToolCall
+import dev.locus.core.data.acp.ExternalPermission
 import dev.locus.core.data.acp.AcpUpdate
 import dev.locus.core.data.acp.ExternalChatState
 import dev.locus.core.data.acp.ExternalFile
@@ -60,18 +62,21 @@ class ExternalRowsTest {
     }
 
     @Test
-    fun `a finished turn ends with its receipt, after its changes, counting files not undone`() {
+    fun `how a finished turn went heads the files it changed`() {
         val t = transcript(turn)
         fun change(id: Long, path: String, undone: Boolean) =
             TrackedChange(id, "u0", path, TrackedChange.Kind.MODIFIED, 1, 1, "", binary = false, isDirectory = false, undone = undone, canUndo = true)
         val record = dev.locus.core.data.acp.AgentTurnRecord("r", "u0", 0, 252_000, dev.locus.core.model.TaskOutcome.DONE, null, 0.04, "USD")
         val changes = mapOf("u0" to listOf(change(1, "a.kt", undone = false), change(2, "b.kt", undone = true)))
         val rows = externalRows(ExternalChatState(phase = ExternalPhase.Ready, transcript = t), changes, mapOf("u0" to record))
-        assertEquals(ExternalRow.Changes::class, rows[rows.size - 2]::class)
-        assertEquals(ExternalRow.Receipt("u0", record, files = 1), rows.last())
+        // How the turn went heads the files it changed.
+        assertEquals(ExternalRow.Receipt("u0", record), (rows.last() as ExternalRow.Changes).result)
+        assertTrue(rows.none { it is ExternalRow.Receipt })
+        // A turn that changed none has it as a row of its own.
+        assertEquals(ExternalRow.Receipt("u0", record), externalRows(ExternalChatState(phase = ExternalPhase.Ready, transcript = t), emptyMap(), mapOf("u0" to record)).last())
         // While the turn runs again (sent again), or before it ended, there's no receipt.
         val running = record.copy(endedAt = null, outcome = null)
-        assertTrue(externalRows(ExternalChatState(phase = ExternalPhase.Ready, transcript = t), changes, mapOf("u0" to running)).none { it is ExternalRow.Receipt })
+        assertTrue(externalRows(ExternalChatState(phase = ExternalPhase.Ready, transcript = t), changes, mapOf("u0" to running)).none { it is ExternalRow.Receipt || (it is ExternalRow.Changes && it.result != null) })
     }
 
     @Test
@@ -83,6 +88,9 @@ class ExternalRowsTest {
         assertEquals(ExternalRow.Working, waiting.last())
         val running = externalRows(ExternalChatState(phase = ExternalPhase.Working(0), transcript = transcript(turn.take(3))), emptyMap())
         assertEquals(ExternalRow.Live("Reading configuration file"), running.last())
+        // While it waits for the user nothing moves, whatever tool it left running.
+        val asks = ExternalChatState(phase = ExternalPhase.Working(0), transcript = transcript(turn.take(3)), permissions = listOf(ExternalPermission(1, AcpToolCall("call_1", "Read"), emptyList())))
+        assertEquals(ExternalRow.Waiting, externalRows(asks, emptyMap()).last())
     }
 
     @Test

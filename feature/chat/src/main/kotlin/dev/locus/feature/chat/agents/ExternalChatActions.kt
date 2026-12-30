@@ -97,7 +97,7 @@ internal class ExternalChrome(
     val title: String = "",
     /** The chat's id, for its folder of shared copies in cache/exports (#713). */
     val chatId: String? = null,
-    val lockButton: (@androidx.compose.runtime.Composable () -> Unit)? = null,
+    val lock: dev.locus.feature.chat.ChatMenuItem? = null,
     val waiting: dev.locus.feature.chat.WaitingBannerState? = null,
     val onOpenWaiting: (String) -> Unit = {},
     val onOpenProject: ((String) -> Unit)? = null,
@@ -127,7 +127,7 @@ internal fun rememberExternalChrome(
     onContinueOn: (() -> Unit)?,
 ) = ExternalChrome(
     title = title, chatId = chatId,
-    lockButton = dev.locus.feature.chat.rememberChatLockButton(chatId), addToHome = dev.locus.feature.chat.rememberAddToHome(chatId),
+    lock = dev.locus.feature.chat.rememberChatLockItem(chatId), addToHome = dev.locus.feature.chat.rememberAddToHome(chatId),
     waiting = dev.locus.feature.chat.rememberWaitingChats(chatId),
     onOpenWaiting = onOpenChat,
     onOpenProject = onOpenProject,
@@ -238,6 +238,10 @@ internal class TranscriptParts(
     /** The links' context outside a reply (who the user named): a reply sets whether it read outside content. */
     val links: dev.locus.feature.chat.LinkContext,
     val live: LiveParts,
+    /** When the turn that runs now began; null while none does. */
+    val workingSince: Long? = null,
+    /** The agent is ready and nothing above the composer asks or failed: the latest turn's result may take its colour. */
+    val settled: Boolean = false,
     /** The model a reply is reported as ([externalModel]); the rows, for the message a reply answered. */
     val reportModel: String = agentName,
     val rows: List<ExternalRow> = emptyList(),

@@ -41,7 +41,7 @@ class ExternalQueueScreenshots : ScreenshotTest() {
     /** Two waiting for the turn to end and one steered in; the box keeps taking messages. */
     @Test
     fun queued() = snap("external-queued", heightDp = 1200, variants = two + Variant.Font200) {
-        val state = ExternalChatState(phase = ExternalPhase.Working(0), transcript = transcript, queue = queue, steering = ExternalSteering.STEERING)
+        val state = ExternalChatState(phase = ExternalPhase.Working(System.currentTimeMillis() - 80_000), transcript = transcript, queue = queue, steering = ExternalSteering.STEERING)
         ExternalChatScreen(phone, true, state, emptyMap(), null, ExternalChatActions(), initialText = "Also bump hono to 4.7")
     }
 
@@ -51,7 +51,7 @@ class ExternalQueueScreenshots : ScreenshotTest() {
         val ask = AcpToolCall("t3", "rm -rf node_modules && npm install", AcpToolKind.EXECUTE, AcpToolStatus.PENDING, input = """{"command":"rm -rf node_modules && npm install"}""")
         val options = listOf(AcpPermissionOption("allow", "Allow", AcpOptionKind.ALLOW_ONCE), AcpPermissionOption("reject", "Reject", AcpOptionKind.REJECT_ONCE))
         val state = ExternalChatState(
-            phase = ExternalPhase.Working(0),
+            phase = ExternalPhase.Working(System.currentTimeMillis() - 80_000),
             transcript = transcript.copy(items = transcript.items + ExternalItem.Tool("c3", ask), next = 4),
             queue = queue.drop(1),
             steering = ExternalSteering.STEERING,

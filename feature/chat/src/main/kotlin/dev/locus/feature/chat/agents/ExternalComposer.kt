@@ -165,7 +165,7 @@ private fun PlanStrip(state: ExternalChatState) {
     val plan = state.transcript.plan
     // Not over a request that waits: the height is the request's.
     if (!plan.isNullOrEmpty() && state.permissions.isEmpty()) {
-        ChecklistStrip(plan.map(AcpPlanEntry::toTodo), running = state.working)
+        ChecklistStrip(plan.map(AcpPlanEntry::toTodo))
         GroupDivider(inset = Spacing.lg)
     }
 }

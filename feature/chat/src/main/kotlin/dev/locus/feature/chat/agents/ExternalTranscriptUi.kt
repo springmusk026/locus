@@ -20,16 +20,16 @@ import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.Tone
-import dev.locus.core.designsystem.WorkingStatusLine
+import dev.locus.core.designsystem.StatusLine
 import dev.locus.core.designsystem.WrappingStatusLine
 import dev.locus.feature.chat.TranscriptFollower
 import dev.locus.feature.chat.ArchivedReplyText
 import dev.locus.feature.chat.ReplyRef
-import dev.locus.feature.chat.ChangesCard
 import dev.locus.feature.chat.ChatItem
 import dev.locus.feature.chat.ChatTranscriptList
 import dev.locus.feature.chat.LocalLinkContext
 import dev.locus.feature.chat.R
+import dev.locus.feature.chat.RunningLine
 import dev.locus.feature.chat.StreamingAssistantMarkdown
 import dev.locus.feature.chat.replyShows
 import dev.locus.feature.chat.ThoughtRow
@@ -58,7 +58,7 @@ internal fun Transcript(
             top = top, bottom = bottom, flashKey = flashKey,
             // The live line and the reply being written go without fading, as the normal chat's live turn does: a
             // fading row the reply replaces while the list scrolls can be left drawn over the reply.
-            instant = { it is ExternalRow.Working || it is ExternalRow.Live || (it as? ExternalRow.Reply)?.streaming == true },
+            instant = { it is ExternalRow.Working || it is ExternalRow.Live || it is ExternalRow.Waiting || (it as? ExternalRow.Reply)?.streaming == true },
             replying = working,
             follower = follower,
             row = row,
@@ -67,15 +67,16 @@ internal fun Transcript(
 }
 
 /** The agent works on a turn now. */
-internal val List<ExternalRow>.working: Boolean get() = any { it is ExternalRow.Working || it is ExternalRow.Live || (it as? ExternalRow.Reply)?.streaming == true }
+internal val List<ExternalRow>.working: Boolean get() = any { it is ExternalRow.Working || it is ExternalRow.Live || it is ExternalRow.Waiting || (it as? ExternalRow.Reply)?.streaming == true }
 
 @Composable
 internal fun TranscriptLine(row: ExternalRow, parts: TranscriptParts) {
     parts.live.probe?.let { probe -> SideEffect { probe(row.key) } }
     when (row) {
-        ExternalRow.Working -> WorkingStatusLine(stringResource(R.string.external_working, parts.agentName), Modifier.fillMaxWidth())
-        is ExternalRow.Live -> WorkingStatusLine(row.title.ifBlank { stringResource(R.string.external_working, parts.agentName) }, Modifier.fillMaxWidth(), maxLines = 2)
-        is ExternalRow.Changes -> ChangesCard(ChatItem.Changes(row.key, row.turn, row.files), parts.changeActions)
+        ExternalRow.Working -> RunningLine(stringResource(R.string.external_working, parts.agentName), parts.workingSince, Modifier.fillMaxWidth())
+        is ExternalRow.Live -> RunningLine(row.title.ifBlank { stringResource(R.string.external_working, parts.agentName) }, parts.workingSince, Modifier.fillMaxWidth(), maxLines = 2)
+        ExternalRow.Waiting -> StatusLine(stringResource(R.string.chat_screen_waiting_answer), Tone.Caution, Modifier.fillMaxWidth())
+        is ExternalRow.Changes -> TurnChanges(row, parts.settled, parts.changeActions)
         is ExternalRow.User -> UserLine(row, parts.extras.fullTexts)
         is ExternalRow.Reply -> CompositionLocalProvider(LocalLinkContext provides parts.links.copy(outsideContent = row.outside)) { ReplyLine(row, parts) }
         is ExternalRow.Thought -> Column {
@@ -88,7 +89,7 @@ internal fun TranscriptLine(row: ExternalRow, parts: TranscriptParts) {
         is ExternalRow.Notice -> NoticeLine(row.item)
         is ExternalRow.Handoff -> HandoffLine(row.item, parts.agentName, parts.onOpenChat)
         is ExternalRow.Queued -> QueuedLine(row, parts.agentName, parts.queue)
-        is ExternalRow.Receipt -> TurnReceiptLine(row)
+        is ExternalRow.Receipt -> TurnLine(row)
     }
 }
 
@@ -108,7 +109,7 @@ private fun UserLine(row: ExternalRow.User, fullTexts: Map<String, java.io.File>
 private fun ReplyLine(row: ExternalRow.Reply, parts: TranscriptParts) {
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         if (row.streaming) {
-            LiveReply(parts.live, parts.agentName)
+            LiveReply(parts.live, parts.agentName, parts.workingSince)
         } else if (row.text.isNotBlank()) {
             // Report and Hide in its menu, as a Locus reply has (docs/design/report-reply.md).
             ArchivedReplyText(
@@ -126,13 +127,13 @@ private fun ReplyLine(row: ExternalRow.Reply, parts: TranscriptParts) {
  * draw ([replyShows]), the working line it replaced stays, in its place.
  */
 @Composable
-private fun LiveReply(live: LiveParts, agentName: String) {
+private fun LiveReply(live: LiveParts, agentName: String, since: Long?) {
     val text = live.streamed()
     live.probe?.let { probe -> SideEffect { probe(LIVE_REPLY) } }
     if (replyShows(text)) {
         StreamingAssistantMarkdown(text, quotable = true)
     } else {
-        WorkingStatusLine(stringResource(R.string.external_working, agentName), Modifier.fillMaxWidth())
+        RunningLine(stringResource(R.string.external_working, agentName), since, Modifier.fillMaxWidth())
     }
 }
 

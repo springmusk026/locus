@@ -51,7 +51,7 @@ class AgentVoiceScreenshots : ScreenshotTest() {
     }
 
     private val working = ExternalChatState(
-        phase = ExternalPhase.Working(0),
+        phase = ExternalPhase.Working(System.currentTimeMillis() - 80_000),
         transcript = ExternalTranscript(listOf(ExternalItem.User("u0", "Make the login screen remember the last email", 0)), next = 1),
         steering = ExternalSteering.NONE,
         queue = listOf(ExternalQueued("q1", "Also add a test for the empty email case", 1), ExternalQueued("q2", "and update the changelog", 2)),

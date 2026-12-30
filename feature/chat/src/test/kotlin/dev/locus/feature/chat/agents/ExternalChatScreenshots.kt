@@ -78,14 +78,14 @@ class ExternalChatScreenshots : ScreenshotTest() {
 
     @Test
     fun working() = snap("external-working", heightDp = 1200) {
-        ExternalChatScreen(phone, true, ExternalChatState(phase = ExternalPhase.Working(0), transcript = transcript, modes = modes), emptyMap(), null, ExternalChatActions())
+        ExternalChatScreen(phone, true, ExternalChatState(phase = ExternalPhase.Working(System.currentTimeMillis() - 80_000), transcript = transcript, modes = modes), emptyMap(), null, ExternalChatActions())
     }
 
     /** A turn running with nothing moving in it yet: the working line under the user's message. */
     @Test
     fun thinking() = snap("external-thinking", variants = two) {
         val t = ExternalTranscript(items = transcript.items.take(1), next = 1)
-        ExternalChatScreen(phone, true, ExternalChatState(phase = ExternalPhase.Working(0), transcript = t, modes = modes), emptyMap(), null, ExternalChatActions())
+        ExternalChatScreen(phone, true, ExternalChatState(phase = ExternalPhase.Working(System.currentTimeMillis() - 80_000), transcript = t, modes = modes), emptyMap(), null, ExternalChatActions())
     }
 
     @Test
@@ -97,7 +97,7 @@ class ExternalChatScreenshots : ScreenshotTest() {
             AcpPermissionOption("reject", "Reject", AcpOptionKind.REJECT_ONCE),
         )
         val t = transcript.copy(items = transcript.items.dropLast(1) + ExternalItem.Tool("c6", ask))
-        ExternalChatScreen(phone, true, ExternalChatState(phase = ExternalPhase.Working(0), transcript = t, permissions = listOf(ExternalPermission(1, ask, options))), emptyMap(), null, ExternalChatActions())
+        ExternalChatScreen(phone, true, ExternalChatState(phase = ExternalPhase.Working(System.currentTimeMillis() - 80_000), transcript = t, permissions = listOf(ExternalPermission(1, ask, options))), emptyMap(), null, ExternalChatActions())
     }
 
     @Test
@@ -108,7 +108,7 @@ class ExternalChatScreenshots : ScreenshotTest() {
             AcpPermissionOption(ExternalAgentSession.ALLOW, ExternalAgentSession.ALLOW, AcpOptionKind.ALLOW_ONCE),
             AcpPermissionOption(ExternalAgentSession.REJECT, ExternalAgentSession.REJECT, AcpOptionKind.REJECT_ONCE),
         )
-        ExternalChatScreen(phone, true, ExternalChatState(phase = ExternalPhase.Working(0), transcript = transcript, permissions = listOf(ExternalPermission(1, ask, options, fromLocus = true))), emptyMap(), null, ExternalChatActions())
+        ExternalChatScreen(phone, true, ExternalChatState(phase = ExternalPhase.Working(System.currentTimeMillis() - 80_000), transcript = transcript, permissions = listOf(ExternalPermission(1, ask, options, fromLocus = true))), emptyMap(), null, ExternalChatActions())
     }
 
     @Test
@@ -285,7 +285,7 @@ class ExternalChatScreenshots : ScreenshotTest() {
         val live = ExternalTerminalView("locus-term-1", "npm test -- --run src/api", " RUN  v2.1.8 /workspace/projects/garden-app\n ✓ src/api/health.test.ts (2 tests) 41ms\n", truncated = false, exit = null)
         ExternalChatScreen(
             phone, true,
-            ExternalChatState(phase = ExternalPhase.Working(0), transcript = t, options = options, terminals = mapOf(live.id to live)),
+            ExternalChatState(phase = ExternalPhase.Working(System.currentTimeMillis() - 80_000), transcript = t, options = options, terminals = mapOf(live.id to live)),
             emptyMap(), null, ExternalChatActions(),
         )
     }

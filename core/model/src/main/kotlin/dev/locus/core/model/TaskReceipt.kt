@@ -74,7 +74,7 @@ data class TaskReceipt(
     val files: Int,
     /** The turns whose changes card lists those files ([dev.locus.core.agent.tools.ChangeOwner.turnId]), oldest first. */
     val changeTurns: List<String>,
-    /** Build and test runs, in order. */
+    /** Build and test runs, in order, wherever they ran: here, over SSH, by a helper, by a project rule. */
     val checks: List<ReceiptCheck>,
     val approvals: ReceiptApprovals,
     /** What outside content the run had read ([dev.locus.core.agent.Taint] sources, as labels); empty for a clean run. */
@@ -104,7 +104,14 @@ data class TaskReceipt(
      * dismissed, expired or stopped: the record keeps how the task ended, and this says whether anything still waits.
      */
     val waiting: Boolean = false,
+    /**
+     * A command ran that may have tested the code, and Locus can't tell how that went (one still running on a machine, a
+     * script of the project's own): then nothing says that no tests ran, or that all is well.
+     */
+    val checksUnknown: Boolean = false,
 ) {
+    /** How each kind of check ended ([dev.locus.core.model.checkEnds]). */
+    val checkEnds: List<CheckEnd> get() = checkEnds(checks)
     val durationMs: Long get() = (endedAt - startedAt).coerceAtLeast(0)
     val tainted: Boolean get() = outsideContent.isNotEmpty()
 }
@@ -153,6 +160,10 @@ data class ReceiptCost(
  * [outdatedBy]: it passed, but files that matter changed after it (core/agent `StaleChecks`), so it no longer
  * vouches for the code: the first few paths, [outdatedCount] of them in all. [mayBeOutdated]: it passed and no
  * tracked change came after it, but a later command whose changes aren't tracked in this chat may have changed files.
+ *
+ * [tests]: how many passed, or failed, when the runner said. [scope]: what it ran on. [place]: where it ran (the machine and
+ * folder); a pass in one place says nothing about another. [inChat]: it has a card in this chat; a helper's or a project
+ * rule's run has none.
  */
 data class ReceiptCheck(
     val messageId: String,
@@ -163,6 +174,10 @@ data class ReceiptCheck(
     val outdatedBy: List<String> = emptyList(),
     val outdatedCount: Int = outdatedBy.size,
     val mayBeOutdated: Boolean = false,
+    val tests: Int? = null,
+    val scope: Verification.Scope? = null,
+    val place: String = "",
+    val inChat: Boolean = true,
 ) {
     /** Passed, the status can be trusted, and nothing that matters changed after it. */
     val confirmed: Boolean get() = passed == true && !uncertain && !outdated

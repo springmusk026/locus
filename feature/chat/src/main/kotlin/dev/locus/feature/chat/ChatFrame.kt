@@ -309,14 +309,14 @@ internal fun FlashEffect(flashKey: String?, clear: () -> Unit) {
 
 private const val FLASH_MS = 1_600L
 
-/** The header's lock for [chatId], where the phone has a screen lock to ask with (docs/design/app-lock.md); null otherwise. */
+/** The menu's entry to lock or unlock [chatId], where the phone has a screen lock to ask with (docs/design/app-lock.md); null otherwise. */
 @Composable
-internal fun rememberChatLockButton(chatId: String, chatLock: ChatLockViewModel = hiltViewModel()): (@Composable () -> Unit)? {
+internal fun rememberChatLockItem(chatId: String, chatLock: ChatLockViewModel = hiltViewModel()): ChatMenuItem? {
     val lockStatus by chatLock.status.collectAsStateWithLifecycle()
     val locker = rememberChatLocker(chatLock)
     return lockStatus?.takeIf { it.available || it.isLockedChat(chatId) }?.let { status ->
         val locked = status.isLockedChat(chatId)
-        ({ ChatLockButton(locked) { locker.toggle(chatId, !locked, false) } })
+        ChatMenuItem(stringResource(if (locked) R.string.chat_lock_remove else R.string.chat_lock_add), LocusIcons.Lock) { locker.toggle(chatId, !locked, false) }
     }
 }
 

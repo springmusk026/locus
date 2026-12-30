@@ -27,7 +27,7 @@ Home Assistant ships its own MCP server, so it only needed a preset and a safety
 
 ## What a user sees
 
-- **Library → Connectors → Add a service** opens a picker with two groups.
+- **Library → Connectors → Add a connector** opens a picker (one way to add instead of two, chosen by the owner from pictures, 2026-12-30): **MCP servers** at the top opens that picker, and below it are two groups.
   - *Home & personal*: Home Assistant, Todoist, Nextcloud. These are MCP templates; they're also in Add an MCP server under the same heading.
   - *Self-hosted & social*: the HTTP templates.
 - **Settings → Integrations & connectors → Home & self-hosted services** opens the same picker.

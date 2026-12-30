@@ -3132,4 +3132,54 @@
     <string name="chat_half_unfinished_note">The model doesn\'t see this text. It goes when the chat goes on.</string>
     <string name="chat_half_replaced">Earlier text, being replaced</string>
     <string name="chat_half_no_reply">The last reply wasn\'t finished.</string>
+    <!-- A run's result, its work in a line, and what runs now (docs/design/task-receipt.md). -->
+    <plurals name="chat_result_tests_passed">
+        <item quantity="one">%1$d test passed</item>
+        <item quantity="other">%1$d tests passed</item>
+    </plurals>
+    <plurals name="chat_result_tests_failed">
+        <item quantity="one">%1$d test failed</item>
+        <item quantity="other">%1$d tests failed</item>
+    </plurals>
+    <plurals name="chat_result_files">
+        <item quantity="one">%1$d file changed</item>
+        <item quantity="other">%1$d files changed</item>
+    </plurals>
+    <plurals name="chat_result_undone_some">
+        <item quantity="one">%1$d of %2$d file undone</item>
+        <item quantity="other">%1$d of %2$d files undone</item>
+    </plurals>
+    <string name="chat_result_done_in">Done in %1$s</string>
+    <string name="chat_result_before_undo">%1$s before the undo</string>
+    <string name="chat_result_no_tests">no tests run</string>
+    <string name="chat_result_review">Review changes</string>
+    <string name="chat_review_position">File %1$d of %2$d</string>
+    <string name="chat_review_all_files">All files: %1$s</string>
+    <string name="chat_review_previous">Previous file</string>
+    <string name="chat_review_next">Next file</string>
+    <plurals name="chat_work_read">
+        <item quantity="one">read %1$d file</item>
+        <item quantity="other">read %1$d files</item>
+    </plurals>
+    <plurals name="chat_work_pages">
+        <item quantity="one">read %1$d web page</item>
+        <item quantity="other">read %1$d web pages</item>
+    </plurals>
+    <plurals name="chat_work_changed">
+        <item quantity="one">changed %1$d file</item>
+        <item quantity="other">changed %1$d files</item>
+    </plurals>
+    <plurals name="chat_work_commands">
+        <item quantity="one">ran %1$d command</item>
+        <item quantity="other">ran %1$d commands</item>
+    </plurals>
+    <plurals name="chat_work_other">
+        <item quantity="one">%1$d other step</item>
+        <item quantity="other">%1$d other steps</item>
+    </plurals>
+    <string name="chat_work_searched">searched the web</string>
+    <string name="chat_work_browser">used the browser</string>
+    <string name="chat_live_tests">Running the tests</string>
+    <string name="chat_live_build">Running the build</string>
+    <string name="chat_live_checks">Running the checks</string>
 </resources>

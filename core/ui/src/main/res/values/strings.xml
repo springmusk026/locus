@@ -690,7 +690,7 @@
     <string name="ui_prompt_starters">Browse starter prompts</string>
     <string name="ui_starter_title">Starter prompts</string>
     <string name="ui_starter_subtitle">Ready-made prompts for what you do. Add one, or a whole set.</string>
-    <string name="ui_starter_note">Added prompts are yours: they show when you type / in the message box, and you can edit or remove them in Library → Skills → Prompts.</string>
+    <string name="ui_starter_note">Added prompts are yours: they show when you type / in the message box, and you can edit or remove them in Library → Prompts.</string>
     <string name="ui_starter_add">Add</string>
     <string name="ui_starter_added">%1$s is added</string>
     <plurals name="ui_starter_add_all">
