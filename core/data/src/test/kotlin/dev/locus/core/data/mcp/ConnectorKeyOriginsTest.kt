@@ -5,6 +5,7 @@ import dev.locus.core.agent.home.Connector
 import dev.locus.core.agent.mcp.OAuthSession
 import dev.locus.core.data.repository.KeyState
 import dev.locus.core.datastore.SecretStore
+import dev.locus.core.linux.EngineStateException
 import dev.locus.core.testing.TestGraph
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -102,6 +103,40 @@ class ConnectorKeyOriginsTest {
         g.library.approveConnector("todo")
         assertEquals(setOf("https://api.todo.example"), g.keyOrigins.read("todo-token"))
         assertFailsWith<ToolException> { g.mcp.client("todo") }
+    }
+
+    @Test
+    fun `a new key goes to the connector that was shown, not to a draft that would update it`() = runTest {
+        val g = TestGraph(backgroundScope)
+        val used = remote("todo", "https://api.todo.example/mcp", Connector.Auth("bearer", secret = "todo-token"))
+        val update = remote("todo", "https://new.todo.example/mcp", Connector.Auth("bearer", secret = "todo-token"))
+        g.library.addMcpServer("todo", used.baseUrl, "sk-1")
+        val name = g.home.connector("todo")!!.auth.secret
+        g.home.connectorDraftsDir.resolve("todo.json").writeText(Json.encodeToString(Connector.serializer(), update.copy(auth = update.auth.copy(secret = name))))
+
+        g.library.setConnectorSecret(name, "sk-2", "todo", used.baseUrl)
+        assertEquals("sk-2", g.secrets.get(SecretStore.connectorSecret(name)))
+        assertEquals(setOf("https://api.todo.example"), g.keyOrigins.read(name))
+
+        // The draft's own key gets a name of its own: the connector in use keeps its key and address.
+        g.library.setConnectorSecret(name, "sk-new", "todo", update.baseUrl)
+        val own = g.home.connectorDrafts().single().auth.secret
+        assertTrue(own != name)
+        assertEquals("sk-new", g.secrets.get(SecretStore.connectorSecret(own)))
+        assertEquals(setOf("https://new.todo.example"), g.keyOrigins.read(own))
+        assertEquals("sk-2", g.secrets.get(SecretStore.connectorSecret(name)))
+        assertEquals(setOf("https://api.todo.example"), g.keyOrigins.read(name))
+
+        // What was shown is gone: nothing is saved, confirmed or approved for what is there instead.
+        val shown = g.home.connectorDrafts().single()
+        g.home.connectorDraftsDir.resolve("todo.json").writeText(Json.encodeToString(Connector.serializer(), shown.copy(baseUrl = "https://third.todo.example/mcp")))
+        assertFailsWith<EngineStateException> { g.library.setConnectorSecret(own, "sk-3", "todo", update.baseUrl) }
+        assertFailsWith<EngineStateException> { g.library.confirmConnectorKey("todo", update.baseUrl) }
+        assertFailsWith<EngineStateException> { g.library.approveConnector("todo", shown) }
+        assertEquals("sk-new", g.secrets.get(SecretStore.connectorSecret(own)))
+        assertEquals(used.baseUrl, g.home.connector("todo")!!.baseUrl)
+        g.library.approveConnector("todo", g.home.connectorDrafts().single())
+        assertEquals("https://third.todo.example/mcp", g.home.connector("todo")!!.baseUrl)
     }
 
     @Test

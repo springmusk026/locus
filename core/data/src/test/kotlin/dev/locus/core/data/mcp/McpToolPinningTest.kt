@@ -186,7 +186,7 @@ class McpToolPinningTest {
                 assertTrue(pending().all { it.before == null && it.descriptionDiff().all { line -> line.startsWith("+ ") } }, "shown whole")
                 val refusal = call.precheck(args("connector" to "files", "tool" to "echo"))!!
                 assertTrue("hasn't approved yet" in refusal, refusal)
-                g.mcpPins.approve("files", setOf("echo"), now = old.createdAt + 1)
+                g.mcpPins.approve("files", pending().filter { it.name == "echo" }, now = old.createdAt + 1)
                 assertEquals(setOf("files"), pins().restored, "two still wait")
                 g.mcpPins.approve("files", now = old.createdAt + 1)
                 assertNull(call.precheck(args("connector" to "files", "tool" to "echo", "arguments" to args("text" to "hi"))))
@@ -248,6 +248,22 @@ class McpToolPinningTest {
 
         g.library.removeConnector("files")
         assertFalse("files" in pins().servers)
+    }
+
+    @Test
+    fun `only what was shown is approved, also when the server changed a tool under its name`() = runBlocking<Unit> {
+        connect()
+        listed()
+        fake.extraTools = listOf("search", "fetch")
+        listed()
+        val shown = pending()
+        fake.describe = { if (it == "search") "Something else" else "$it tool" }
+        listed()
+        g.library.approveTools("files", shown)
+        val left = pending()
+        assertTrue("search" in left.map { it.name }, "it waits, as it is now")
+        assertFalse("search" in pins().servers.getValue("files"))
+        assertTrue(shown.filter { it in left }.isEmpty(), "what stayed as shown is approved")
     }
 
     @Test
