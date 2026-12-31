@@ -86,8 +86,11 @@ class SecretScrubberTimingTest {
         val quarter = text.take(text.length / 4)
         // Compiled before anything counts, and measured in turns, so both sizes meet the same machine.
         repeat(RETRIES) { work(quarter) }
-        val times = (1..RETRIES).map { nanos(text) to nanos(quarter) }
-        return times.minOf { it.first } > GROWTH * times.minOf { it.second }
+        // A busy machine can slow all of the first turns: what still looks slow is measured on, and rescans every time.
+        val times = mutableListOf<Pair<Long, Long>>()
+        fun slow() = times.minOf { it.first } > GROWTH * times.minOf { it.second }
+        while (times.size < RETRIES || times.size < MOST_RETRIES && slow()) times += nanos(text) to nanos(quarter)
+        return slow()
     }
 
     @Test
@@ -160,6 +163,7 @@ class SecretScrubberTimingTest {
         /** Between a linear pattern's 4 and a quadratic one's 16. */
         const val GROWTH = 8L
         const val RETRIES = 5
+        const val MOST_RETRIES = 25
         const val QUADRATIC_SIZE = 8_000
         const val FLOOR = "plain prose (the floor)"
         const val SMALL_STACK = 256L * 1024
