@@ -345,10 +345,14 @@ class LibraryRepository @Inject constructor(
     suspend fun approveSkill(name: String) = io { home.approveSkill(name) }
     suspend fun rejectSkill(name: String) = io { home.rejectSkill(name) }
     suspend fun removeSkill(name: String) = io { home.removeSkill(name) }
-    suspend fun approveConnector(id: String) {
+    /** Approves the draft [id], only as it was [shown]: one written again since is looked at first. */
+    suspend fun approveConnector(id: String, shown: Connector? = null) {
         // Keys from before addresses were recorded are tied to the connectors approved so far, never to this draft.
         keyOrigins.migrate()
-        io { home.approveConnector(id) }
+        io {
+            if (shown != null && home.connectorDrafts().none { it == shown }) throw connectorChanged()
+            home.approveConnector(id)
+        }
         mcp.forget(id)
     }
 
@@ -452,8 +456,8 @@ class LibraryRepository @Inject constructor(
     /** Lists [id]'s tools afresh, so a change made on the server shows up for review. */
     suspend fun checkTools(id: String): Boolean = mcp.check(id)
 
-    /** Approves [id]'s waiting tools ([names], or all): they reach chats created from now on. */
-    suspend fun approveTools(id: String, names: Set<String>? = null) = mcp.pins.approve(id, names)
+    /** Approves [id]'s waiting tools, those that still are as they were [shown] (null: all): they reach chats created from now on. */
+    suspend fun approveTools(id: String, shown: List<dev.locus.core.data.mcp.PendingTool>? = null) = mcp.pins.approve(id, shown)
 
     /**
      * A server the user adds themselves is trusted and active right away. Without a token, Locus
@@ -702,14 +706,15 @@ class LibraryRepository @Inject constructor(
     /**
      * Saves [value] as the vault secret [name]. With [connectorId] (a remote connector's Add key or
      * Replace key), the key is tied to that connector's address and sent nowhere else; a name other
-     * connectors share is first replaced by one of this connector's own, so their keys are untouched.
+     * connectors share is first replaced by one of this connector's own, so their keys are untouched. A
+     * connector and a draft that updates it have one id: [address] is the one the user was shown, and when
+     * neither is there any more nothing is saved.
      */
-    suspend fun setConnectorSecret(name: String, value: String, connectorId: String? = null) {
-        val draft = connectorId?.let { id -> home.connectorDrafts().firstOrNull { it.id == id } }
-        val connector = draft ?: connectorId?.let(home::connector)
+    suspend fun setConnectorSecret(name: String, value: String, connectorId: String? = null, address: String? = null) {
+        val connector = connectorId?.let { shownConnector(it, name, address) }
+        val draft = connector?.let { c -> home.connector(c.id) != c } == true
         if (connector != null && connector.local == null && connector.auth.type in ConnectorKeys.KEY_TYPES && connector.auth.secret == name) {
-            val shared = (home.connectors() + home.connectorDrafts()).any { it.id != connector.id && name in it.secretNames }
-            val key = if (shared) unshareKey(connector, draft = draft != null) else name
+            val key = if (usedElsewhere(name, connector, draft)) unshareKey(connector, draft) else name
             secrets.put(SecretStore.connectorSecret(key), value.trim())
             keyOrigins.saved(key, connector.baseUrl)
             mcp.forget(connector.id)
@@ -722,6 +727,23 @@ class LibraryRepository @Inject constructor(
         refresh()
     }
 
+    /** The connector [id] with the key [name], or its draft, at the [address] the user was shown (null: any). The one in use comes first. */
+    private fun shownConnector(id: String, name: String, address: String?): Connector? {
+        val both = listOfNotNull(home.connector(id), home.connectorDrafts().firstOrNull { it.id == id })
+        val shown = both.filter { address == null || it.baseUrl == address }
+        if (address != null && shown.none { name in it.secretNames }) throw connectorChanged()
+        return shown.firstOrNull { name in it.secretNames } ?: shown.firstOrNull()
+    }
+
+    private fun connectorChanged() =
+        EngineStateException(EngineText.Res(R.string.data_library_connector_changed), "This connector changed since you opened it. Look at it again first.")
+
+    /** Another connector uses the key [name], or [connector] is a [draft] and the one in use has the key for another address. */
+    private fun usedElsewhere(name: String, connector: Connector, draft: Boolean): Boolean {
+        val (same, others) = (home.connectors() + home.connectorDrafts()).filter { name in it.secretNames }.partition { it.id == connector.id }
+        return others.isNotEmpty() || draft && same.any { ConnectorKeys.origin(it.baseUrl) != ConnectorKeys.origin(connector.baseUrl) }
+    }
+
     /** Gives [connector] a key name of its own (`<id>-token`, numbered if taken) and saves it; returns the name. */
     private suspend fun unshareKey(connector: Connector, draft: Boolean): String {
         val used = (home.connectors() + home.connectorDrafts()).flatMap { it.secretNames }.toSet()
@@ -732,9 +754,10 @@ class LibraryRepository @Inject constructor(
         return name
     }
 
-    /** The user confirmed that [id]'s saved key, from before addresses were recorded, may go to its address. */
-    suspend fun confirmConnectorKey(id: String) {
-        val connector = home.connector(id) ?: home.connectorDrafts().firstOrNull { it.id == id } ?: return
+    /** The user confirmed that [id]'s saved key, from before addresses were recorded, may go to its address, the [address] they were shown. */
+    suspend fun confirmConnectorKey(id: String, address: String? = null) {
+        val connector = listOfNotNull(home.connector(id), home.connectorDrafts().firstOrNull { it.id == id })
+            .firstOrNull { address == null || it.baseUrl == address } ?: if (address == null) return else throw connectorChanged()
         if (connector.local != null || connector.auth.type !in ConnectorKeys.KEY_TYPES) return
         keyOrigins.confirm(connector.auth.secret, connector.baseUrl)
         mcp.forget(id)
