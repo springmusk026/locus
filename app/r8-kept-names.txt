@@ -4,7 +4,7 @@
 # keep rule shows up in CI instead of on a phone. Add a line whenever Locus starts relying on a new
 # by-name lookup; the comment above each group says which keep rule covers it.
 
-# sshlib's Ed25519 JCA provider registers these by name from its own package (core/data/consumer-rules.pro).
+# sshlib's Ed25519 JCA provider registers these by name from its own package (core/remote/src/main/resources/META-INF/proguard/locus-ssh.pro).
 org.connectbot.sshlib.crypto.ed25519.Ed25519Provider
 org.connectbot.sshlib.crypto.ed25519.Ed25519KeyFactory
 org.connectbot.sshlib.crypto.ed25519.Ed25519KeyPairGenerator

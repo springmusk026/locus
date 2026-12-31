@@ -32,4 +32,12 @@ tasks.withType<Test>().configureEach {
     ).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("hardcodedTextOwnSources")
     inputs.file(layout.projectDirectory.file("hardcoded-text-baseline.properties"))
         .withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("hardcodedTextBaseline")
+    // ModuleBorderTest reads every module's build file, the convention plugins and the Play module's code.
+    inputs.files(
+        fileTree(designGuardRoot) {
+            include("*/build.gradle.kts", "*/*/build.gradle.kts", "build-logic/convention/src/main/kotlin/**/*.kt", "store/*/src/main/**/*.kt")
+        },
+    ).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("moduleBorderSources")
+    inputs.file(layout.projectDirectory.file("module-borders.txt"))
+        .withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("moduleBorders")
 }

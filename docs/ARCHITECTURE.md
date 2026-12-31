@@ -13,7 +13,7 @@ The layering follows Google's guide (UI layer → data layer; no domain layer un
 
 - **UI**: one `ViewModel` per screen exposing a single `uiState: StateFlow`, built with `stateIn(WhileSubscribed(5_000))` and collected with `collectAsStateWithLifecycle`. Screens are stateless composables that take state and callbacks.
 - **Data**: repositories in `core/data` over Room, DataStore and the workspace. `AgentRunner` is an app-scoped singleton that owns agent runs, so a run outlives the screen that started it.
-- **Agent and LLM**: `core/agent` and `core/llm` are pure Kotlin/JVM modules with no Android dependency, so the loop and adapters are unit-tested on the JVM.
+- **Agent and LLM**: `core/agent` and `core/llm` are pure Kotlin/JVM modules with no Android dependency, so the loop and adapters are unit-tested on the JVM. So is `core/remote`, SSH and folder sync.
 
 ## Modules
 
@@ -33,6 +33,7 @@ core/database        Room: conversations, messages, audit log, usage events
 core/datastore       Settings and encrypted secrets (DataStore + Tink)
 core/agent           Agent loop, policies, reviewer, sub-agents, tools (pure Kotlin)
 core/llm             Provider adapters over HTTP + SSE (pure Kotlin)
+core/remote          SSH, SFTP and the three-way folder sync (pure Kotlin)
 core/ondevice        On-device models (LiteRT-LM, and llama.cpp for imported GGUF files)
 core/browser         Agent WebView, page script, browser tools
 core/linux           Alpine-under-proot environment
@@ -47,6 +48,10 @@ bench                Agent benchmark: tasks, graders and the trial runner (docs/
 ```
 
 Each module keeps its own UI text in `src/main/res/values/strings.xml`, with Spanish, Portuguese (Brazil), Simplified Chinese and Arabic beside it in `values-es`, `values-pt`, `values-b+zh+Hans` and `values-ar`; text the model reads (tool specs, prompts, results) stays English in the core modules so the prompt cache doesn't depend on the app's language ([localization](design/localization.md)).
+
+### Module borders
+
+`core/designsystem/module-borders.txt` lists which module depends on which, and which folders may use a library that has a wrapper (sshlib, Jakarta Mail, the MCP client). `ModuleBorderTest` (in `:core:designsystem`) compares it with the build files and the code, so a new edge, an `implementation` turned into `api` or a new user of such a library is a line in the pull request. `core` never depends on a feature or the app, and no feature on another. It counts what is named in build files and Kotlin; Gradle itself refuses a cycle between modules.
 
 ## The agent loop (`core/agent/AgentLoop.kt`)
 
@@ -269,16 +274,16 @@ Everything the agent learns is a plain file under `filesDir/agent-home`. This is
 - **Old versions.** Replaced or removed versions are kept under `history/`.
 - **Stable prompts.** The memory index and the skill and connector catalogs are snapshotted into the system prompt when a conversation starts. The tool list is fixed, so the prompt prefix (and provider caches) never change mid-conversation. Changes reach the next conversation.
 
-## SSH (`core/data/ssh`)
+## SSH (`core/remote`)
 
 SSH uses ConnectBot's Kotlin `sshlib` (0.6.6, Apache-2.0). It is coroutine-based and supports Ed25519 and post-quantum key exchange.
 
 - **Why not sshj.** sshj's usual Android setup replaces the platform's BouncyCastle provider, which can interfere with the Android Keystore.
 - **Tink.** sshlib's JVM Tink dependency is excluded, and the app's `tink-android` of the same version provides it.
 - **Host keys are pinned.** When adding a machine, the user confirms its SHA-256 fingerprint. Any other key is refused, and the user is told why.
-- **Credentials.** Passwords and private keys live in the vault.
+- **Credentials.** Passwords and private keys live in the vault. `core/remote` asks for them through `SshMachines`; `SavedSshMachines` in core/data answers from the settings and the vault.
 - **Tested on device.** On the S25 Ultra, the host key check against `github.com` returned GitHub's published Ed25519 fingerprint.
-- **Remote execution** (`core/data/remote`, docs/design/remote-execution.md). A project can run its commands on one of these machines (off by default, sealed with the project's permissions). `RemoteExecution` syncs the project folder over SFTP, against a three-way state kept on the phone, and runs commands as detached `RemoteJobs` that it follows and reattaches to. `run_command` and the Linux service tools route there through `RemoteBackend`, a run-time decision, so the tool list never changes. Open SFTP before any exec channel on a connection: sshlib can't open SFTP on a connection after an exec channel has closed.
+- **Remote execution** (`core/data/remote`, the sync itself in `core/remote`, docs/design/remote-execution.md). A project can run its commands on one of these machines (off by default, sealed with the project's permissions). `RemoteExecution` syncs the project folder over SFTP, against a three-way state kept on the phone, and runs commands as detached `RemoteJobs` that it follows and reattaches to. `run_command` and the Linux service tools route there through `RemoteBackend`, a run-time decision, so the tool list never changes. Open SFTP before any exec channel on a connection: sshlib can't open SFTP on a connection after an exec channel has closed.
 
 ## Scheduled tasks (`core/data/tasks`)
 

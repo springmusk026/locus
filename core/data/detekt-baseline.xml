@@ -10,7 +10,6 @@
     <ID>ComplexCondition:ExportReader.kt:ExportReader$n == 4 &amp;&amp; head[0] == 'P'.code.toByte() &amp;&amp; head[1] == 'K'.code.toByte() &amp;&amp; head[2] == 3.toByte() &amp;&amp; head[3] == 4.toByte()</ID>
     <ID>ComplexCondition:HelperModel.kt:HelperModel.Companion$!(t.startsWith("[") &amp;&amp; t.endsWith("]")) &amp;&amp; !(t.startsWith("{") &amp;&amp; t.endsWith("}"))</ID>
     <ID>ComplexCondition:LibraryRepository.kt:LibraryRepository$connector != null &amp;&amp; connector.local == null &amp;&amp; connector.auth.type in ConnectorKeys.KEY_TYPES &amp;&amp; connector.auth.secret == name</ID>
-    <ID>ComplexCondition:SftpTransfer.kt:SftpTransfer$next &lt; end &amp;&amp; queue.size &lt; IN_FLIGHT &amp;&amp; (next &lt; sizeEnd || queue.isEmpty())</ID>
     <ID>ComplexCondition:TranscriptReader.kt:TranscriptReader.Companion$providerId == null &amp;&amp; model == null &amp;&amp; firstTokenMs == null &amp;&amp; totalMs == null &amp;&amp; fallbackFrom == null</ID>
     <ID>ComplexCondition:Updates.kt:Updates$s is UpdateState.Available || s is UpdateState.UpToDate || (s is UpdateState.Failed &amp;&amp; s.release != null &amp;&amp; !hasDownload(s.release))</ID>
     <ID>CyclomaticComplexMethod:AgentService.kt:AgentService$private fun statusNotification: Notification</ID>
@@ -38,16 +37,8 @@
     <ID>CyclomaticComplexMethod:ReachMeSetup.kt:ReachMeSetup$private suspend fun &lt;T&gt; matrixCall: T</ID>
     <ID>CyclomaticComplexMethod:ReleaseSource.kt:ReleaseSource$suspend fun latest: CheckOutcome</ID>
     <ID>CyclomaticComplexMethod:RemoteExecution.kt:RemoteExecution$override suspend fun run: RemoteRun</ID>
-    <ID>CyclomaticComplexMethod:RemoteSync.kt:RemoteSync$fun scanLocal: LocalScan</ID>
-    <ID>CyclomaticComplexMethod:RemoteSync.kt:RemoteSync$suspend fun down: Pair&lt;SyncState, SyncReport&gt;</ID>
-    <ID>CyclomaticComplexMethod:RemoteSync.kt:RemoteSync$suspend fun scanRemote: RemoteScan</ID>
-    <ID>CyclomaticComplexMethod:RemoteSync.kt:RemoteSync$suspend fun up: Pair&lt;SyncState, SyncReport&gt;</ID>
     <ID>CyclomaticComplexMethod:ScheduledRun.kt:internal fun stopReasonText: String</ID>
-    <ID>CyclomaticComplexMethod:SftpTransfer.kt:SftpTransfer$suspend fun read: Long</ID>
     <ID>CyclomaticComplexMethod:SideQuestions.kt:SideQuestions$private suspend fun answer</ID>
-    <ID>CyclomaticComplexMethod:SshService.kt:SftpDownload$private suspend fun folder: ToolResult</ID>
-    <ID>CyclomaticComplexMethod:SshService.kt:SftpUpload$override suspend fun execute: ToolResult</ID>
-    <ID>CyclomaticComplexMethod:SshService.kt:SshService$suspend fun &lt;T&gt; withClient: T</ID>
     <ID>CyclomaticComplexMethod:SubagentRunner.kt:SubagentRunner$override suspend fun prepare: PreparedChild</ID>
     <ID>CyclomaticComplexMethod:TemporaryChats.kt:TemporaryChats$suspend fun delete: Boolean</ID>
     <ID>CyclomaticComplexMethod:TriggerEngine.kt:TriggerEngine$suspend fun deliver: Outcome</ID>
@@ -61,7 +52,6 @@
     <ID>LongMethod:BackupArchive.kt:BackupArchive$fun extract: ExtractedBackup</ID>
     <ID>LongMethod:LinuxSetup.kt:LinuxSetup$suspend fun execute</ID>
     <ID>LongMethod:RemoteExecution.kt:RemoteExecution$override suspend fun run: RemoteRun</ID>
-    <ID>LongMethod:RemoteSync.kt:RemoteSync$suspend fun down: Pair&lt;SyncState, SyncReport&gt;</ID>
     <ID>LongMethod:SubagentRunner.kt:SubagentRunner$override suspend fun prepare: PreparedChild</ID>
     <ID>LongMethod:TriggerEngine.kt:TriggerEngine$suspend fun deliver: Outcome</ID>
     <ID>LoopWithTooManyJumpStatements:BackupArchive.kt:BackupArchive$while</ID>
@@ -71,8 +61,6 @@
     <ID>LoopWithTooManyJumpStatements:FakeStdioServer.kt:FakeStdioServer.Proc$while</ID>
     <ID>LoopWithTooManyJumpStatements:LoopbackRedirect.kt:LoopbackRedirect$while</ID>
     <ID>LoopWithTooManyJumpStatements:ReleaseSource.kt:ReleaseSource$while</ID>
-    <ID>LoopWithTooManyJumpStatements:RemoteSync.kt:RemoteSync$for</ID>
-    <ID>LoopWithTooManyJumpStatements:SftpTransfer.kt:SftpTransfer$while</ID>
     <ID>MagicNumber:AgentRunner.kt:200</ID>
     <ID>MagicNumber:AgentRunner.kt:AgentRunner$160</ID>
     <ID>MagicNumber:AgentService.kt:AgentService$34</ID>
@@ -224,12 +212,6 @@
     <ID>MagicNumber:RemoteExecution.kt:RemoteExecution$8</ID>
     <ID>MagicNumber:RemoteExecution.kt:RemoteExecution.Companion$30_000</ID>
     <ID>MagicNumber:RemoteExecution.kt:RemoteExecution.Companion$6</ID>
-    <ID>MagicNumber:RemoteFs.kt:SftpFs$0b001_001_001</ID>
-    <ID>MagicNumber:RemoteFs.kt:SftpFs$0b110_100_100</ID>
-    <ID>MagicNumber:RemoteFs.kt:SftpFs$0b111_101_101</ID>
-    <ID>MagicNumber:RemoteFs.kt:SftpFs$0b111_111_111</ID>
-    <ID>MagicNumber:RemoteSync.kt:RemoteSync$1024</ID>
-    <ID>MagicNumber:RemoteSync.kt:RemoteSync$256</ID>
     <ID>MagicNumber:SafDocTree.kt:SafDocTree$3</ID>
     <ID>MagicNumber:SafDocTree.kt:SafDocTree$4</ID>
     <ID>MagicNumber:SandboxScriptEngine.kt:SandboxScriptEngine$5_000</ID>
@@ -251,11 +233,6 @@
     <ID>MagicNumber:ServiceConnections.kt:ServiceConnections$80</ID>
     <ID>MagicNumber:SharedImport.kt:SharedImport$1024</ID>
     <ID>MagicNumber:SideQuestions.kt:SideQuestions$1_000</ID>
-    <ID>MagicNumber:SshService.kt:SftpLimits$1000.0</ID>
-    <ID>MagicNumber:SshService.kt:SftpLimits$1024</ID>
-    <ID>MagicNumber:SshService.kt:SftpLimits$1024.0</ID>
-    <ID>MagicNumber:SshService.kt:SftpUpload$1024</ID>
-    <ID>MagicNumber:SshService.kt:SftpUpload$256</ID>
     <ID>MagicNumber:StreamCoalescer.kt:StreamCoalescer$1_000_000</ID>
     <ID>MagicNumber:SubagentRunner.kt:SubagentRunner$60_000L</ID>
     <ID>MagicNumber:TaskRepository.kt:TaskRepository$2_000</ID>
@@ -282,7 +259,6 @@
     <ID>NestedBlockDepth:BackupArchive.kt:BackupArchive$fun extract: ExtractedBackup</ID>
     <ID>NestedBlockDepth:BackupArchive.kt:BackupArchive$fun write</ID>
     <ID>NestedBlockDepth:CalendarWriteTools.kt:Recurrence$fun normalize: String</ID>
-    <ID>NestedBlockDepth:RemoteSync.kt:RemoteSync$suspend fun scanRemote: RemoteScan</ID>
     <ID>ReturnCount:AndroidCalendar.kt:AndroidCalendar.Companion$fun parseDuration: Long?</ID>
     <ID>ReturnCount:AndroidPhone.kt:AndroidPhone$override suspend fun calendar: UserPick&lt;List&lt;CalendarItem&gt;&gt;</ID>
     <ID>ReturnCount:AndroidPhone.kt:AndroidPhone$override suspend fun pickContact: UserPick&lt;PickedContact&gt;</ID>
@@ -358,18 +334,12 @@
     <ID>ReturnCount:Reminders.kt:RemindMe$private fun time: Pair&lt;Long, LocalDateTime?&gt;</ID>
     <ID>ReturnCount:RemoteExecution.kt:RemoteExecution$override suspend fun target: RemoteTarget?</ID>
     <ID>ReturnCount:RemoteExecution.kt:RemoteExecution.Companion$internal fun lastLines: String</ID>
-    <ID>ReturnCount:RemoteSync.kt:RemoteSync$fun local: File?</ID>
     <ID>ReturnCount:ReviewerModel.kt:ReviewerModel$suspend fun reviewerFor: ToolReviewer?</ID>
     <ID>ReturnCount:SafDocTree.kt:SafDocTree$private fun read: Child?</ID>
     <ID>ReturnCount:SavedKeys.kt:SavedKeys$fun source: Integration?</ID>
     <ID>ReturnCount:SelfTest.kt:SelfTestRules$fun linux: SelfTestResult</ID>
-    <ID>ReturnCount:SftpFsUploadTest.kt:SftpFsUploadTest.&lt;no name provided&gt;$override suspend fun rename: SftpResult&lt;Unit&gt;</ID>
-    <ID>ReturnCount:SftpFsUploadTest.kt:SftpFsUploadTest.FakeSftp$override suspend fun rename: SftpResult&lt;Unit&gt;</ID>
     <ID>ReturnCount:ShellChangeTracker.kt:ShellChangeTracker$override suspend fun track: ToolResult</ID>
     <ID>ReturnCount:ShellNotes.kt:ShellNotes$private fun load: List&lt;ShellNote&gt;</ID>
-    <ID>ReturnCount:SyncRules.kt:SyncRules$fun skip: Skip?</ID>
-    <ID>ReturnCount:SyncRules.kt:SyncRules.Companion$fun containsSecret: Boolean</ID>
-    <ID>ReturnCount:SyncRules.kt:SyncRules.Companion$fun isSecretName: Boolean</ID>
     <ID>ReturnCount:TaskRepository.kt:TaskRepository$suspend fun update: Boolean</ID>
     <ID>ReturnCount:TaskWorker.kt:TaskWorker$private suspend fun enqueueNextDaily</ID>
     <ID>ReturnCount:TaskWorker.kt:TaskWorker$private suspend fun runTask: Result</ID>
@@ -438,7 +408,6 @@
     <ID>ThrowsCount:RemoteExecution.kt:RemoteExecution$private suspend fun follow: RemoteJobs.Probe</ID>
     <ID>ThrowsCount:SafDocTree.kt:SafDocTree$private fun idOf: String</ID>
     <ID>ThrowsCount:ServiceConnections.kt:ServiceConnections$suspend fun googleReaderLogin: String</ID>
-    <ID>ThrowsCount:SshService.kt:SftpUpload$override suspend fun execute: ToolResult</ID>
     <ID>ThrowsCount:SubagentRunner.kt:SubagentRunner$override suspend fun prepare: PreparedChild</ID>
     <ID>ThrowsCount:SubagentRunner.kt:SubagentRunner$private suspend fun savedProvider: dev.locus.core.model.ProviderConfig</ID>
     <ID>ThrowsCount:WorkspaceDocuments.kt:WorkspaceDocuments$fun create: File</ID>
@@ -465,13 +434,10 @@
     <ID>TooGenericExceptionCaught:ReachMeSetup.kt:ReachMeSetup$e: Exception</ID>
     <ID>TooGenericExceptionCaught:ReleaseSource.kt:ReleaseSource$e: Exception</ID>
     <ID>TooGenericExceptionCaught:RemoteExecution.kt:RemoteExecution$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:RemoteFs.kt:SftpFs$e: Throwable</ID>
     <ID>TooGenericExceptionCaught:ScheduledRun.kt:ScheduledRun$e: Exception</ID>
     <ID>TooGenericExceptionCaught:ScheduledRun.kt:ScheduledRun$e: Throwable</ID>
     <ID>TooGenericExceptionCaught:ServiceConnections.kt:ServiceConnections$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:SftpTransfer.kt:SftpTransfer$e: Throwable</ID>
     <ID>TooGenericExceptionCaught:SideQuestions.kt:SideQuestions$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:SshService.kt:SftpDownload$e: Throwable</ID>
     <ID>TooGenericExceptionCaught:TaskWorker.kt:TaskWorker$e: Throwable</ID>
     <ID>TooGenericExceptionCaught:TriggerChecker.kt:TriggerChecker$e: Exception</ID>
     <ID>TooGenericExceptionCaught:TriggerEngine.kt:TriggerEngine$e: Exception</ID>
@@ -496,7 +462,6 @@
     <ID>TooManyFunctions:ProjectRepository.kt:ProjectRepository</ID>
     <ID>TooManyFunctions:ReachMeSetup.kt:ReachMeSetup</ID>
     <ID>TooManyFunctions:RemoteExecution.kt:RemoteExecution : RemoteBackend</ID>
-    <ID>TooManyFunctions:RemoteFs.kt:SftpFs : RemoteFs</ID>
     <ID>TooManyFunctions:SafDocTree.kt:SafDocTree : DocTree</ID>
     <ID>TooManyFunctions:SettingsRepository.kt:SettingsRepository</ID>
     <ID>TooManyFunctions:SubagentRunner.kt:SubagentRunner : SubagentBackend</ID>

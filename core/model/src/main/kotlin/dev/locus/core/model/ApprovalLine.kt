@@ -78,7 +78,7 @@ enum class ApprovalPhrase(val english: String, val englishOne: String? = null) {
     DRAFT_PROVIDER("Draft provider “%1\$s” for your review"),
     DRAFT_PROVIDER_AT("Draft provider “%1\$s” at %2\$s for your review"),
 
-    // Commands (core/linux, core/data SSH)
+    // Commands (core/linux, core/remote)
     RUN_COMMAND("Run: %1\$s"),
     START_SERVICE("Start “%1\$s”: %2\$s"),
     COMMIT("Commit %1\$s: “%2\$s”"),

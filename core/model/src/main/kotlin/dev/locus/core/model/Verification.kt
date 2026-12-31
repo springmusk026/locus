@@ -427,7 +427,7 @@ object Verification {
     /** The lines that say a part of the output is missing (core/linux `savedOutputNote`, core/agent `LongOutput.note`). */
     private val CUT_NOTE = Regex("^\\[(?:Long output \\(|… [\\d,]+ characters cut|This output was shortened).*")
 
-    /** ssh_exec keeps this much of the output, from its start (core/data `SshService.exec`). */
+    /** ssh_exec keeps this much of the output, from its start (core/remote `SshService.exec`). */
     private const val SSH_OUTPUT = 30_000
 
     /** The line run_command adds when a project's commands run on an SSH machine: "[Ran on build-server in /home/me/locus/app. …]". */

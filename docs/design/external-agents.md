@@ -384,7 +384,7 @@ Code: `AgentPlace`, `MachineShell`, `MachineAgents` and `MachineFolders` in `cor
 
 ## When the SSH connection drops
 
-Built 2026-12-22 (#841, steps 1 and 2). Code: `ExternalReconnect`, `ExternalLinkWatch`, `ExternalMissed`, `RemoteProgram` and `RemoteAgentScripts` in `core/data/.../acp/`, `SshRefusedException` in `core/data/.../ssh/`, the banner in `feature/chat/.../agents/ExternalCutOffBanner.kt`. Not yet tried on a phone.
+Built 2026-12-22 (#841, steps 1 and 2). Code: `ExternalReconnect`, `ExternalLinkWatch`, `ExternalMissed`, `RemoteProgram` and `RemoteAgentScripts` in `core/data/.../acp/`, `SshRefusedException` in `core/remote`, the banner in `feature/chat/.../agents/ExternalCutOffBanner.kt`. Not yet tried on a phone.
 
 ### What happens without it
 

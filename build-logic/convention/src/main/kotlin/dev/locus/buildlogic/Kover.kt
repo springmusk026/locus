@@ -22,15 +22,16 @@ const val KOVER_MIN_LINE_COVERAGE = 59
 
 /**
  * Line-coverage floors, in percent, for single modules' own reports (each module's tests on its own
- * code): the code a user's data depends on (the agent, the repositories, Linux's install and updates)
+ * code): the code a user's data depends on (the agent, the repositories, SSH and folder sync, Linux's install and updates)
  * can't lose its tests behind the merged [KOVER_MIN_LINE_COVERAGE]. The root's `:koverVerifyUnit` runs
- * these modules' checks too. Set under the coverage measured on 2026-12-18 (docs/design/ci.md,
+ * these modules' checks too. Set under the coverage measured when each was added (docs/design/ci.md,
  * "Coverage bound"); raise them as tests are added, never lower one to make a change pass.
  */
 val KOVER_MODULE_MIN_LINE_COVERAGE = mapOf(
     ":core:agent" to 93,
     ":core:data" to 76,
     ":core:linux" to 53,
+    ":core:remote" to 75,
 )
 
 /**

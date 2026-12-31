@@ -1,0 +1,143 @@
+# The borders between modules (ModuleBorderTest; docs/ARCHITECTURE.md, "Module borders").
+#
+# Which module depends on which: module, configuration, module. A new line is a decision: say why in the pull
+# request. `api` hands the module on to everything that uses this one, so prefer `implementation`. What a
+# convention plugin adds to every module that applies it stands under the plugin's name.
+
+app androidTestImplementation core:browser
+app androidTestImplementation core:testing
+app implementation core:agent
+app implementation core:data
+app implementation core:designsystem
+app implementation core:linux
+app implementation core:terminal
+app implementation core:ui
+app implementation feature:activity
+app implementation feature:analytics
+app implementation feature:browser
+app implementation feature:chat
+app implementation feature:library
+app implementation feature:onboarding
+app implementation feature:settings
+app implementation feature:tasks
+app implementation feature:workspace
+app implementation store:play
+app testImplementation core:testing
+
+bench testImplementation core:agent
+bench testImplementation core:data
+bench testImplementation core:linux
+bench testImplementation core:llm
+bench testImplementation core:testing
+
+core:agent api core:llm
+
+core:browser api core:agent
+
+core:data api core:model
+core:data implementation core:agent
+core:data implementation core:browser
+core:data implementation core:database
+core:data implementation core:datastore
+core:data implementation core:linux
+core:data implementation core:ondevice
+core:data implementation core:remote
+core:data testImplementation core:testing
+
+core:database api core:model
+
+core:datastore api core:model
+
+core:designsystem implementation core:model
+
+core:linux api core:agent
+
+core:llm api core:model
+
+core:markdown implementation core:designsystem
+
+core:ondevice api core:llm
+
+core:remote api core:agent
+
+core:screenshot implementation core:designsystem
+core:screenshot implementation core:model
+
+core:terminal api core:linux
+
+core:testing api core:agent
+core:testing api core:browser
+core:testing api core:data
+core:testing api core:database
+core:testing api core:datastore
+core:testing api core:linux
+core:testing api core:ondevice
+core:testing api core:remote
+
+core:ui implementation core:agent
+core:ui implementation core:data
+core:ui implementation core:designsystem
+core:ui implementation core:linux
+core:ui implementation core:llm
+core:ui implementation core:ondevice
+
+feature:activity implementation core:agent
+
+feature:analytics implementation core:llm
+
+feature:browser implementation core:agent
+feature:browser implementation core:browser
+feature:browser implementation core:ui
+
+feature:chat implementation core:agent
+feature:chat implementation core:browser
+feature:chat implementation core:linux
+feature:chat implementation core:llm
+feature:chat implementation core:markdown
+feature:chat implementation core:ondevice
+feature:chat implementation core:remote
+feature:chat implementation core:ui
+
+feature:library implementation core:agent
+feature:library implementation core:linux
+feature:library implementation core:ui
+
+feature:onboarding implementation core:agent
+feature:onboarding implementation core:linux
+feature:onboarding implementation core:llm
+feature:onboarding implementation core:ondevice
+feature:onboarding implementation core:remote
+feature:onboarding implementation core:ui
+
+feature:settings implementation core:agent
+feature:settings implementation core:browser
+feature:settings implementation core:linux
+feature:settings implementation core:llm
+feature:settings implementation core:markdown
+feature:settings implementation core:ondevice
+feature:settings implementation core:remote
+feature:settings implementation core:ui
+
+feature:tasks implementation core:agent
+
+feature:workspace implementation core:agent
+feature:workspace implementation core:linux
+feature:workspace implementation core:markdown
+feature:workspace implementation core:terminal
+
+store:play implementation core:data
+
+AndroidFeatureConventionPlugin implementation core:data
+AndroidFeatureConventionPlugin implementation core:designsystem
+AndroidFeatureConventionPlugin testImplementation core:testing
+
+AndroidScreenshotsConventionPlugin testImplementation core:screenshot
+
+# Libraries with a wrapper: package, folder (the module, then its package), and how many files there may use it.
+# `*` is the wrapper itself. A number may only go down, and there is no new folder: use the wrapper.
+
+io.modelcontextprotocol.kotlin core/data/mcp *
+jakarta.mail core/agent/integrations *
+org.connectbot.sshlib core/remote *
+org.connectbot.sshlib core/data/acp 5
+org.connectbot.sshlib core/data/remote 1
