@@ -1,5 +1,6 @@
 package dev.locus.core.data.attention
 
+import android.app.Notification
 import android.content.Context
 import androidx.annotation.ColorRes
 import androidx.core.app.NotificationCompat
@@ -18,6 +19,18 @@ enum class NoticeLook(@param:ColorRes internal val color: Int) {
     FAILED(R.color.data_notice_failed),
 }
 
-/** Locus's icon in [look]'s colour, for the phone's light or dark mode. */
-internal fun NotificationCompat.Builder.look(context: Context, look: NoticeLook = NoticeLook.LOCUS): NotificationCompat.Builder =
+/**
+ * Locus's icon in [look]'s colour, for the phone's light or dark mode. A phone that hides what's sensitive on its lock screen
+ * would keep the colour, which says how it went: there it shows [publicNotice].
+ */
+internal fun NotificationCompat.Builder.look(context: Context, look: NoticeLook = NoticeLook.LOCUS): NotificationCompat.Builder {
     setSmallIcon(R.drawable.ic_stat_agent).setColor(ContextCompat.getColor(context, look.color))
+    return if (look == NoticeLook.LOCUS) this else setPublicVersion(publicNotice(context, NotificationCompat.getChannelId(build()).orEmpty()))
+}
+
+/** What a lock screen shows in place of a notice on [channel]: that Locus has something, in its own colour. */
+internal fun publicNotice(context: Context, channel: String): Notification = NotificationCompat.Builder(context, channel)
+    .look(context)
+    .setContentTitle(context.getString(R.string.data_lock_public_title))
+    .setContentText(context.getString(R.string.data_lock_public_text))
+    .build()

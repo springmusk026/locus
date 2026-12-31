@@ -83,16 +83,16 @@ internal object WidgetLayout {
     }
 
     /**
-     * The usage widget at [heightDp]: the figure always; then its note, the figure's second line when it's [figureLines]
-     * long, the tokens, the tightest limit ([limitLines] long, 0 for none), the task's
+     * The usage widget at [heightDp]: the figure always; then its second line when it's [figureLines]
+     * long, its note, the tokens, the tightest limit ([limitLines] long, 0 for none), the task's
      * first line, the week, today's requests and the task's second line while they fit. The week's bars then take the
      * height that's left, up to [WidgetSizes.stripMaxHeight], so a tall tile has no empty band.
      */
     fun usage(heightDp: Float, fontScale: Float, hasTokens: Boolean, hasWeek: Boolean, hasTask: Boolean, limitLines: Int = 0, figureLines: Int = 1): Usage {
         val room = Room(heightDp - 2 * WidgetSizes.padding.value - WidgetSizes.headlineLine.value * fontScale)
         val line = WidgetSizes.line.value * fontScale
-        val note = room.take(line + Spacing.xxs.value)
         val figure = if (figureLines > 1 && room.take(WidgetSizes.headlineSmallLine.value * fontScale)) 2 else 1
+        val note = room.take(line + Spacing.xxs.value)
         val tokens = hasTokens && room.take(line + Spacing.xxs.value)
         var limit = if (limitLines > 0 && room.take(line + Spacing.xxs.value)) 1 else 0
         if (limit in 1 until limitLines.coerceAtMost(MAX_LIMIT_LINES) && room.take(line)) limit++

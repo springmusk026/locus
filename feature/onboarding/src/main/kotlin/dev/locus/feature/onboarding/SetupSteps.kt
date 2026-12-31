@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import dev.locus.core.agent.integrations.Integration
 import dev.locus.core.agent.integrations.Integrations
@@ -98,7 +99,7 @@ private fun MachineSheet(d: SshDraft, probe: Job, save: Job, localNetwork: Local
         actionEnabled = if (known) d.canSave && !save.running else d.host.isNotBlank() && !probe.running,
         onAction = { if (known) onSave() else localNetwork.run(d.host, onProbe) },
     ) {
-        ProseField(d.alias, { v -> onEdit { it.copy(alias = v) } }, label = stringResource(R.string.onboarding_ssh_name), singleLine = true)
+        ProseField(d.alias, { v -> onEdit { it.copy(alias = v) } }, label = stringResource(R.string.onboarding_ssh_name), singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next))
         SshAddressFields(
             d.host, { v -> onEdit { it.copy(host = v) } },
             d.port, { v -> onEdit { it.copy(port = v) } },
@@ -106,7 +107,13 @@ private fun MachineSheet(d: SshDraft, probe: Job, save: Job, localNetwork: Local
             portLabel = stringResource(R.string.onboarding_ssh_port),
         )
         LocalNetworkNote(d.host, localNetwork)
-        OutlinedTextField(d.user, { v -> onEdit { it.copy(user = v.trim()) } }, label = { Text(stringResource(R.string.onboarding_ssh_user)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(
+            d.user, { v -> onEdit { it.copy(user = v.trim()) } },
+            label = { Text(stringResource(R.string.onboarding_ssh_user)) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Next),
+            modifier = Modifier.fillMaxWidth(),
+        )
         SshAuthFields(
             d.method, { v -> onEdit { it.copy(method = v) } },
             d.privateKey, { v -> onEdit { it.copy(privateKey = v) } },

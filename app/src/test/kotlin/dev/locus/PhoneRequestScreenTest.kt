@@ -5,17 +5,9 @@ import android.app.Application
 import android.content.ComponentName
 import android.content.Context
 import android.os.Bundle
-import android.os.Looper
 import android.provider.Settings
-import android.view.View
-import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.ui.platform.ViewRootForTest
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsNode
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import dev.locus.core.data.device.PermissionRationale
@@ -28,7 +20,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.time.Duration
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -77,37 +68,5 @@ class PhoneRequestScreenTest {
             assertEquals(listOf<Pair<Long, Any?>>(7L to false), answers)
             assertFalse(shows(calendar.rationale.title))
         }
-    }
-
-    private fun settle() = repeat(3) {
-        androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
-    }
-
-    private fun shows(text: String) = nodes().any { node -> node.labels().any { it == text } }
-
-    private fun said() = nodes().flatMap { it.labels() }.toString()
-
-    private fun tap(label: String) {
-        val node = nodes().first { it.config.getOrNull(SemanticsActions.OnClick) != null && label in it.labels() }
-        node.config[SemanticsActions.OnClick].action!!.invoke()
-    }
-
-    private fun SemanticsNode.labels() = config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
-
-    /** Every node on screen, in every window: a sheet is a window of its own. */
-    private fun nodes(): List<SemanticsNode> {
-        val global = Class.forName("android.view.WindowManagerGlobal")
-
-        @Suppress("UNCHECKED_CAST")
-        val views = global.getDeclaredField("mViews").apply { isAccessible = true }.get(global.getMethod("getInstance").invoke(null)) as List<View>
-        fun all(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::all)
-        return views.filter { it.isAttachedToWindow }.mapNotNull(::composeRoot).flatMap { all(it.semanticsOwner.rootSemanticsNode) }
-    }
-
-    private fun composeRoot(view: View): ViewRootForTest? = when (view) {
-        is ViewRootForTest -> view
-        is ViewGroup -> (0 until view.childCount).firstNotNullOfOrNull { composeRoot(view.getChildAt(it)) }
-        else -> null
     }
 }

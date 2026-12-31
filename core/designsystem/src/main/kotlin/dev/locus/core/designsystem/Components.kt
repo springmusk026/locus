@@ -249,8 +249,6 @@ fun GroupDivider(inset: Dp = Spacing.lg) {
  *
  * [strong] is for a row of a [JoinedList] that names a thing of the user's (a task, a project, a file): its title is a
  * step heavier. A row that names a place or an offer stays regular.
- *
- * [subtitleTone] colours a subtitle that says a state of its own ("has no key": Caution).
  */
 @Composable
 fun ListRow(
@@ -266,8 +264,7 @@ fun ListRow(
     enabled: Boolean = true,
     selected: Boolean = false,
     strong: Boolean = false,
-    subtitleTone: Tone = Tone.Neutral,
-) = ListRow(AnnotatedString(title), modifier, subtitle, onClick, leading, trailing, subtitleMaxLines, meta, titleMaxLines, enabled, selected, strong, subtitleTone)
+) = ListRow(AnnotatedString(title), modifier, subtitle, onClick, leading, trailing, subtitleMaxLines, meta, titleMaxLines, enabled, selected, strong)
 
 /** [ListRow] with a styled title: a command in [InlineCode] ([codeSpans]). */
 @Composable
@@ -284,7 +281,6 @@ fun ListRow(
     enabled: Boolean = true,
     selected: Boolean = false,
     strong: Boolean = false,
-    subtitleTone: Tone = Tone.Neutral,
 ) {
     Row(
         modifier
@@ -314,7 +310,7 @@ fun ListRow(
                 Text(
                     subtitle,
                     style = MaterialTheme.typography.bodyMedium.directedBy(subtitle),
-                    color = if (subtitleTone == Tone.Neutral) MaterialTheme.colorScheme.onSurfaceVariant else subtitleTone.onContainer(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = subtitleMaxLines,
                     overflow = TextOverflow.Ellipsis,
                 )

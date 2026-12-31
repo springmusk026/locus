@@ -87,7 +87,6 @@ fun LockScreen(
                 style = LocusType.rowSupporting,
                 textAlign = TextAlign.Center,
             )
-            val unlock = stringResource(R.string.ui_lock_unlock)
             // While the prompt is up the spinner stands in for the label; the button still says what it is.
             MainButton(
                 stringResource(R.string.ui_lock_unlock), onUnlock,

@@ -186,7 +186,8 @@ internal fun runEndNotice(outcome: TaskOutcome, researchGoal: String?, reply: St
         EngineText.Res(title),
         words ?: EngineText.Res(if (done) R.string.data_notif_finished_open else R.string.data_notif_failed_open),
         from = if (message) EngineText.Res(R.string.data_lock_public_title) else null,
-        look = endLook(done),
+        // Its budget is a limit the user set, not a fault.
+        look = if (researchGoal != null && outcome == TaskOutcome.BUDGET) NoticeLook.LOCUS else endLook(done),
     )
 }
 

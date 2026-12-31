@@ -1,5 +1,6 @@
 package dev.locus
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +28,10 @@ import dev.locus.core.designsystem.StateHeader
 import dev.locus.core.designsystem.StateSurface
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
+import dev.locus.core.ui.StillCard
+import dev.locus.core.ui.pressedOnceStill
+import dev.locus.core.ui.rememberStillCard
+import dev.locus.core.ui.standsStill
 
 /** What the sheet shows: the request, who asked, whether automation is still off, and whether the answer leaves Locus. */
 internal data class AutomationPrompt(val request: AutomationRequest, val caller: Caller, val off: Boolean, val answerGoesOut: Boolean)
@@ -43,39 +48,49 @@ internal class AutomationAnswers(
 /** Asks whether [p] may run, or first whether automation may be on at all (docs/design/android-bridge.md). */
 @Composable
 internal fun AutomationSheet(p: AutomationPrompt, answers: AutomationAnswers) {
-    val who = p.caller.shown
+    // The other app chose when this comes up, and the request takes the place of the question before it.
+    val still = rememberStillCard(p.request to p.off)
     if (p.off) {
         LocusSheet(title = stringResource(R.string.app_automation_off_title), onDismiss = answers.decline) {
-            Text(stringResource(R.string.app_automation_off_message, who, p.request.summary), style = LocusType.body)
-            JoinedButtons(
-                quiet = ButtonSpec(stringResource(DesignR.string.common_not_now), answers.decline),
-                main = ButtonSpec(stringResource(R.string.app_automation_turn_on), answers.turnOn),
-            )
+            Column(Modifier.standsStill(still), verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
+                Text(stringResource(R.string.app_automation_off_message, p.caller.shown, p.request.summary), style = LocusType.body)
+                JoinedButtons(
+                    quiet = ButtonSpec(stringResource(DesignR.string.common_not_now), answers.decline),
+                    main = ButtonSpec(stringResource(R.string.app_automation_turn_on), { still.answer(answers.turnOn) }),
+                    modifier = Modifier.pressedOnceStill(still),
+                )
+            }
         }
-        return
+    } else {
+        RequestSheet(p, answers, still)
     }
+}
+
+/** The request itself. Its answers for good stand under the card, above the notes, so none lies where "Turn on" was. */
+@Composable
+private fun RequestSheet(p: AutomationPrompt, answers: AutomationAnswers, still: StillCard) {
     LocusSheet(title = stringResource(R.string.app_automation_request_title), onDismiss = answers.decline) {
         // Another app waits for an answer: amber, as every request in Locus.
-        StateSurface(Tone.Caution) {
+        StateSurface(Tone.Caution, Modifier.standsStill(still)) {
             RequestHeader(p)
             requestTexts(p.request).forEach { (name, text) -> RequestText(name, text) }
             JoinedButtons(
                 quiet = ButtonSpec(stringResource(R.string.app_automation_deny), answers.decline),
-                main = ButtonSpec(stringResource(R.string.app_automation_run_once), answers.runOnce),
-                modifier = Modifier.padding(top = Spacing.lg),
+                main = ButtonSpec(stringResource(R.string.app_automation_run_once), { still.answer(answers.runOnce) }),
+                modifier = Modifier.padding(top = Spacing.lg).pressedOnceStill(still),
             )
         }
-        SectionNote(stringResource(R.string.app_automation_note))
-        if (p.answerGoesOut) SectionNote(stringResource(R.string.app_automation_answer_note))
         // Only for an app Android named: these answer every later request of its.
         if (p.caller.packageName != null) {
-            ActionRow {
-                TextButton(onClick = answers.never) { Text(stringResource(R.string.app_automation_never), color = MaterialTheme.colorScheme.error) }
-                TextButton(onClick = answers.always) { Text(stringResource(R.string.app_automation_always)) }
+            ActionRow(Modifier.pressedOnceStill(still)) {
+                TextButton(onClick = { still.answer(answers.never) }) { Text(stringResource(R.string.app_automation_never), color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = { still.answer(answers.always) }) { Text(stringResource(R.string.app_automation_always)) }
             }
         } else {
             SupportingText(stringResource(R.string.app_automation_unknown_caller))
         }
+        SectionNote(stringResource(R.string.app_automation_note))
+        if (p.answerGoesOut) SectionNote(stringResource(R.string.app_automation_answer_note))
     }
 }
 

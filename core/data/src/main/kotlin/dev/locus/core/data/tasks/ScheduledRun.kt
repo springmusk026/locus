@@ -617,7 +617,7 @@ internal fun titleText(task: String, outcome: TaskRunOutcome): EngineText = when
     TaskRunOutcome.STOPPED -> EngineText.Res(R.string.data_notif_task_stopped, task)
 }
 
-/** The colour that goes with a [titleText]: a run the user stopped neither failed nor is done. */
+/** The colour that goes with a [titleText]: one that was stopped (Android ended it, or it ran out of time) neither failed nor is done. */
 internal fun lookOf(title: EngineText): NoticeLook = when ((title as? EngineText.Res)?.id) {
     R.string.data_notif_task_failed -> NoticeLook.FAILED
     R.string.data_notif_task_stopped -> NoticeLook.LOCUS

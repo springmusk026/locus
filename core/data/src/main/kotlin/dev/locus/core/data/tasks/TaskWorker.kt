@@ -19,6 +19,7 @@ import dev.locus.core.data.R
 import dev.locus.core.linux.EngineText
 import dev.locus.core.data.agent.OpenChatLink
 import dev.locus.core.data.agent.WakeLockBudget
+import dev.locus.core.data.attention.NoticeLook
 import dev.locus.core.data.attention.look
 import dev.locus.core.data.lock.AppLock
 import dev.locus.core.data.lock.LockedNotifications
@@ -179,12 +180,13 @@ class TaskWorker @AssistedInject constructor(
             PendingIntent.getActivity(applicationContext, link.requestCode, it, link.flags)
         }
         // A locked run's answer stays in its chat; the task's own title isn't the chat's content.
-        val shown = if (conversationId in lock.lockedChats) LockedNotifications.lockedChatText(applicationContext) else resultText(applicationContext, text)
+        val locked = conversationId in lock.lockedChats
+        val shown = if (locked) LockedNotifications.lockedChatText(applicationContext) else resultText(applicationContext, text)
         @Suppress("MissingPermission")
         manager.notify(
             link.notificationId,
             NotificationCompat.Builder(applicationContext, CHANNEL)
-                .look(applicationContext, lookOf(title))
+                .look(applicationContext, if (locked) NoticeLook.LOCUS else lookOf(title))
                 .setContentTitle(title.asString(applicationContext.resources))
                 .setContentText(shown.lineSequence().firstOrNull { it.isNotBlank() }?.take(120))
                 .setStyle(NotificationCompat.BigTextStyle().bigText(shown))

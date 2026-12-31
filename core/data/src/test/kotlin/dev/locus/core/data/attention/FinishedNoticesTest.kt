@@ -113,17 +113,30 @@ class FinishedNoticesTest {
         assertEquals(context.getColor(R.color.data_notice_failed), colorAfter(TaskOutcome.FAILED))
         val locked = AskLock.of(AppLockSettings(lockedChats = setOf("c1")))
         assertEquals(setOf(context.getColor(R.color.data_notice_locus)), setOf(colorAfter(TaskOutcome.DONE, locked), colorAfter(TaskOutcome.FAILED, locked)))
-        // With Lock Locus on, what the lock screen shows is Locus's colour as well.
-        colorAfter(TaskOutcome.FAILED, AskLock.of(AppLockSettings(enabled = true)))
-        assertEquals(context.getColor(R.color.data_notice_locus), assertNotNull(posted("c1").publicVersion).color)
+        // What a phone that hides the content shows on its lock screen is Locus's colour as well, with Lock Locus on or off.
+        listOf(TaskOutcome.DONE, TaskOutcome.FAILED).forEach { outcome ->
+            listOf(open, AskLock.of(AppLockSettings(enabled = true))).forEach { lock ->
+                colorAfter(outcome, lock)
+                val public = assertNotNull(posted("c1").publicVersion)
+                assertEquals(context.getColor(R.color.data_notice_locus), public.color)
+                assertEquals(posted("c1").channelId, public.channelId)
+                assertFalse("Done" in words(public), words(public))
+            }
+        }
     }
 
     @Test
-    fun `a scheduled run's colour goes with its title, and one the user stopped is neither`() {
+    fun `a scheduled run's colour goes with its title, and one that was stopped is neither`() {
         assertEquals(
             listOf(NoticeLook.DONE, NoticeLook.FAILED, NoticeLook.LOCUS),
             listOf(TaskRunOutcome.DONE, TaskRunOutcome.FAILED, TaskRunOutcome.STOPPED).map { lookOf(titleText("Morning news", it)) },
         )
+    }
+
+    @Test
+    fun `research that reached its budget isn't a failure`() {
+        assertEquals(NoticeLook.LOCUS, runEndNotice(TaskOutcome.BUDGET, researchGoal = "Compare phones", reply = null).look)
+        assertEquals(NoticeLook.FAILED, runEndNotice(TaskOutcome.FAILED, researchGoal = "Compare phones", reply = null).look)
     }
 
     @Test

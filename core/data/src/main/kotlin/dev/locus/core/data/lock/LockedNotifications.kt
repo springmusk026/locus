@@ -3,7 +3,7 @@ package dev.locus.core.data.lock
 import android.content.Context
 import androidx.core.app.NotificationCompat
 import dev.locus.core.data.R
-import dev.locus.core.data.attention.look
+import dev.locus.core.data.attention.publicNotice
 import dev.locus.core.model.AppLockSettings
 
 /**
@@ -44,12 +44,7 @@ object LockedNotifications {
     /** VISIBILITY_PRIVATE with a public version, when the lock is on; unchanged otherwise. */
     fun NotificationCompat.Builder.privateWhenLocked(context: Context, lock: AppLockSettings, channel: String): NotificationCompat.Builder {
         if (!lock.enabled) return this
-        val public = NotificationCompat.Builder(context, channel)
-            .look(context)
-            .setContentTitle(context.getString(R.string.data_lock_public_title))
-            .setContentText(context.getString(R.string.data_lock_public_text))
-            .build()
-        return setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(public)
+        return setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(publicNotice(context, channel))
     }
 
     /** The line that stands in for a locked chat's approval, question or result. */

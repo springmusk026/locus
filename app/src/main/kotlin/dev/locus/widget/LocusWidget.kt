@@ -6,6 +6,8 @@ import android.text.format.DateFormat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.dp
+import androidx.glance.Button
+import androidx.glance.ButtonDefaults
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
@@ -17,16 +19,13 @@ import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
-import androidx.glance.background
-import androidx.glance.layout.Alignment
-import androidx.glance.layout.Box
 import androidx.glance.layout.Column
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
-import androidx.glance.semantics.contentDescription
 import androidx.glance.semantics.semantics
 import androidx.glance.text.FontWeight
+import androidx.glance.text.TextStyle
 import androidx.compose.runtime.collectAsState
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -112,11 +111,15 @@ internal fun StatusContent(context: Context, model: WidgetModel, ask: Intent, op
             }
         }
         Spacer(GlanceModifier.height(Spacing.sm))
-        Box(
-            GlanceModifier.fillMaxWidth().height(plan.button.dp).cornerRadius(WidgetSizes.button / 2).background(colors.primary)
-                .clickable(actionStartActivity(ask)).semantics { contentDescription = res.getString(R.string.widget_ask) },
-            contentAlignment = Alignment.Center,
-        ) { WidgetText(res.getString(R.string.widget_ask), colors.onPrimary, WidgetSizes.buttonText, weight = FontWeight.Medium) }
+        // A real button: a screen reader says so, and it's rounded before Android 12 too.
+        Button(
+            text = res.getString(R.string.widget_ask),
+            onClick = actionStartActivity(ask),
+            modifier = GlanceModifier.fillMaxWidth().height(plan.button.dp).cornerRadius(WidgetSizes.button / 2),
+            style = TextStyle(fontSize = WidgetSizes.buttonText, fontWeight = FontWeight.Medium),
+            colors = ButtonDefaults.buttonColors(backgroundColor = colors.primary, contentColor = colors.onPrimary),
+            maxLines = 1,
+        )
     }
 }
 

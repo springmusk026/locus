@@ -132,7 +132,9 @@ class TaskWorkerNotificationTest {
         f.graph.script(ScriptedProvider.text("Plan: buy milk."))
         f.lockWhileItRuns()
         f.worker(input).doWork()
-        assertEquals(listOf(LockedNotifications.lockedChatText(context)), f.results().single().texts().distinct())
+        val notice = f.results().single()
+        assertEquals(listOf(LockedNotifications.lockedChatText(context)), notice.texts().distinct())
+        assertEquals(context.getColor(dev.locus.core.data.R.color.data_notice_locus), notice.color, "nor does its colour say how it ended")
     }
 
     @Test
