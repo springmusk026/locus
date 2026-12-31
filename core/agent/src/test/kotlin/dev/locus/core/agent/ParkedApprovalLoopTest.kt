@@ -51,7 +51,9 @@ class ParkedApprovalLoopTest {
         val runs = mutableListOf<String>()
         override val spec = ToolSpec(name, "test", ObjectSchema().string("path", "p").build())
         override fun describe(args: JsonObject) = "$name ${args.str("path")}"
+        var machine: CallMachine? = null
         override suspend fun mustConfirm(args: JsonObject): String? = confirm
+        override suspend fun runsOn(args: JsonObject): CallMachine? = machine
         override suspend fun execute(args: JsonObject): ToolResult {
             runs += args.str("path").orEmpty()
             return ToolResult("${spec.name} ${args.str("path")} ok")
@@ -161,6 +163,22 @@ class ParkedApprovalLoopTest {
         assertEquals(ApprovalDecision.USER_DENIED, store.audit.first { it.callId == "b" }.decision)
         // c still runs (it's allowed now): the step goes on as it would have after a denial.
         assertEquals(listOf("c.md"), delete.runs)
+    }
+
+    @Test
+    fun `approving later holds for the card's machine, even if the tool is allowed by now`() = runTest {
+        val pi = CallMachine.Remote("h", "pi", "/srv/app")
+        write.machine = CallMachine.Phone
+        val (step, history) = parked()
+        suspend fun resumed(on: CallMachine) = Store().also { store ->
+            write.machine = on
+            loop(Model(done), Answering(allow = true), store, policy = { ToolPolicy.ALLOW }).run(conversation, history, ParkedAnswer(step, ApprovalReply(ApprovalAnswer.ALLOW))).toList()
+        }.messages.first().toolResults.getValue("b")
+
+        assertTrue(resumed(on = pi).isError)
+        assertTrue(write.runs.isEmpty())
+        assertTrue(!resumed(on = CallMachine.Phone).isError)
+        assertEquals(listOf("b.md"), write.runs)
     }
 
     @Test

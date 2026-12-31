@@ -2854,6 +2854,8 @@ class AgentLoop(
                     else -> ApprovalDecision.AUTO_ALLOWED
                 }
                 parkedReply.compareAndSet(answered, null)
+                // The yes was for the machine its card named, also when the tool is allowed by now.
+                approvedPlace = answered?.step?.request?.place
                 null
             }
             else -> askUser(c, checked)
