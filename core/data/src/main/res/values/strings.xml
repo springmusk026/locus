@@ -363,6 +363,7 @@
 
     <!-- Library's setup errors (LibraryRepository, SavedKeys); the exceptions keep the English for logs -->
     <string name="data_library_memory_gone">That note isn\'t in the project\'s memory any more.</string>
+    <string name="data_library_connector_changed">This connector changed since you opened it. Look at it again first.</string>
     <string name="data_library_needs_https">%1$s needs an https:// address.</string>
     <string name="data_key_not_a_header">That isn\'t a header name. It looks like X-Api-Key.</string>
     <string name="data_key_not_a_parameter">That isn\'t a parameter name. It looks like api_key.</string>
