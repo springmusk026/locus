@@ -179,8 +179,6 @@ class SettingsIndexTest {
             "settings_backup_password_label" to FIELD, "settings_backup_password_again" to FIELD, "settings_backup_open_password" to FIELD,
             "settings_chatgpt_account" to FIELD, "settings_integrations_key_saved" to FIELD,
             "settings_models_name" to FIELD, "settings_models_api_key_saved" to FIELD, "settings_models_backup_keys_saved" to FIELD,
-            "settings_models_effort_default" to CHOICE, "settings_models_effort_low" to CHOICE, "settings_models_effort_medium" to CHOICE,
-            "settings_models_effort_high" to CHOICE, "settings_models_effort_xhigh" to CHOICE,
             "settings_network_proxy_address" to STATE, "settings_network_no_proxy" to STATE, "settings_network_use_proxy" to CHOICE,
             "settings_fields_json" to FIELD, "settings_pnet_proxy_default" to CHOICE, "settings_pnet_proxy_default_none" to CHOICE,
             "settings_pnet_proxy_none" to CHOICE, "settings_pnet_proxy_custom" to CHOICE, "settings_pnet_add_name" to FIELD, "settings_pnet_add_value" to FIELD,
