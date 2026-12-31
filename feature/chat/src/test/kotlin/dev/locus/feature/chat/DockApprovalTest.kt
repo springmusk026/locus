@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -62,12 +63,12 @@ class DockApprovalTest {
 
     private val script = (1..60).joinToString("\n") { "echo step $it" }
 
-    private fun show(height: Int, font: Float, command: String = script, remember: RememberOffer? = null, cards: Int = 12) {
+    private fun show(height: Int, font: Float, command: String = script, remember: RememberOffer? = null, cards: Int = 12, width: Int = 360) {
         val request = ApprovalRequest("c", "call", "run_command", ToolRisk.EXECUTE, "Run a script", """{"command":${kotlinx.serialization.json.JsonPrimitive(command)}}""", remember = remember)
         val content = @Composable {
             CompositionLocalProvider(LocalDensity provides Density(1f, font)) {
                 LocusTheme(darkTheme = false) {
-                    Box(Modifier.size(360.dp, height.dp), contentAlignment = Alignment.BottomCenter) {
+                    Box(Modifier.size(width.dp, height.dp), contentAlignment = Alignment.BottomCenter) {
                         ChatDockFrame(
                             follower = null, onJumpToLatest = {}, waiting = true,
                             cards = { repeat(cards) { Text("Another card $it") } },
@@ -124,7 +125,25 @@ class DockApprovalTest {
         inView("Always allow npm test …", "Deny")
     }
 
+    /** The height a 320dp wide phone has over its open keyboard, as GitHub's emulator does. */
+    @Test
+    fun `on the smallest phone a few taps on Show the rest bring Allow`() {
+        show(height = 370 + BARS, font = 1f, command = (1..6).joinToString("\n") { "echo step $it" }, remember = offer, cards = 0, width = 320)
+        var taps = 0
+        while (compose.onAllNodesWithText("Allow").fetchSemanticsNodes().isEmpty()) {
+            assertTrue(++taps <= MOST_TAPS, "No Allow after $MOST_TAPS taps")
+            compose.onNodeWithText("Show the rest").performClick()
+            // A person's pause: Allow comes half a second after the last part.
+            compose.mainClock.advanceTimeBy(1_000)
+            compose.waitForIdle()
+        }
+        assertTrue(taps > 0, "All of it was in view at once")
+        inView("Deny", "Allow")
+    }
+
     private companion object {
+        const val MOST_TAPS = 8
+
         /** The window's own status and navigation bar, which the dock keeps free. */
         const val BARS = 56
     }

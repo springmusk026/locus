@@ -105,7 +105,8 @@ fun ComposeTestRule.answer(label: String) {
     val matcher = hasText(label) and hasClickAction()
     val rest = hasText(SHOW_THE_REST) and hasClickAction()
     awaitIn(matcher or rest, timeoutMs = 20_000, unmerged = false)
-    repeat(MAX_TAPS) {
+    // Over the keyboard of a small phone each tap shows two or three lines more.
+    repeat(MAX_PARTS) {
         if (exists(matcher, unmerged = false) || !exists(rest, unmerged = false)) return@repeat
         onAllNodes(rest).onFirst().performClick()
         Thread.sleep(SCROLLED_WITHIN_MS)
@@ -253,6 +254,7 @@ private const val POLL_MS = 200L
 private const val SEARCH_AFTER_MS = 2_000L
 private const val MAX_DRAGS = 30
 private const val MAX_TAPS = 3
+private const val MAX_PARTS = 15
 private const val SHOW_THE_REST = "Show the rest"
 private const val SCROLLED_WITHIN_MS = 1_000L
 private const val SENT_WITHIN_MS = 3_000L
