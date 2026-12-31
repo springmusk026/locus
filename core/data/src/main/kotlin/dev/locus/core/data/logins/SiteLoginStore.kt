@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.UUID
@@ -77,13 +78,13 @@ class SiteLoginStore @Inject constructor(private val vault: SecretStore) : SiteL
         // The new one first: if a write fails, a login for the site is still saved.
         vault.put(SecretStore.siteLogin(clean.id), SiteLoginCodec.encode(clean))
         replaced.forEach { vault.put(SecretStore.siteLogin(it.id), null) }
-        version.value++
+        version.update { it + 1 }
         clean
     }
 
     suspend fun delete(id: String) = lock.withLock {
         vault.put(SecretStore.siteLogin(id), null)
-        version.value++
+        version.update { it + 1 }
     }
 
     override suspend fun neverOffer(origin: String): Boolean = vault.get(SecretStore.siteLoginNever(origin)) != null

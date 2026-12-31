@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
@@ -98,7 +99,7 @@ class AttentionNotifier @Inject constructor(
     fun dismiss(key: String) {
         sink.cancel(key)
         poster.forget(key)
-        again.value++
+        again.update { it + 1 }
     }
 
     /**
@@ -111,7 +112,7 @@ class AttentionNotifier @Inject constructor(
         unlockAsked += key
         // Taken down first so it alerts again (it's posted with setOnlyAlertOnce); updated in place otherwise.
         if (poster.remind(key)) sink.cancel(key)
-        again.value++
+        again.update { it + 1 }
     }
 
     /** [remind] for the first waiting item [match] picks; none: nothing waits, so there's nothing to answer. */

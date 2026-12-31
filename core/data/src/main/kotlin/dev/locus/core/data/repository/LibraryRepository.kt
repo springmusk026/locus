@@ -70,6 +70,7 @@ import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -270,7 +271,8 @@ class LibraryRepository @Inject constructor(
 
     /** The agent writes memory and drafts from its own tools; call after a run to pick those up. */
     fun refresh() {
-        version.value++
+        // In one step: a plain ++ can set the counter back under someone who began to collect meanwhile, who then waits for good.
+        version.update { it + 1 }
     }
 
     /**
