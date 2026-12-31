@@ -178,9 +178,9 @@ Changed 2026-12-30 (look C, chosen by the owner from pictures, 2026-12-30). Andr
 | Amber | Everything that waits for the user: approvals, questions, budget pauses, sign-ins, proposals, "tap to continue", and the live status while it waits |
 | Green | A run, a scheduled task or a job that finished |
 | Red | One that failed, a reply that wasn't sent, a failed backup |
-| Locus's own | The live status while it works, a stopped task, reminders, updates, downloads, remote mode |
+| Locus's own | The live status while it works, a stopped task, research that reached its budget, reminders, updates, downloads, remote mode |
 
-The title says the same in words. A locked chat's notice has Locus's own colour whichever way it ended, and so has the public version a secure lock screen shows. The colours are resources in core/data and core/ondevice (`colors.xml`, light and dark), since neither sees the design system; `NoticeColorsTest` (app) holds them together.
+The title says the same in words. A locked chat's notice has Locus's own colour whichever way it ended, and so has what a lock screen shows where the phone hides sensitive content: every notice in another colour has a public version (`publicNotice`), with Lock Locus on or off. The colours are resources in core/data and core/ondevice (`colors.xml`, light and dark), since neither sees the design system; `NoticeColorsTest` (app) holds them together.
 
 ## Finished
 

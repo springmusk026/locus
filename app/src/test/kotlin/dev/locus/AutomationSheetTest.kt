@@ -21,6 +21,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** Another app's request takes an answer only once it could be read (docs/design/android-bridge.md). */
 @RunWith(RobolectricTestRunner::class)
@@ -30,11 +31,12 @@ class AutomationSheetTest {
     class Screen : ComponentActivity() {
         override fun onCreate(savedInstanceState: Bundle?) {
             super.onCreate(savedInstanceState)
-            setContent { LocusTheme { AutomationSheet(prompt, answers) } }
+            setContent(time.recomposer) { LocusTheme { AutomationSheet(prompt, answers) } }
         }
     }
 
     private companion object {
+        var time = ComposeTime()
         val took = mutableListOf<String>()
         var prompt by mutableStateOf(prompt(off = true))
         val answers = AutomationAnswers(
@@ -44,6 +46,9 @@ class AutomationSheetTest {
 
         fun prompt(off: Boolean, goesOut: Boolean = false, task: String = "Weather") =
             AutomationPrompt(AutomationRequest.RunTask(task, task), Caller("com.example.auto", "Auto"), off, goesOut)
+
+        /** The sheet has come up and stood still for more than half a second. */
+        const val LONG_ENOUGH = 1_600L
     }
 
     @Before
@@ -55,17 +60,22 @@ class AutomationSheetTest {
     private fun with(first: AutomationPrompt, block: () -> Unit) {
         took.clear()
         prompt = first
-        ActivityScenario.launch(Screen::class.java).use { settle(); block() }
+        time = ComposeTime()
+        ActivityScenario.launch(Screen::class.java).use { time.letPass(LONG_ENOUGH); block() }
+        time.end()
     }
+
+    private fun screenHeight() = ApplicationProvider.getApplicationContext<Application>().resources.displayMetrics.heightPixels
 
     private fun secondTapAnswersNothing() = listOf(false, true).forEach { goesOut ->
         listOf(1L, 200L, 400L, 1_000L, 3_000L).forEach { later ->
             with(prompt(off = true, goesOut)) {
                 val at = placeOf("Turn on")
+                assertTrue(at.y < screenHeight(), "the sheet is up: $at")
                 touch(at)
-                letPass(later)
+                time.letPass(later)
                 touch(at)
-                settle()
+                time.letPass(LONG_ENOUGH)
                 assertEquals(listOf("on"), took, "the same place again after $later ms")
             }
         }
@@ -86,13 +96,13 @@ class AutomationSheetTest {
             with(prompt(off = false)) {
                 // Another request takes its place: what was there long enough is the one before.
                 prompt = prompt(off = false, task = "Backup")
-                letPass(100)
+                time.letPass(100)
                 touch(placeOf(label))
-                letPass(100)
+                time.letPass(100)
                 assertEquals(emptyList(), took, label)
-                settle()
+                time.letPass(LONG_ENOUGH)
                 touch(placeOf(label))
-                letPass(100)
+                time.letPass(100)
                 assertEquals(listOf(answer), took)
             }
         }
