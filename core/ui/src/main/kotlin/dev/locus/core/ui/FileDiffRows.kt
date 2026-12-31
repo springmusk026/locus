@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -20,7 +21,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.agent.FileDiff
@@ -75,20 +75,19 @@ private fun DiffBody(diff: FileDiff, highlighter: DiffHighlighter?) = Column(ver
         }
     }
     if (diff.loose) Text(stringResource(R.string.ui_approval_diff_loose), style = LocusType.supporting, color = Locus.colors.onCautionContainer)
-    // The changes sheet's lines, wrapped; as tall as the card allows, then it scrolls.
-    Column(
-        Modifier.fillMaxWidth()
-            .heightIn(max = Sizes.inlineScroll)
-            .clip(MaterialTheme.shapes.small)
-            // Its tints and small text are made for the page's colour, whatever card it stands on.
-            .background(MaterialTheme.colorScheme.surface)
-            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = Emphasis.subtleFill))
-            .verticalScroll(rememberScrollState()),
-    ) {
-        val shown = remember(diff.lines) { diffLines(diff.lines.take(FileDiff.MAX_LINES).map { directionShown(startOfLine(it)) }) }
-        val code = rememberDiffCode(shown, diff.path, highlighter)
-        shown.lines.forEachIndexed { i, line ->
-            DiffLine(line, kind = shown.kinds[i], numbers = shown.numbers[i], digits = shown.digits, code = code.getOrNull(i))
+    // The changes sheet's lines, wrapped; as tall as the card allows, then it scrolls. On the page's colour, whatever card it
+    // stands on: its tints and small text are made for that.
+    Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth()) {
+        Column(
+            Modifier.heightIn(max = Sizes.inlineScroll)
+                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = Emphasis.subtleFill))
+                .verticalScroll(rememberScrollState()),
+        ) {
+            val shown = remember(diff.lines) { diffLines(diff.lines.take(FileDiff.MAX_LINES).map { directionShown(startOfLine(it)) }) }
+            val code = rememberDiffCode(shown, diff.path, highlighter)
+            shown.lines.forEachIndexed { i, line ->
+                DiffLine(line, kind = shown.kinds[i], numbers = shown.numbers[i], digits = shown.digits, code = code.getOrNull(i))
+            }
         }
     }
     if (diff.moreChanged > 0) {
