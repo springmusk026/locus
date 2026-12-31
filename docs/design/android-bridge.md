@@ -137,7 +137,16 @@ Added 2026-12-18 (#325). Not yet tried on a phone.
 
 ### The widget
 
-Redesigned 2026-11-27: on the phone a 4×2 widget showed "Idle", one cut line ("Morning digest: Good morning, … To…") and a large empty gap, because one layout was stretched to every size.
+### The look
+
+Changed 2026-12-30 (look C, chosen by the owner from pictures, 2026-12-30), for all three widgets (`WidgetParts.kt`):
+
+- **Colour is a state.** The whole widget is amber while something waits for the user, red while a plan or provider is at its limit, and neutral otherwise; the title or the limit's line always says it in words. A red widget too small for that line stays neutral, so no colour goes unexplained.
+- **The title is bold and large**, beside Locus's mark on the state's shape (Material's nine-sided cookie on amber, the quieter six-sided one otherwise, in Locus's green while it works). A title that doesn't fit takes a second line, then a smaller size without the mark.
+- **Android's own rules come first**: from Android 12 the corner is the phone's (`system_app_widget_background_radius`), light and dark follow the phone, and everything is a vector, text or a plain box.
+- Ask Locus is a full touch target (48dp), down to 40dp only where the words above it need the room.
+
+The status widget was redesigned 2026-11-27: on the phone a 4×2 widget showed "Idle", one cut line ("Morning digest: Good morning, … To…") and a large empty gap, because one layout was stretched to every size.
 
 - **Status line** (`widgetStatus` → `WidgetSays`): "1 approval waiting", "2 approvals, 1 question waiting", "Paused at the task budget", "Working: running a command" (the active tool's fixed activity phrase, `localizedToolActivity`), "Working: 2 helpers", "Running a scheduled task", "Idle". Only counts and Locus's own labels: never a tool's arguments, an approval's summary or a question's text, since anyone holding the phone sees the home screen.
 - **Approvals are never answered from the widget.** Tapping the status opens the waiting chat in Locus (through `OpenChatLink`, as notifications do), where the approval card is; Allow from outside the app stays with the unlocked notification.
@@ -160,13 +169,13 @@ Built 2026-11-21 (the "Smaller" list of [feature opportunities](../research/feat
 - **The running task** (`taskBudget`): while a task with a budget runs, "Task: 12k of 50k tokens · $0.08 of $0.50" ("Task paused: …" while it waits at the budget, first). A cost limit that can't apply shows no "of". No time: it would change the widget every second. Scheduled runs count too; their budget is the user's money as well.
 - The figures start over at local midnight while Locus runs (`dayStarts`: one delay to the next midnight, not polling); a widget whose process was killed before midnight shows the old day until Locus next starts (*accepted*, as the status widget's "Working").
 - **Lock.** Amounts and token counts name no chat and quote no one, so the widget shows the same with Lock Locus on (decided; [app lock](app-lock.md#notifications)). Never a chat's title, a model's words or a tool's arguments.
-- **The tightest limit** (added 2026-12-17): the plan window, key cap, balance or limit reached closest to stopping work, from [Usage & limits](usage-limits.md#the-usage-widget), under the tokens when there's room, in the error colour at a limit.
+- **The tightest limit** (added 2026-12-17): the plan window, key cap, balance or limit reached closest to stopping work, from [Usage & limits](usage-limits.md#the-usage-widget), under the tokens when there's room, over two lines if it needs them. At a limit the widget is red and this line says why.
 - **Tap**: Usage & limits (`LaunchActions.USAGE_LIMITS`; Insights, `LaunchActions.INSIGHTS`, until 2026-12-17), through the app lock like every way in.
 - `updatePeriodMillis` 0. `LocusWidgetUpdater` pushes it when its figures change, at most once a second, and computes nothing while none is placed: it checks at start, and the receiver's `onEnabled` and `onDisabled` switch the figures on and off.
 
 ### Sizes
 
-RemoteViews can't measure text, so `WidgetLayout` adds parts, most useful first, while their heights fit (each from `WidgetSizes`, text times the font scale), and each widget is composed for its exact size (`SizeMode.Exact`: usually two compositions, portrait and landscape; text and boxes only, so cheap). A larger font gets fewer lines, never cut ones. At font scale 1:
+RemoteViews can't measure text, so `WidgetLayout` adds parts, most useful first, while their heights fit (each from `WidgetSizes`, text times the font scale and how much taller the language's letters are: Arabic lines are, so none is cut through at the bottom), and each widget is composed for its exact size (`SizeMode.Exact`: usually two compositions, portrait and landscape; text and boxes only, so cheap). A larger font gets fewer lines, never cut ones. At font scale 1:
 
 | Widget | 110dp tall (2 cells at their smallest) | ~188dp tall (the phone's 4×2 / 2×2.5) | Taller |
 |---|---|---|---|
@@ -174,7 +183,7 @@ RemoteViews can't measure text, so `WidgetLayout` adds parts, most useful first,
 | Usage | "Today", the figure, today's tokens (80dp: "Today" and the figure) | adds the week's bars and total, and today's requests (a running task's budget comes before the week, the requests give way) | the task's budget gets a second line |
 | Needs you | the count and one row (80dp: the count) | the count and three rows | still three rows |
 
-Width only changes how much of each line fits: at 2 cells (~110dp, about 12 characters of 13sp text) lines are kept short ("52.7M tokens", "312 requests"), and longer ones end in "…".
+Width only changes how much of each line fits: at 2 cells (~110dp, about 12 characters of 13sp text) lines are kept short ("52.7M tokens", "312 requests"), and longer ones end in "…". What a widget is about doesn't: how many lines a title, a figure or a limit takes is measured with the phone's font (`linesOf`), and it gets them where they fit.
 
 ### Words
 
@@ -237,7 +246,7 @@ The research leaves no strong standard: a `signature` permission would shut out 
 
 1. **Off by default.** Settings → Phone and automation → "Let other apps start tasks", like Termux's `allow-external-apps`. While it's off, a request shows a sheet offering to turn it on (and then the confirmation below); nothing runs from the background.
 2. **The caller is only ever who Android vouches for**: `getCallingPackage()` (callers using `startActivityForResult`) or `getLaunchedFromPackage()` (API 34+, callers that share their identity). Never a name written in the extras, and never the creator of the result PendingIntent: `getCreatorPackage()` says who made it, not who handed it over, so any app holding a mutable PendingIntent from an allowed app (automation apps give them out in notifications, widgets and plugin APIs) could otherwise run prompts as that app. The creator only decides where the result goes: with a named caller, a PendingIntent made by another app is never sent; with an unknown caller, the result goes back to the PendingIntent (which only ever reaches its creator) once the user has confirmed the request. A request with only a PendingIntent is an unknown caller: confirmed every time, never "Always allow" (`AutomationTest`, "a result PendingIntent's creator is never the caller").
-3. **Confirm on first use.** A request from an app Locus can't name is shown in a sheet (who, what, and the whole prompt, event text or inputs; a text over 600 characters starts with its first 600 and "Show all (N characters)") every time: Run once or Don't allow. A named app also gets **Always allow** and **Never**; the answers are kept per package in Settings → Phone and automation, where Forget asks again next time (at once, with Undo on the message that follows). When the answer goes back to the asking app, named or not, the sheet says so.
+3. **Confirm on first use.** A request from an app Locus can't name is shown in a sheet (who, what, and the whole prompt, event text or inputs; a text over 600 characters starts with its first 600 and "Show all (N characters)") every time: Run once or Don't allow. A named app also gets **Always allow** and **Never**; the answers are kept per package in Settings → Phone and automation, where Forget asks again next time (at once, with Undo on the message that follows). An answer counts once the sheet has stood still for half a second (`StillCard`, as every request in Locus), and Always allow and Never stand above the notes, never where "Turn on" was. When the answer goes back to the asking app, named or not, the sheet says so.
    - **"Always" is for that app, not its name** (#687). The app's signing certificate (SHA-256) is saved with the answer (`AppSigner`, `AppSettings.automationSigners`). An update signed with the same key, or with a new key that proves the old one ([SigningInfo](https://developer.android.com/reference/android/content/pm/SigningInfo), read 2026-12-23), keeps it; anything else under that name is asked about again. "Always" from before this takes the certificate the app has at its next request. Android shows Locus an app that starts it for a result ([package visibility](https://developer.android.com/training/package-visibility/automatic), read 2026-12-23).
 4. **The permission** `dev.locus.permission.RUN_TASK` (`${applicationId}.permission.RUN_TASK`, `protectionLevel="dangerous"`, as Termux names its own) is the system-side grant: a named app that declares it and that the user granted it in App info → Permissions runs without the sheet. It is *not* required in the manifest, so apps that can't declare it (most automation apps today) can still ask, through the sheet. Locus checks at run time that it defined the permission itself (`getPermissionInfo(...).packageName`); if another app defined that name first, nothing runs.
 5. **Sealed.** `automationEnabled`, the per-app answers and their certificates are part of the policy seal (`PolicySeal`, docs/design/linux-isolation.md), so a Linux program editing the settings file can't allow an app; a broken seal turns automation off and keeps only the "Never" answers (`AutomationSealTest`).

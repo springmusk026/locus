@@ -215,8 +215,8 @@
     <string name="data_notif_channel_questions_description">智能体工作时向你提出的问题，可直接在通知中回答。</string>
     <string name="data_notif_channel_continue">等待继续</string>
     <string name="data_notif_channel_continue_description">当 Android 不允许任务在后台继续时，点按即可接着进行。</string>
-    <string name="data_notif_channel_finished">研究已完成</string>
-    <string name="data_notif_channel_finished_description">你发起的研究在 Locus 处于后台时完成。</string>
+    <string name="data_notif_channel_finished">已结束的运行</string>
+    <string name="data_notif_channel_finished_description">你发起的回答、研究或安装在 Locus 处于后台时结束。</string>
     <string name="data_notif_channel_tasks">定时任务结果</string>
     <string name="data_notif_channel_reminders">提醒</string>
     <string name="data_notif_channel_reminders_description">你让 Locus 设置的提醒</string>

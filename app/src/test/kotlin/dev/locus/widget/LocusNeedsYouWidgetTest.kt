@@ -2,59 +2,35 @@ package dev.locus.widget
 
 import android.app.Application
 import android.view.View
-import android.view.ViewGroup
-import android.widget.FrameLayout
-import android.widget.TextView
-import androidx.compose.ui.unit.DpSize
-import androidx.compose.ui.unit.dp
-import androidx.glance.GlanceTheme
-import androidx.glance.appwidget.ExperimentalGlanceRemoteViewsApi
-import androidx.glance.appwidget.GlanceRemoteViews
+import androidx.compose.ui.graphics.toArgb
 import androidx.test.core.app.ApplicationProvider
 import dev.locus.core.data.widget.NeedsYouKind
 import dev.locus.core.data.widget.NeedsYouWidgetItem
 import dev.locus.core.data.widget.NeedsYouWidgetModel
+import dev.locus.core.designsystem.WidgetFill
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 /**
  * What the Needs you widget draws in each state (docs/design/needs-you.md, "The widget"): its content composed into
  * RemoteViews by Glance and applied to a real view, so the test reads the text a launcher would show.
  */
-@OptIn(ExperimentalGlanceRemoteViewsApi::class)
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], application = Application::class)
 class LocusNeedsYouWidgetTest {
     private val app: Application = ApplicationProvider.getApplicationContext()
 
     /** The widget at [height] for [model], applied: every view, then the texts in order. */
-    private suspend fun draw(model: NeedsYouWidgetModel, height: Int = 188): View {
-        val result = GlanceRemoteViews().compose(app, DpSize(250.dp, height.dp)) {
-            GlanceTheme(colors = NeedsYouWidgetColors) { NeedsYouContent(app, model) }
-        }
-        return result.remoteViews.apply(app, FrameLayout(app))
-    }
-
-    private fun View.texts(): List<String> = when (this) {
-        is TextView -> listOf(text.toString())
-        is ViewGroup -> (0 until childCount).flatMap { getChildAt(it).texts() }
-        else -> emptyList()
-    }.filter { it.isNotEmpty() }
-
-    private fun View.find(text: String): View? = when {
-        this is TextView && this.text.toString() == text -> this
-        this is ViewGroup -> (0 until childCount).firstNotNullOfOrNull { getChildAt(it).find(text) }
-        else -> null
-    }
-
-    /** The view a tap on [view] reaches: it, or the nearest parent with a click; null when a tap does nothing. */
-    private fun clickOwner(view: View): View? = generateSequence(view) { it.parent as? View }.firstOrNull { it.hasOnClickListeners() }
+    private suspend fun draw(model: NeedsYouWidgetModel, height: Int = 188): View = drawWidget(app, height = height) { NeedsYouContent(app, model) }
 
     private val rows = listOf(
         NeedsYouWidgetItem(NeedsYouKind.APPROVAL, "Trip to Lisbon", false, "a"),
@@ -95,5 +71,45 @@ class LocusNeedsYouWidgetTest {
         val texts = draw(NeedsYouWidgetModel.Shown(1, listOf(NeedsYouWidgetItem(NeedsYouKind.QUESTION, null, false, "a")))).texts()
         assertEquals(listOf("1 thing needs you", "Asks you a question"), texts)
         assertFalse("Locked chat" in texts)
+    }
+
+    @Test
+    fun `it is amber while something waits for an answer, and results to read don't make it so`() = runTest {
+        val result = NeedsYouWidgetItem(NeedsYouKind.RESULT, "Morning news", false, "r")
+        // Only results: counted for what they are, on the surface of a widget with nothing to say.
+        val read = draw(NeedsYouWidgetModel.Shown(0, listOf(result), results = 2))
+        assertEquals(listOf("2 new results", "Morning news", "New result"), read.texts())
+        assertEquals(draw(NeedsYouWidgetModel.Shown(0)).surface(), read.surface())
+        // A question among them: that is what's counted, and the widget turns amber.
+        val asks = draw(NeedsYouWidgetModel.Shown(1, listOf(rows[0], result), results = 1))
+        assertEquals(listOf("1 thing needs you", "Trip to Lisbon", "Needs your approval", "Morning news", "New result"), asks.texts())
+        assertEquals(WidgetFill.Waiting.fill.first.toArgb(), asks.surface())
+        // With Lock Locus on the counts show, and still nothing else.
+        assertEquals(listOf("2 new results", "Open Locus to see what's waiting."), draw(NeedsYouWidgetModel.Shown(0, hidden = true, results = 2)).texts())
+    }
+
+    @Test
+    fun `a long count in a narrow widget wraps instead of being cut`() {
+        assertEquals(2, WidgetLayout.needsYou(188f, 1f, items = 3, titleLines = 2).titleLines)
+        assertEquals(2, WidgetLayout.needsYou(188f, 1f, items = 3, titleLines = 2).rows)
+        // Three lines wide in the large size: two in the small one.
+        assertEquals(WidgetLayout.NeedsYou(titleLines = 2, smallTitle = true, note = 0, rows = 0), WidgetLayout.needsYou(80f, 1f, items = 3, titleLines = 3))
+    }
+
+    @Test
+    fun `the note gets the lines there are, so none is drawn cut through`() {
+        assertEquals(2, WidgetLayout.needsYou(110f, 1f, items = 0, hasNote = true).note)
+        assertEquals(0, WidgetLayout.needsYou(110f, 2f, items = 0, hasNote = true).note)
+        assertEquals(1, WidgetLayout.needsYou(130f, 2f, items = 0, hasNote = true).note)
+    }
+
+    @Test
+    @Config(qualifiers = "+ar-ldrtl")
+    fun `Arabic's taller lines are counted as tall as they are drawn`() = runTest {
+        val view = draw(NeedsYouWidgetModel.Shown(3, rows))
+        val last = view.texts().last().let { view.find(it)!! }
+        val bottom = android.graphics.Rect().also { last.getDrawingRect(it); (view as android.view.ViewGroup).offsetDescendantRectToMyCoords(last, it) }.bottom
+        assertTrue(bottom <= view.height, "the last line ends at $bottom of ${view.height}")
+        assertTrue(last.height >= (last as android.widget.TextView).layout.height, "the last line is cut")
     }
 }

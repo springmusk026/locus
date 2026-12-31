@@ -151,13 +151,19 @@ object Motion {
  * is separate: [SupportingText] pairs the supporting roles with the muted colour.
  */
 object LocusType {
-    /** A page's own title, large, until it folds into the bar as [screenTitle] ([LocusScreen]'s `largeTitle`). */
-    val pageTitle: TextStyle @Composable @ReadOnlyComposable get() = MaterialTheme.typography.displaySmall
+    /**
+     * A page's own title, large, until it folds into the bar as [barTitle] ([LocusScreen]'s `largeTitle`). At a large font it
+     * is the bar's size from the start: doubled, a page title would fill the screen.
+     */
+    val pageTitle: TextStyle @Composable @ReadOnlyComposable get() = if (isLargeFont()) barTitle else MaterialTheme.typography.displaySmall
 
     /** The one thing a neutral surface is about: the model in Settings. */
     val bigValue: TextStyle @Composable @ReadOnlyComposable get() = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold, lineHeight = BigValueLine)
 
-    /** A screen's or sheet's title, a [StateHeader]'s and a large [SectionLabel]'s. */
+    /** The title in a top bar, and a page's own once it folded into it. */
+    val barTitle: TextStyle @Composable @ReadOnlyComposable get() = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+
+    /** A sheet's title, a [StateHeader]'s and a large [SectionLabel]'s. */
     val screenTitle: TextStyle @Composable @ReadOnlyComposable get() = MaterialTheme.typography.titleLarge
 
     /** An empty or error state's title. */

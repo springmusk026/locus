@@ -82,6 +82,11 @@
         <item quantity="many">%1$d cosas te necesitan</item>
         <item quantity="other">%1$d cosas te necesitan</item>
     </plurals>
+    <plurals name="widget_needs_you_results">
+        <item quantity="one">%1$d resultado nuevo</item>
+        <item quantity="many">%1$d resultados nuevos</item>
+        <item quantity="other">%1$d resultados nuevos</item>
+    </plurals>
     <string name="widget_needs_you_nothing">Nada te necesita</string>
     <string name="widget_needs_you_loading">Cargando…</string>
     <string name="widget_needs_you_failed">No se pudo ver qué te espera. Toca para abrir Locus.</string>
@@ -136,7 +141,6 @@
     <string name="app_automation_turn_on">Activar</string>
     <string name="app_automation_off_message">%1$s pidió a Locus lo siguiente: %2$s. La automatización está desactivada, así que las apps no pueden iniciar tareas de Locus. Actívala para revisar esta solicitud; puedes volver a desactivarla en Ajustes → Teléfono y automatización.</string>
     <string name="app_automation_request_title">¿Permitir esta solicitud?</string>
-    <string name="app_automation_from">De %1$s</string>
     <string name="app_automation_run_once">Ejecutar una vez</string>
     <string name="app_automation_asked">%1$s pidió a Locus lo siguiente: %2$s.</string>
     <string name="app_automation_show_all">Mostrar todo (%1$d caracteres)</string>

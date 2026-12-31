@@ -104,7 +104,7 @@ There is no 6, although it was used 19 times. Use `xs` or `sm`. `Insets.iconRow`
 | `medium` | 20 | A row's trailing icon, `InlineSpinner` | 20 (13), 18 (22), 22 |
 | `large` | 24 | Default `Icon` size, every `IconButton` | 24 |
 | `tileSmall` | 28 | `AccentTile` in step and tool rows | 28, 32 (7) |
-| `tile` | 36 | A list row's leading `IconTile` | 36 (8) |
+| `tile` | 36 | A list row's leading `IconTile`, a `ShapedIcon` at this size | 36 (8) |
 | `hero` | 56 | The tile above an empty or error state | 44, 48, 56 |
 | `dot` | 8 | A state dot (`StatusDot`) or a chart legend's dot | 8 |
 
@@ -126,7 +126,7 @@ These replace the 20 ad hoc alphas, which ranged from 0.035 to 0.85.
 | `hairline` | 0.08 | A divider drawn in a tone's colour |
 | `neutralContainer` | 0.10 | The neutral tone's chip fill |
 | `toneContainer` | 0.14 | A tone's container (`Tone.container()`) |
-| `toneOutline` | 0.35 | A tone's outline on a card that needs attention (`Banner`) |
+| `toneOutline` | 0.35 | A tone's outline on a card that needs attention |
 | `series` | 0.4 | A chart's quieter series in the same hue as the main one (tokens in beside out), or neutral bars on `onSurface` |
 | `disabled` | 0.38 | Content of a control that can't be used (Material's own value) |
 | `muted` | 0.6 | De-emphasised content that must stay readable |
@@ -161,7 +161,8 @@ Text on a tone's container uses `tone.onContainer()`, never `tone.color()`. In t
 
 | Role | Style | Use |
 |---|---|---|
-| `screenTitle` | titleLarge | A screen's or sheet's title |
+| `barTitle` | titleLarge, bold | The title in a top bar, and a large page title once it folded into it |
+| `screenTitle` | titleLarge | A sheet's title, a `StateHeader`'s, a large `SectionLabel`'s |
 | `stateTitle` | titleMedium | An empty or error state's title |
 | `cardTitle` | titleSmall | A card's or banner's title, a section label |
 | `rowTitle` | bodyLarge | A list row's title |
@@ -214,7 +215,7 @@ Pages inside one screen use the same two, and their back is predictive too: a `S
 
 `TerminalSizes` (beside `TerminalColors`) holds the interactive terminal's denser sizes: a tab name's maximum width, the extra keys' 40×44dp minimum, their 6dp `keyShape` and 14sp label. The extra-keys row is a keyboard, so its keys are smaller than the 48dp rule, as in Termux. `TerminalColors.keyLatched` is a latched Ctrl or Alt.
 
-`WidgetSizes` holds the home-screen widget's corner, padding, status dot and two text sizes. Glance draws with RemoteViews and can't read `LocusType` or `MaterialTheme.shapes`, so the widget takes its sizes from here and its colours from `LocusLightColors`/`LocusDarkColors`.
+`WidgetSizes` holds the home-screen widgets' corner, padding, mark, text sizes and line heights. Glance draws with RemoteViews and can't read `LocusType` or `MaterialTheme.shapes`, so the widgets take their sizes from here and their colours from `LocusLightColors`/`LocusDarkColors`. `WidgetFill` is a `StateSurface`'s colour for them (`Waiting`, `Stopped`); the app's `WidgetParts.kt` has the surface, title and text all three share ([the look](android-bridge.md#the-look)).
 
 ## Look C parts
 
@@ -227,7 +228,7 @@ The joined look, chosen by the owner from pictures, 2026-12-30. Screens move to 
 | `ShapedIcon` | An icon in one of Material's shapes | `IconTile` | `ShapedIcon(icon, tone = …, shape = IconShape.Clover, size = IconSize.shaped)` |
 | `JoinedList`, `joinedItems`, `JoinedPiece` | Rows that belong together, 2dp apart | `CardGroup` with `GroupDivider`, `cardSegment` | `JoinedList { piece { ListRow(…, strong = true) } }`; in a lazy list `joinedItems(items, key) { … }` |
 | `resultHeader` | How a finished job went, above its files | The run's summary card | `JoinedList { resultHeader("44 tests passed", "Done in 5m 12s"); piece { … } }` |
-| `JoinedButtons` | Two answers to one question | An outlined and a filled button side by side, or one button with a menu | `JoinedButtons(quiet = ButtonSpec("Deny", …), main = ButtonSpec("Allow", …))`; `stack = false` keeps both in one row at 200% |
+| `JoinedButtons` | Two answers to one question | An outlined and a filled button side by side, or one button with a menu | `JoinedButtons(quiet = ButtonSpec("Deny", …), main = ButtonSpec("Allow", …))`; `stack = false` keeps both in one row at 200%; `ButtonSpec(tone = Tone.Critical)` makes the main one red for what deletes or can't be undone |
 | `MainButton` | The main action, 56dp | A stretched `Button` | `MainButton(label, onClick, Modifier.fillMaxWidth())`; `tonal = true` when it's always there |
 | `ChoiceRow` | One of two to four short choices | `Segmented` | `ChoiceRow("Theme", choices, selected, onSelect)`; `tone = Tone.Caution` on a request |
 | `JoinedBar` | Home's doors; with `selected`, the tabs of one page (Library's kinds) | Home's five tiles, a row of tabs | `JoinedBar(listOf(JoinedDoor(label, icon, description, attention) { … }))`; tabs add `selected = 1, label = "Show"` |
@@ -274,7 +275,6 @@ The joined look, chosen by the owner from pictures, 2026-12-30. Screens move to 
 | A passage quoted from a reply | `LocusIcons.Quote` | Two quotation marks, primary-tinted at `IconSize.small`: the composer's quote cards, their sheet, a sent message's quotes and Quote reply in a reply's menu (docs/design/quote-reply.md). |
 | A quiet action under a message | `CompactIconButton` | A 16dp icon in a 32dp button with the full 48dp touch target: copy, regenerate, a branch arrow, copy code. |
 | A button floating over content | `FloatingIconButton` | Round, raised, hairline edge; "Jump to latest". `rotation` turns the icon. |
-| The kinds of tools a run used | `AccentTileStack` | Small (20dp) `AccentTile`s side by side, 2dp apart, so each icon reads on its own. Decorative; the text beside it says what it means. |
 | How each run of a repeated check went | `RunDots` | One 6dp dot per run, oldest first, in its result's tone (live passed, critical failed, caution unclear or timed out, brand running); past 8 the oldest fold into "+N". Decorative: the row's text says the result. |
 | The band under the chat's composer | `BottomDock` | Solid background with a `DockFade` (16dp) fade above it, so the transcript fades out instead of showing between docked cards. Goes in the bottom bar. It owns the window insets: its content sits above the navigation bar and the keyboard while the band reaches under them, so a caller adds no `navigationBarsPadding`/`imePadding` of its own (every chat's composer, the coding agents' included, rises with the keyboard). |
 | Suggested follow-ups after a reply | `SuggestionRow` | One row of Brand `LocusChip`s that scrolls sideways, at most a touch target tall; a long one ellipsizes at 280dp so the next peeks in. TalkBack hears a list of "Suggested: …" buttons with the full text. No padding of its own above or below. |
@@ -287,12 +287,12 @@ The joined look, chosen by the owner from pictures, 2026-12-30. Screens move to 
 | Progress or usage | `Meter` | `fraction` 0..1, or null for indeterminate. The tone comes from the level by default (brand, then caution from 80%, critical from 95%). Sizes: `Hairline` 2, `Small` 4, `Medium` 6, `Large` 8. TalkBack reads it as a progress bar with a percentage. |
 | Something working in place | `InlineSpinner` | 20dp in the content colour. Add a description if nothing beside it says what's loading. |
 | A screen that's loading | `LoadingState` | Shows nothing for 300ms, then a spinner |
-| Locus or a chat is locked | `LockScreen` (core/ui) | The app's mark in its moss tile, a title, Unlock, and a caution `Banner` after a failed attempt; nothing behind it is composed and the window is secure while it shows. `AppLockGate` and `ChatLockGate` put it in front of content ([app lock](app-lock.md)). |
+| Locus or a chat is locked | `LockScreen` (core/ui) | The app's mark in its moss tile, a page title, a wide Unlock, and a caution `StateSurface` after a failed attempt; nothing behind it is composed and the window is secure while it shows. `AppLockGate` and `ChatLockGate` put it in front of content ([app lock](app-lock.md)). |
 | A screen with nothing in it | `EmptyState` | Title, one sentence, an optional action |
 | A screen that couldn't load | `ErrorState` | What went wrong and Try again. `retrying` shows a spinner. The message is announced. `tone = Caution` and an `action` for a wall the user can work around rather than a failure (a gated model: "Search for …"). |
-| A problem that persists, inline | `Banner(tone = Critical/Caution)` | With actions. Actions under the text wrap onto a second line when they don't fit (200% font), never squeezing a label to a letter a line. |
+| A problem that persists, inline | `Banner(tone = Critical/Caution)` | A small surface filled with its state, like a `StateSurface` for one sentence. With actions. Actions under the text wrap onto a second line when they don't fit (200% font), never squeezing a label to a letter a line. |
 | A step the user put off (Quick start's skipped setup) | `SetupCard` | Plain card, no tone: a tinted tile, an eyebrow ("Finish setting up · 3 left"), title, body, one `TextButton` and a dismiss button in the header. The card itself isn't tappable. One at a time on Home (docs/design/onboarding-quick-start.md); the backup reminder shares that place and goes first (docs/design/backup.md). |
-| A yes or no question | `ConfirmSheet` | Instead of `AlertDialog`. `tone = Critical` for destructive actions; `busy`, `error`, and `content` for a field. Swiping it away means Cancel. |
+| A yes or no question | `ConfirmSheet` | Instead of `AlertDialog`. Its answers are `JoinedButtons`. `tone = Critical` for destructive actions; `busy`, `error`, and `content` for a field. Swiping it away means Cancel. |
 | A sheet that opens and closes | `SheetFor(value) { }`, `SheetWhen(open) { }` | Around every sheet that a state shows: it slides away when that state is cleared. See [How a sheet comes and goes](#how-a-sheet-comes-and-goes). |
 | Sheets that lead to one another | `SheetPages(value) { }` | One sheet whose content crossfades (the + sheet to Mode, Model to Effort, a flow's steps). |
 | A form or a picker | `LocusSheet` | From 150% font the header action moves under the title and subtitle (`isLargeFont()`), so they keep the sheet's width; so it does under a subtitle of more than two short lines. Content that scrolls (its own column, or a `LazyColumn` with `scrollable = false`) and the sheet's drag share one gesture through Material's nested scroll: the content scrolls while the sheet stays still, a drag past the content's top moves the sheet, and on release it settles open or closed in one move. Drag-to-close stays on for scrolling sheets; see "Scrolling sheets keep their drag" below. |
@@ -404,7 +404,17 @@ A field that shows a secret (an API key, a password, a token) makes its window s
 
 ### Approval cards
 
-Whoever is asked for a yes sees what will happen, every reason and every warning first. One set of parts (core/ui `ApprovalParts.kt`) draws every approval, a coding agent's included: `ApprovalHeader` (the tool's tile and the action as title), `ApprovalBody`, `ApprovalCommand`, `ApprovalReasons` (one caution line per reason), `DenyButton` and `AnswersLayout`. Don't build a second card.
+Whoever is asked for a yes sees what will happen, every reason and every warning first. One set of parts (core/ui `ApprovalFrame.kt`, `ApprovalParts.kt`) draws every approval, a coding agent's and voice mode's included. Don't build a second card. From the top (look C, chosen by the owner from pictures, 2026-12-30):
+
+| Part | What it holds |
+|---|---|
+| `ApprovalFrame` | The amber `StateSurface`, and what scrolls in a place of limited height (`pinned`): what is asked and Details do, the answers don't |
+| `ApprovalHeader` | The tool's icon in its shape, who asks, and the action as title |
+| `ApprovalBody`, `ApprovalCommand`, `ApprovalReasons` | The rest of the action, the command, and a caution line for each reason |
+| `AllowFor` | How long to allow it, as a `ChoiceRow`, with a line that says what the chosen one allows |
+| `ApprovalButtons` | Deny and Allow as `JoinedButtons`, side by side at every size. Until all of what is asked has been in view (`AskedInView`), Allow is **Show the rest** |
+
+The rules behind it are in [what the card says](approvals-waiting.md#what-the-card-says).
 
 - No `maxLines`, no ellipsis, no reasons joined into one line. The container scrolls.
 - The title names the action, not "Allow this?"; that is only for a line too long to be a title.

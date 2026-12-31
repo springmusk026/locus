@@ -8,6 +8,8 @@ import android.content.Context
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import dev.locus.core.data.R
+import dev.locus.core.data.attention.NoticeLook
+import dev.locus.core.data.attention.look
 import dev.locus.core.model.AutoBackupOutcome
 
 /**
@@ -48,7 +50,7 @@ internal class AutoBackupNotifier(private val context: Context) : AutoBackupAler
         manager.notify(
             NOTIFICATION_ID,
             NotificationCompat.Builder(context, CHANNEL)
-                .setSmallIcon(R.drawable.ic_stat_agent)
+                .look(context, NoticeLook.FAILED)
                 .setContentTitle(context.getString(R.string.data_auto_backup_failed_title))
                 .setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))

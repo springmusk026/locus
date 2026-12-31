@@ -18,6 +18,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -52,6 +53,7 @@ fun ChipRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> U
  * True at large font sizes (150 % and up), where side-by-side layouts run out of width: a sheet's
  * header action and a dense [KeyValueRow]'s label stack instead of squeezing the text beside them.
  */
+@ReadOnlyComposable
 @Composable
 fun isLargeFont(): Boolean = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
 

@@ -4,21 +4,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -87,53 +79,11 @@ internal fun ConfirmSheetBody(
                 color = Tone.Critical.onContainer(),
             )
         }
-        // Side by side at equal width while both labels fit; stacked full width otherwise (a long
-        // label, a large font), with the confirm button on top, so no label wraps inside its pill.
-        EqualOrStacked(Modifier.fillMaxWidth().padding(top = Spacing.sm), gap = Spacing.sm) {
-            OutlinedButton(onClick = onDismiss, modifier = Modifier.heightIn(min = Sizes.touchTarget)) {
-                Text(dismissLabel, style = LocusType.label)
-            }
-            val colors = if (tone == Tone.Critical) {
-                ButtonDefaults.buttonColors(containerColor = Locus.colors.critical, contentColor = MaterialTheme.colorScheme.surface)
-            } else {
-                ButtonDefaults.buttonColors()
-            }
-            Button(
-                onClick = onConfirm,
-                enabled = confirmEnabled && !busy,
-                colors = colors,
-                modifier = Modifier.heightIn(min = Sizes.touchTarget),
-            ) {
-                if (busy) InlineSpinner(Modifier.padding(end = Spacing.sm), size = IconSize.small)
-                Text(confirmLabel, style = LocusType.label, textAlign = TextAlign.Center)
-            }
-        }
-    }
-}
-
-/**
- * Two buttons (dismiss, then confirm) at equal width side by side when both labels fit in half the
- * width; otherwise stacked full width, confirm on top.
- */
-@Composable
-private fun EqualOrStacked(modifier: Modifier, gap: Dp, content: @Composable () -> Unit) {
-    androidx.compose.ui.layout.Layout(content, modifier) { measurables, constraints ->
-        val width = constraints.maxWidth
-        val gapPx = gap.roundToPx()
-        val half = (width - gapPx) / 2
-        val fits = measurables.all { it.maxIntrinsicWidth(constraints.maxHeight) <= half }
-        if (fits) {
-            val placeables = measurables.map { it.measure(constraints.copy(minWidth = half, maxWidth = half, minHeight = 0)) }
-            val h = placeables.maxOf { it.height }
-            layout(width, h) { placeables.forEachIndexed { i, p -> p.placeRelative(i * (half + gapPx), (h - p.height) / 2) } }
-        } else {
-            val placeables = measurables.map { it.measure(constraints.copy(minWidth = width, minHeight = 0)) }.reversed()
-            val h = placeables.sumOf { it.height } + gapPx * (placeables.size - 1)
-            layout(width, h) {
-                var y = 0
-                placeables.forEach { p -> p.place(0, y); y += p.height + gapPx }
-            }
-        }
+        JoinedButtons(
+            quiet = ButtonSpec(dismissLabel, onDismiss),
+            main = ButtonSpec(confirmLabel, onConfirm, enabled = confirmEnabled, busy = busy, tone = tone),
+            modifier = Modifier.padding(top = Spacing.sm),
+        )
     }
 }
 

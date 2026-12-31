@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Locus's mark (core/ui's ui_locus_mark.xml) on a widget's state shape, tinted in code. A vector resource, not a
+     bitmap: it doesn't count toward Android 17's widget bitmap memory limit (docs/design/android-bridge.md). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="88"
+    android:viewportHeight="88">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M44,22a22,22 0,1 1,0 44a22,22 0,1 1,0 -44zM44,31a13,13 0,1 0,0 26a13,13 0,1 0,0 -26zM44,39a5,5 0,1 1,0 10a5,5 0,1 1,0 -10z" />
+</vector>

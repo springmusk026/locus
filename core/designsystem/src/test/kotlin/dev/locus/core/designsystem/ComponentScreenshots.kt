@@ -262,7 +262,6 @@ class ComponentScreenshots : ScreenshotTest() {
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 Accent.entries.forEach { AccentTile(it, LocusIcons.Sparkle) }
             }
-            AccentTileStack(listOf(Accent.Files to LocusIcons.Folder, Accent.Web to LocusIcons.Globe, Accent.Linux to LocusIcons.Terminal))
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 FileTypeIcon("README.md", isDirectory = false)
                 FileTypeIcon("src", isDirectory = true)

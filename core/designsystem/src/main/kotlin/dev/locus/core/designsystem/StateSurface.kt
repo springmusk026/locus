@@ -63,7 +63,7 @@ internal fun fillTexts(tone: Tone, scheme: ColorScheme, status: StatusColors): L
     Tone.Live -> listOf(status.onLiveContainer, scheme.primary)
     Tone.Caution -> listOf(status.onCautionContainer, scheme.primary)
     Tone.Critical -> listOf(status.onCriticalContainer, scheme.primary)
-    Tone.Info -> listOf(status.onInfoContainer)
+    Tone.Info -> listOf(status.onInfoContainer, scheme.primary)
     Tone.Brand -> listOf(scheme.onPrimaryContainer)
     Tone.Neutral -> listOf(scheme.onSurface)
 }
@@ -118,7 +118,15 @@ fun StateHeader(
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        if (icon != null && !isLargeFont()) ShapedIcon(icon, Modifier.padding(end = Spacing.lg), tone, shape, IconSize.hero)
+        if (icon != null && !isLargeFont()) {
+            val room = Modifier.padding(end = Spacing.lg)
+            // A Brand surface is the quiet container itself, so the shape on it is the accent.
+            if (tone == Tone.Brand) {
+                IconInShape(icon, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary, shape, IconSize.hero, room)
+            } else {
+                ShapedIcon(icon, room, tone, shape, IconSize.hero)
+            }
+        }
         Column(Modifier.weight(1f)) {
             if (label != null) Text(label, style = LocusType.label.directedBy(label), color = if (tone == Tone.Brand) MaterialTheme.colorScheme.onPrimaryContainer else tone.onContainer())
             Text(title, Modifier.semantics { heading() }, style = LocusType.screenTitle.directedBy(title))

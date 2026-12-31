@@ -87,6 +87,10 @@
         <item quantity="one">%1$d thing needs you</item>
         <item quantity="other">%1$d things need you</item>
     </plurals>
+    <plurals name="widget_needs_you_results">
+        <item quantity="one">%1$d new result</item>
+        <item quantity="other">%1$d new results</item>
+    </plurals>
     <string name="widget_needs_you_nothing">Nothing needs you</string>
     <string name="widget_needs_you_loading">Loading…</string>
     <string name="widget_needs_you_failed">Couldn\'t check what\'s waiting. Tap to open Locus.</string>
@@ -140,7 +144,6 @@
     <string name="app_automation_turn_on">Turn on</string>
     <string name="app_automation_off_message">%1$s asked Locus to %2$s. Automation is off, so apps can\'t start Locus tasks. Turn it on to review this request; you can turn it off again in Settings → Phone and automation.</string>
     <string name="app_automation_request_title">Allow this request?</string>
-    <string name="app_automation_from">From %1$s</string>
     <string name="app_automation_run_once">Run once</string>
     <string name="app_automation_asked">%1$s asked Locus to %2$s.</string>
     <string name="app_automation_show_all">Show all (%1$d characters)</string>

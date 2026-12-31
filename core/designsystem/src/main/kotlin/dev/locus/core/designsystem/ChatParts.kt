@@ -118,17 +118,6 @@ fun FloatingIconButton(
 private val FloatingShadow = 2.dp
 
 /**
- * A few small [AccentTile]s side by side: "these kinds of tools were used". They sit apart rather than
- * overlap, so each icon reads on its own at a glance. Decorative; say what they mean in the text beside them.
- */
-@Composable
-fun AccentTileStack(tiles: List<Pair<Accent, ImageVector>>, modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = IconSize.medium) {
-    Row(modifier.clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
-        tiles.forEach { (accent, icon) -> AccentTile(accent, icon, size = size) }
-    }
-}
-
-/**
  * A run history at a glance: one small dot per run, oldest first, in its result's tone (live passed,
  * critical failed, caution unclear or timed out, [Tone.Neutral] still running). Past [max] runs the
  * oldest fold into a "+N" count. Earlier runs are faded so the last run's tone is the one that reads:
@@ -189,10 +178,6 @@ internal fun ChatPartsPreview() {
                 }
                 LocusCard {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        AccentTileStack(listOf(accentFor("run_command"), accentFor("web_fetch"), accentFor("read_file")))
-                        Text("3 steps", Modifier.padding(start = Spacing.sm), style = LocusType.rowSupporting)
-                    }
-                    Row(Modifier.padding(top = Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
                         Text("Tests · passed on run 5 of 5", Modifier.padding(end = Spacing.sm), style = LocusType.rowSupporting)
                         RunDots(listOf(Tone.Critical, Tone.Critical, Tone.Caution, Tone.Critical, Tone.Live))
                     }

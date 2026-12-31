@@ -20,6 +20,7 @@ import dagger.hilt.components.SingletonComponent
 import dev.locus.core.data.R
 import dev.locus.core.data.agent.NotificationIntents
 import dev.locus.core.data.agent.OpenChatLink
+import dev.locus.core.data.attention.look
 import dev.locus.core.data.di.ApplicationScope
 import dev.locus.core.data.lock.AppLock
 import dev.locus.core.data.lock.LockedNotifications.privateWhenLocked
@@ -110,7 +111,7 @@ class AndroidReminderNotifier @Inject constructor(
         val hidden = if (status == null) reminder.conversationId != null else status.redactOutside(reminder.conversationId)
         val text = if (hidden) context.getString(R.string.data_lock_reminder_text) else reminder.text
         val builder = NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat_agent)
+            .look(context)
             .setContentTitle(text)
             .setContentText(reminderLine(late, reminderTime(reminder.at, ZoneId.systemDefault())).asString(context.resources))
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))

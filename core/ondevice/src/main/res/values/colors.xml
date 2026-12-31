@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A download notification's colour: Locus's, as core/data's data_notice_locus (the app's NoticeColorsTest). -->
+<resources>
+    <color name="ondevice_notice">#2E6B5E</color>
+</resources>

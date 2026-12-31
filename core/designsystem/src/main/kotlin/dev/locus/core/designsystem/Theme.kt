@@ -229,7 +229,8 @@ data class StatusColors(
     val onInfoContainer: Color = info,
 )
 
-internal val LightStatus = StatusColors(
+/** The states' colours in light mode; [DarkStatus] in dark. Screens read them through [Tone] and [Locus.colors]. */
+val LightStatus = StatusColors(
     live = Color(0xFF177C43),
     caution = Color(0xFF9A5A07),
     critical = Color(0xFFC4352B),
@@ -248,7 +249,7 @@ internal val LightStatus = StatusColors(
     criticalFill = Color(0xFFFBDAD6),
 )
 
-internal val DarkStatus = StatusColors(
+val DarkStatus = StatusColors(
     live = Color(0xFF55D88A),
     caution = Color(0xFFF5B653),
     critical = Color(0xFFFF8A80),

@@ -18,6 +18,7 @@ import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
 import dev.locus.core.data.R
+import dev.locus.core.data.attention.look
 import dev.locus.core.linux.EngineText
 import dev.locus.core.data.repository.SettingsRepository
 import dev.locus.core.model.TelegramRemoteSettings
@@ -91,7 +92,7 @@ class TelegramRemoteService : LifecycleService() {
             PendingIntent.getActivity(this, NOTIFICATION_ID, OpenChatLink.markHome(it), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
         return NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat_agent)
+            .look(this)
             .setContentTitle(getString(R.string.data_notif_telegram_title))
             .setContentText(telegramRemoteText(until, widened = remote?.widened == true).asString(resources))
             .setOngoing(true)

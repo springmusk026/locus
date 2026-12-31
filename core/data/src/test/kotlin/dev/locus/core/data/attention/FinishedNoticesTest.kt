@@ -5,8 +5,13 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
 import androidx.core.app.NotificationCompat
+import dev.locus.core.data.R
+import dev.locus.core.data.tasks.lookOf
+import dev.locus.core.data.tasks.titleText
 import dev.locus.core.linux.EngineText
 import dev.locus.core.model.AppLockSettings
+import dev.locus.core.model.TaskOutcome
+import dev.locus.core.model.TaskRunOutcome
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -96,6 +101,42 @@ class FinishedNoticesTest {
         assertTrue(messages(n).isEmpty())
         assertEquals("Claude couldn't finish", n.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
         assertNull(n.actions)
+    }
+
+    @Test
+    fun `a run that ended well is green, a failed one red, and a locked chat's doesn't say which`() {
+        fun colorAfter(outcome: TaskOutcome, lock: AskLock = open): Int {
+            FinishedNotices.chat(context, "c1", runEndNotice(outcome, researchGoal = null, reply = "Done"), lock)
+            return posted("c1").color
+        }
+        assertEquals(context.getColor(R.color.data_notice_done), colorAfter(TaskOutcome.DONE))
+        assertEquals(context.getColor(R.color.data_notice_failed), colorAfter(TaskOutcome.FAILED))
+        val locked = AskLock.of(AppLockSettings(lockedChats = setOf("c1")))
+        assertEquals(setOf(context.getColor(R.color.data_notice_locus)), setOf(colorAfter(TaskOutcome.DONE, locked), colorAfter(TaskOutcome.FAILED, locked)))
+        // What a phone that hides the content shows on its lock screen is Locus's colour as well, with Lock Locus on or off.
+        listOf(TaskOutcome.DONE, TaskOutcome.FAILED).forEach { outcome ->
+            listOf(open, AskLock.of(AppLockSettings(enabled = true))).forEach { lock ->
+                colorAfter(outcome, lock)
+                val public = assertNotNull(posted("c1").publicVersion)
+                assertEquals(context.getColor(R.color.data_notice_locus), public.color)
+                assertEquals(posted("c1").channelId, public.channelId)
+                assertFalse("Done" in words(public), words(public))
+            }
+        }
+    }
+
+    @Test
+    fun `a scheduled run's colour goes with its title, and one that was stopped is neither`() {
+        assertEquals(
+            listOf(NoticeLook.DONE, NoticeLook.FAILED, NoticeLook.LOCUS),
+            listOf(TaskRunOutcome.DONE, TaskRunOutcome.FAILED, TaskRunOutcome.STOPPED).map { lookOf(titleText("Morning news", it)) },
+        )
+    }
+
+    @Test
+    fun `research that reached its budget isn't a failure`() {
+        assertEquals(NoticeLook.LOCUS, runEndNotice(TaskOutcome.BUDGET, researchGoal = "Compare phones", reply = null).look)
+        assertEquals(NoticeLook.FAILED, runEndNotice(TaskOutcome.FAILED, researchGoal = "Compare phones", reply = null).look)
     }
 
     @Test

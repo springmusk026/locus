@@ -70,6 +70,9 @@
     <plurals name="widget_needs_you_count">
         <item quantity="other">%1$d 项待你处理</item>
     </plurals>
+    <plurals name="widget_needs_you_results">
+        <item quantity="other">%1$d 个新结果</item>
+    </plurals>
     <string name="widget_needs_you_nothing">没有待你处理的事</string>
     <string name="widget_needs_you_loading">正在加载…</string>
     <string name="widget_needs_you_failed">无法查看待处理的事项。点按打开 Locus。</string>
@@ -116,7 +119,6 @@
     <string name="app_automation_turn_on">开启</string>
     <string name="app_automation_off_message">%1$s 请求 Locus %2$s。自动化已关闭，应用无法启动 Locus 任务。开启后即可查看此请求；你可以随时在“设置 → 手机与自动化”中再次关闭。</string>
     <string name="app_automation_request_title">允许此请求？</string>
-    <string name="app_automation_from">来自 %1$s</string>
     <string name="app_automation_run_once">仅运行一次</string>
     <string name="app_automation_asked">%1$s 请求 Locus %2$s。</string>
     <string name="app_automation_show_all">显示全部（%1$d 个字符）</string>

@@ -245,8 +245,8 @@
     <string name="data_notif_channel_questions_description">Questions the agent asks you while it works, answerable from the notification.</string>
     <string name="data_notif_channel_continue">Waiting to continue</string>
     <string name="data_notif_channel_continue_description">When Android won\'t let a task continue in the background, tap to pick it up.</string>
-    <string name="data_notif_channel_finished">Finished research</string>
-    <string name="data_notif_channel_finished_description">When a research run you started finishes while Locus is in the background.</string>
+    <string name="data_notif_channel_finished">Finished runs</string>
+    <string name="data_notif_channel_finished_description">When an answer, research or an install you started ends while Locus is in the background.</string>
     <string name="data_notif_channel_tasks">Scheduled task results</string>
     <string name="data_notif_channel_reminders">Reminders</string>
     <string name="data_notif_channel_reminders_description">Reminders you asked Locus to set</string>

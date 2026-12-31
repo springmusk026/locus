@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.pm.ServiceInfo
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
@@ -52,6 +53,7 @@ class ModelDownloadWorker @AssistedInject constructor(
         manager.createNotificationChannel(NotificationChannel(CHANNEL, res.getString(R.string.ondevice_download_channel), NotificationManager.IMPORTANCE_LOW))
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setColor(ContextCompat.getColor(applicationContext, R.color.ondevice_notice))
             .setContentTitle(res.getString(R.string.ondevice_download_title, name))
             .setContentText(
                 if (total > 0) res.getString(R.string.ondevice_download_megabytes, bytes / 1_000_000, total / 1_000_000)

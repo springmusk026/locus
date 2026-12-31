@@ -300,8 +300,8 @@
     <string name="data_notif_channel_questions_description">أسئلة يطرحها عليك الوكيل أثناء عمله، ويمكن الإجابة عنها من الإشعار.</string>
     <string name="data_notif_channel_continue">بانتظار المتابعة</string>
     <string name="data_notif_channel_continue_description">عندما لا يسمح Android لمهمة بالمتابعة في الخلفية، انقر لاستئنافها.</string>
-    <string name="data_notif_channel_finished">الأبحاث المنتهية</string>
-    <string name="data_notif_channel_finished_description">عند انتهاء بحث بدأته بينما يكون Locus في الخلفية.</string>
+    <string name="data_notif_channel_finished">التشغيلات المنتهية</string>
+    <string name="data_notif_channel_finished_description">عند انتهاء ردّ أو بحث أو تثبيت بدأته بينما يكون Locus في الخلفية.</string>
     <string name="data_notif_channel_tasks">نتائج المهام المجدولة</string>
     <string name="data_notif_channel_reminders">التذكيرات</string>
     <string name="data_notif_channel_reminders_description">تذكيرات طلبت من Locus ضبطها</string>

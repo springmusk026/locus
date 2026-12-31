@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What a notification is about, as its colour (NoticeLook). The design system's own colours, which this module doesn't see: the app's NoticeColorsTest holds them together. -->
+<resources>
+    <color name="data_notice_locus">#8CCBBB</color>
+    <color name="data_notice_waiting">#F5B653</color>
+    <color name="data_notice_done">#55D88A</color>
+    <color name="data_notice_failed">#FF8A80</color>
+</resources>

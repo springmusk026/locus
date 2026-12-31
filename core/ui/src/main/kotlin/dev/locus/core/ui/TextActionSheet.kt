@@ -1,12 +1,10 @@
 package dev.locus.core.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -14,24 +12,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import dev.locus.core.agent.SelectedText
 import dev.locus.core.agent.TextAction
 import dev.locus.core.agent.TextActionPrompts
 import dev.locus.core.designsystem.ActionRow
-import dev.locus.core.designsystem.Banner
-import dev.locus.core.designsystem.CardGroup
-import dev.locus.core.designsystem.GroupDivider
-import dev.locus.core.designsystem.IconTile
+import dev.locus.core.designsystem.ButtonSpec
 import dev.locus.core.designsystem.InlineSpinner
-import dev.locus.core.designsystem.Insets
+import dev.locus.core.designsystem.JoinedButtons
+import dev.locus.core.designsystem.JoinedList
+import dev.locus.core.designsystem.JoinedPiece
 import dev.locus.core.designsystem.ListRow
-import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.R as DesignR
-import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
@@ -40,6 +35,9 @@ import dev.locus.core.designsystem.asString
 import java.text.NumberFormat
 import java.util.Locale
 import dev.locus.core.designsystem.RadioRow
+import dev.locus.core.designsystem.ShapedIcon
+import dev.locus.core.designsystem.StateSurface
+import dev.locus.core.designsystem.isLargeFont
 
 /** A language Translate writes, by BCP 47 [tag]. [englishName] is what the request says; the sheet names it in the app's language. */
 data class TranslateLanguage(val tag: String) {
@@ -126,25 +124,32 @@ fun TextActionSheet(ui: TextActionUi, on: TextActionCallbacks, modifier: Modifie
                 InlineSpinner()
                 SupportingText(stringResource(R.string.ui_text_action_working_note))
             }
-            WideOutlined(stringResource(DesignR.string.common_cancel), on::cancel)
+            MainButton(stringResource(DesignR.string.common_cancel), on::cancel, Modifier.fillMaxWidth(), tonal = true)
         }
         is TextActionStep.Done -> DoneSheet(ui, step, locale, on, modifier)
-        is TextActionStep.NoModel -> LocusSheet(title = stringResource(R.string.ui_text_action_no_model_title), onDismiss = on::dismiss, modifier = modifier) {
-            Banner(
-                text = step.problem?.asString() ?: stringResource(R.string.ui_text_action_no_model_text),
-                tone = Tone.Caution,
-                actionsBelow = true,
-            ) { TextButton(onClick = on::openSettings) { Text(stringResource(R.string.ui_text_action_open_settings), style = LocusType.label) } }
-            WideOutlined(stringResource(DesignR.string.common_back), on::back)
-        }
-        is TextActionStep.Failed -> LocusSheet(title = stringResource(R.string.ui_text_action_failed_title), onDismiss = on::dismiss, modifier = modifier) {
-            Banner(
-                text = step.message ?: stringResource(R.string.ui_text_action_failed_text),
-                tone = Tone.Critical,
-                actionsBelow = true,
-            ) { TextButton(onClick = { on.run(step.action) }) { Text(stringResource(DesignR.string.common_try_again), style = LocusType.label) } }
-            WideOutlined(stringResource(DesignR.string.common_back), on::back)
-        }
+        is TextActionStep.NoModel -> ProblemSheet(
+            title = stringResource(R.string.ui_text_action_no_model_title),
+            text = step.problem?.asString() ?: stringResource(R.string.ui_text_action_no_model_text),
+            tone = Tone.Caution,
+            fix = ButtonSpec(stringResource(R.string.ui_text_action_open_settings), on::openSettings),
+            on, modifier,
+        )
+        is TextActionStep.Failed -> ProblemSheet(
+            title = stringResource(R.string.ui_text_action_failed_title),
+            text = step.message ?: stringResource(R.string.ui_text_action_failed_text),
+            tone = Tone.Critical,
+            fix = ButtonSpec(stringResource(DesignR.string.common_try_again), { on.run(step.action) }),
+            on, modifier,
+        )
+    }
+}
+
+/** Why nothing came back: [text] on its state's colour, and [fix] beside the way back. */
+@Composable
+private fun ProblemSheet(title: String, text: String, tone: Tone, fix: ButtonSpec, on: TextActionCallbacks, modifier: Modifier = Modifier) {
+    LocusSheet(title = title, onDismiss = on::dismiss, modifier = modifier) {
+        StateSurface(tone) { Text(text, style = LocusType.body) }
+        JoinedButtons(quiet = ButtonSpec(stringResource(DesignR.string.common_back), on::back), main = fix)
     }
 }
 
@@ -160,56 +165,64 @@ private fun ChooseSheet(ui: TextActionUi, locale: Locale, on: TextActionCallback
             val numbers = NumberFormat.getIntegerInstance(locale)
             SupportingText(stringResource(R.string.ui_text_action_cut, numbers.format(TextActionPrompts.MAX_CHARS), numbers.format(ui.selection.selectedLength)))
         }
-        CardGroup {
-            ActionItem(R.string.ui_text_action_rewrite, R.string.ui_text_action_rewrite_sub, LocusIcons.Edit) { on.run(TextAction.REWRITE) }
-            GroupDivider(inset = Insets.iconRow)
-            ActionItem(R.string.ui_text_action_fix, R.string.ui_text_action_fix_sub, LocusIcons.Check) { on.run(TextAction.FIX_GRAMMAR) }
-            GroupDivider(inset = Insets.iconRow)
-            ActionItem(R.string.ui_text_action_shorter, R.string.ui_text_action_shorter_sub, LocusIcons.Compact) { on.run(TextAction.SHORTER) }
-            GroupDivider(inset = Insets.iconRow)
-            ListRow(
-                title = stringResource(R.string.ui_text_action_translate),
-                subtitle = stringResource(R.string.ui_text_action_translate_into, ui.language.inline(locale)),
-                subtitleMaxLines = Int.MAX_VALUE,
-                onClick = { on.run(TextAction.TRANSLATE) },
-                leading = { IconTile(LocusIcons.Globe) },
-                trailing = { TextButton(onClick = on::pickLanguage) { Text(stringResource(R.string.ui_text_action_change_language), style = LocusType.label) } },
-            )
+        JoinedList {
+            piece { ActionItem(R.string.ui_text_action_rewrite, R.string.ui_text_action_rewrite_sub, LocusIcons.Edit) { on.run(TextAction.REWRITE) } }
+            piece { ActionItem(R.string.ui_text_action_fix, R.string.ui_text_action_fix_sub, LocusIcons.Check) { on.run(TextAction.FIX_GRAMMAR) } }
+            piece { ActionItem(R.string.ui_text_action_shorter, R.string.ui_text_action_shorter_sub, LocusIcons.Compact) { on.run(TextAction.SHORTER) } }
+            piece { TranslateItem(ui, locale, on) }
         }
-        CardGroup {
-            ActionItem(R.string.ui_text_action_ask, R.string.ui_text_action_ask_sub, LocusIcons.Chats, on::ask)
-        }
+        // Not one more thing to do with the text here: it opens a chat in Locus.
+        JoinedList { piece { ActionItem(R.string.ui_text_action_ask, R.string.ui_text_action_ask_sub, LocusIcons.Chats, Tone.Brand, on::ask) } }
         SupportingText(stringResource(R.string.ui_text_action_note))
-        WideOutlined(stringResource(DesignR.string.common_cancel), on::dismiss)
+        ActionRow { TextButton(onClick = on::dismiss) { Text(stringResource(DesignR.string.common_cancel), style = LocusType.label) } }
     }
 }
 
+/** Translate, and Change for its language: beside it, or under it with large text, where the word wouldn't fit beside. */
 @Composable
-private fun ActionItem(title: Int, subtitle: Int, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+private fun TranslateItem(ui: TextActionUi, locale: Locale, on: TextActionCallbacks) {
+    val change = @Composable { TextButton(onClick = on::pickLanguage) { Text(stringResource(R.string.ui_text_action_change_language), style = LocusType.label) } }
+    val below = isLargeFont()
+    ListRow(
+        title = stringResource(R.string.ui_text_action_translate),
+        subtitle = stringResource(R.string.ui_text_action_translate_into, ui.language.inline(locale)),
+        subtitleMaxLines = Int.MAX_VALUE,
+        onClick = { on.run(TextAction.TRANSLATE) },
+        leading = { ShapedIcon(LocusIcons.Globe) },
+        trailing = if (below) null else ({ change() }),
+        meta = change.takeIf { below },
+        strong = true,
+    )
+}
+
+@Composable
+private fun ActionItem(title: Int, subtitle: Int, icon: androidx.compose.ui.graphics.vector.ImageVector, tone: Tone = Tone.Neutral, onClick: () -> Unit) {
     ListRow(
         title = stringResource(title),
         subtitle = stringResource(subtitle),
         subtitleMaxLines = Int.MAX_VALUE,
         onClick = onClick,
-        leading = { IconTile(icon) },
+        leading = { ShapedIcon(icon, tone = tone) },
+        strong = true,
     )
 }
 
 @Composable
 private fun LanguageSheet(ui: TextActionUi, locale: Locale, on: TextActionCallbacks, modifier: Modifier = Modifier) {
     LocusSheet(title = stringResource(R.string.ui_text_action_languages_title), onDismiss = on::dismiss, modifier = modifier) {
-        CardGroup {
+        JoinedList {
             ui.languages.forEachIndexed { i, language ->
-                if (i > 0) GroupDivider()
-                RadioRow(
-                    title = language.shownIn(locale),
-                    selected = language == ui.language,
-                    onSelect = { on.chooseLanguage(language) },
-                    subtitle = stringResource(R.string.ui_text_action_app_language).takeIf { i == 0 },
-                )
+                piece {
+                    RadioRow(
+                        title = language.shownIn(locale),
+                        selected = language == ui.language,
+                        onSelect = { on.chooseLanguage(language) },
+                        subtitle = stringResource(R.string.ui_text_action_app_language).takeIf { i == 0 },
+                    )
+                }
             }
         }
-        WideOutlined(stringResource(DesignR.string.common_back), on::back)
+        ActionRow { TextButton(onClick = on::back) { Text(stringResource(DesignR.string.common_back), style = LocusType.label) } }
     }
 }
 
@@ -220,28 +233,21 @@ private fun DoneSheet(ui: TextActionUi, step: TextActionStep.Done, locale: Local
         title = doneTitle(step.action, ui.language, locale),
         onDismiss = on::dismiss,
     ) {
-        LocusCard {
-            SelectionContainer { Text(step.text, style = LocusType.body) }
+        JoinedPiece(0, 1) {
+            SelectionContainer(Modifier.padding(Spacing.lg)) { Text(step.text, style = LocusType.body) }
         }
         if (ui.editable && !ui.canReplace) SupportingText(stringResource(R.string.ui_text_action_replace_off_cut))
-        // What to do with the result, together and alike: Copy, Share and (when the field takes it back)
-        // Replace, last at the end where the thumb is. Going back is the wide button, as on the other steps.
-        ActionRow {
-            TextButton(onClick = { on.copy(step.text) }) { Text(stringResource(DesignR.string.common_copy), style = LocusType.label) }
-            TextButton(onClick = { on.share(step.text) }) { Text(stringResource(DesignR.string.common_share), style = LocusType.label) }
-            if (ui.canReplace) {
-                TextButton(onClick = { on.replace(step.text) }) { Text(stringResource(R.string.ui_text_action_replace), style = LocusType.label) }
-            }
+        val copy = ButtonSpec(stringResource(DesignR.string.common_copy), { on.copy(step.text) })
+        val share = ButtonSpec(stringResource(DesignR.string.common_share), { on.share(step.text) })
+        // The result's own next step is the large one: back into the field it came from where that takes it, else Copy.
+        if (ui.canReplace) {
+            JoinedButtons(quiet = copy, main = ButtonSpec(stringResource(R.string.ui_text_action_replace), { on.replace(step.text) }))
+        } else {
+            JoinedButtons(quiet = share, main = copy)
         }
-        WideOutlined(stringResource(R.string.ui_text_action_another), on::back)
-    }
-}
-
-@Composable
-private fun WideOutlined(label: String, onClick: () -> Unit) {
-    Column(Modifier.fillMaxWidth()) {
-        OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget)) {
-            Text(label, style = LocusType.label, textAlign = TextAlign.Center)
+        ActionRow {
+            if (ui.canReplace) TextButton(onClick = share.onClick) { Text(share.label, style = LocusType.label) }
+            TextButton(onClick = on::back) { Text(stringResource(R.string.ui_text_action_another), style = LocusType.label) }
         }
     }
 }

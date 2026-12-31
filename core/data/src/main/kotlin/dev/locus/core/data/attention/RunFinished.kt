@@ -260,7 +260,7 @@ class RunFinishedWatch @Inject constructor(
                     else -> R.string.data_notif_failed_open
                 },
             )
-        val notice = EndNotice(title, text, from = EngineText.Plain(agent).takeIf { end == RunEnd.DONE && words != null })
+        val notice = EndNotice(title, text, from = EngineText.Plain(agent).takeIf { end == RunEnd.DONE && words != null }, look = endLook(end == RunEnd.DONE))
         // Apart, so reading the title never holds up the turns that end meanwhile.
         scope.launch {
             val named = notice.copy(chat = chatNamed(runCatching { conversations.get(chatId)?.title }.getOrNull(), agent))
@@ -281,7 +281,7 @@ class RunFinishedWatch @Inject constructor(
 
     private fun job(key: String, end: RunEnd, title: EngineText) {
         if (appVisible()) return
-        FinishedNotices.job(context, key, title, EngineText.Res(if (end == RunEnd.DONE) R.string.data_notif_finished_open else R.string.data_notif_failed_open), AskLock.of(appLock.status.value?.settings))
+        FinishedNotices.job(context, key, title, EngineText.Res(if (end == RunEnd.DONE) R.string.data_notif_finished_open else R.string.data_notif_failed_open), endLook(end == RunEnd.DONE), AskLock.of(appLock.status.value?.settings))
     }
 
     private companion object {

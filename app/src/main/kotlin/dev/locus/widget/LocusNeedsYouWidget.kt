@@ -15,8 +15,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * The Needs you widget (docs/design/needs-you.md, "The widget"): how many things need the user, as Needs you on home
- * counts them, and the first few (an approval, a question, a proposal, a result). A locked chat's row is never named;
+ * The Needs you widget (docs/design/needs-you.md, "The widget"): how many things need the user, as home counts
+ * them, or how many results are there to read, and the first few (an approval, a question, a proposal, a result). A locked chat's row is never named;
  * with Lock Locus on only the count shows. It only opens Locus: nothing is approved or answered from the home screen.
  * No periodic updates: [LocusWidgetUpdater] pushes it when what it shows changes, while one is placed.
  */
@@ -30,7 +30,7 @@ class LocusNeedsYouWidget : GlanceAppWidget() {
         val initial = withTimeoutOrNull(FIRST_STATE_MS) { feed.state.first { it != NeedsYouWidgetModel.Loading } } ?: NeedsYouWidgetModel.Loading
         provideContent {
             val model by feed.state.collectAsState(initial)
-            GlanceTheme(colors = NeedsYouWidgetColors) { NeedsYouContent(context, model) }
+            GlanceTheme(colors = WidgetPalette) { NeedsYouContent(context, model) }
         }
     }
 

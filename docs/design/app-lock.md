@@ -6,7 +6,7 @@ Idea #1 of the [November feature research](../research/feature-opportunities-202
 
 ## What the user gets
 
-- **Settings → About & privacy → Lock → Lock Locus.** Off by default. While it's on, Locus shows its lock screen (the app's mark, "Locus is locked", **Unlock**) instead of anything else, and asks with Android's own prompt: a fingerprint or face (Class 3), or the phone's PIN, pattern or password. Locus keeps no PIN of its own.
+- **Settings → About & privacy → Lock → Lock Locus.** Off by default. While it's on, Locus shows its lock screen (the app's mark, "Locus is locked" as large as a page's title, a wide **Unlock**, and on amber why the last try didn't open it) instead of anything else, and asks with Android's own prompt: a fingerprint or face (Class 3), or the phone's PIN, pattern or password. Locus keeps no PIN of its own.
 - **Lock after**: Now, 1 min, 5 min or 15 min in the background (default Now). Shown only while the lock is on.
 - **Lock this chat**: in a chat's long-press menu on home and All chats, and the ⋮ menu in the chat's top bar (until 2026-12-30 a padlock button). Works with or without Lock Locus. A locked chat asks for authentication when it's opened, and its name and text are hidden elsewhere.
 - **No screen lock**: the switch is disabled with "Needs a screen lock on this phone", and a caution banner explains why with **Open security settings** (`Settings.ACTION_SECURITY_SETTINGS`). Coming back re-checks.

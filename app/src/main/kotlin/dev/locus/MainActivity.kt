@@ -20,7 +20,6 @@ import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.SheetPages
 import dev.locus.core.designsystem.asString
 import dev.locus.core.model.SettingsDestination
-import dev.locus.core.designsystem.R as DesignR
 import dev.locus.core.designsystem.rememberLocusFeedbackState
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.widthIn
@@ -30,9 +29,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.navigation3.runtime.NavKey
 import dev.locus.core.designsystem.Spacing
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import dev.locus.core.designsystem.Tone
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import android.Manifest
@@ -66,13 +62,10 @@ import androidx.navigation3.ui.NavDisplay
 import dagger.hilt.android.AndroidEntryPoint
 import dev.locus.core.designsystem.AppInFront
 import dev.locus.core.designsystem.LocalAppInFront
-import dev.locus.core.designsystem.LocusSheet
-import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.ProvideSettingsLinks
 import dev.locus.core.ui.ProvideUsageLinks
 import dev.locus.core.designsystem.SettingsLinks
-import dev.locus.core.designsystem.SettingsLinkIn
 import androidx.compose.runtime.remember
 import dev.locus.core.designsystem.PageMotion
 import dev.locus.core.designsystem.ProvideSecureWindow
@@ -410,10 +403,7 @@ private fun RestoreNotice() {
     SheetFor(notice.message.collectAsStateWithLifecycle().value?.let { it to titleRes }) { (paragraphs, titleRes) ->
         val title = stringResource(titleRes)
         val message = paragraphs.map { it.asString() }.joinToString("\n\n")
-        LocusSheet(title = title, onDismiss = notice::dismiss, action = stringResource(DesignR.string.common_ok), onAction = notice::dismiss) {
-            Text(message, style = LocusType.rowSupporting)
-            SettingsLinkIn(message, destination = notice.destination, beforeOpen = notice::dismiss)
-        }
+        NoticeSheet(title, message, notice::dismiss, notice.destination)
     }
 }
 
@@ -425,10 +415,7 @@ private fun IntegrityNotice() {
     SheetFor(notice.messages.collectAsStateWithLifecycle().value.takeIf { it.isNotEmpty() }?.let { it to destination }) { (paragraphs, destination) ->
         val resources = LocalResources.current
         val message = paragraphs.joinToString("\n\n") { it.asString(resources) }
-        LocusSheet(title = stringResource(R.string.app_integrity_title), onDismiss = notice::dismiss, action = stringResource(DesignR.string.common_ok), onAction = notice::dismiss) {
-            Text(message, style = LocusType.rowSupporting)
-            SettingsLinkIn(message, destination = destination, beforeOpen = notice::dismiss)
-        }
+        NoticeSheet(stringResource(R.string.app_integrity_title), message, notice::dismiss, destination)
     }
 }
 
@@ -449,10 +436,7 @@ private fun StorageNotice() {
         val resources = LocalResources.current
         val message = notices.joinToString("\n\n") { StorageNotices.text(it).asString(resources) }
         val destination = if (notices.any(StorageNotices::isKnown)) SettingsDestination.Diagnostics else SettingsDestination.inText(notices.joinToString("\n\n"))
-        LocusSheet(title = title, onDismiss = notice::dismiss, action = stringResource(DesignR.string.common_ok), onAction = notice::dismiss) {
-            Text(message, style = LocusType.rowSupporting)
-            SettingsLinkIn(message, destination = destination, beforeOpen = notice::dismiss)
-        }
+        NoticeSheet(title, message, notice::dismiss, destination)
     }
 }
 
@@ -468,23 +452,7 @@ private fun SavedKeysReset() {
     val error = vm.error.collectAsStateWithLifecycle().value
     val asking = vm.ask.collectAsStateWithLifecycle().value
     SheetFor((busy to error).takeIf { asking }) { (busy, error) ->
-        LocusSheet(
-            title = stringResource(R.string.app_keys_reset_title),
-            onDismiss = vm::notNow,
-            action = stringResource(R.string.app_keys_reset_action),
-            actionEnabled = !busy,
-            actionTone = Tone.Critical,
-            onAction = vm::reset,
-        ) {
-            Text(stringResource(R.string.app_keys_reset_message), style = LocusType.rowSupporting)
-            if (error != null) {
-                val text = error.asString()
-                Text(text, style = LocusType.rowSupporting, color = MaterialTheme.colorScheme.error)
-                // The view model's one error names Diagnostics.
-                SettingsLinkIn(text, destination = dev.locus.core.model.SettingsDestination.Diagnostics, beforeOpen = vm::notNow)
-            }
-            TextButton(onClick = vm::notNow, enabled = !busy) { Text(stringResource(DesignR.string.common_not_now)) }
-        }
+        SavedKeysResetSheet(busy, error?.asString(), vm::reset, vm::notNow)
     }
 }
 
@@ -525,19 +493,12 @@ private fun StoreUpdateHost(canPrompt: Boolean, vm: StoreUpdateNoticeViewModel =
 @Composable
 private fun ShareFailures(share: ShareViewModel) {
     SheetFor(share.notOpened.why.collectAsStateWithLifecycle().value) { why ->
-        LocusSheet(
-            title = stringResource(R.string.app_chat_not_opened_title),
-            onDismiss = share.notOpened::dismiss,
-            action = stringResource(DesignR.string.common_ok),
-            onAction = share.notOpened::dismiss,
-        ) { Text(why.asString(), style = LocusType.rowSupporting) }
+        NoticeSheet(stringResource(R.string.app_chat_not_opened_title), why.asString(), share.notOpened::dismiss)
     }
     SheetFor(share.failures.collectAsStateWithLifecycle().value.takeIf { it.isNotEmpty() }) { failures ->
         val title = pluralStringResource(R.plurals.app_share_failures_title, failures.size, failures.size)
-        LocusSheet(title = title, onDismiss = share::dismissFailures, action = stringResource(DesignR.string.common_ok), onAction = share::dismissFailures) {
-            val res = LocalResources.current
-            Text(failures.joinToString("\n") { it.asString(res) }, style = LocusType.rowSupporting)
-        }
+        val res = LocalResources.current
+        NoticeSheet(title, failures.map { it.asString(res) }, share::dismissFailures)
     }
 }
 

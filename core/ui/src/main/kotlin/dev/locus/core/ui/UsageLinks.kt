@@ -15,12 +15,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.locus.core.data.usage.LimitHeadline
-import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.DestinationLink
-import dev.locus.core.designsystem.IconTile
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.RowChevron
+import dev.locus.core.designsystem.ShapedIcon
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -89,15 +89,17 @@ fun NearLimitLink(providerId: String, modifier: Modifier = Modifier, beforeOpen:
 fun UsageLimitsRow(modifier: Modifier = Modifier) {
     val links = LocalUsageLinks.current ?: return
     val headline by links.headline.collectAsStateWithLifecycle(null)
-    CardGroup(modifier) {
-        ListRow(
-            title = stringResource(R.string.ui_usage_title),
-            subtitle = limitWords(links, headline) ?: stringResource(R.string.ui_usage_hint),
-            subtitleMaxLines = Int.MAX_VALUE,
-            onClick = { links.open(UsageTarget()) },
-            leading = { IconTile(LocusIcons.Gauge) },
-            trailing = { RowChevron() },
-        )
+    JoinedList(modifier) {
+        piece {
+            ListRow(
+                title = stringResource(R.string.ui_usage_title),
+                subtitle = limitWords(links, headline) ?: stringResource(R.string.ui_usage_hint),
+                subtitleMaxLines = Int.MAX_VALUE,
+                onClick = { links.open(UsageTarget()) },
+                leading = { ShapedIcon(LocusIcons.Gauge) },
+                trailing = { RowChevron() },
+            )
+        }
     }
 }
 

@@ -85,11 +85,11 @@ object FinishedNotices {
     internal fun notSent(context: Context, chatId: String, lock: AskLock, deleted: Boolean = false) = quietly {
         val id = finishedId(chatId)
         if (deleted) {
-            val gone = EndNotice(EngineText.Res(R.string.data_notif_reply_not_sent), EngineText.Res(R.string.data_shortcut_chat_deleted))
+            val gone = EndNotice(EngineText.Res(R.string.data_notif_reply_not_sent), EngineText.Res(R.string.data_shortcut_chat_deleted), look = NoticeLook.FAILED)
             return@quietly notify(context, id, builder(context, id, null, gone, lock))
         }
         val before = posted(context, id)?.takeIf { !lock.locked(chatId) }
-        val end = EndNotice(EngineText.Res(R.string.data_notif_reply_not_sent), EngineText.Res(R.string.data_notif_reply_not_sent_text), chat = before?.chat?.takeIf { !lock.privacy.enabled })
+        val end = EndNotice(EngineText.Res(R.string.data_notif_reply_not_sent), EngineText.Res(R.string.data_notif_reply_not_sent_text), chat = before?.chat?.takeIf { !lock.privacy.enabled }, look = NoticeLook.FAILED)
         val builder = builder(context, id, chatId, end, lock)
         if (before != null && before.messages.isNotEmpty()) {
             val resources = context.resources
@@ -100,8 +100,8 @@ object FinishedNotices {
     }
 
     /** A job ended; the tap opens Locus. */
-    internal fun job(context: Context, key: String, title: EngineText, text: EngineText, lock: AskLock) = quietly {
-        notify(context, jobId(key), builder(context, jobId(key), null, EndNotice(title, text), lock))
+    internal fun job(context: Context, key: String, title: EngineText, text: EngineText, look: NoticeLook, lock: AskLock) = quietly {
+        notify(context, jobId(key), builder(context, jobId(key), null, EndNotice(title, text, look = look), lock))
     }
 
     private fun builder(context: Context, id: Int, chatId: String?, notice: EndNotice, lock: AskLock): NotificationCompat.Builder {
@@ -111,7 +111,7 @@ object FinishedNotices {
         }
         val body = notice.text.asString(context.resources)
         return NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat_agent)
+            .look(context, notice.look)
             .setContentTitle(notice.title.asString(context.resources))
             .setContentText(body)
             .setSubText(notice.chat)
@@ -140,9 +140,19 @@ object FinishedNotices {
 /**
  * What a chat's "finished" says. [from]: [text] is this sender's own words (Locus's or a coding agent's reply), so it's
  * posted as a message from them; null for anything Locus says about the run (it failed, tap to see it). [chat]: the
- * chat's title ([chatNamed]), beside the app's name, so two chats' notices can be told apart.
+ * chat's title ([chatNamed]), beside the app's name, so two chats' notices can be told apart. [look]: how it ended, which a
+ * locked chat's doesn't say ([FinishedNotices.shown]).
  */
-internal data class EndNotice(val title: EngineText, val text: EngineText, val from: EngineText? = null, val chat: String? = null)
+internal data class EndNotice(
+    val title: EngineText,
+    val text: EngineText,
+    val from: EngineText? = null,
+    val chat: String? = null,
+    val look: NoticeLook = NoticeLook.LOCUS,
+)
+
+/** The colour of something that ended well ([done]) or didn't. */
+internal fun endLook(done: Boolean): NoticeLook = if (done) NoticeLook.DONE else NoticeLook.FAILED
 
 /**
  * A chat's [title] for its notice, without the English a task's chat is stored with ("Scheduled: "); null when it says
@@ -176,6 +186,8 @@ internal fun runEndNotice(outcome: TaskOutcome, researchGoal: String?, reply: St
         EngineText.Res(title),
         words ?: EngineText.Res(if (done) R.string.data_notif_finished_open else R.string.data_notif_failed_open),
         from = if (message) EngineText.Res(R.string.data_lock_public_title) else null,
+        // Its budget is a limit the user set, not a fault.
+        look = if (researchGoal != null && outcome == TaskOutcome.BUDGET) NoticeLook.LOCUS else endLook(done),
     )
 }
 

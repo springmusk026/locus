@@ -28,6 +28,8 @@ import dev.locus.core.data.attention.ReceiverAnswerCheck
 import dev.locus.core.data.attention.approvalChat
 import dev.locus.core.data.attention.gateNotificationAnswer
 import dev.locus.core.data.attention.AskLock
+import dev.locus.core.data.attention.NoticeLook
+import dev.locus.core.data.attention.look
 import dev.locus.core.data.lock.AppLock
 import dev.locus.core.data.lock.LockedNotifications
 import dev.locus.core.data.lock.LockedNotifications.privateWhenLocked
@@ -188,13 +190,6 @@ class AgentService : LifecycleService() {
     }
 
     /**
-     * The foreground notification. On Android 16+, while a run the user started is working, it asks to be
-     * a Live Update: promoted to the top of the shade and the lock screen, with a short chip in the status
-     * bar ("Working", "Step 4", "Asks"). It then also carries the waiting approval's Deny / Allow, or the
-     * waiting question's answers, so the user can act without opening the app. Below Android 16, for a
-     * scheduled task, or when the user turned Live Updates off for Locus, it stays the plain notification.
-     */
-    /**
      * On Android 17+, a Live Update's status line ("Waiting for your approval") is styled CAUTION while it
      * waits for the user ([Notification.createSemanticStyleAnnotation]; the system picks the colour, and
      * only for eligible, promoted notifications). Stripped of its style, [text] says the same.
@@ -209,6 +204,13 @@ class AgentService : LifecycleService() {
         }
     }
 
+    /**
+     * The foreground notification. On Android 16+, while a run the user started is working, it asks to be
+     * a Live Update: promoted to the top of the shade and the lock screen, with a short chip in the status
+     * bar ("Working", "Step 4", "Asks"). It then also carries the waiting approval's Deny / Allow, or the
+     * waiting question's answers, so the user can act without opening the app. Below Android 16, for a
+     * scheduled task, or when the user turned Live Updates off for Locus, it stays the plain notification.
+     */
     private fun statusNotification(appVisible: Boolean): Notification {
         val status = agentStatus(runner.states.value, runner.pendingQuestions, lock)
         // Worded when posted, in the app's language: Android applies the per-app language to this service's
@@ -217,7 +219,7 @@ class AgentService : LifecycleService() {
         // The status line, with the day's wake-lock budget when it is spent (docs/design/stay-awake.md).
         val shown = if (budgetSpent) "$line · ${getString(R.string.data_notif_wake_budget_spent)}" else line
         val builder = NotificationCompat.Builder(this, STATUS_CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat_agent)
+            .look(this, if (status.needsUser) NoticeLook.WAITING else NoticeLook.LOCUS)
             .setContentTitle(words(status.title))
             .setContentText(waitingStyled(status, line, shown))
             .setOngoing(true)
@@ -345,7 +347,7 @@ class AgentService : LifecycleService() {
             manager.notify(
                 dev.locus.core.data.attention.FinishedNotices.continueId(conversationId),
                 NotificationCompat.Builder(context, CONTINUE_CHANNEL)
-                    .setSmallIcon(R.drawable.ic_stat_agent)
+                    .look(context, NoticeLook.WAITING)
                     .setContentTitle(title.asString(context.resources))
                     .setContentText(text.asString(context.resources))
                     .setContentIntent(open)
