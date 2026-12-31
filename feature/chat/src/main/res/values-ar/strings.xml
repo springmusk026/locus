@@ -2387,7 +2387,6 @@
     <string name="chat_publish_failed_title">تعذّر النشر</string>
     <string name="chat_publish_failed_build">تعذّر إنشاء الصفحة.</string>
     <string name="chat_publish_failed_keys">تعذّر على Locus قراءة مفاتيحك المحفوظة للتحقق من وجودها في الصفحة، لذا لم يُنشر أي شيء. راجع الإعدادات ← حول التطبيق والخصوصية ← التشخيص.</string>
-    <string name="chat_publish_failed_key">لم يقبل %1$s المفتاح أو لا يوجد له مفتاح. تحقق منه في الإعدادات، ثم أعد المحاولة.</string>
     <string name="chat_publish_failed_generic">لم يستلم %1$s الصفحة. تحقق من الاتصال وأعد المحاولة.</string>
     <string name="chat_publish_pages">الصفحات المنشورة</string>
     <string name="chat_publish_page_meta">%1$s · %2$s</string>

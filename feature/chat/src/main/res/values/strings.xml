@@ -2016,7 +2016,6 @@
     <string name="chat_publish_failed_title">Couldn\'t publish</string>
     <string name="chat_publish_failed_build">Couldn\'t build the page.</string>
     <string name="chat_publish_failed_keys">Locus couldn\'t read your saved keys to check the page for them, so nothing was published. See Settings → About and privacy → Diagnostics.</string>
-    <string name="chat_publish_failed_key">%1$s didn\'t accept its key, or has none. Check it in Settings, then try again.</string>
     <string name="chat_publish_failed_generic">%1$s didn\'t take the page. Check the connection and try again.</string>
     <string name="chat_publish_pages">Published pages</string>
     <string name="chat_publish_page_meta">%1$s · %2$s</string>

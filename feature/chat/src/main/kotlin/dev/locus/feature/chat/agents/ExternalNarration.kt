@@ -29,8 +29,8 @@ internal fun NarrationPreview(text: String) {
     )
 }
 
-/** "**Hono** is fastest" as "Hono is fastest". Only marks around words: `**kwargs`, `2 ** 3` and code stay as they are. */
+/** "**Hono** is fastest" as "Hono is fastest". Only marks around words: `**kwargs`, `2 ** 3`, paths with stars and code stay as they are. */
 internal fun withoutBoldMarks(text: String): String =
     text.split('`').mapIndexed { i, part -> if (i % 2 == 0) BOLD.replace(part, "$1") else part }.joinToString("`")
 
-private val BOLD = Regex("""(?<![\w*])\*\*([^\s*](?:[^*\n]*[^\s*])?)\*\*(?![\w*])""")
+private val BOLD = Regex("""(?<![\w*/])\*\*([^\s*/](?:[^*\n]*[^\s*/])?)\*\*(?![\w*/])""")

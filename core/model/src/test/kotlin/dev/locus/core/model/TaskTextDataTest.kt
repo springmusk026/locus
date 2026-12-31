@@ -13,7 +13,7 @@ class TaskTextDataTest {
     @Test
     fun `conditions are a list of parts, and their English is as before`() {
         assertEquals(listOf(TaskCondition.BATTERY_NOT_LOW), TaskConditions().parts)
-        assertEquals("Only battery not low", TaskConditions().summary)
+        assertEquals("Only while the battery isn't low", TaskConditions().summary)
         val both = TaskConditions(requiresCharging = true, unmeteredOnly = true)
         assertEquals(listOf(TaskCondition.CHARGING, TaskCondition.UNMETERED), both.parts)
         assertEquals("Only when charging, on Wi-Fi", both.summary)

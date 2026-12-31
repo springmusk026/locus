@@ -1856,7 +1856,6 @@
     <string name="chat_publish_failed_title">发布失败</string>
     <string name="chat_publish_failed_build">无法生成网页。</string>
     <string name="chat_publish_failed_keys">Locus 无法读取你已保存的密钥，不能检查网页是否包含它们，因此没有发布任何内容。请查看 设置 → 关于与隐私 → 诊断。</string>
-    <string name="chat_publish_failed_key">%1$s 没有接受密钥，或尚未设置密钥。请在设置中检查，然后重试。</string>
     <string name="chat_publish_failed_generic">%1$s 没有接收网页。请检查网络连接后重试。</string>
     <string name="chat_publish_pages">已发布的网页</string>
     <string name="chat_publish_page_meta">%1$s · %2$s</string>
