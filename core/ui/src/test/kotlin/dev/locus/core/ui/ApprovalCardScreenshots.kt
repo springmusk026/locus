@@ -39,7 +39,7 @@ class ApprovalCardScreenshots : ScreenshotTest() {
 
     /** The folder is a value of its own; so are a project and a machine whose names aren't plain. */
     @Test
-    fun commandFolder() = snap("approval-card-command-folder", heightDp = LONG, variants = Variant.look) {
+    fun commandFolder() = snap("approval-card-command-folder", heightDp = LONG + 100, variants = Variant.look) {
         val sent = """{"command":"npm test -- --watch=false","cwd":"packages/web"}"""
         val machine = dev.locus.core.agent.CallMachine.Remote("h", "Pi in the hall", "/srv/app")
         Page {

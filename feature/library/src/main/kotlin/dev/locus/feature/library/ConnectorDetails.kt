@@ -62,7 +62,7 @@ internal fun ConnectorHost(view: ConnectorsView, ui: ConnectorsTabState, onAddin
             }
             // A command with a part left out of a backup can only be entered again.
             if (entry.draft) ReviewButtons(
-                onReject = { actions.rejectConnector(c.id) }, onApprove = { actions.approveConnector(c.id) },
+                onReject = { actions.rejectConnector(c.id) }, onApprove = { actions.approveConnector(c) },
                 approveEnabled = c.local?.let(LeftOutOfBackup::inCommand) != true,
             )
         }
@@ -101,7 +101,7 @@ private fun KeyActions(entry: ConnectorEntry, ui: ConnectorsTabState, onAddingMc
     if (c.auth.type == "oauth") {
         if (!entry.draft) TextButton(onClick = { actions.signIn(c.id, c.shownName) }) { Text(stringResource(if (entry.hasSecret) R.string.library_connectors_sign_in_again else R.string.library_connectors_sign_in)) }
     } else if (c.auth.type != "none") {
-        if (entry.key == KeyState.Unconfirmed) TextButton(onClick = { actions.confirmKey(c.id) }) { Text(stringResource(R.string.library_connectors_use_for_host, c.host)) }
+        if (entry.key == KeyState.Unconfirmed) TextButton(onClick = { actions.confirmKey(c) }) { Text(stringResource(R.string.library_connectors_use_for_host, c.host)) }
         val fromTemplate = ConnectorTemplates.byId(c.template)?.takeIf { c.kind == "http" && !entry.draft }
         TextButton(onClick = { if (fromTemplate != null) onAddingMcp(McpStep.service(fromTemplate.id, fromTemplate.addressOf(c.baseUrl))) else ui.secretFor = entry to c.auth.secret }) {
             Text(stringResource(if (entry.hasSecret || entry.key == KeyState.Unconfirmed) R.string.library_connectors_replace_key else R.string.library_connectors_add_key))

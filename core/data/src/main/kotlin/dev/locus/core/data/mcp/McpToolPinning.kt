@@ -285,16 +285,20 @@ class McpToolPinStore @Inject constructor(
         return tools.filter { check.allows(McpToolDef.of(it)) }
     }
 
-    /** Approves [server]'s waiting tools named [names] (all of them when null): see [McpPinning.approve]. */
-    suspend fun approve(server: String, names: Set<String>? = null, now: Long = System.currentTimeMillis()) {
+    /**
+     * Approves [server]'s waiting tools as they were [shown] (null: all that wait): see [McpPinning.approve]. One the server
+     * has changed since goes on waiting, also under the same name.
+     */
+    suspend fun approve(server: String, shown: List<PendingTool>? = null, now: Long = System.currentTimeMillis()) {
         // A name the server lists twice can't be approved: neither copy is the one a call would reach.
-        val waiting = _pending.value[server].orEmpty().filter { (names == null || it.name in names) && it.change != PendingTool.Change.DUPLICATE }
+        val all = _pending.value[server].orEmpty()
+        val waiting = all.filter { (shown == null || it in shown) && it.change != PendingTool.Change.DUPLICATE }
         if (waiting.isEmpty()) return
-        val last = _pending.value[server].orEmpty().none { it !in waiting && it.change != PendingTool.Change.DUPLICATE }
+        val last = all.none { it !in waiting && it.change != PendingTool.Change.DUPLICATE }
         val updated = store.updateData { s -> s.copy(mcpToolPins = McpPinning.approve(s.mcpToolPins, server, waiting.map { it.after }, now, last)) }
         this.last = updated.mcpToolPins
         _pending.update { map ->
-            val left = map[server].orEmpty().filterNot { p -> waiting.any { it.name == p.name } }
+            val left = map[server].orEmpty().filterNot { it in waiting }
             if (left.isEmpty()) map - server else map + (server to left)
         }
     }

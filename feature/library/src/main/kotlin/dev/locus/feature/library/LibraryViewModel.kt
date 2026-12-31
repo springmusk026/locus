@@ -162,7 +162,8 @@ class LibraryViewModel @Inject constructor(private val repository: LibraryReposi
     fun approveSkill(name: String) = act(UiText.Res(R.string.library_error_approve, name)) { repository.approveSkill(name) }
     fun rejectSkill(name: String) = act(UiText.Res(R.string.library_error_reject, name)) { repository.rejectSkill(name) }
     fun removeSkill(name: String) = act(UiText.Res(R.string.library_error_remove, name)) { repository.removeSkill(name) }
-    fun approveConnector(id: String) = act(UiText.Res(R.string.library_error_approve_connector)) { repository.approveConnector(id) }
+    /** Approves the draft as it was [shown]. */
+    fun approveConnector(shown: Connector) = act(UiText.Res(R.string.library_error_approve_connector)) { repository.approveConnector(shown.id, shown) }
 
     /** MCP tools waiting for approval, by connector id (docs/design/mcp-connectors.md, "Tool pinning"). */
     val pendingTools: StateFlow<Map<String, List<dev.locus.core.data.mcp.PendingTool>>> get() = repository.pendingTools
@@ -178,7 +179,7 @@ class LibraryViewModel @Inject constructor(private val repository: LibraryReposi
         fun newer() = pendingTools.value[id].orEmpty().takeIf { it.toSet() != shown.toSet() }
         newer()?.let { return it }
         // Asked again for each try: Try again after an error comes later.
-        act(UiText.Res(R.string.library_error_approve_tools)) { if (newer() == null) repository.approveTools(id, shown.map { it.name }.toSet()) }
+        act(UiText.Res(R.string.library_error_approve_tools)) { if (newer() == null) repository.approveTools(id, shown) }
         return null
     }
 
@@ -207,9 +208,11 @@ class LibraryViewModel @Inject constructor(private val repository: LibraryReposi
     fun removeAgent(name: String) = act(UiText.Res(R.string.library_error_remove, name)) { repository.removeAgent(name) }
     fun rejectConnector(id: String) = act(UiText.Res(R.string.library_error_reject_connector)) { repository.rejectConnector(id) }
     fun removeConnector(id: String) = act(UiText.Res(R.string.library_error_remove_connector)) { repository.removeConnector(id) }
-    fun setSecret(connectorId: String, name: String, value: String) = act(UiText.Res(R.string.library_error_save_key)) { repository.setConnectorSecret(name, value, connectorId) }
+    /** Saves [value] as the key [name] of the connector or draft that was [shown]. */
+    fun setSecret(shown: Connector, name: String, value: String) =
+        act(UiText.Res(R.string.library_error_save_key)) { repository.setConnectorSecret(name, value, shown.id, shown.baseUrl) }
     /** The user confirmed where an older saved key goes (it was saved before Locus recorded that). */
-    fun confirmKey(id: String) = act(UiText.Res(R.string.library_error_confirm_key)) { repository.confirmConnectorKey(id) }
+    fun confirmKey(shown: Connector) = act(UiText.Res(R.string.library_error_confirm_key)) { repository.confirmConnectorKey(shown.id, shown.baseUrl) }
     /** [sentAs]: how [token] goes to the server, a bearer token or a named header or address parameter. */
     fun addMcpServer(name: String, url: String, token: String?, sentAs: Connector.Auth = Connector.Auth("bearer")) =
         signingIn(name, inForm = true) { repository.addMcpServer(name, url, token, consent, sentAs) }
@@ -336,8 +339,9 @@ class LibraryViewModel @Inject constructor(private val repository: LibraryReposi
             if (!isActive || result.exceptionOrNull() is CancellationException) return@launch
             val problem = result.exceptionOrNull()?.userText(UiText.Res(R.string.library_connectors_sign_in_failed))
             val formOpen = inForm && _setup.value.adding
-            if (formOpen) _setup.value = ServiceSetup(error = problem, added = problem == null)
+            // The page first: once the form says how it ended, nothing says it's still going on.
             _signIn.value = problem?.takeUnless { formOpen }?.let { SignInStatus.Failed(it, retry = { signingIn(label, block = block) }) }
+            if (formOpen) _setup.value = ServiceSetup(error = problem, added = problem == null)
         }
     }
 

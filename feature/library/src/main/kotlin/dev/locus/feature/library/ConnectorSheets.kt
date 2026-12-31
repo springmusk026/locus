@@ -300,7 +300,7 @@ internal fun KeySheet(
         onDismiss = { ui.secretFor = null },
         action = stringResource(R.string.library_action_save),
         actionEnabled = value.isNotBlank(),
-        onAction = { actions.setSecret(entry.connector.id, secretName, value); ui.secretFor = null },
+        onAction = { actions.setSecret(entry.connector, secretName, value); ui.secretFor = null },
     ) {
         PasswordField(value, onValueChange, label = secretName)
     }
