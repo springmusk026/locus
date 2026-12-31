@@ -213,10 +213,10 @@ class MachineAgentsTest {
         ended(pid)
     }
 
-    /** Until [go] exists the machine sends nothing the program prints, not even which process it is. */
+    /** Until [go] exists the machine sends nothing the program prints, not even which process it is. Ends with the test's folder. */
     private fun holdOutput() = put(
         ".profile",
-        "mkfifo ~/held\n( exec <~/held; while [ ! -f ~/go ]; do sleep 0.05; done; exec cat ) &\nexec >~/held\n",
+        "mkfifo ~/held\n( exec <~/held; while [ ! -f ~/go ]; do [ -d ~ ] || exit; sleep 0.05; done; exec cat ) &\nexec >~/held\n",
     )
 
     /**
