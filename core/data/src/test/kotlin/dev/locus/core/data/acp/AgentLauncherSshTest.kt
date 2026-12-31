@@ -1,7 +1,7 @@
 package dev.locus.core.data.acp
 
 import dev.locus.core.data.remote.TestSshServer
-import dev.locus.core.data.ssh.SshRefusedException
+import dev.locus.core.remote.SshRefusedException
 import dev.locus.core.model.SshAuth
 import dev.locus.core.model.SshHost
 import dev.locus.core.testing.TestGraph

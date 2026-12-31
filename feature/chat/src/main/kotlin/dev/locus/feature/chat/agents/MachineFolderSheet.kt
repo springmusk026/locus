@@ -19,7 +19,7 @@ import dev.locus.core.agent.ToolException
 import dev.locus.core.data.acp.AgentPlace
 import dev.locus.core.data.acp.MachineFolder
 import dev.locus.core.data.acp.MachineFolders
-import dev.locus.core.data.ssh.SshRefusedException
+import dev.locus.core.remote.SshRefusedException
 import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.GroupDivider

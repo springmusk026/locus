@@ -1,4 +1,4 @@
-package dev.locus.core.data.remote
+package dev.locus.core.remote
 
 import java.text.Normalizer
 import java.util.Collections

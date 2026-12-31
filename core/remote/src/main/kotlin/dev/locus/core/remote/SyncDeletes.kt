@@ -1,4 +1,4 @@
-package dev.locus.core.data.remote
+package dev.locus.core.remote
 
 /**
  * Deletes on the machine the copies of known files deleted on the phone, for [SyncUp]: unless one changed there since

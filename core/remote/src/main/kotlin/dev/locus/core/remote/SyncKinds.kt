@@ -1,4 +1,4 @@
-package dev.locus.core.data.remote
+package dev.locus.core.remote
 
 /**
  * A file that became a folder on the phone, or a folder that became a file, in one [SyncUp] (#831; docs/design/

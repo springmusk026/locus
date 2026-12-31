@@ -1,4 +1,4 @@
-package dev.locus.core.data.remote
+package dev.locus.core.remote
 
 import dev.locus.core.agent.ToolException
 import org.connectbot.sshlib.SftpAttributes
@@ -103,7 +103,7 @@ interface RemoteFs : RemoteFiles {
     suspend fun removeFolder(path: String): Boolean = false
 }
 
-/** [RemoteFs] over an SFTP session (sshlib), on a connection [dev.locus.core.data.ssh.SshService] verified. */
+/** [RemoteFs] over an SFTP session (sshlib), on a connection [dev.locus.core.remote.SshService] verified. */
 class SftpFs(
     private val sftp: SftpClient,
     /** How long [SftpReplace]'s renames may take together before the connection counts as gone. Tests shorten it. */

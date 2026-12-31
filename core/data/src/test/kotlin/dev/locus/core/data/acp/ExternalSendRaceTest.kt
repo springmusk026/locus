@@ -3,7 +3,7 @@ package dev.locus.core.data.acp
 import dev.locus.core.agent.ToolException
 import dev.locus.core.data.acp.FakeAcpAgent.Companion.params
 import dev.locus.core.data.acp.FakeAcpAgent.Companion.text
-import dev.locus.core.data.ssh.SshRefusedException
+import dev.locus.core.remote.SshRefusedException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope

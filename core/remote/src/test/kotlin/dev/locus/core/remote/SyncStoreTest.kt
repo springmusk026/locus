@@ -1,6 +1,6 @@
-package dev.locus.core.data.remote
+package dev.locus.core.remote
 
-import dev.locus.core.data.remote.SyncState.Pending
+import dev.locus.core.remote.SyncState.Pending
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder

@@ -25,7 +25,7 @@ import dev.locus.core.data.repository.ConversationRepository
 import dev.locus.core.data.repository.LibraryRepository
 import dev.locus.core.data.repository.SettingsRepository
 import dev.locus.core.data.repository.ToolCatalog
-import dev.locus.core.data.ssh.SshService
+import dev.locus.core.remote.SshService
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.data.linux.LinuxPackage
 import dev.locus.core.data.linux.LinuxSetup

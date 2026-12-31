@@ -4,9 +4,9 @@ import kotlinx.coroutines.test.runTest
 import dev.locus.core.testing.TestVault
 import dev.locus.core.testing.TestGraph
 import dev.locus.core.agent.tools.Workspace
-import dev.locus.core.data.remote.RemoteEntry
-import dev.locus.core.data.remote.RemoteFs
-import dev.locus.core.data.remote.RemoteStat
+import dev.locus.core.remote.RemoteEntry
+import dev.locus.core.remote.RemoteFs
+import dev.locus.core.remote.RemoteStat
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking

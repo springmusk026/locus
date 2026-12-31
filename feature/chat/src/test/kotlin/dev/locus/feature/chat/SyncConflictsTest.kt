@@ -1,6 +1,6 @@
 package dev.locus.feature.chat
 
-import dev.locus.core.data.remote.SyncConflict
+import dev.locus.core.remote.SyncConflict
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf

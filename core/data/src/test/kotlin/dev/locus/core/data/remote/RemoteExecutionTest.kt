@@ -26,6 +26,8 @@ import dev.locus.core.model.Project
 import dev.locus.core.model.SshAuth
 import dev.locus.core.model.SshHost
 import dev.locus.core.model.Verification
+import dev.locus.core.remote.SftpFs
+import dev.locus.core.remote.SshService
 import dev.locus.core.testing.TestGraph
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

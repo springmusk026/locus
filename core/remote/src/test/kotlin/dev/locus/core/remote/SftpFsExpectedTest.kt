@@ -1,4 +1,4 @@
-package dev.locus.core.data.remote
+package dev.locus.core.remote
 
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay

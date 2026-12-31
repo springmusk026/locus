@@ -1,4 +1,4 @@
-package dev.locus.core.data.ssh
+package dev.locus.core.remote
 
 import dev.locus.core.model.SshHost
 

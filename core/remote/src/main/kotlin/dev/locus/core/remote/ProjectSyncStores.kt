@@ -1,11 +1,11 @@
-package dev.locus.core.data.remote
+package dev.locus.core.remote
 
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
 /**
- * The sync state files of one project in Locus's `remote-sync` folder ([RemoteExecution]): [main] for the machine
+ * The sync state files of one project in Locus's `remote-sync` folder (`RemoteExecution`): [main] for the machine
  * and folder the project is linked to, and [link] for a link in progress to another one. A link works on [link] so
  * that one cut off, or one that fails, leaves [main] as it was; it becomes [main] once the link succeeded.
  */

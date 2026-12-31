@@ -1,6 +1,13 @@
 package dev.locus.core.data.remote
 
 import dev.locus.core.data.ReadRace
+import dev.locus.core.remote.PulledChange
+import dev.locus.core.remote.RemoteEntry
+import dev.locus.core.remote.RemoteFs
+import dev.locus.core.remote.RemoteStat
+import dev.locus.core.remote.RemoteSync
+import dev.locus.core.remote.SyncRules
+import dev.locus.core.remote.SyncState
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test

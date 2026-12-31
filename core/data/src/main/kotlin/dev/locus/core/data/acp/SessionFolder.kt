@@ -1,7 +1,7 @@
 package dev.locus.core.data.acp
 
 import dev.locus.core.agent.tools.Workspace
-import dev.locus.core.data.remote.RemoteFs
+import dev.locus.core.remote.RemoteFs
 import dev.locus.core.model.FileTrees
 import java.io.File
 import java.time.LocalDate

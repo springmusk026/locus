@@ -1,6 +1,6 @@
 package dev.locus.core.data.repository
 
-import dev.locus.core.data.ssh.SshMachines
+import dev.locus.core.remote.SshMachines
 import javax.inject.Inject
 
 /**

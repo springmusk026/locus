@@ -3,6 +3,7 @@ package dev.locus.core.data.ssh
 import dev.locus.core.data.repository.SavedSshMachines
 import dev.locus.core.model.ApprovalPhrase
 import dev.locus.core.model.SshHost
+import dev.locus.core.remote.sshTools
 import dev.locus.core.testing.TestGraph
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject

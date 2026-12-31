@@ -1,7 +1,7 @@
 package dev.locus.core.data
 
 import dev.locus.core.data.backup.autoBackupName
-import dev.locus.core.data.ssh.SftpLimits
+import dev.locus.core.remote.SftpLimits
 import dev.locus.core.data.tasks.RunTitles
 import org.junit.After
 import org.junit.Before

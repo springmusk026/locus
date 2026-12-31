@@ -7,7 +7,7 @@ import dev.locus.core.data.acp.FakeAcpAgent.Companion.text
 import dev.locus.core.data.attention.RunEnd
 import dev.locus.core.data.attention.TurnSnapshot
 import dev.locus.core.data.attention.agentTurnEnd
-import dev.locus.core.data.ssh.SshRefusedException
+import dev.locus.core.remote.SshRefusedException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow

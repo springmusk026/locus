@@ -1,4 +1,4 @@
-package dev.locus.core.data.remote
+package dev.locus.core.remote
 
 /**
  * What one [SyncUp] does about names that differ only in case (#832; docs/design/remote-execution.md, "Names that

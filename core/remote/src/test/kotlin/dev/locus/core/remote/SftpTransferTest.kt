@@ -1,4 +1,4 @@
-package dev.locus.core.data.remote
+package dev.locus.core.remote
 
 import dev.locus.core.agent.ToolException
 import kotlinx.coroutines.delay

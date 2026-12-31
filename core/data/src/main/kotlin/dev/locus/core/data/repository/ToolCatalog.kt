@@ -15,8 +15,8 @@ import dev.locus.core.browser.AgentBrowser
 import dev.locus.core.browser.browserTools
 import dev.locus.core.data.mcp.McpClients
 import dev.locus.core.data.mcp.mcpTools
-import dev.locus.core.data.ssh.SshService
-import dev.locus.core.data.ssh.sshTools
+import dev.locus.core.remote.SshService
+import dev.locus.core.remote.sshTools
 import dev.locus.core.data.device.deviceTools
 import dev.locus.core.data.history.chatHistoryTools
 import dev.locus.core.data.script.SandboxScriptEngine

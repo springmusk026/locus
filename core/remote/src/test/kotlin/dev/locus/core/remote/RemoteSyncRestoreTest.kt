@@ -1,4 +1,4 @@
-package dev.locus.core.data.remote
+package dev.locus.core.remote
 
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
@@ -80,7 +80,7 @@ class RemoteSyncRestoreTest {
 
     private val fs = MachineFs()
 
-    /** What the phone had at a path just before a pulled change replaced it: [RemoteExecution] puts it in the workspace trash. */
+    /** What the phone had at a path just before a pulled change replaced it: `RemoteExecution` puts it in the workspace trash. */
     private val phoneCopiesReplaced = mutableMapOf<String, String>()
 
     private fun sync() = RemoteSync(fs, project, ROOT, SyncRules(null), emptyList(), tmpParent, anchor = workspace)
@@ -95,7 +95,7 @@ class RemoteSyncRestoreTest {
 
     private fun read(name: String) = File(project, name).readText()
 
-    /** The state after a run: up, then down, as [RemoteExecution] does. */
+    /** The state after a run: up, then down, as `RemoteExecution` does. */
     private suspend fun run(state: SyncState): Pair<SyncState, SyncReport> {
         val (afterUp, up) = sync().up(state)
         val (afterDown, down) = sync().down(afterUp, apply)

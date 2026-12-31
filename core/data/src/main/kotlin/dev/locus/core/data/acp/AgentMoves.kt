@@ -5,10 +5,10 @@ import dev.locus.core.agent.ToolException
 import dev.locus.core.data.agent.ExternalRuns
 import dev.locus.core.data.di.ApplicationScope
 import dev.locus.core.data.remote.RemoteExecution
-import dev.locus.core.data.remote.SyncReport
+import dev.locus.core.remote.SyncReport
 import dev.locus.core.data.repository.ProjectRepository
 import dev.locus.core.data.repository.SettingsRepository
-import dev.locus.core.data.ssh.SshService
+import dev.locus.core.remote.SshService
 import dev.locus.core.datastore.SecretStore
 import dev.locus.core.datastore.valuesOrThrow
 import dev.locus.core.model.AppSettings

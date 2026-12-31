@@ -2,6 +2,7 @@ package dev.locus.core.data.remote
 
 import dev.locus.core.data.diagnostics.StorageMeter
 import dev.locus.core.model.FileTrees
+import dev.locus.core.remote.RemoteJobLog
 import dev.locus.core.testing.TestGraph
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers

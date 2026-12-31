@@ -29,7 +29,7 @@ import dev.locus.core.data.repository.ToolCatalog
 import dev.locus.core.data.repository.UsageLog
 import dev.locus.core.data.repository.WorkspaceRepository
 import dev.locus.core.data.script.SandboxScriptEngine
-import dev.locus.core.data.ssh.SshService
+import dev.locus.core.remote.SshService
 import dev.locus.core.data.tasks.DailySlot
 import dev.locus.core.data.tasks.DailySlots
 import dev.locus.core.data.tasks.TaskRepository

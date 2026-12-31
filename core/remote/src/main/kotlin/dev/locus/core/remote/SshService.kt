@@ -1,4 +1,4 @@
-package dev.locus.core.data.ssh
+package dev.locus.core.remote
 
 import dev.locus.core.agent.FileOrigin
 import dev.locus.core.model.FileTrees
@@ -12,10 +12,6 @@ import dev.locus.core.agent.UntrustedContent
 import dev.locus.core.agent.int
 import dev.locus.core.agent.str
 import dev.locus.core.agent.tools.Workspace
-import dev.locus.core.data.remote.RemoteEntry
-import dev.locus.core.data.remote.RemoteSync
-import dev.locus.core.data.remote.SftpFs
-import dev.locus.core.data.remote.SftpTransfer
 import dev.locus.core.model.ApprovalLineText
 import dev.locus.core.model.ApprovalPhrase
 import dev.locus.core.model.SshAuth

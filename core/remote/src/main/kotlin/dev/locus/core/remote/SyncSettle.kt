@@ -1,4 +1,4 @@
-package dev.locus.core.data.remote
+package dev.locus.core.remote
 
 import java.io.OutputStream
 import java.security.MessageDigest

@@ -1,6 +1,6 @@
-package dev.locus.core.data.remote
+package dev.locus.core.remote
 
-import dev.locus.core.data.remote.SyncWorld.Companion.ROOT
+import dev.locus.core.remote.SyncWorld.Companion.ROOT
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test

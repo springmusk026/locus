@@ -1,4 +1,4 @@
-package dev.locus.core.data.remote
+package dev.locus.core.remote
 
 /**
  * The paragraph that opens a sync note for the agent when files changed on both the phone and the machine: it must

@@ -129,11 +129,11 @@ internal object DataModule {
     fun secretResolver(secrets: SecretStore): SecretResolver = SecretResolver { name -> secrets.get(SecretStore.connectorSecret(name)) }
 
     @Provides
-    fun sshMachines(saved: dev.locus.core.data.repository.SavedSshMachines): dev.locus.core.data.ssh.SshMachines = saved
+    fun sshMachines(saved: dev.locus.core.data.repository.SavedSshMachines): dev.locus.core.remote.SshMachines = saved
 
     @Provides
     @Singleton
-    fun sshService(machines: dev.locus.core.data.ssh.SshMachines): dev.locus.core.data.ssh.SshService = dev.locus.core.data.ssh.SshService(machines)
+    fun sshService(machines: dev.locus.core.remote.SshMachines): dev.locus.core.remote.SshService = dev.locus.core.remote.SshService(machines)
 
     /** Which address each connector key belongs to (docs/design/mcp-connectors.md, "Keys belong to an address"). */
     @Provides

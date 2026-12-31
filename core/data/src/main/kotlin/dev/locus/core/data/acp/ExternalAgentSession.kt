@@ -2,7 +2,7 @@ package dev.locus.core.data.acp
 
 import dev.locus.core.agent.ToolException
 import dev.locus.core.data.agent.UndoNotes
-import dev.locus.core.data.ssh.SshRefusedException
+import dev.locus.core.remote.SshRefusedException
 import dev.locus.core.linux.LinuxNotInstalledException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableJob

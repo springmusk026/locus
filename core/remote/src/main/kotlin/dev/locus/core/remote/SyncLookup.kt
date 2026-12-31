@@ -1,4 +1,4 @@
-package dev.locus.core.data.remote
+package dev.locus.core.remote
 
 /**
  * What the machine has where one [SyncUp]'s new files would go (files the state doesn't know): the file already there,

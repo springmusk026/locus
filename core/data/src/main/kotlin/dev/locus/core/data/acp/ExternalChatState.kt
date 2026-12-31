@@ -33,7 +33,7 @@ sealed interface ExternalProblem {
 
     /**
      * The SSH machine couldn't be reached or refused ([message], SshService's words). [refused]: trying again can't help
-     * ([dev.locus.core.data.ssh.SshRefusedException]: an unknown machine, a host key not confirmed or not the one
+     * ([dev.locus.core.remote.SshRefusedException]: an unknown machine, a host key not confirmed or not the one
      * confirmed, no credentials, the login rejected), so Locus doesn't by itself.
      */
     data class SshFailed(val message: String, val refused: Boolean = false) : ExternalProblem

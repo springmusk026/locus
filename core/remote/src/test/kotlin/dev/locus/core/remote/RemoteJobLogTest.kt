@@ -1,4 +1,4 @@
-package dev.locus.core.data.remote
+package dev.locus.core.remote
 
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
