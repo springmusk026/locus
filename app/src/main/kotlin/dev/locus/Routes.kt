@@ -52,7 +52,10 @@ import kotlinx.serialization.Serializable
  */
 @Serializable data class ExternalChatRoute(val chatId: String) : NavKey
 
-/** Linux health and inventory, from the Workspace's Linux card (docs/design/linux-health.md). */
+/** Workspace → Linux: its state, installing it and looking after it (docs/design/linux-setup.md). Every link to install Linux opens it. */
+@Serializable data object LinuxRoute : NavKey
+
+/** Linux health and inventory, from the Linux page (docs/design/linux-health.md). */
 @Serializable data object LinuxHealthRoute : NavKey
 
 /** Installed Linux packages, from the health screen (docs/design/linux-health.md#packages). */
@@ -61,7 +64,8 @@ import kotlinx.serialization.Serializable
 /**
  * Everything, or one chat's activity when [conversationId] is set. With [taskSince] set, one task's
  * entries from a task receipt: its chat and helpers between [taskSince] and [taskUntil], with
- * [taskDecisions] (ApprovalDecision names), shown as [taskLabel].
+ * [taskDecisions] (ApprovalDecision names), shown as [taskLabel]. [failed]: only what failed, of the last 7 days with
+ * [lastWeek] (Insights' "See what failed").
  */
 @Serializable data class ActivityRoute(
     val conversationId: String? = null,
@@ -69,6 +73,8 @@ import kotlinx.serialization.Serializable
     val taskUntil: Long? = null,
     val taskDecisions: List<String> = emptyList(),
     val taskLabel: String? = null,
+    val failed: Boolean = false,
+    val lastWeek: Boolean = false,
 ) : NavKey
 
 /**

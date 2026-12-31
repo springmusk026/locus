@@ -5,7 +5,6 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.designsystem.SheetWhen
-import dev.locus.core.designsystem.WorkingMark
 import dev.locus.core.designsystem.onContainer
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.offset
@@ -89,12 +88,6 @@ private fun problemLines(o: Verification.Outcome): List<String> = o.failures.ifE
 /** At most this many failure lines show in the transcript; the rest are in Output. */
 private const val INLINE_LINES = 3
 
-/** The command a run ran, for display. */
-internal fun runCommand(call: ChatItem.ToolCall): String = runCatching {
-    (kotlinx.serialization.json.Json.parseToJsonElement(call.argumentsJson) as kotlinx.serialization.json.JsonObject)["command"]
-        ?.let { (it as kotlinx.serialization.json.JsonPrimitive).content }
-}.getOrNull().orEmpty()
-
 /**
  * One kind of check in a turn's work (every test run, say), as one compact row: the latest result in
  * words and colour, a dot per run, and the latest duration. A run that didn't pass keeps its first
@@ -120,7 +113,7 @@ internal fun CheckGroupRow(group: CheckGroup, running: (ChatItem.ToolCall) -> Bo
         ) {
             Box(Modifier.size(IconSize.medium), contentAlignment = Alignment.Center) {
                 when (state) {
-                    RunState.RUNNING -> WorkingMark(compact = true)
+                    RunState.RUNNING -> CurrentMark(null)
                     RunState.PASSED -> Icon(LocusIcons.Check, null, tint = tone.color(), modifier = Modifier.size(IconSize.medium))
                     RunState.FAILED -> Icon(LocusIcons.Close, null, tint = tone.color(), modifier = Modifier.size(IconSize.medium))
                     else -> StatusDot(tone)
@@ -168,7 +161,7 @@ internal fun CheckGroupRow(group: CheckGroup, running: (ChatItem.ToolCall) -> Bo
 @Composable
 private fun CheckRunsSheet(group: CheckGroup, label: String, running: (ChatItem.ToolCall) -> Boolean, onDismiss: () -> Unit) {
     val n = group.runs.size
-    LocusSheet(title = label, subtitle = if (n == 1) runCommand(group.latest.call) else pluralStringResource(R.plurals.chat_checks_runs_in_turn, n, n), onDismiss = onDismiss) {
+    LocusSheet(title = label, subtitle = if (n == 1) commandOf(group.latest.call).orEmpty() else pluralStringResource(R.plurals.chat_checks_runs_in_turn, n, n), onDismiss = onDismiss) {
         group.runs.withIndex().reversed().forEach { (i, run) ->
             if (i < n - 1) GroupDivider(inset = 0.dp)
             RunEntry(run, number = i + 1, total = n, latest = i == n - 1, running = running(run.call))
@@ -199,7 +192,7 @@ private fun RunEntry(run: CheckRun, number: Int, total: Int, latest: Boolean, ru
                 )
                 o?.durationMs?.let { SupportingText(durationLabel(resources, it), style = LocusType.mono) }
             }
-            SupportingText(runCommand(run.call), style = LocusType.path, maxLines = 3)
+            SupportingText(commandOf(run.call).orEmpty(), style = LocusType.path, maxLines = 3)
         } else {
             // One run: the sheet's title and subtitle already say its result and command.
             o?.durationMs?.let { SupportingText(stringResource(R.string.chat_checks_took, durationLabel(resources, it))) }

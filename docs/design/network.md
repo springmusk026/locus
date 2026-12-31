@@ -1,7 +1,7 @@
 # Network settings per provider
 
 Extra headers, a proxy and extra trusted CA certificates for model providers. Settings → Models →
-provider → Network, plus Settings → Network for the default proxy and the imported certificates.
+provider → Network, plus Settings → Models and network → Network for the default proxy and the imported certificates.
 Fields added to the request's JSON are next to it, in [request-fields.md](request-fields.md).
 Asked for by users of comparable apps (proxies, custom CAs, OpenRouter and gateway headers);
 AndroidHarness and Kelivo have per-provider proxy and headers.

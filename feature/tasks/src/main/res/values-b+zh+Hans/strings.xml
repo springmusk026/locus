@@ -131,6 +131,7 @@
     <string name="tasks_trigger_ntfy_token_optional">访问令牌（可选）</string>
     <string name="tasks_trigger_ntfy_token_keep">留空则保持不变</string>
     <string name="tasks_trigger_ntfy_token_help">保存在 Locus 的加密保险库中，仅发送给此服务器。</string>
+    <string name="tasks_trigger_ntfy_token_check">请检查上方的主题地址。保存后，已保存的令牌会发送给该服务器。</string>
     <string name="tasks_trigger_ntfy_token_not_copied">不会复制原任务的令牌。如果此主题需要令牌，请输入。</string>
     <string name="tasks_trigger_ntfy_token_remove">移除已保存的令牌</string>
     <string name="tasks_trigger_ntfy_priority">最低优先级</string>
@@ -167,6 +168,8 @@
     <string name="tasks_trigger_problem_unreachable">无法访问来源</string>
     <string name="tasks_trigger_problem_not_set_up">未设置</string>
     <string name="tasks_trigger_problem_check_failed">上次检查失败</string>
+    <string name="tasks_trigger_problem_token">检查访问令牌</string>
+    <string name="tasks_trigger_problem_token_text">此任务来自备份。请编辑它，检查主题地址并保存。之后 Locus 会在该服务器上使用已保存的访问令牌。</string>
     <string name="tasks_test_title">发送测试事件</string>
     <string name="tasks_test_subtitle">按“%1$s”的筛选条件作为%2$s事件处理。若匹配，任务会立即运行，即使已暂停、受频率限制或处于免打扰时段。</string>
     <string name="tasks_test_send">发送</string>
@@ -196,7 +199,7 @@
     <string name="tasks_reminders_cancelled">已取消提醒：%1$s</string>
     <string name="tasks_reminders_clear">清除提醒：%1$s</string>
     <string name="tasks_reminders_note">提醒是 Locus 发出的通知；提醒显示时不会运行任何内容。</string>
-    <string name="tasks_reminders_note_inexact">提醒是 Locus 发出的通知；提醒显示时不会运行任何内容。未开启精确定时（设置 → 手机）时，提醒最多可能延迟 10 分钟。</string>
+    <string name="tasks_reminders_note_inexact">提醒是 Locus 发出的通知；提醒显示时不会运行任何内容。未开启精确定时（设置 → 手机与自动化）时，提醒最多可能延迟 10 分钟。</string>
     <string name="tasks_reminders_shown">已于 %1$s 显示</string>
     <string name="tasks_reminders_today">今天 %1$s</string>
     <string name="tasks_reminders_tomorrow">明天 %1$s</string>

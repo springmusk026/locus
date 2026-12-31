@@ -31,7 +31,10 @@ data class UpdatesUiState(
     val state: UpdateState = UpdateState.Idle,
     /** The store's own updates (the Play build installed from Play); when set, About shows them instead of GitHub's. */
     val store: StoreUpdatesUi? = null,
-)
+) {
+    /** Beta versions can be chosen here: only where Locus looks for updates on GitHub itself. */
+    val offersBetas: Boolean get() = store == null && info?.availability?.canCheck == true
+}
 
 /** What About shows for updates the store runs itself (docs/design/updates.md, "Play build"). */
 data class StoreUpdatesUi(

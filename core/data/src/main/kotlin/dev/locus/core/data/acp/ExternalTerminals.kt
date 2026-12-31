@@ -171,7 +171,7 @@ class ExternalTerminals(
             val code = withTimeoutOrNull(maxRuntime) { t.process.awaitExit() }
             if (code == null) {
                 t.killed = true
-                append(t, "\n[Locus stopped this command: it ran longer than ${maxRuntime.inWholeMinutes} minutes.]\n")
+                append(t, "\n$RAN_TOO_LONG ${maxRuntime.inWholeMinutes} minutes.]\n")
                 withContext(NonCancellable) { t.process.kill() }
             }
             // What it printed last, before its end is reported.
@@ -254,6 +254,9 @@ class ExternalTerminals(
 
         /** What a command Locus stopped reports as its signal. */
         const val KILLED = "SIGKILL"
+
+        /** How the line starts that ends the output of a command stopped at [maxRuntime]. */
+        const val RAN_TOO_LONG = "[Locus stopped this command: it ran longer than"
         private val OUTPUT_GRACE = 2.seconds
 
         /** How often at most the chat gets a running terminal's output. */

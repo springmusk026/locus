@@ -90,7 +90,10 @@ object LimitWords {
      * The tightest limit in one line: "Claude · Weekly 12% left · resets Sat 9:05", "OpenRouter · $4.20 left of $10",
      * "DeepSeek · Balance ¥110.00", "ChatGPT · Limit reached · resets 14:00".
      */
-    fun headline(context: Context, h: LimitHeadline, now: Long): String {
+    fun headline(context: Context, h: LimitHeadline, now: Long): String = h.name + " · " + headlineState(context, h, now)
+
+    /** [headline] without whose limit it is: "Weekly 12% left · resets Sat 9:05". */
+    fun headlineState(context: Context, h: LimitHeadline, now: Long): String {
         val res = context.resources
         val resets = when (h) {
             is LimitHeadline.Window -> h.window.resetsAt?.takeIf { it > now }
@@ -104,7 +107,7 @@ object LimitWords {
             is LimitHeadline.Balance -> if (h.exhausted) res.getString(R.string.limits_exhausted_short) else res.getString(R.string.limits_balance, money(context, h.left))
             is LimitHeadline.Reached -> res.getString(R.string.limits_reached_short)
         }
-        return listOfNotNull(h.name, what, resets).joinToString(" · ")
+        return listOfNotNull(what, resets).joinToString(" · ")
     }
 
     /** [h] with a provider's saved name as [providerName] shows it; an agent's name is its own. */

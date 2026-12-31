@@ -433,7 +433,7 @@ class ConversationsViewModel @Inject constructor(
                     temporary = d.temporary,
                 ),
                 temporaryExplained = s.temporaryChatExplained,
-                connectors = lib.connectors.filterNot { it.draft }.map { ChatConnector(it.connector.id, it.connector.name, it.connector.kind == "mcp") },
+                connectors = lib.connectors.filterNot { it.draft }.map { ChatConnector(it.connector.id, it.connector.shownName, it.connector.kind == "mcp") },
                 picker = ModelPickerData(
                     m, s.favoriteModels, s.recentModels, s.modelCatalog, catalog.takeIf { s.modelCatalog },
                     yours = pickerChoices(s, m), defaultProviderId = s.defaultProviderId,

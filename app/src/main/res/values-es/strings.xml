@@ -103,6 +103,7 @@
     <string name="assist_label">Locus</string>
     <string name="app_restore_unfinished_title">La restauración no terminó</string>
     <string name="app_restore_connectors_title">Algunos conectores necesitan datos de nuevo</string>
+    <string name="app_restore_connectors_waiting_title">Algunos conectores esperan tu revisión</string>
     <string name="app_restore_tasks_off_title">Las tareas programadas están desactivadas</string>
     <string name="app_integrity_title">Los ajustes se cambiaron fuera de Locus</string>
     <string name="app_storage_keys_locked_title">Vuelve a ingresar tus claves guardadas</string>
@@ -120,6 +121,12 @@
         <item quantity="many">Algunos datos de estos conectores no estaban en la copia de seguridad: %1$s. Abre Biblioteca → Conectores y vuelve a escribirlos.</item>
         <item quantity="other">Algunos datos de estos conectores no estaban en la copia de seguridad: %1$s. Abre Biblioteca → Conectores y vuelve a escribirlos.</item>
     </plurals>
+    <plurals name="app_restore_connectors_waiting">
+        <item quantity="one">Este conector ejecuta un comando en este teléfono: %1$s. El comando, o los archivos o las claves que usa, vienen de la copia de seguridad, así que queda desactivado hasta que lo revises. Abre Biblioteca → Conectores para revisarlo y aprobarlo.</item>
+        <item quantity="many">Estos conectores ejecutan un comando en este teléfono: %1$s. Los comandos, o los archivos o las claves que usan, vienen de la copia de seguridad, así que quedan desactivados hasta que los revises. Abre Biblioteca → Conectores para revisarlos y aprobarlos.</item>
+        <item quantity="other">Estos conectores ejecutan un comando en este teléfono: %1$s. Los comandos, o los archivos o las claves que usan, vienen de la copia de seguridad, así que quedan desactivados hasta que los revises. Abre Biblioteca → Conectores para revisarlos y aprobarlos.</item>
+    </plurals>
+    <string name="app_restore_connectors_join">%1$s, %2$s</string>
     <plurals name="app_restore_connectors_more">
         <item quantity="one">%1$s y %2$d más</item>
         <item quantity="many">%1$s y %2$d más</item>
@@ -132,7 +139,7 @@
     </plurals>
     <string name="app_automation_off_title">¿Permitir que otras apps inicien tareas de Locus?</string>
     <string name="app_automation_turn_on">Activar</string>
-    <string name="app_automation_off_message">%1$s pidió a Locus lo siguiente: %2$s. La automatización está desactivada, así que las apps no pueden iniciar tareas de Locus. Actívala para revisar esta solicitud; puedes volver a desactivarla en Ajustes → Automatización.</string>
+    <string name="app_automation_off_message">%1$s pidió a Locus lo siguiente: %2$s. La automatización está desactivada, así que las apps no pueden iniciar tareas de Locus. Actívala para revisar esta solicitud; puedes volver a desactivarla en Ajustes → Teléfono y automatización.</string>
     <string name="app_automation_request_title">¿Permitir esta solicitud?</string>
     <string name="app_automation_run_once">Ejecutar una vez</string>
     <string name="app_automation_asked">%1$s pidió a Locus lo siguiente: %2$s.</string>

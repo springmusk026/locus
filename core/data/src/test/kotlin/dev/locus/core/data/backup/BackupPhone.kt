@@ -15,6 +15,7 @@ import dev.locus.core.agent.home.AgentHome
 import dev.locus.core.agent.home.ConnectorSeal
 import dev.locus.core.agent.home.InstructionSeal
 import dev.locus.core.data.integrity.PolicyIntegrity
+import dev.locus.core.data.mcp.ConnectorKeyOrigins
 import dev.locus.core.data.network.NetworkSettingsRepository
 import dev.locus.core.data.tasks.TaskRepository
 import dev.locus.core.data.tasks.TaskWork
@@ -192,7 +193,7 @@ internal class BackupPhone(
         tasks = TaskRepository(room.daos.scheduledTaskDao, room.daos.triggerEventDao, work, vault)
         manager = BackupManager(
             context, room.backup, vault, { idle.runner }, { tasks }, scope, integrity, CountedProjects(room.daos.projectDao), BackupReminder(auto),
-            NetworkSettingsRepository(context, settings, vault),
+            ThisPhoneReader(vault, home, ConnectorKeyOrigins(vault, home), NetworkSettingsRepository(context, settings, vault), integrity) { tasks },
         )
         val field = BackupManager::class.java.getDeclaredField("pending").apply { isAccessible = true }
         field.set(manager, (field.get(manager) as PendingRestore).counted())

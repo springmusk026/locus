@@ -101,6 +101,8 @@ sealed interface ChatItem {
          * meta line, and tapping that line opens the receipt. UI only.
          */
         val receipt: dev.locus.core.model.TaskReceipt? = null,
+        /** The run's result stands under the reply ([RunResultPiece]), with its time and cost: the meta line doesn't say them again. */
+        val resultBelow: Boolean = false,
         /**
          * Written after the chat read outside content (docs/design/taint.md, "Links in replies"): its links
          * to sites the user didn't name ask before opening. UI only.
@@ -223,20 +225,33 @@ sealed interface ChatItem {
         val files: List<dev.locus.core.data.repository.TrackedChange>,
         /** The turn's commands whose changes weren't tracked, and why (docs/design/shell-snapshots.md). */
         val notes: List<dev.locus.core.data.repository.ShellNote> = emptyList(),
+        /** The run that ended with this turn: its result heads the files (docs/design/task-receipt.md). Null while it runs. */
+        val result: Receipt? = null,
     ) : ChatItem
 
     /**
      * A finished task's receipt, under its last turn (see docs/design/task-receipt.md). UI only; it's
-     * built from stored data and never reaches the model. [attached] when its turn's reply carries it
-     * ([Assistant.receipt]): the transcript then shows nothing more for it, only exports and links use it.
-     * Otherwise (failed, stopped, paused, or no reply) it's a compact status line.
+     * built from stored data and never reaches the model. [attached] when the transcript shows it elsewhere: at
+     * the top of the turn's changed files ([Changes.result]), or for a plain answer beside the reply
+     * ([Assistant.receipt]). Otherwise it's a row of its own: a result when it ran checks, else a quiet line.
+     * [files]: all the run changed, undone ones too, in whichever part of the chat they stand. [asResult]: the run did work and is its turn's last, so it's a result. [current]: the chat's latest run, whose result may be filled
+     * with its state's colour; an earlier one's stays quiet. [testedBefore]: an earlier run of the turn, whose files stand here
+     * too, ran checks or may have, so this one can't say that nothing was tested.
      */
-    data class Receipt(override val key: String, val receipt: dev.locus.core.model.TaskReceipt, val attached: Boolean = false) : ChatItem {
+    data class Receipt(
+        override val key: String,
+        val receipt: dev.locus.core.model.TaskReceipt,
+        val attached: Boolean = false,
+        val files: List<dev.locus.core.data.repository.TrackedChange> = emptyList(),
+        val asResult: Boolean = receipt.didWork,
+        val current: Boolean = true,
+        val testedBefore: Boolean = false,
+    ) : ChatItem {
         /** The changes card it links to (the first turn that changed files). */
         val changesKey: String? get() = receipt.changeTurns.firstOrNull()?.let { "$it:changes" }
 
-        /** The verification card it links to: the first failing check, else the first. */
-        val checkKey: String? get() = (receipt.checks.firstOrNull { !it.confirmed } ?: receipt.checks.firstOrNull())?.let { "${it.messageId}:${it.callId}" }
+        /** The verification card it links to: the first failing check, else the first. A helper's or a rule's has none. */
+        val checkKey: String? get() = receipt.checks.filter { it.inChat }.let { all -> all.firstOrNull { !it.confirmed } ?: all.firstOrNull() }?.let { "${it.messageId}:${it.callId}" }
     }
 }
 
@@ -1280,7 +1295,7 @@ class ChatViewModel @AssistedInject constructor(
             directory.lists, directory.catalog, library.libraryAtOnce,
         ) { b, i, m, cat, lib ->
             Extras(
-                b, i.pending, m, i.compareWith, cat, lib.connectors.filterNot { it.draft }.map { ChatConnector(it.connector.id, it.connector.name, it.connector.kind == "mcp") },
+                b, i.pending, m, i.compareWith, cat, lib.connectors.filterNot { it.draft }.map { ChatConnector(it.connector.id, it.connector.shownName, it.connector.kind == "mcp") },
                 connectorAddresses = lib.connectors.filterNot { it.draft }.map { it.connector.baseUrl },
                 planRun = i.planRun,
                 picked = i.picked,
@@ -1963,6 +1978,9 @@ internal fun transcriptItems(
     // Receipts whose task ended in the turn being collected; they go after everything that turn shows.
     val endedHere = mutableListOf<dev.locus.core.model.TaskReceipt>()
     val out = mutableListOf<ChatItem>()
+    // A message sent mid-run splits the chat, not the run: its result reads the files of all its parts.
+    fun filesOf(r: dev.locus.core.model.TaskReceipt, here: List<dev.locus.core.data.repository.TrackedChange>) =
+        (messages.filter { it.createdAt in r.startedAt..r.endedAt }.flatMap { changes[it.id].orEmpty() } + here).distinctBy { it.id }
     val turn = mutableListOf<Message>()
     // The message the current turn answers; a turn's first step is where regenerating branches.
     var from: String? = null
@@ -1979,20 +1997,22 @@ internal fun transcriptItems(
             val notes = shellNotes[s].orEmpty()
             ChatItem.Changes("$s:changes", s, files, notes).takeIf { files.isNotEmpty() || notes.isNotEmpty() }
         }
-        var items = turnItems(turn, results) + listOfNotNull(changed)
+        val shown = turnItems(turn, results)
+        val here = changed?.files.orEmpty()
+        val ended = turnReceipts(endedHere, hasReply = shown.any { it is ChatItem.Assistant }, hasFiles = here.isNotEmpty()) { r -> filesOf(r, here) }
+        var items = shown + listOfNotNull(changed?.copy(result = ended.onCard))
         val reply = items.indexOfLast { it is ChatItem.Assistant }
-        // A task that ended normally with this reply puts its receipt on the reply's meta line; anything
-        // else (failed, stopped, paused, no reply) keeps a status line of its own.
-        val onReply = endedHere.lastOrNull { it.outcome == dev.locus.core.model.TaskOutcome.DONE }?.takeIf { reply >= 0 }
-        if (onReply != null) items = items.mapIndexed { i, item -> if (i == reply) (item as ChatItem.Assistant).copy(receipt = onReply) else item }
-        out += when {
+        ended.onReply?.let { r -> items = items.mapIndexed { i, item -> if (i == reply) (item as ChatItem.Assistant).copy(receipt = r, resultBelow = ended.resultBelow) else item } }
+        val turnRows = when {
             info == null -> items
             reply >= 0 && items.drop(reply + 1).all { it is ChatItem.SentFile || it is ChatItem.ProviderDraft || it is ChatItem.TaskDraft || it is ChatItem.Changes || it is ChatItem.Noted } ->
                 items.mapIndexed { i, item -> if (i == reply) (item as ChatItem.Assistant).copy(turn = info, model = if (info.branch != null) replyModel(turn, item.key) else null) else item }
             info.branch != null || info.last -> items + ChatItem.TurnEnd("${start}:end", info)
             else -> items
         }
-        out += endedHere.map { ChatItem.Receipt("receipt:${it.taskId}", it, attached = it === onReply) }
+        // Runs that paused before the one that finished read in order: above its result.
+        out += if (ended.onCard == null) turnRows else turnRows.flatMap { if (it is ChatItem.Changes) ended.earlier + it else listOf(it) }
+        out += if (ended.onCard == null) ended.earlier + ended.last else ended.last
         endedHere.clear()
         turn.clear()
         turnStart = null
@@ -2034,7 +2054,7 @@ internal fun transcriptItems(
         endedHere += ends
     }
     flushTurn()
-    return resolvePlans(out).withPlanRuns(messages)
+    return resolvePlans(out).markEarlierResults().withPlanRuns(messages)
 }
 
 /**
@@ -2171,11 +2191,11 @@ internal fun turnItems(turn: List<Message>, results: Map<String, Part.ToolResult
 }
 
 /**
- * A finished run_command that built or tested something, as a verification card; null for anything else
+ * A finished command, here or over SSH, that built or tested something, as a verification card; null for anything else
  * (other commands, calls that didn't run, ones still running).
  */
 internal fun verificationOf(call: ChatItem.ToolCall): ChatItem.Verification? {
-    if (call.name != "run_command") return null
+    if (call.name !in dev.locus.core.model.CommandCalls.TOOLS) return null
     val result = call.result ?: return null
     val outcome = dev.locus.core.model.Verification.ofRunCommand(call.argumentsJson, result.content, result.isError) ?: return null
     return ChatItem.Verification(call.key, call, outcome)

@@ -1,7 +1,11 @@
 package dev.locus.feature.settings
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
 import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.SheetWhen
+import dev.locus.core.designsystem.StateSurface
 import dev.locus.core.designsystem.rememberTypedSecret
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.OutlinedTextField
@@ -17,13 +21,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import dev.locus.core.designsystem.CardGroup
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.CriticalOutlinedButton
 import dev.locus.core.designsystem.KeyValueRow
 import dev.locus.core.designsystem.SettingsLink
 import dev.locus.core.model.AgentAwayLimit
 import dev.locus.core.model.SettingsDestination
-import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.Segmented
 import dev.locus.core.designsystem.helperTimeLimitLabel
 import androidx.compose.ui.platform.LocalResources
@@ -32,7 +35,6 @@ import dev.locus.core.designsystem.LocalNetworkNote
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.rememberLocalNetworkGate
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.Locus
@@ -41,6 +43,7 @@ import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
 import dev.locus.core.designsystem.Spacing
+import dev.locus.core.designsystem.StatusPill
 import dev.locus.core.model.SshHost
 import dev.locus.core.ui.SshAuthFields
 import dev.locus.core.ui.SshAddressFields
@@ -54,7 +57,6 @@ import dev.locus.core.ui.sshHostSubtitle
 import dev.locus.core.ui.sshNeedsSecret
 import dev.locus.core.ui.sshSecretReady
 import java.util.UUID
-import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.AddRow
 import dev.locus.core.designsystem.RowChevron
 
@@ -74,28 +76,33 @@ internal fun SshSettings(
     var editingSsh by rememberSaveable(stateSaver = SshHostSaver) { mutableStateOf<SshHost?>(null) }
 
     SettingsPageScaffold(stringResource(R.string.settings_ssh_title), onBack) {
-        item { SectionLabel(stringResource(R.string.settings_ssh_section), SectionPadding) }
+        item { SectionLabel(stringResource(R.string.settings_ssh_section), Modifier.setting(Setting.Machines), large = true) }
         item {
-            CardGroup {
-                state.sshHosts.forEachIndexed { i, host ->
-                    if (i > 0) GroupDivider(inset = Insets.iconRow)
-                    ListRow(
-                        title = host.alias,
-                        subtitle = sshHostSubtitle(host),
-                        onClick = { editingSsh = host },
-                        leading = { IconTile(LocusIcons.Server) },
-                        trailing = { RowChevron() },
-                    )
+            JoinedList {
+                state.sshHosts.forEach { host ->
+                    piece {
+                        ListRow(
+                            title = host.alias,
+                            modifier = Modifier.settingAnchor(Setting.machine(host.id)),
+                            subtitle = sshHostSubtitle(host),
+                            titleMaxLines = 2,
+                            subtitleMaxLines = 2,
+                            onClick = { editingSsh = host },
+                            leading = { IconTile(LocusIcons.Server) },
+                            trailing = { RowChevron() },
+                            // Under the address: beside it, both would be cut short.
+                            meta = if (host.fingerprint.isBlank()) { { StatusPill(stringResource(R.string.settings_ssh_pill_check_key), Tone.Caution) } } else null,
+                        )
+                    }
                 }
-                if (state.sshHosts.isNotEmpty()) GroupDivider(inset = Insets.iconRow)
-                AddRow(stringResource(R.string.settings_ssh_add)) { editingSsh = SshHost(UUID.randomUUID().toString(), "", "", 22, "") }
+                piece { Box(Modifier.setting(Setting.AddMachine)) { AddRow(stringResource(R.string.settings_ssh_add)) { editingSsh = SshHost(UUID.randomUUID().toString(), "", "", 22, "") } } }
             }
         }
         item { SectionNote(stringResource(R.string.settings_ssh_note), NotePadding) }
-        item { SectionLabel(stringResource(R.string.settings_ssh_drop_section), SectionPadding) }
+        item { SectionLabel(stringResource(R.string.settings_ssh_drop_section), Modifier.setting(Setting.ConnectionDrops), large = true) }
         item {
             val choices = AgentAwayLimit.CHOICES
-            LocusCard {
+            StateSurface(Tone.Neutral) {
                 Segmented(
                     options = choices.map { h -> if (h == 0) stringResource(R.string.settings_ssh_drop_off) else helperTimeLimitLabel(LocalResources.current, h * MINUTES_PER_HOUR) },
                     selected = choices.indexOf(AgentAwayLimit.normalized(state.agentAwayHours)).coerceAtLeast(0),
@@ -152,6 +159,8 @@ private fun SshHostEditor(
     val addressEdited = { fingerprint = ""; probe++; checking = false; probeError = null }
     val aliasTaken = SshHost.aliasTaken(others, alias, initial.id)
     val localNetwork = rememberLocalNetworkGate()
+    val unsaved = alias != initial.alias || host != initial.host || port != initial.port.toString() || user != initial.user || method != initial.authMethod ||
+        listOf(privateKey, password, passphrase).any { it.isNotEmpty() }
 
     LocusSheet(
         title = if (isNew) stringResource(R.string.settings_ssh_editor_title) else initial.alias,
@@ -160,6 +169,7 @@ private fun SshHostEditor(
         action = stringResource(R.string.settings_ssh_trust_and_save),
         actionEnabled = alias.isNotBlank() && !aliasTaken && host.isNotBlank() && user.isNotBlank() && fingerprint.isNotBlank() &&
             sshSecretReady(method, initial.authMethod, isNew, privateKey, password),
+        unsavedChanges = unsaved,
         problem = saveError?.asString(),
         onAction = {
             val saved = initial.copy(alias = alias.trim(), host = host, port = port.toIntOrNull() ?: 22, user = user, auth = method.id, fingerprint = fingerprint)
@@ -172,6 +182,7 @@ private fun SshHostEditor(
             alias, { alias = it },
             label = stringResource(R.string.settings_ssh_name),
             singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
             isError = aliasTaken,
             supportingText = if (aliasTaken) stringResource(R.string.settings_ssh_name_taken) else null,
         )
@@ -182,7 +193,13 @@ private fun SshHostEditor(
             portLabel = stringResource(R.string.settings_ssh_port),
         )
         LocalNetworkNote(host, localNetwork)
-        OutlinedTextField(user, { user = it.trim() }, label = { Text(stringResource(R.string.settings_ssh_user)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(
+            user, { user = it.trim() },
+            label = { Text(stringResource(R.string.settings_ssh_user)) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Next),
+            modifier = Modifier.fillMaxWidth(),
+        )
         SshAuthFields(
             method, { method = it },
             privateKey, { privateKey = it },
@@ -190,9 +207,14 @@ private fun SshHostEditor(
             passphrase, { passphrase = it },
             needsSecret = sshNeedsSecret(method, initial.authMethod, isNew),
         )
+        // A saved machine without a trusted key: a restore or a change outside Locus took it away.
+        if (!isNew && initial.fingerprint.isBlank() && fingerprint.isBlank()) {
+            Text(stringResource(R.string.settings_ssh_key_unconfirmed), style = LocusType.supporting, color = Locus.colors.onCautionContainer)
+        }
         // The key that Trust and save would trust, always shown; editing the address clears it.
         if (fingerprint.isNotBlank()) {
-            CardGroup { KeyValueRow(stringResource(R.string.settings_ssh_host_key), fingerprint, mono = true) }
+            JoinedList { piece { KeyValueRow(stringResource(R.string.settings_ssh_host_key), fingerprint, mono = true)  }
+            }
             SupportingText(stringResource(R.string.settings_ssh_host_key_hint))
         } else {
             TextButton(enabled = host.isNotBlank() && !checking, onClick = {

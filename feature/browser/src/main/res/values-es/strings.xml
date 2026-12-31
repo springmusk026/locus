@@ -31,10 +31,12 @@
     <string name="browser_control_user_title">Tienes el control</string>
     <string name="browser_control_user_waiting">Locus te está esperando. No ve nada de esta página hasta que se la devuelvas, y nunca lo que escribes.</string>
     <string name="browser_control_user_paused">Locus está en pausa en esta página. No ve nada de ella hasta que se la devuelvas, y nunca lo que escribes.</string>
-    <string name="browser_control_user_hand_back">Devolver</string>
+    <string name="browser_control_user_hand_back">Devolver a Locus</string>
     <string name="browser_control_agent_title">Locus está navegando</string>
-    <string name="browser_control_agent_message">Toma el control para desplazarte, escribir o iniciar sesión tú mismo. Locus espera hasta que se lo devuelvas.</string>
+    <string name="browser_control_agent_message">Toma el control para escribir o iniciar sesión.</string>
     <string name="browser_control_agent_take_over">Tomar control</string>
+    <string name="browser_security_secure">Conexión segura</string>
+    <string name="browser_security_not_secure">No es seguro: otros en la red pueden leer lo que envíes aquí.</string>
     <string name="browser_handback_title">¿Devolver el control a Locus?</string>
     <string name="browser_handback_message">Locus continúa desde esta página. Lo que escribiste en la página se mantiene oculto para él.</string>
     <string name="browser_handback_confirm">Devolver</string>

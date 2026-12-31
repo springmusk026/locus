@@ -3,6 +3,7 @@ package dev.locus.core.ui
 import android.content.Context
 import android.content.res.Resources
 import androidx.test.core.app.ApplicationProvider
+import dev.locus.core.agent.home.Connector
 import dev.locus.core.agent.integrations.EmailAccount
 import dev.locus.core.agent.integrations.EmailConnectionTest
 import dev.locus.core.agent.integrations.EmailPresets
@@ -147,5 +148,11 @@ class CatalogTextTest {
         assertEquals("a", r.catalogList(listOf("a")))
         assertEquals("a and b", r.catalogList(listOf("a", "b")))
         assertEquals("a, b and c", r.catalogList(listOf("a", "b", "c")))
+    }
+
+    @Test
+    fun `a connector's own name stands on one line, or its id when nothing is left`() {
+        fun shown(name: String) = Connector("files", kind = "mcp", name = name, description = "").displayName(r)
+        assertEquals(listOf("My files", "My files", "files"), listOf("My files", "My\u2028fi\u202Eles", "\u200B").map(::shown))
     }
 }

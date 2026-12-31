@@ -1,21 +1,15 @@
 package dev.locus.feature.settings
 
-import dev.locus.core.markdown.isolatingCode
-import dev.locus.core.markdown.directed
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -27,42 +21,27 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import com.mikepenz.markdown.m3.Markdown
-import com.mikepenz.markdown.model.rememberMarkdownState
 import dev.locus.core.data.updates.Release
 import dev.locus.core.data.updates.UpdateAvailability
 import dev.locus.core.data.updates.UpdateProblem
 import dev.locus.core.data.updates.UpdateState
 import dev.locus.core.designsystem.Banner
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import dev.locus.core.designsystem.CardGroup
-import dev.locus.core.designsystem.ExpandableRow
-import dev.locus.core.designsystem.GroupDivider
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.InlineSpinner
-import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.ListRow
-import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusIcons
-import dev.locus.core.designsystem.LocusType
-import dev.locus.core.designsystem.Meter
-import dev.locus.core.designsystem.MeterSize
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
 import dev.locus.core.designsystem.SettingsActionFor
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
-import dev.locus.core.designsystem.StatusPill
-import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.SwitchRow
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.relativeTimeInSentence
-import dev.locus.core.markdown.documentTypography
 import dev.locus.core.model.SettingsDestination
 import androidx.compose.ui.platform.LocalResources
 
@@ -72,60 +51,69 @@ import androidx.compose.ui.platform.LocalResources
  */
 internal fun LazyListScope.updatesSection(ui: UpdatesUiState, actions: UpdateActions) {
     val info = ui.info ?: return
-    item { SectionLabel(stringResource(R.string.settings_updates_section), SectionPadding) }
+    item { SectionLabel(stringResource(R.string.settings_updates_section), Modifier.setting(Setting.Updates), large = true) }
     item {
-        CardGroup {
-            val note = availabilityNote(LocalResources.current, info.availability)
+        val note = availabilityNote(LocalResources.current, info.availability)
+        JoinedList {
             if (note != null) {
-                ListRow(availabilityTitle(info.availability), subtitle = note, titleMaxLines = 2, subtitleMaxLines = Int.MAX_VALUE, leading = { IconTile(LocusIcons.Info) })
+                piece { ListRow(availabilityTitle(info.availability), subtitle = note, titleMaxLines = 2, subtitleMaxLines = Int.MAX_VALUE, leading = { IconTile(LocusIcons.Info) }) }
             }
             if (info.availability == UpdateAvailability.Available) {
-                SwitchRow(
-                    title = stringResource(R.string.settings_updates_check_title),
-                    subtitle = stringResource(R.string.settings_updates_check_subtitle),
-                    checked = info.enabled,
-                    onCheckedChange = actions.setEnabled,
-                    icon = LocusIcons.Globe,
-                )
+                piece {
+                    SwitchRow(
+                        title = stringResource(R.string.settings_updates_check_title),
+                        subtitle = stringResource(R.string.settings_updates_check_subtitle),
+                        checked = info.enabled,
+                        onCheckedChange = actions.setEnabled,
+                        icon = LocusIcons.Globe,
+                    )
+                }
+            }
+            if (ui.offersBetas) {
+                piece {
+                    SwitchRow(
+                        title = stringResource(R.string.settings_updates_beta_title),
+                        subtitle = stringResource(R.string.settings_updates_beta_subtitle),
+                        checked = info.beta,
+                        onCheckedChange = actions.setBeta,
+                        icon = LocusIcons.Sparkle,
+                    )
+                }
             }
             if (info.availability.canCheck) {
-                if (note != null || info.availability == UpdateAvailability.Available) GroupDivider(Insets.iconRow)
-                SwitchRow(
-                    title = stringResource(R.string.settings_updates_beta_title),
-                    subtitle = stringResource(R.string.settings_updates_beta_subtitle),
-                    checked = info.beta,
-                    onCheckedChange = actions.setBeta,
-                    icon = LocusIcons.Sparkle,
-                )
-            }
-            if (info.availability.canCheck) {
-                GroupDivider(Insets.iconRow)
-                val checking = ui.state == UpdateState.Checking
-                val busy = ui.state is UpdateState.Downloading || ui.state is UpdateState.Verifying || ui.state is UpdateState.Installing
-                val resources = LocalResources.current
-                ListRow(
-                    title = stringResource(R.string.settings_updates_check_now),
-                    subtitle = updateStatusLine(resources, info, ui.state, System.currentTimeMillis()) { t, n -> relativeTimeInSentence(resources, t, n) },
-                    subtitleMaxLines = 2,
-                    onClick = actions.checkNow,
-                    enabled = !checking && !busy,
-                    leading = { IconTile(LocusIcons.Regenerate) },
-                    trailing = if (checking) ({ InlineSpinner(contentDescription = stringResource(R.string.settings_updates_checking_description)) }) else null,
-                )
+                piece {
+                    val checking = ui.state == UpdateState.Checking
+                    val busy = ui.state is UpdateState.Downloading || ui.state is UpdateState.Verifying || ui.state is UpdateState.Installing
+                    val resources = LocalResources.current
+                    ListRow(
+                        title = stringResource(R.string.settings_updates_check_now),
+                        subtitle = updateStatusLine(resources, info, ui.state, System.currentTimeMillis()) { t, n -> relativeTimeInSentence(resources, t, n) },
+                        subtitleMaxLines = 2,
+                        onClick = actions.checkNow,
+                        enabled = !checking && !busy,
+                        leading = { IconTile(LocusIcons.Regenerate) },
+                        trailing = if (checking) ({ InlineSpinner(contentDescription = stringResource(R.string.settings_updates_checking_description)) }) else null,
+                    )
+                }
             }
         }
     }
-    when (val s = ui.state) {
+    updateInHand(ui.state, info.availability, actions)
+}
+
+/** The release found, on its way or failed, under the rows. */
+private fun LazyListScope.updateInHand(state: UpdateState, availability: UpdateAvailability, actions: UpdateActions) {
+    when (val s = state) {
         is UpdateState.Available -> if (s.skipped) {
             item {
                 SectionNote(stringResource(R.string.settings_updates_skipped_note, s.release.version), NotePadding)
                 TextButton(onClick = actions.unskip, modifier = Modifier.heightIn(min = Sizes.touchTarget)) { Text(stringResource(R.string.settings_updates_show_again, s.release.version)) }
             }
         } else {
-            item { ReleaseCard(s.release, info.availability, ui.state, actions) }
+            item { ReleaseCard(s.release, availability, s, actions) }
         }
         is UpdateState.Downloading, is UpdateState.Verifying, is UpdateState.ReadyToInstall, is UpdateState.Installing ->
-            item { ReleaseCard(releaseOf(s)!!, info.availability, s, actions) }
+            item { ReleaseCard(releaseOf(s)!!, availability, s, actions) }
         is UpdateState.Failed -> item { ProblemBanner(s, actions) }
         else -> Unit
     }
@@ -167,107 +155,12 @@ internal fun UpdatesResumeEffect(viewModel: UpdatesViewModel) {
     }
 }
 
-@Composable
-private fun ReleaseCard(release: Release, availability: UpdateAvailability, state: UpdateState, actions: UpdateActions) {
-    val uri = LocalUriHandler.current
-    LocusCard(Modifier.padding(top = Spacing.sm), glow = MaterialTheme.colorScheme.primary) {
-        Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            if (release.prerelease) {
-                // A beta says so before anything else: the title, then a chip a glance can't miss.
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    Text(stringResource(R.string.settings_updates_beta_available, release.version), Modifier.weight(1f, fill = false).semantics { heading() }, style = LocusType.cardTitle)
-                    StatusPill(stringResource(R.string.settings_updates_beta_pill), Tone.Caution)
-                }
-                SupportingText(stringResource(R.string.settings_updates_beta_note))
-            } else {
-                Text(stringResource(R.string.settings_updates_available, release.version), Modifier.semantics { heading() }, style = LocusType.cardTitle)
-            }
-            // Only the date is set in mono; the words around it read as words.
-            release.publishedAt?.take(10)?.let { date ->
-                val released = stringResource(R.string.settings_updates_released, date)
-                SupportingText(
-                    buildAnnotatedString {
-                        append(released)
-                        // Only the date is set in mono.
-                        val start = released.indexOf(date)
-                        if (start >= 0) addStyle(SpanStyle(fontFamily = LocusType.mono.fontFamily), start, start + date.length)
-                    },
-                )
-            }
-            when (state) {
-                is UpdateState.Downloading -> {
-                    Meter(state.fraction, tone = Tone.Live, size = MeterSize.Medium, contentDescription = stringResource(R.string.settings_updates_progress_description))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        SupportingText(downloadProgress(LocalResources.current, state.bytes, state.total), Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
-                        TextButton(onClick = actions.cancel) { Text(stringResource(R.string.settings_updates_cancel)) }
-                    }
-                }
-                is UpdateState.Verifying -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    InlineSpinner()
-                    SupportingText(stringResource(R.string.settings_updates_verifying), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                }
-                is UpdateState.ReadyToInstall -> {
-                    SupportingText(stringResource(R.string.settings_updates_verified))
-                    Button(onClick = actions.install, modifier = Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget)) { Text(stringResource(R.string.settings_updates_install)) }
-                }
-                is UpdateState.Installing -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    InlineSpinner()
-                    SupportingText(stringResource(R.string.settings_updates_installing), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                }
-                else -> {
-                    if (availability == UpdateAvailability.DebugBuild) {
-                        SupportingText(stringResource(R.string.settings_updates_debug_note))
-                    }
-                    // The main action is full width, like "Install update" in the same card.
-                    if (availability == UpdateAvailability.Available) {
-                        Button(onClick = actions.download, modifier = Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget)) { Text(stringResource(R.string.settings_updates_download)) }
-                    }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                        TextButton(onClick = { actions.skip(release.version) }, modifier = Modifier.heightIn(min = Sizes.touchTarget)) { Text(stringResource(R.string.settings_updates_skip)) }
-                        TextButton(onClick = { uri.openUri(release.htmlUrl.ifBlank { RELEASES_PAGE }) }, modifier = Modifier.heightIn(min = Sizes.touchTarget)) { Text(stringResource(R.string.settings_updates_release_page)) }
-                    }
-                }
-            }
-        }
-    }
-    val notes = withoutLeadingHeading(release.body?.trim().orEmpty())
-    if (notes.isNotEmpty()) {
-        CardGroup(Modifier.padding(top = Spacing.sm)) {
-            ExpandableRow(
-                title = stringResource(R.string.settings_updates_whats_new, release.version),
-                subtitle = stringResource(R.string.settings_updates_notes_subtitle),
-                icon = LocusIcons.Note,
-                startExpanded = true,
-                expandKey = release.version,
-                iconDescription = stringResource(R.string.settings_updates_notes_description),
-            ) {
-                ReleaseNotes(notes)
-            }
-        }
-    }
-}
-
 /** The row that says where updates come from when this build doesn't install them itself. */
 @Composable
 private fun availabilityTitle(availability: UpdateAvailability): String = when (availability) {
     is UpdateAvailability.FromStore -> stringResource(R.string.settings_updates_by_store, availability.store)
     UpdateAvailability.DebugBuild -> stringResource(R.string.settings_updates_debug_title)
     UpdateAvailability.DisabledInBuild, UpdateAvailability.Available -> stringResource(R.string.settings_updates_by_app_store)
-}
-
-/** Release notes without their own first heading ("## What's new"): the row above already says it. */
-internal fun withoutLeadingHeading(markdown: String): String {
-    val first = markdown.lineSequence().firstOrNull() ?: return markdown
-    val heading = first.trimStart()
-    val repeats = heading.startsWith("#") && heading.trimStart('#').trim().lowercase().replace('’', '\'').startsWith("what's new")
-    return if (repeats) markdown.substringAfter('\n', "").trimStart() else markdown
-}
-
-/** The release notes, rendered with the app's Markdown renderer at card size. */
-@Composable
-private fun ReleaseNotes(markdown: String) {
-    val state = rememberMarkdownState(markdown, retainState = true, immediate = true)
-    Markdown(state, typography = documentTypography(body = LocusType.rowSupporting, compact = true), components = remember { directed() }, annotator = remember { isolatingCode() }, modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm))
 }
 
 @Composable

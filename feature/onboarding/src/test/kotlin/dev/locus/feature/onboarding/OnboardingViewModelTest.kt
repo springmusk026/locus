@@ -199,9 +199,10 @@ class OnboardingViewModelTest {
         vm.saveProvider()
         settle { vm.providerSave.result != null || vm.providerSave.error != null }
 
-        val id = vm.provider!!.id
-        assertEquals(UiText.Res(R.string.onboarding_provider_saved_default), vm.providerSave.result)
-        assertEquals(id, g.settingsRepository.current().defaultProviderId)
+        // Saved: the form has closed, and the new model is the default.
+        assertNull(vm.provider)
+        val id = g.settingsRepository.current().defaultProviderId!!
+        assertEquals("claude-x", g.settingsRepository.current().providers.single { it.id == id }.model)
         assertEquals("sk-ant-1", g.secrets.get(SecretStore.providerKey(id)))
         assertNull(g.secrets.get(SecretStore.providerKey(ScriptedProvider.config.id)))
     }
@@ -217,6 +218,27 @@ class OnboardingViewModelTest {
         settle { vm.providerSave.result != null || vm.providerSave.error != null }
         assertEquals(UiText.Res(R.string.onboarding_provider_saved_rejected, "Anthropic"), vm.providerSave.error)
         assertEquals("/v1/models", g.requests.single().url.encodedPath)
+        // The key is there to fix, and nothing says Connected.
+        assertEquals("sk-ant-typo", vm.provider?.key)
+        assertEquals(ModelCheck.Rejected, vm.modelCheck)
+    }
+
+    @Test
+    fun `only a check that passed says Connected`() = runTest {
+        suspend fun check(body: String, status: HttpStatusCode): Pair<ModelCheck?, UiText?> {
+            val g = TestGraph(backgroundScope)
+            g.http = { respond(body, status) }
+            val vm = vm(g)
+            vm.pickPreset(anthropic)
+            vm.editProvider { it.copy(key = "sk-ant-1", model = "claude-x") }
+            vm.saveProvider()
+            settle { vm.providerSave.result != null || vm.providerSave.error != null }
+            return vm.modelCheck to vm.providerSave.result
+        }
+        assertEquals(ModelCheck.Connected to UiText.Res(R.string.onboarding_provider_saved_default), check("""{"data":[{"id":"claude-x","display_name":"X","type":"model"}],"has_more":false}""", HttpStatusCode.OK))
+        // A server's own trouble, or a page that isn't a model list, proves nothing.
+        assertEquals(ModelCheck.NotChecked to UiText.Res(R.string.onboarding_provider_saved_unclear, "Anthropic"), check("oops", HttpStatusCode.InternalServerError))
+        assertEquals(ModelCheck.NotChecked to UiText.Res(R.string.onboarding_provider_saved_unclear, "Anthropic"), check("<html>Sign in to the hotel's Wi-Fi</html>", HttpStatusCode.OK))
     }
 
     @Test
@@ -235,8 +257,26 @@ class OnboardingViewModelTest {
             settle { vm.providerSave.result != null || vm.providerSave.error != null }
             assertEquals(UiText.Res(R.string.onboarding_provider_saved_not_checked, preset), vm.providerSave.result, preset)
             assertNull(vm.providerSave.error, preset)
+            assertEquals(ModelCheck.NotChecked, vm.modelCheck, preset)
             assertTrue(g.requests.isEmpty(), "$preset: ${g.requests.map { it.url }}")
         }
+    }
+
+    @Test
+    fun `Change key opens the saved model's form without its key, and keeps its other settings`() = runTest {
+        val saved = anthropic.let { ProviderDraft(it, id = "mine", model = "claude-x") }.config().copy(effort = "high", maxOutputTokens = 9_000)
+        val g = TestGraph(backgroundScope, AppSettings(providers = listOf(saved), defaultProviderId = "mine"))
+        val vm = vm(g)
+        vm.go(Step.Done)
+        vm.changeKey(saved)
+        assertEquals(Step.Provider, vm.step)
+        assertEquals("", vm.provider?.key)
+        assertEquals("claude-x", vm.provider?.model)
+        vm.editProvider { it.copy(key = "sk-ant-2") }
+        vm.saveProvider()
+        settle { vm.providerSave.result != null || vm.providerSave.error != null }
+        assertEquals(listOf(saved), g.settingsRepository.current().providers)
+        assertEquals("sk-ant-2", g.secrets.get(SecretStore.providerKey("mine")))
     }
 
     @Test
@@ -445,7 +485,7 @@ class OnboardingViewModelTest {
     private val withModel = AppSettings(providers = listOf(ScriptedProvider.config), defaultProviderId = ScriptedProvider.config.id)
 
     @Test
-    fun `quick start on a fresh install finishes setup, lands on Home and leaves the skipped steps for later`() = runTest {
+    fun `quick start on a fresh install finishes setup, opens a chat and leaves the skipped steps for later`() = runTest {
         val g = TestGraph(backgroundScope, withModel)
         val vm = vm(g)
         settle { vm.personaLoaded }
@@ -453,13 +493,12 @@ class OnboardingViewModelTest {
         var landed: String? = "unset"
         vm.quickStart(state) { landed = it }
         settle { landed != "unset" }
-        // Home, not a chat: the first setup card sits next to the ask bar.
-        assertNull(landed)
+        // A chat on the model just set up, with its starters; the setup cards wait on Home, a step back.
+        assertEquals(ScriptedProvider.config.id, g.conversations.get(assertNotNull(landed))?.providerId)
         val s = g.settingsRepository.current()
         assertTrue(s.onboardingDone)
         val linuxPossible = state.linux !is dev.locus.core.linux.LinuxStatus.Unavailable && state.linux != dev.locus.core.linux.LinuxStatus.Ready
         assertEquals(SetupItem.entries.filter { it != SetupItem.Linux || linuxPossible }.toSet(), s.setupLater)
-        assertTrue(g.conversations.all.first().isEmpty())
     }
 
     @Test

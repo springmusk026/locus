@@ -1,8 +1,5 @@
 package dev.locus.feature.chat
 
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -15,7 +12,6 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.locus.core.data.lock.AppLock
 import dev.locus.core.designsystem.Locus
-import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.model.runCatchingCancellable
 import dev.locus.core.ui.rememberUnlock
 import kotlinx.coroutines.launch
@@ -87,17 +83,5 @@ internal fun rememberChatLocker(viewModel: ChatLockViewModel): ChatLocker {
                 }
             }
         }
-    }
-}
-
-/** The chat's top-bar button: a closed padlock, in the accent while the chat is locked. */
-@Composable
-internal fun ChatLockButton(locked: Boolean, onClick: () -> Unit) {
-    IconButton(onClick = onClick) {
-        Icon(
-            LocusIcons.Lock,
-            contentDescription = stringResource(if (locked) R.string.chat_lock_remove else R.string.chat_lock_add),
-            tint = if (locked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }

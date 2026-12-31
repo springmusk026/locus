@@ -1,25 +1,25 @@
 package dev.locus.feature.onboarding
 
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.ui.Alignment
+import dev.locus.core.designsystem.ButtonSpec
+import dev.locus.core.designsystem.JoinedButtons
+import dev.locus.core.designsystem.JoinedList
+import dev.locus.core.designsystem.MainButton
+import androidx.compose.material3.MaterialTheme
+import dev.locus.core.designsystem.ShapedIcon
+import dev.locus.core.designsystem.StateHeader
+import dev.locus.core.designsystem.StateSurface
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
 import dev.locus.core.designsystem.LocusScreen
 import dev.locus.core.designsystem.ProseField
 import androidx.compose.material3.Text
@@ -33,145 +33,100 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.locus.core.agent.home.AgentHome
 import dev.locus.core.agent.home.AgentHome.PersonaFile
-import dev.locus.core.designsystem.Banner
-import dev.locus.core.designsystem.CardGroup
-import dev.locus.core.designsystem.ChipVariant
-import dev.locus.core.designsystem.GroupDivider
-import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.ListRow
-import dev.locus.core.designsystem.LocusCard
-import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.MonoCaption
-import dev.locus.core.designsystem.SectionLabel
-import dev.locus.core.designsystem.Segmented
 import dev.locus.core.designsystem.SheetFor
-import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.StatusLine
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
 
-/** A few friendly questions; Locus writes the persona files from the answers. */
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * A few friendly questions; Locus writes the persona files from the answers. [full] shows everything (Settings → Agent
+ * identity); setup asks the first few and keeps the rest, the files included, behind one row.
+ */
 @Composable
-internal fun ColumnScope.IdentityFields(state: OnboardingUiState, viewModel: OnboardingViewModel) {
+internal fun ColumnScope.IdentityFields(state: OnboardingUiState, viewModel: OnboardingViewModel, full: Boolean = false) {
     StepHeading(stringResource(R.string.onboarding_identity_title), stringResource(R.string.onboarding_identity_body))
     if (!viewModel.personaLoaded) {
         StatusLine(stringResource(R.string.onboarding_shared_loading), Tone.Neutral)
         return
     }
-    val a = viewModel.answers
-    var editing by rememberSaveable { mutableStateOf<String?>(null) }
-    PersonaChanges(viewModel)
-
-    SectionLabel(stringResource(R.string.onboarding_identity_agent_label))
-    LocusCard {
-        Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-            ProseField(
-                a.agentName,
-                { v -> viewModel.editAnswers { it.copy(agentName = v.take(40)) } },
-                label = stringResource(R.string.onboarding_identity_agent_name),
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
-            )
-            Question(stringResource(R.string.onboarding_identity_style_question))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                TalkStyle.entries.forEach { s ->
-                    Choice(stringResource(s.labelRes), selected = a.style == s) { viewModel.editAnswers { it.copy(style = s) } }
-                }
-            }
-            Question(stringResource(R.string.onboarding_identity_autonomy_question))
-            Segmented(
-                Autonomy.entries.map { stringResource(it.labelRes) },
-                selected = a.autonomy.ordinal,
-                onSelect = { i -> viewModel.editAnswers { it.copy(autonomy = Autonomy.entries[i]) } },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Hint(stringResource(R.string.onboarding_identity_autonomy_hint, stringResource(a.autonomy.summaryRes)))
-        }
-    }
-
-    SectionLabel(stringResource(R.string.onboarding_identity_areas_label))
-    LocusCard {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            HelpArea.entries.forEach { area ->
-                Choice(stringResource(area.labelRes), selected = area in a.areas) {
-                    viewModel.editAnswers { it.copy(areas = if (area in it.areas) it.areas - area else it.areas + area) }
-                }
-            }
-        }
-    }
-
-    SectionLabel(stringResource(R.string.onboarding_identity_about_label))
-    LocusCard {
-        Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            Field(a.userName, stringResource(R.string.onboarding_identity_user_name), words = true) { v -> viewModel.editAnswers { it.copy(userName = v) } }
-            Field(a.callMe, stringResource(R.string.onboarding_identity_call_me), words = true, placeholder = a.userName.substringBefore(' ')) { v -> viewModel.editAnswers { it.copy(callMe = v) } }
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                Field(a.timeZone, stringResource(R.string.onboarding_identity_time_zone), Modifier.weight(1f)) { v -> viewModel.editAnswers { it.copy(timeZone = v) } }
-                Field(a.language, stringResource(R.string.onboarding_identity_language), Modifier.weight(1f), words = true) { v -> viewModel.editAnswers { it.copy(language = v) } }
-            }
-            Field(a.location, stringResource(R.string.onboarding_identity_location), words = true) { v -> viewModel.editAnswers { it.copy(location = v) } }
-        }
-    }
-
-    SectionLabel(stringResource(R.string.onboarding_identity_rules_label))
-    LocusCard {
-        Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            Rules(a.always, stringResource(R.string.onboarding_identity_always), stringResource(R.string.onboarding_identity_always_placeholder)) { v -> viewModel.editAnswers { it.copy(always = v) } }
-            Rules(a.never, stringResource(R.string.onboarding_identity_never), stringResource(R.string.onboarding_identity_never_placeholder)) { v -> viewModel.editAnswers { it.copy(never = v) } }
-            Hint(stringResource(R.string.onboarding_identity_rules_hint))
-        }
-    }
-
-    SectionLabel(stringResource(R.string.onboarding_identity_preview_label, a.agentName.trim().ifBlank { AgentHome.DEFAULT_NAME }), action = stringResource(R.string.onboarding_identity_edit_files), onAction = { editing = PersonaFile.IDENTITY.name })
-    val override = viewModel.personaOverride
-    if (override != null) {
-        Banner(
-            stringResource(R.string.onboarding_identity_override_banner),
-            Tone.Caution,
-            actions = { TextButton(onClick = { viewModel.setPersonaText(null) }) { Text(stringResource(R.string.onboarding_identity_use_answers)) } },
+    var more by rememberSaveable { mutableStateOf(full) }
+    PersonaChanges(viewModel.personaChanges, viewModel.personaReview, onKeep = viewModel::keepPersonaChange, onDiscard = viewModel::discardPersonaChange)
+    AgentQuestions(viewModel.answers, viewModel::editAnswers)
+    AboutYou(viewModel.answers, more, viewModel::editAnswers)
+    if (more) {
+        PersonaRules(viewModel.answers, viewModel::editAnswers)
+        PersonaPreview(
+            viewModel.personaPreview, viewModel.answers.agentName.trim().ifBlank { AgentHome.DEFAULT_NAME }, edited = viewModel.personaOverride != null,
+            polish = viewModel.personaPolish.takeIf { viewModel.canPolish(state) }, onPolish = viewModel::polishPersona, onSave = viewModel::setPersonaText,
         )
-    }
-    val preview = viewModel.personaPreview
-    CardGroup {
-        PersonaFile.entries.forEachIndexed { i, f ->
-            if (i > 0) GroupDivider()
-            ListRow(
-                stringResource(f.titleRes()),
-                subtitle = preview[f].readable().ifBlank { stringResource(R.string.onboarding_identity_nothing_yet) },
-                subtitleMaxLines = 5,
-                onClick = { editing = f.name },
-                trailing = { SupportingText(f.fileName, style = LocusType.path) },
-            )
-        }
-    }
-    if (viewModel.canPolish(state)) {
-        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            OutlinedButton(onClick = viewModel::polishPersona, enabled = !viewModel.personaPolish.running) {
-                Icon(LocusIcons.Sparkle, null, Modifier.size(IconSize.medium))
-                Text(stringResource(R.string.onboarding_identity_polish), Modifier.padding(start = Spacing.sm))
+    } else {
+        JoinedList {
+            piece {
+                ListRow(
+                    stringResource(R.string.onboarding_identity_more), subtitle = stringResource(R.string.onboarding_identity_more_body), subtitleMaxLines = Int.MAX_VALUE, titleMaxLines = 2,
+                    onClick = { more = true }, leading = { ShapedIcon(LocusIcons.Note) }, trailing = { Icon(LocusIcons.Disclosure, contentDescription = null) }, strong = true,
+                )
             }
         }
-        JobStatus(viewModel.personaPolish, stringResource(R.string.onboarding_identity_polish_running))
     }
-    Hint(stringResource(R.string.onboarding_identity_files_hint))
     JobStatus(viewModel.identitySave, stringResource(R.string.onboarding_shared_saving))
+}
 
+/** What the agent will read: the four files, to look through and edit, and the model's offer to write them ([polish], null without a model for it). */
+@Composable
+private fun PersonaPreview(preview: PersonaFiles, agentName: String, edited: Boolean, polish: Job?, onPolish: () -> Unit, onSave: (PersonaFiles?) -> Unit) {
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    if (edited) {
+        StateSurface(Tone.Caution, quietEnd = true) {
+            Text(stringResource(R.string.onboarding_identity_override_banner), style = LocusType.rowTitle)
+            TextButton(onClick = { onSave(null) }, Modifier.align(Alignment.End)) { Text(stringResource(R.string.onboarding_identity_use_answers)) }
+        }
+    }
+    val offer = MaterialTheme.colorScheme.secondaryContainer
+    StepGroup(
+        stringResource(R.string.onboarding_identity_preview_label, agentName),
+        action = stringResource(R.string.onboarding_identity_edit_files), onAction = { editing = PersonaFile.IDENTITY.name },
+    ) {
+        JoinedList {
+            PersonaFile.entries.forEach { f ->
+                piece {
+                    ListRow(
+                        stringResource(f.titleRes()),
+                        subtitle = preview[f].readable().ifBlank { stringResource(R.string.onboarding_identity_nothing_yet) },
+                        subtitleMaxLines = 5,
+                        onClick = { editing = f.name },
+                        trailing = { SupportingText(f.fileName, style = LocusType.path) },
+                        strong = true,
+                    )
+                }
+            }
+            if (polish != null) {
+                piece(color = { offer }) {
+                    ListRow(
+                        stringResource(R.string.onboarding_identity_polish), onClick = onPolish, enabled = !polish.running, titleMaxLines = 2,
+                        leading = { Icon(LocusIcons.Sparkle, contentDescription = null) },
+                    )
+                }
+            }
+        }
+    }
+    if (polish != null) JobStatus(polish, stringResource(R.string.onboarding_identity_polish_running))
+    Hint(stringResource(R.string.onboarding_identity_files_hint))
     SheetFor(editing) { name ->
         PersonaEditorSheet(
             initial = preview,
             start = PersonaFile.valueOf(name),
-            onSave = { viewModel.setPersonaText(it); editing = null },
+            onSave = { onSave(it); editing = null },
             onDismiss = { editing = null },
         )
     }
@@ -179,40 +134,33 @@ internal fun ColumnScope.IdentityFields(state: OnboardingUiState, viewModel: Onb
 
 /**
  * Persona files changed outside Locus (docs/design/linux-isolation.md, "Sealed instructions"): one
- * banner each, and a sheet to read the change and keep or discard it. Until then new chats use the
+ * surface each, and a sheet to read the change and keep or discard it. Until then new chats use the
  * version the user saved.
  */
 @Composable
-private fun PersonaChanges(viewModel: OnboardingViewModel) {
-    val changes = viewModel.personaChanges
+private fun PersonaChanges(changes: Map<PersonaFile, String>, review: Job, onKeep: (PersonaFile) -> Unit, onDiscard: (PersonaFile) -> Unit) {
     var reviewing by rememberSaveable { mutableStateOf<String?>(null) }
     changes.keys.sortedBy { it.ordinal }.forEach { f ->
-        Banner(
-            stringResource(R.string.onboarding_identity_changed_body, f.fileName),
-            Tone.Critical,
-            title = stringResource(R.string.onboarding_identity_changed_title, stringResource(f.titleRes())),
-            actions = { TextButton(onClick = { reviewing = f.name }) { Text(stringResource(R.string.onboarding_identity_changed_review)) } },
-        )
+        StateSurface(Tone.Critical) {
+            StateHeader(stringResource(R.string.onboarding_identity_changed_title, stringResource(f.titleRes())), Tone.Critical, icon = LocusIcons.Alert)
+            Text(stringResource(R.string.onboarding_identity_changed_body, f.fileName), Modifier.padding(top = Spacing.md), style = LocusType.rowSupporting)
+            MainButton(stringResource(R.string.onboarding_identity_changed_review), { reviewing = f.name }, Modifier.padding(top = Spacing.lg).fillMaxWidth())
+        }
     }
-    JobStatus(viewModel.personaReview, stringResource(R.string.onboarding_shared_saving))
+    JobStatus(review, stringResource(R.string.onboarding_shared_saving))
     val change = reviewing?.let(PersonaFile::valueOf)?.let { file -> changes[file]?.let { file to it } }
-    SheetFor(change?.let { it to viewModel.personaReview.running }) { (change, running) ->
+    SheetFor(change?.let { it to review.running }) { (change, running) ->
         val (file, text) = change
         LocusSheet(
             title = stringResource(R.string.onboarding_identity_review_title, file.fileName),
             subtitle = stringResource(R.string.onboarding_identity_review_body),
             onDismiss = { reviewing = null },
-            action = stringResource(R.string.onboarding_identity_review_keep),
-            actionTone = Tone.Caution,
-            actionEnabled = !running,
-            onAction = { reviewing = null; viewModel.keepPersonaChange(file) },
         ) {
             OutputBlock(text.trim().ifEmpty { stringResource(R.string.onboarding_identity_review_empty) })
-            OutlinedButton(
-                onClick = { reviewing = null; viewModel.discardPersonaChange(file) },
-                enabled = !running,
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text(stringResource(R.string.onboarding_identity_review_discard)) }
+            JoinedButtons(
+                quiet = ButtonSpec(stringResource(R.string.onboarding_identity_review_discard), { reviewing = null; onDiscard(file) }, enabled = !running),
+                main = ButtonSpec(stringResource(R.string.onboarding_identity_review_keep), { reviewing = null; onKeep(file) }, enabled = !running),
+            )
         }
     }
 }
@@ -233,7 +181,9 @@ private fun PersonaEditorSheet(initial: PersonaFiles, start: PersonaFile, onSave
         action = stringResource(R.string.onboarding_identity_editor_done),
         onAction = { onSave(files) },
     ) {
-        Segmented(PersonaFile.entries.map { stringResource(it.titleRes()) }, selected = tab, onSelect = { tab = it }, compact = true, modifier = Modifier.fillMaxWidth())
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            PersonaFile.entries.forEachIndexed { i, f -> Choice(stringResource(f.titleRes()), selected = tab == i) { tab = i } }
+        }
         val file = PersonaFile.entries[tab]
         ProseField(
             files[file],
@@ -267,19 +217,18 @@ fun PersonaRoute(onBack: () -> Unit, viewModel: OnboardingViewModel = hiltViewMo
         stringResource(R.string.onboarding_identity_route_title),
         onBack = onBack,
         bottomBar = {
-            Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(Spacing.lg)) {
-                Button(
-                    onClick = { viewModel.saveIdentity(onBack) },
-                    enabled = viewModel.personaLoaded && !viewModel.identitySave.running,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget),
-                ) { Text(if (viewModel.identitySave.running) stringResource(R.string.onboarding_shared_saving) else stringResource(R.string.onboarding_identity_route_save)) }
+            StepBottom {
+                MainButton(
+                    stringResource(if (viewModel.identitySave.running) R.string.onboarding_shared_saving else R.string.onboarding_identity_route_save),
+                    { viewModel.saveIdentity(onBack) }, Modifier.fillMaxWidth(), enabled = viewModel.personaLoaded, busy = viewModel.identitySave.running,
+                )
             }
         },
     ) { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = Spacing.lg, vertical = Spacing.md),
             verticalArrangement = Arrangement.spacedBy(Spacing.md),
-        ) { IdentityFields(state, viewModel) }
+        ) { IdentityFields(state, viewModel, full = true) }
     }
 }
 
@@ -298,52 +247,6 @@ private fun String.readable() = lines().map { it.trim() }.filter { it.isNotEmpty
     .joinToString("\n") { it.removePrefix("- ").removePrefix("* ") }
 
 @Composable
-private fun Question(text: String) {
-    Text(text, style = LocusType.cardTitle)
-}
-
-@Composable
-private fun Hint(text: String) {
-    SupportingText(text)
-}
-
-@Composable
-private fun Choice(label: String, selected: Boolean, onClick: () -> Unit) {
-    LocusChip(label, variant = ChipVariant.Filter, selected = selected, onClick = onClick)
-}
-
-@Composable
-private fun Field(
-    value: String,
-    label: String,
-    modifier: Modifier = Modifier.fillMaxWidth(),
-    words: Boolean = false,
-    placeholder: String? = null,
-    onChange: (String) -> Unit,
-) {
-    ProseField(
-        value,
-        { onChange(it.take(80)) },
-        label = label,
-        placeholder = placeholder,
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(
-            capitalization = if (words) KeyboardCapitalization.Words else KeyboardCapitalization.None,
-            imeAction = ImeAction.Next,
-        ),
-        modifier = modifier,
-    )
-}
-
-@Composable
-private fun Rules(value: String, label: String, placeholder: String, onChange: (String) -> Unit) {
-    ProseField(
-        value,
-        { onChange(it.take(1_000)) },
-        label = label,
-        placeholder = placeholder,
-        minLines = 2,
-        maxLines = 6,
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-    )
+internal fun Hint(text: String, modifier: Modifier = Modifier) {
+    SupportingText(text, modifier.padding(horizontal = Spacing.sm))
 }

@@ -73,8 +73,8 @@ class PendingRestore internal constructor(
      */
     internal val runChatsChecked: File = File(root.path + "-run-chats-checked"),
     /**
-     * The names of the restored connectors something was left out of (a backup without keys), one per line, for the
-     * restore notice; written when a restore is final ([finish]), deleted when the user has seen it. Outside [root].
+     * The names of the restored connectors something was left out of (a backup without keys), and of those that wait for
+     * a review ([ConnectorNames]), for the restore notice; written when a restore is final ([finish]), deleted when the user has seen it. Outside [root].
      */
     internal val missingFile: File = File(root.path + "-connectors"),
     internal val fs: RestoreFs = RestoreFs(),
@@ -212,18 +212,26 @@ class PendingRestore internal constructor(
     }
 
     /**
-     * Notes which of the staged backup's active connectors something was left out of ([RestoredConnectors]), so the
-     * restore notice can name them once the restore is final. Kept with the stage: a restore that rolls back takes it
-     * away with the rest, and says nothing.
+     * Notes which of the staged backup's active connectors, or of those [held] as drafts because they run a command,
+     * something was left out of ([RestoredConnectors]), and which [held] ones only wait for a review, so the restore
+     * notice can name them once the restore is final. Kept with the stage: a restore that rolls back takes it away with
+     * the rest, and says nothing.
      */
-    fun noteMissingConnectors() {
+    fun noteMissingConnectors(held: Set<String> = emptySet()) {
         // Never a reason to refuse a restore: without the note, the notice just says nothing.
-        runCatching { fs.write(missingStaged, RestoredConnectors.missing(File(staged, BackupArchive.AGENT_HOME)).joinToString("\n")) }
+        runCatching {
+            val home = File(staged, BackupArchive.AGENT_HOME)
+            fs.write(missingStaged, ConnectorNames(RestoredConnectors.missing(home, held), RestoredConnectors.waiting(home, held)).text())
+        }
     }
 
     /** The connectors the last restore that finished left incomplete, until [clearMissingConnectors]; null if none. */
-    fun missingConnectors(): List<String>? =
-        runCatching { missingFile.readLines() }.getOrNull()?.filter { it.isNotBlank() }?.takeIf { it.isNotEmpty() }
+    fun missingConnectors(): List<String>? = connectorNames()?.missing?.ifEmpty { null }
+
+    /** The connectors that restore left waiting for a review, until [clearMissingConnectors]; null if none. */
+    fun waitingConnectors(): List<String>? = connectorNames()?.waiting?.ifEmpty { null }
+
+    private fun connectorNames(): ConnectorNames? = runCatching { ConnectorNames.of(missingFile.readText()) }.getOrNull()
 
     /** The user has seen the notice naming them. */
     fun clearMissingConnectors() {
@@ -352,7 +360,7 @@ class PendingRestore internal constructor(
         missing?.let { names -> runCatching { publishMissing(names) } }
     }
 
-    /** Writes the stage's [noteMissingConnectors] [names] to [missingFile], or deletes that when nothing was left out. */
+    /** Writes the stage's [noteMissingConnectors] [names] to [missingFile], or deletes that when there are none. */
     private fun publishMissing(names: String) {
         if (names.isBlank()) {
             if (missingFile.exists()) fs.delete(missingFile)

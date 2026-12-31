@@ -164,7 +164,7 @@ internal fun TableViewer(text: String, separator: Char, modifier: Modifier = Mod
             modifier.fillMaxSize().onSizeChanged { viewport = it.width }.scrollable(hState, Orientation.Horizontal),
             contentPadding = PaddingValues(bottom = Spacing.xxl),
         ) {
-            item(key = "notice") { InLayout(layout) { NoticeBanner(allNotices) } }
+            item(key = "notice") { InLayout(layout) { PreviewNote(allNotices) } }
             stickyHeader(key = "header") { TableRow(t.rows[0], header = true) }
             items(t.rows.size - 1, key = { it }) { i -> TableRow(t.rows[i + 1], header = false) }
         }

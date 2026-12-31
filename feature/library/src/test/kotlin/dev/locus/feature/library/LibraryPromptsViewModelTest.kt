@@ -17,7 +17,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 
-/** Library → Skills → Prompts (docs/design/saved-prompts.md): make, edit, reorder and remove. */
+/** Library → Prompts (docs/design/saved-prompts.md): make, edit, reorder and remove. */
 class LibraryPromptsViewModelTest {
     @get:Rule val main = MainDispatcherRule()
     @get:Rule val tmp = TemporaryFolder()

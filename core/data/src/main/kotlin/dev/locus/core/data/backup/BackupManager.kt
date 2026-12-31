@@ -8,7 +8,6 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.locus.core.data.agent.AgentRunner
 import dev.locus.core.data.agent.OpenChatLink
 import dev.locus.core.data.di.ApplicationScope
-import dev.locus.core.data.network.NetworkSettingsRepository
 import dev.locus.core.data.tasks.TaskRepository
 import dev.locus.core.database.DatabaseBackup
 import dev.locus.core.datastore.DataStoreFiles
@@ -62,7 +61,7 @@ class BackupManager @Inject constructor(
     private val integrity: dev.locus.core.data.integrity.PolicyIntegrity,
     private val projects: dev.locus.core.database.ProjectDao,
     private val reminder: BackupReminder,
-    private val proxies: NetworkSettingsRepository,
+    private val phone: ThisPhoneReader,
 ) {
     private val pending = PendingRestore.forApp(context)
     private val agentHomeDir get() = File(context.filesDir, PendingRestore.AGENT_HOME_DIR)
@@ -250,7 +249,7 @@ class BackupManager @Inject constructor(
             }
             // This phone's proxy passwords get their address before another proxy can be set (docs/design/network.md).
             // While they can't, the backup's proxies come back without a sign-in, and the preview says so.
-            val bound = proxies.bindProxyPasswords()
+            val bound = phone.bindProxyPasswords()
             val allowed = RestoredPermissions(pending.staged, keepSignIns = bound || extracted.vault != null)
             permissions = allowed
             verified = extracted
@@ -325,19 +324,21 @@ class BackupManager @Inject constructor(
         try {
             extracted.vault?.let { secrets.writeVaultFile(it, pending.stagedVault) }
             withContext(Dispatchers.IO) {
-                allowed.apply(withPermissions, integrity.settings())
+                // A backup with keys brings its own whole vault; otherwise this phone's keys stay, each with its address.
+                val mine = phone.read(keepsKeys = extracted.vault == null)
+                allowed.apply(withPermissions, mine)
                 // A backup is a snapshot: what it holds as waiting in Needs you may have run since. It comes back as
                 // something to read, never to run (docs/design/needs-you.md).
                 restoredProposals.retire(File(pending.staged, BackupArchive.DATABASE_ENTRY))
                 // Likewise its trigger cursors: events handled since the backup was made mustn't start runs again.
-                restoredTriggers.restart(File(pending.staged, BackupArchive.DATABASE_ENTRY), System.currentTimeMillis())
+                restoredTriggers.restart(File(pending.staged, BackupArchive.DATABASE_ENTRY), System.currentTimeMillis(), mine)
                 // And its reach-me outbox: results waiting on the phone the backup came from aren't sent from this one.
                 restoredOutbox.clear(File(pending.staged, BackupArchive.DATABASE_ENTRY))
                 // The backup's permissions and connector approvals were sealed with the key of the
                 // phone it came from; seal them with this phone's, or they'd be reset at the next start.
                 integrity.sealRestored(File(pending.staged, BackupArchive.SETTINGS_ENTRY), File(pending.staged, BackupArchive.AGENT_HOME))
-                // The connectors something was left out of (a backup without keys), named once the restore is final.
-                pending.noteMissingConnectors()
+                // The connectors something was left out of (a backup without keys) or that wait for a review, named once the restore is final.
+                pending.noteMissingConnectors(allowed.heldConnectors)
                 // Scheduled tasks must not start while files are swapped. They're scheduled again at the
                 // next start from whichever database is then in place, restored or (after a rollback) the old one.
                 pending.owesReschedule()
@@ -436,6 +437,9 @@ class BackupManager @Inject constructor(
 
     /** The restored connectors missing details a backup without keys left out, once the restore is final ([RestoreNotices]). */
     fun missingConnectors(): Flow<List<String>?> = restoreFinal.map { pending.missingConnectors() }.flowOn(Dispatchers.IO)
+
+    /** The restored connectors that wait for a review because they run a command, once the restore is final ([RestoreNotices]). */
+    fun waitingConnectors(): Flow<List<String>?> = restoreFinal.map { pending.waitingConnectors() }.flowOn(Dispatchers.IO)
 
     /** The user has seen the notice naming them. */
     suspend fun dismissMissingConnectors() = withContext(Dispatchers.IO) { pending.clearMissingConnectors() }

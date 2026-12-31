@@ -385,19 +385,20 @@ private fun LocusNavigation(launches: LaunchIntentsViewModel, appLock: AppLock, 
 /** Whether the app-wide waiting banner shows over [route]: the lists and settings, not home, a chat or a screen with its own bottom controls. */
 internal fun waitingBannerShown(route: NavKey?): Boolean = when (route) {
     is SettingsRoute, OnDeviceModelsRoute, is OnDeviceSearchRoute, is OnDeviceModelRoute, is WorkspaceRoute, is AgentsRoute,
-    LinuxHealthRoute, LinuxPackagesRoute, is ActivityRoute, is LibraryRoute, TasksRoute, AnalyticsRoute, is UsageLimitsRoute, ProjectsRoute, is ProjectRoute,
+    LinuxRoute, LinuxHealthRoute, LinuxPackagesRoute, is ActivityRoute, is LibraryRoute, TasksRoute, AnalyticsRoute, is UsageLimitsRoute, ProjectsRoute, is ProjectRoute,
     -> true
     else -> false
 }
 
-/** A restore that didn't finish at startup, restored tasks that couldn't be scheduled, or restored connectors missing details, said once. */
+/** A restore that didn't finish at startup, restored tasks that couldn't be scheduled, or restored connectors that miss details or wait for a review, said once. */
 @Composable
 private fun RestoreNotice() {
     val notice: RestoreNoticeViewModel = hiltViewModel()
     val titleRes = when {
         notice.restoreUnfinished -> R.string.app_restore_unfinished_title
         notice.tasksOff -> R.string.app_restore_tasks_off_title
-        else -> R.string.app_restore_connectors_title
+        notice.connectorsIncomplete -> R.string.app_restore_connectors_title
+        else -> R.string.app_restore_connectors_waiting_title
     }
     SheetFor(notice.message.collectAsStateWithLifecycle().value?.let { it to titleRes }) { (paragraphs, titleRes) ->
         val title = stringResource(titleRes)

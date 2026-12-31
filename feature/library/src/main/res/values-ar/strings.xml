@@ -4,12 +4,13 @@
     <string name="library_action_approve">الموافقة</string>
     <string name="library_action_cancel">إلغاء</string>
     <string name="library_action_dismiss">إغلاق</string>
+    <string name="library_action_details">التفاصيل</string>
     <string name="library_action_edit">تعديل</string>
     <string name="library_action_not_now">ليس الآن</string>
-    <string name="library_action_ok">حسنًا</string>
     <string name="library_action_reject">رفض</string>
     <string name="library_action_remove">إزالة</string>
     <string name="library_action_replace">استبدال</string>
+    <string name="library_action_review">مراجعة</string>
     <string name="library_action_save">حفظ</string>
     <string name="library_action_try_again">إعادة المحاولة</string>
     <string name="library_badge_needs_review">بحاجة إلى مراجعة</string>
@@ -18,34 +19,19 @@
     <string name="library_title">المكتبة</string>
     <string name="library_tab_memory">الذاكرة</string>
     <string name="library_tab_skills">المهارات</string>
+    <string name="library_tab_prompts">الموجّهات</string>
     <string name="library_tab_connectors">الموصلات</string>
     <string name="library_tab_helpers">المساعدون الفرعيون</string>
+    <string name="library_kind_label">عرض</string>
+    <plurals name="library_kind_needs_you">
+        <item quantity="zero">%1$s، %2$d بانتظارك</item>
+        <item quantity="one">%1$s، عنصر واحد بانتظارك (%2$d)</item>
+        <item quantity="two">%1$s، عنصران بانتظارك (%2$d)</item>
+        <item quantity="few">%1$s، %2$d عناصر بانتظارك</item>
+        <item quantity="many">%1$s، %2$d عنصرًا بانتظارك</item>
+        <item quantity="other">%1$s، %2$d عنصر بانتظارك</item>
+    </plurals>
     <string name="library_load_failed_title">تعذّر فتح المكتبة</string>
-    <string name="library_review_line">للمراجعة: %1$s</string>
-    <plurals name="library_review_skills">
-        <item quantity="zero">%1$d مهارة</item>
-        <item quantity="one">مهارة واحدة</item>
-        <item quantity="two">مهارتان (%1$d)</item>
-        <item quantity="few">%1$d مهارات</item>
-        <item quantity="many">%1$d مهارة</item>
-        <item quantity="other">%1$d مهارة</item>
-    </plurals>
-    <plurals name="library_review_connectors">
-        <item quantity="zero">%1$d موصل</item>
-        <item quantity="one">موصل واحد</item>
-        <item quantity="two">موصلان (%1$d)</item>
-        <item quantity="few">%1$d موصلات</item>
-        <item quantity="many">%1$d موصلًا</item>
-        <item quantity="other">%1$d موصل</item>
-    </plurals>
-    <plurals name="library_review_helpers">
-        <item quantity="zero">%1$d مساعد فرعي</item>
-        <item quantity="one">مساعد فرعي واحد</item>
-        <item quantity="two">مساعدان فرعيان (%1$d)</item>
-        <item quantity="few">%1$d مساعدين فرعيين</item>
-        <item quantity="many">%1$d مساعدًا فرعيًا</item>
-        <item quantity="other">%1$d مساعد فرعي</item>
-    </plurals>
     <string name="library_memory_empty_title">لا يوجد شيء في الذاكرة بعد</string>
     <string name="library_memory_empty_body">أثناء عملكما معًا، يحفظ Locus هنا تفضيلاتك والمعلومات التي تشاركها والدروس المستفادة من المهام. تُحفظ محادثات المشروع في ذاكرة ذلك المشروع. يمكنك تعديل أي شيء أو حذفه.</string>
     <string name="library_memory_intro">ما تعلّمه Locus عنك وعن عملك. يقرأ الفهرس في بداية كل محادثة.</string>
@@ -86,8 +72,8 @@
     <string name="library_about_keep">احتفاظ</string>
     <string name="library_about_size">%1$,d من %2$,d حرف</string>
     <string name="library_about_full">ممتلئ. يدمج Locus بعض الأسطر أو يحذفها قبل تدوين المزيد، ويمكنك أنت أيضًا نسيان أسطر.</string>
-    <string name="library_lessons_title">دروس للمراجعة</string>
     <string name="library_lessons_intro">أراد Locus تذكّر هذه الدروس بعد مهام قرأت محتوى خارجيًا، لذا تنتظر قرارك. يبقى الدرس الذي تحتفظ به مميّزًا بأنه من محتوى خارجي.</string>
+    <string name="library_lessons_label">درس للمراجعة</string>
     <string name="library_lessons_project">للمشروع «%1$s»</string>
     <string name="library_lessons_replaces">يستبدل الملاحظة المحفوظة بالاسم نفسه.</string>
     <string name="library_lessons_dismiss">تجاهل</string>
@@ -126,6 +112,11 @@
     <string name="library_connectors_signing_in_title">جارٍ تسجيل الدخول</string>
     <string name="library_connectors_signing_in_body">أكمل تسجيل الدخول إلى «%1$s» في متصفحك، ثم عُد إلى هنا.</string>
     <string name="library_connectors_intro">خدمات يمكن لتطبيق Locus استخدامها. أضف خادم MCP (عبر الإنترنت، أو محليًا في Linux)، أو اطلب من Locus «الاتصال بـ &lt;الخدمة&gt;»: يُعدّ مسودّة موصل وتضيف أنت المفتاح هنا، فلا يراه الذكاء الاصطناعي أبدًا.</string>
+    <string name="library_connectors_empty_title">لا توجد موصلات بعد</string>
+    <string name="library_connectors_add">إضافة موصل</string>
+    <string name="library_connectors_in_use">قيد الاستخدام</string>
+    <string name="library_connectors_mcp_door">خوادم MCP</string>
+    <string name="library_connectors_mcp_door_body">خوادم معروفة مثل GitHub أو Notion، أو أي خادم آخر بعنوانه أو بالأمر الذي يشغّله</string>
     <string name="library_connectors_subtitle_mcp">خادم MCP · %1$s</string>
     <plurals name="library_connectors_subtitle_operations">
         <item quantity="zero">%1$s · %2$d عملية</item>
@@ -149,10 +140,10 @@
     <string name="library_connectors_replace_key">استبدال المفتاح</string>
     <string name="library_connectors_add_key">إضافة مفتاح</string>
     <string name="library_connectors_what_always_asks">ما يطلب الموافقة دائمًا</string>
-    <string name="library_connectors_add_service">إضافة خدمة</string>
     <string name="library_connectors_add_mcp">إضافة خادم MCP</string>
     <string name="library_connectors_custom_subtitle_remote">خادم Model Context Protocol يمكن الوصول إليه عبر HTTP (Streamable HTTP).</string>
     <string name="library_connectors_custom_subtitle_local">خادم يشغّله Locus داخل نظام Linux الخاص به عندما تحتاج إليه محادثة، ويوقفه عند الخمول.</string>
+    <string name="library_connectors_custom_where">مكان التشغيل</string>
     <string name="library_connectors_custom_remote">عن بُعد (HTTP)</string>
     <string name="library_connectors_custom_local">محلي (Linux)</string>
     <string name="library_connectors_custom_name">الاسم</string>
@@ -186,7 +177,9 @@
     <string name="library_changed_outside_confirm_title">هل توافق على تغيير أُجري خارج Locus؟</string>
     <string name="library_changed_outside_confirm_body">سيتبع Locus هذا العنصر (%1$s «%2$s») بحالته الحالية في كل محادثة جديدة. لا تفعل ذلك إلا إذا غيّرته بنفسك.</string>
     <string name="library_helpers_intro">المساعدون الفرعيون وكلاء يستطيع Locus تسليمهم مهمة محددة، لكل منهم سياق جديد خاص به والأدوات التي يحتاج إليها دوره فقط. يطلبون موافقتك قبل أي شيء يتطلب الموافقة، ويظهر عملهم كخطوات متداخلة في المحادثة.</string>
-    <string name="library_helpers_empty">ليس لديك مساعدون فرعيون خاصون بك بعد. اطلب من Locus «إنشاء مساعد فرعي يقوم بـ…» فيُعدّ مسودّة لتراجعها هنا.</string>
+    <string name="library_helpers_empty">لا يوجد مساعدون خاصون بك بعد</string>
+    <string name="library_helpers_empty_body">اطلب من Locus «إنشاء مساعد فرعي يقوم بـ…» فيُعدّ مسودّة لتراجعها هنا.</string>
+    <string name="library_helpers_own_label">مساعدوك الفرعيون</string>
     <string name="library_helpers_built_in_label">مضمّن</string>
     <string name="library_helpers_built_in_icon">مساعد فرعي مضمّن</string>
     <string name="library_helpers_own_icon">مساعدك الفرعي</string>
@@ -213,8 +206,8 @@
     <string name="library_skills_import">استيراد مهارة</string>
     <string name="library_skills_workflows_label">سير العمل</string>
     <string name="library_skills_workflows_note">مهام حفظتها لتشغيلها مجددًا بمدخلات جديدة وبالأدوات والموافقات نفسها.</string>
-    <string name="library_skills_label">المهارات</string>
     <string name="library_skills_note">إرشادات قابلة لإعادة الاستخدام يتبعها Locus. المهارات التي يُعدّ مسودّتها أو تستوردها أنت تنتظر مراجعتك هنا.</string>
+    <string name="library_skills_own_label">مهاراتك</string>
     <string name="library_skills_file_subtitle">%1$s · %2$s</string>
     <string name="library_skills_binary_file">ملف ثنائي، لا يُعرض هنا.</string>
     <string name="library_skills_grown_title">هل توافق على أذونات جديدة؟</string>
@@ -242,10 +235,7 @@
     <string name="library_skills_importing_title">جارٍ الاستيراد</string>
     <string name="library_skills_importing_body">%1$s…</string>
     <string name="library_skills_import_failed_title">تعذّر الاستيراد</string>
-    <string name="library_skills_imported_title">تم الاستيراد للمراجعة</string>
-    <string name="library_skills_imported_body">«%1$s» مسودّة أدناه. لا يُستخدم أي شيء فيها حتى توافق عليها.</string>
-    <string name="library_skills_review_waiting_title">مراجعة الاستيراد</string>
-    <string name="library_skills_review_waiting_body">تنتظر «%1$s» أن تقرأ ما تحتاج إليه.</string>
+    <string name="library_skills_imported_body">«%1$s» مسودّة في أعلى هذه الصفحة. لا يُستخدم أي شيء فيها حتى توافق عليها.</string>
     <string name="library_skills_import_sheet_subtitle">Agent Skill هي مجلد يحتوي على ملف SKILL.md. تُحفظ كمسودّة لتراجعها؛ ولا يعمل أي شيء حتى توافق عليها.</string>
     <string name="library_skills_import_action">استيراد</string>
     <string name="library_skills_import_link_label">رابط GitHub</string>
@@ -260,6 +250,8 @@
     <string name="library_skills_review_save_draft">الحفظ كمسودّة</string>
     <string name="library_skills_review_save_new_name">الحفظ باسم جديد</string>
     <string name="library_skills_review_new_name">الاسم الجديد</string>
+    <string name="library_skills_review_choice">الاحتفاظ بكلتيهما أو الاستبدال</string>
+    <string name="library_skills_review_keep_both">الاحتفاظ بكلتيهما</string>
     <string name="library_skills_review_accept">أوافق على الأذونات الجديدة</string>
     <string name="library_skills_review_replace_yours">استبدال نسختك</string>
     <string name="library_skills_review_replace_draft">استبدال المسودّة</string>
@@ -347,10 +339,10 @@
     <string name="library_mcp_saved_key_title">استخدام المفتاح المحفوظ لخدمة %1$s</string>
     <string name="library_mcp_saved_key_subtitle">من الإعدادات ← عمليات التكامل، بدلًا من لصق مفتاح</string>
     <string name="library_mcp_saved_key_blocked">لا يُرسل مفتاح %1$s المحفوظ إلا إلى %2$s. أعد ذلك العنوان، أو الصق مفتاحًا بدلًا منه.</string>
+    <string name="library_mcp_saved_key_address_back">إعادة العنوان الأصلي</string>
     <string name="library_mcp_local_runs_inside">يعمل داخل نظام Linux الخاص بتطبيق Locus عندما تحتاج إليه محادثة.</string>
     <string name="library_mcp_local_needs">يلزم %1$s. لا يثبّته Locus: ثبّته مرة واحدة باستخدام run_command أو طرفية Linux.</string>
     <string name="library_mcp_local_stored">يُخزَّن مشفّرًا ولا يُعطى إلا لعملية هذا الخادم.</string>
-    <string name="library_mcp_picker_template_subtitle">%1$s · %2$s</string>
     <string name="library_localmcp_linux_missing_title">نظام Linux غير مثبَّت</string>
     <string name="library_localmcp_linux_missing_body">تعمل الخوادم المحلية في نظام Linux الخاص بتطبيق Locus، وهو غير مثبَّت بعد. ثبّته من %1$s. يمكنك إضافة الخادم الآن؛ لكنه لن يبدأ قبل ذلك.</string>
     <string name="library_localmcp_command_label">الأمر</string>
@@ -369,14 +361,15 @@
     <string name="library_localmcp_example_needs">%1$s · يلزم %2$s</string>
     <string name="library_localmcp_badge_running">قيد التشغيل</string>
     <string name="library_localmcp_badge_starting">جارٍ البدء</string>
-    <string name="library_localmcp_badge_failed">فشل</string>
-    <string name="library_localmcp_badge_stopped">متوقف</string>
+    <string name="library_localmcp_failed_label">لم يبدأ التشغيل</string>
     <string name="library_localmcp_subtitle">خادم MCP محلي · يعمل في Linux</string>
     <string name="library_localmcp_command_draft">تسمح الموافقة لتطبيق Locus بتشغيل هذا الأمر داخل نظام Linux الخاص به عندما تستخدم محادثة هذا الخادم:</string>
     <string name="library_localmcp_command_active">الأمر، يُشغَّل في \u200e/workspace داخل Linux:</string>
     <string name="library_localmcp_key_missing">لم يُضَف المفتاح بعد</string>
     <string name="library_localmcp_backup_missing">لم يكن جزء من هذا الأمر في النسخة الاحتياطية ويظهر بالكلمة REMOVED. أضف الخادم مرة أخرى بالاسم نفسه وبالأمر كاملًا.</string>
+    <string name="library_localmcp_backup_missing_draft">لم يكن جزء من هذا الأمر في النسخة الاحتياطية ويظهر بالكلمة REMOVED، لذلك لا يمكن الموافقة عليه. أضف الخادم مرة أخرى بالاسم نفسه وبالأمر كاملًا، وعندها يختفي هذا.</string>
     <string name="library_localmcp_key_saved">المفتاح محفوظ على هذا الهاتف</string>
+    <string name="library_localmcp_key_saved_draft">يحصل على المفتاح المحفوظ «%1$s»</string>
     <string name="library_localmcp_stop">إيقاف</string>
     <string name="library_localmcp_start">تشغيل</string>
     <string name="library_localmcp_health_running">قيد التشغيل. يتوقف بعد 10 دقائق من الخمول ومع توقف Locus، ويبدأ من جديد عندما تحتاج إليه محادثة.</string>
@@ -398,10 +391,8 @@
     <string name="library_service_not_encrypted">غير مشفّر</string>
     <string name="library_service_test">اختبار الاتصال</string>
     <string name="library_service_add_failed">تعذّرت الإضافة</string>
-    <string name="library_service_testing">جارٍ الاختبار</string>
     <string name="library_service_result_works">يعمل</string>
     <string name="library_service_result_failed">فشل</string>
-    <string name="library_service_connection">الاتصال</string>
     <string name="library_service_trying">جارٍ تجربة العنوان مع المفتاح…</string>
     <string name="library_service_can_do">ما يمكن لتطبيق Locus فعله</string>
     <string name="library_service_reads">القراءة</string>
@@ -437,6 +428,8 @@
     <string name="library_toolchanges_sheet_title_restored">مراجعة الأدوات</string>
     <string name="library_toolchanges_sheet_body_restored">جاء «%1$s» من نسخة احتياطية، لذا تنتظر أدواته موافقتك. الوصف هو ما يقرؤه الذكاء الاصطناعي، لذا يمكن أن يوجّهه. لا توافق إلا على ما تتوقعه؛ ويسري ذلك على كل المحادثات.</string>
     <string name="library_toolchanges_until_approved">إلى أن توافق، لا تستطيع المحادثات استدعاء هذه الأدوات. تؤدي إزالة الخادم من «الموصلات» إلى إيقافه بالكامل.</string>
+    <string name="library_toolchanges_newer_title">تغيّرت الأدوات أثناء قراءتك</string>
+    <string name="library_toolchanges_newer_body">لم تتم الموافقة على أي شيء. هذه حالتها الآن: اقرأها من البداية مرة أخرى قبل الموافقة.</string>
     <string name="library_toolchanges_chip_new">جديدة</string>
     <string name="library_toolchanges_chip_hints_changed">تغيّرت التلميحات</string>
     <string name="library_toolchanges_chip_changed">تغيّرت</string>
@@ -520,14 +513,6 @@
         <item quantity="many">يحتوي وصفها على %1$d حرفًا مخفيًا (نص لا يراه الإنسان). يزيلها Locus قبل أن يقرأه الذكاء الاصطناعي.</item>
         <item quantity="other">يحتوي وصفها على %1$d حرف مخفي (نص لا يراه الإنسان). يزيلها Locus قبل أن يقرأه الذكاء الاصطناعي.</item>
     </plurals>
-    <plurals name="library_toolchanges_more_lines">
-        <item quantity="zero">… %1$d سطر آخر</item>
-        <item quantity="one">… سطر واحد آخر</item>
-        <item quantity="two">… سطران آخران (%1$d)</item>
-        <item quantity="few">… %1$d أسطر أخرى</item>
-        <item quantity="many">… %1$d سطرًا آخر</item>
-        <item quantity="other">… %1$d سطر آخر</item>
-    </plurals>
     <string name="library_toollist_title">قائمة الأدوات غير مكتملة</string>
     <plurals name="library_toollist_cap">
         <item quantity="zero">يُدرج هذا الخادم أدوات أكثر مما يقرؤه Locus. لا يقرأ Locus إلا أول %1$d أداة يُدرجها، لذا لا تستطيع المحادثات استخدام الباقي.</item>
@@ -562,8 +547,6 @@
     <string name="library_error_remove_connector">تعذّرت إزالة الموصل</string>
     <string name="library_error_save_key">تعذّر حفظ المفتاح</string>
     <string name="library_error_confirm_key">تعذّر تأكيد المفتاح</string>
-    <string name="library_error_add_named">تعذّرت إضافة %1$s</string>
-    <string name="library_error_add_server">تعذّرت إضافة الخادم</string>
     <string name="library_error_add_server_body">تعذّرت إضافة الخادم.</string>
     <string name="library_error_start_server">تعذّر تشغيل الخادم</string>
     <string name="library_error_stop_server">تعذّر إيقاف الخادم</string>
@@ -684,9 +667,9 @@
         <item quantity="many">تم تخطي %1$d: تغيّرت ملاحظاتها في هذه الأثناء</item>
         <item quantity="other">تم تخطي %1$d: تغيّرت ملاحظاتها في هذه الأثناء</item>
     </plurals>
-    <string name="library_prompts_label">الموجّهات</string>
     <string name="library_prompts_note">نصوص ترسلها كثيرًا. اكتب / في مربع رسالة فارغ، أو انقر على + ← إدراج موجّه، لوضع أحدها في المربع لتراجعه وترسله.</string>
     <string name="library_prompts_new">موجّه جديد</string>
+    <string name="library_prompts_starters_body">موجّهات جاهزة حسب الدور، يمكن إضافتها وتعديلها</string>
     <string name="library_prompts_icon">موجّه محفوظ</string>
     <string name="library_prompts_move_up">نقل إلى الأعلى</string>
     <string name="library_prompts_move_down">نقل إلى الأسفل</string>

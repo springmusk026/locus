@@ -1,5 +1,8 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.designsystem.SupportingText
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.layout.Layout
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -38,6 +41,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import dev.locus.core.designsystem.ChatSizes
 import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconSize
@@ -110,12 +114,12 @@ private fun FilesHeader(files: List<ChatFile>) {
 
 /** "Show all 6 files" / "Show fewer files": the whole row is the button. The changes card folds with it too. */
 @Composable
-internal fun ShowAllRow(expanded: Boolean, count: Int, onToggle: () -> Unit) {
+internal fun ShowAllRow(expanded: Boolean, count: Int, inset: Dp = Spacing.md, onToggle: () -> Unit) {
     val label = if (expanded) stringResource(R.string.chat_files_show_fewer) else pluralStringResource(R.plurals.chat_files_show_all, count, count)
     Row(
         Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget)
             .clickable(role = Role.Button, onClick = onToggle)
-            .padding(horizontal = Spacing.md, vertical = Spacing.sm),
+            .padding(horizontal = inset, vertical = Spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, Modifier.weight(1f), style = LocusType.label, color = MaterialTheme.colorScheme.primary)
@@ -178,8 +182,24 @@ private fun LargePicture(info: SentFileInfo, onOpen: () -> Unit) {
 }
 
 /** The right-pointing chevron turned to point up (open) or down (folded). */
-private const val FILES_CHEVRON_UP = 270f
-private const val FILES_CHEVRON_DOWN = 90f
+internal const val FILES_CHEVRON_UP = 270f
+internal const val FILES_CHEVRON_DOWN = 90f
+
+/** [roomy] when it fits on one line, else [short] on up to [lines]. Chosen while measuring, so a row never changes after it's drawn. */
+@Composable
+internal fun RoomyOrShort(roomy: AnnotatedString, short: AnnotatedString, lines: Int) {
+    if (roomy == short) return SupportingText(short, style = LocusType.rowSupporting, maxLines = lines)
+    Layout(
+        content = {
+            SupportingText(roomy, style = LocusType.rowSupporting, maxLines = 1)
+            SupportingText(short, style = LocusType.rowSupporting, maxLines = lines)
+        },
+    ) { (whole, cut), constraints ->
+        val fits = whole.maxIntrinsicWidth(constraints.maxHeight) <= constraints.maxWidth
+        val shown = (if (fits) whole else cut).measure(constraints)
+        layout(shown.width, shown.height) { shown.placeRelative(0, 0) }
+    }
+}
 
 /** Roughly the card's width at the densest screens. */
 private const val LARGE_PX = 512

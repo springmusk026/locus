@@ -6,8 +6,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.data.backup.BackupPermissions
 import dev.locus.core.data.backup.PermissionKind
-import dev.locus.core.designsystem.CardGroup
-import dev.locus.core.designsystem.GroupDivider
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusIcons
@@ -22,32 +21,36 @@ import dev.locus.core.designsystem.SwitchRow
 internal fun BackupPermissionsCard(permissions: BackupPermissions, on: Boolean, onChange: (Boolean) -> Unit) {
     if (permissions.isEmpty) return
     val allowed = permissions.items.isNotEmpty()
-    CardGroup {
+    JoinedList {
         if (allowed) {
-            ListRow(
-                title = stringResource(R.string.settings_backup_allows_title),
-                titleMaxLines = 2,
-                subtitle = allowedText(LocalResources.current, permissions.items),
-                subtitleMaxLines = Int.MAX_VALUE,
-                leading = { IconTile(LocusIcons.Shield) },
-            )
-            GroupDivider()
-            SwitchRow(
-                title = stringResource(R.string.settings_backup_allows_switch),
-                checked = on,
-                onCheckedChange = onChange,
-                subtitle = stringResource(R.string.settings_backup_allows_switch_text),
-            )
+            piece {
+                ListRow(
+                    title = stringResource(R.string.settings_backup_allows_title),
+                    titleMaxLines = 2,
+                    subtitle = allowedText(LocalResources.current, permissions.items),
+                    subtitleMaxLines = Int.MAX_VALUE,
+                    leading = { IconTile(LocusIcons.Shield) },
+                )
+            }
+            piece {
+                SwitchRow(
+                    title = stringResource(R.string.settings_backup_allows_switch),
+                    checked = on,
+                    onCheckedChange = onChange,
+                    subtitle = stringResource(R.string.settings_backup_allows_switch_text),
+                )
+            }
         }
         if (permissions.settingsUnreadable || permissions.unknown) {
-            if (allowed) GroupDivider()
-            ListRow(
-                title = stringResource(if (permissions.settingsUnreadable) R.string.settings_backup_unreadable_title else R.string.settings_backup_unknown_title),
-                titleMaxLines = 2,
-                subtitle = stringResource(if (permissions.settingsUnreadable) R.string.settings_backup_unreadable_text else R.string.settings_backup_unknown_text),
-                subtitleMaxLines = Int.MAX_VALUE,
-                leading = { IconTile(LocusIcons.Info) },
-            )
+            piece {
+                ListRow(
+                    title = stringResource(if (permissions.settingsUnreadable) R.string.settings_backup_unreadable_title else R.string.settings_backup_unknown_title),
+                    titleMaxLines = 2,
+                    subtitle = stringResource(if (permissions.settingsUnreadable) R.string.settings_backup_unreadable_text else R.string.settings_backup_unknown_text),
+                    subtitleMaxLines = Int.MAX_VALUE,
+                    leading = { IconTile(LocusIcons.Info) },
+                )
+            }
         }
     }
 }
@@ -77,5 +80,7 @@ private val COUNTED = mapOf(
     PermissionKind.AGENT_INSTRUCTIONS to R.plurals.settings_backup_allows_agent_instructions,
     PermissionKind.CONNECTOR_TOOLS to R.plurals.settings_backup_allows_connector_tools,
     PermissionKind.FOLDERS to R.plurals.settings_backup_allows_folders,
+    PermissionKind.PROVIDER_PROXIES to R.plurals.settings_backup_allows_provider_proxies,
     PermissionKind.CERTIFICATES to R.plurals.settings_backup_allows_certificates,
+    PermissionKind.PROVIDER_CERTIFICATES to R.plurals.settings_backup_allows_provider_certificates,
 )

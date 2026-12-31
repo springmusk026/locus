@@ -24,6 +24,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
+import org.robolectric.annotation.Config
 
 /** Event triggers in Tasks: rows in every source state, the When… sheet per source, the test sheet and the history. */
 class TriggerScreenshots : ScreenshotTest() {
@@ -150,6 +151,26 @@ class TriggerScreenshots : ScreenshotTest() {
 
     @Test
     fun ntfySheet() = sheet("task-sheet-ntfy", backups.copy(trigger = ntfy, hasToken = true), editing = "Backup alerts")
+
+    /** After a restore the task says to check its saved token, and so does the token's field. */
+    private fun tokenToCheck(suffix: String = "") {
+        val g = TestGraph(scope)
+        runBlocking {
+            val alerts = g.inOrder(g.tasks.create("Backup alerts", "Say what failed and the likely cause.", 60, trigger = ntfy))
+            g.tasks.setTriggerState(alerts, TriggerState(health = TriggerHealth.NOT_SET_UP, message = "Check the topic's access token in the task.", tokenUnconfirmed = true))
+        }
+        val vm = vm(g)
+        vm.ready { it is TasksUiState.Ready && it.tasks.size == 1 }
+        snapAfter("tasks-trigger-token$suffix", steps = listOf(Step.Tap("Backup alerts")), heightDp = 1100) { TasksRoute(onBack = {}, onOpenChat = {}, viewModel = vm) }
+        sheet("task-sheet-token$suffix", backups.copy(trigger = ntfy, hasToken = true, tokenTopic = ntfy.topicUrl, tokenUnconfirmed = true), editing = "Backup alerts")
+    }
+
+    @Test
+    fun tokenToCheckAfterRestore() = tokenToCheck()
+
+    @Test
+    @Config(qualifiers = "+ar")
+    fun tokenToCheckAfterRestoreArabic() = tokenToCheck("-ar")
 
     @Test
     fun ntfyInvalid() = sheet("task-sheet-ntfy-invalid", backups.copy(trigger = TaskTrigger(TriggerSource.NTFY, topicUrl = "ntfy.sh/x")))

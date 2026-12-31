@@ -5,12 +5,13 @@
     <string name="library_action_approve">Approve</string>
     <string name="library_action_cancel">Cancel</string>
     <string name="library_action_dismiss">Dismiss</string>
+    <string name="library_action_details">Details</string>
     <string name="library_action_edit">Edit</string>
     <string name="library_action_not_now">Not now</string>
-    <string name="library_action_ok">OK</string>
     <string name="library_action_reject">Reject</string>
     <string name="library_action_remove">Remove</string>
     <string name="library_action_replace">Replace</string>
+    <string name="library_action_review">Review</string>
     <string name="library_action_save">Save</string>
     <string name="library_action_try_again">Try again</string>
     <string name="library_badge_needs_review">Needs review</string>
@@ -21,22 +22,15 @@
     <string name="library_title">Library</string>
     <string name="library_tab_memory">Memory</string>
     <string name="library_tab_skills">Skills</string>
+    <string name="library_tab_prompts">Prompts</string>
     <string name="library_tab_connectors">Connectors</string>
     <string name="library_tab_helpers">Helpers</string>
+    <string name="library_kind_label">Show</string>
+    <plurals name="library_kind_needs_you">
+        <item quantity="one">%1$s, %2$d needs you</item>
+        <item quantity="other">%1$s, %2$d need you</item>
+    </plurals>
     <string name="library_load_failed_title">Couldn\'t open the Library</string>
-    <string name="library_review_line">To review: %1$s</string>
-    <plurals name="library_review_skills">
-        <item quantity="one">%1$d skill</item>
-        <item quantity="other">%1$d skills</item>
-    </plurals>
-    <plurals name="library_review_connectors">
-        <item quantity="one">%1$d connector</item>
-        <item quantity="other">%1$d connectors</item>
-    </plurals>
-    <plurals name="library_review_helpers">
-        <item quantity="one">%1$d helper</item>
-        <item quantity="other">%1$d helpers</item>
-    </plurals>
 
     <!-- Library → Memory -->
     <string name="library_memory_empty_title">Nothing remembered yet</string>
@@ -75,8 +69,8 @@
     <string name="library_about_keep">Keep</string>
     <string name="library_about_size">%1$,d of %2$,d characters</string>
     <string name="library_about_full">Full. Locus merges or drops lines before noting more, and you can forget lines too.</string>
-    <string name="library_lessons_title">Lessons to review</string>
     <string name="library_lessons_intro">Locus wanted to remember these after tasks that read outside content, so they wait for you. A kept lesson stays marked as from outside content.</string>
+    <string name="library_lessons_label">Lesson to review</string>
     <string name="library_lessons_project">For project “%1$s”</string>
     <string name="library_lessons_replaces">Replaces the saved note of the same name.</string>
     <string name="library_lessons_dismiss">Dismiss</string>
@@ -117,6 +111,11 @@
     <string name="library_connectors_signing_in_title">Signing in</string>
     <string name="library_connectors_signing_in_body">Finish signing in to “%1$s” in your browser, then come back here.</string>
     <string name="library_connectors_intro">Services Locus can use. Add an MCP server (online, or local in Linux), or ask Locus to “connect to &lt;service&gt;”: it drafts a connector and you add the key here, so the AI never sees it.</string>
+    <string name="library_connectors_empty_title">No connectors yet</string>
+    <string name="library_connectors_add">Add a connector</string>
+    <string name="library_connectors_in_use">In use</string>
+    <string name="library_connectors_mcp_door">MCP servers</string>
+    <string name="library_connectors_mcp_door_body">Known ones like GitHub or Notion, or any other by its address or command</string>
     <string name="library_connectors_subtitle_mcp">MCP server · %1$s</string>
     <plurals name="library_connectors_subtitle_operations">
         <item quantity="one">%1$s · %2$d operation</item>
@@ -136,10 +135,10 @@
     <string name="library_connectors_replace_key">Replace key</string>
     <string name="library_connectors_add_key">Add key</string>
     <string name="library_connectors_what_always_asks">What always asks</string>
-    <string name="library_connectors_add_service">Add a service</string>
     <string name="library_connectors_add_mcp">Add an MCP server</string>
     <string name="library_connectors_custom_subtitle_remote">A Model Context Protocol server reachable over HTTP (Streamable HTTP).</string>
     <string name="library_connectors_custom_subtitle_local">A server Locus starts inside its Linux system when a chat needs it, and stops when idle.</string>
+    <string name="library_connectors_custom_where">Where it runs</string>
     <string name="library_connectors_custom_remote">Remote (HTTP)</string>
     <string name="library_connectors_custom_local">Local (Linux)</string>
     <string name="library_connectors_custom_name">Name</string>
@@ -177,7 +176,9 @@
 
     <!-- Library → Helpers -->
     <string name="library_helpers_intro">Helpers are agents Locus can hand a focused job to, each with its own fresh context and only the tools its role needs. They ask you before anything that needs approval, and their work shows as nested steps in the chat.</string>
-    <string name="library_helpers_empty">You have no helpers of your own yet. Ask Locus to “make a helper that…” and it drafts one for you to review here.</string>
+    <string name="library_helpers_empty">None of your own yet</string>
+    <string name="library_helpers_empty_body">Ask Locus to “make a helper that…” and it drafts one for you to review here.</string>
+    <string name="library_helpers_own_label">Your helpers</string>
     <string name="library_helpers_built_in_label">Built in</string>
     <string name="library_helpers_built_in_icon">Built-in helper</string>
     <string name="library_helpers_own_icon">Your helper</string>
@@ -204,8 +205,8 @@
     <string name="library_skills_import">Import a skill</string>
     <string name="library_skills_workflows_label">Workflows</string>
     <string name="library_skills_workflows_note">Tasks you saved to run again with new inputs, the same tools and the same approvals.</string>
-    <string name="library_skills_label">Skills</string>
     <string name="library_skills_note">Reusable how-tos Locus follows. Ones it drafts or you import wait here for your review.</string>
+    <string name="library_skills_own_label">Your skills</string>
     <string name="library_skills_file_subtitle">%1$s · %2$s</string>
     <string name="library_skills_binary_file">A binary file, not shown here.</string>
     <string name="library_skills_grown_title">Approve new permissions?</string>
@@ -233,10 +234,7 @@
     <string name="library_skills_importing_title">Importing</string>
     <string name="library_skills_importing_body">%1$s…</string>
     <string name="library_skills_import_failed_title">Couldn\'t import</string>
-    <string name="library_skills_imported_title">Imported for review</string>
-    <string name="library_skills_imported_body">“%1$s” is a draft below. Nothing in it is used until you approve it.</string>
-    <string name="library_skills_review_waiting_title">Review the import</string>
-    <string name="library_skills_review_waiting_body">“%1$s” is waiting for you to read what it needs.</string>
+    <string name="library_skills_imported_body">“%1$s” is a draft, first on this page. Nothing in it is used until you approve it.</string>
     <string name="library_skills_import_sheet_subtitle">An Agent Skill is a folder with a SKILL.md. It\'s saved as a draft for you to review; nothing runs until you approve it.</string>
     <string name="library_skills_import_action">Import</string>
     <string name="library_skills_import_link_label">GitHub link</string>
@@ -251,6 +249,8 @@
     <string name="library_skills_review_save_draft">Save as draft</string>
     <string name="library_skills_review_save_new_name">Save under new name</string>
     <string name="library_skills_review_new_name">New name</string>
+    <string name="library_skills_review_choice">Keep both or replace</string>
+    <string name="library_skills_review_keep_both">Keep both</string>
     <string name="library_skills_review_accept">I accept the new permissions</string>
     <string name="library_skills_review_replace_yours">Replace yours</string>
     <string name="library_skills_review_replace_draft">Replace the draft</string>
@@ -331,10 +331,10 @@
     <string name="library_mcp_saved_key_title">Use the key saved for %1$s</string>
     <string name="library_mcp_saved_key_subtitle">From Settings → Integrations, instead of pasting one</string>
     <string name="library_mcp_saved_key_blocked">The saved %1$s key only goes to %2$s. Put that address back, or paste a key instead.</string>
+    <string name="library_mcp_saved_key_address_back">Put the address back</string>
     <string name="library_mcp_local_runs_inside">Runs inside Locus\'s Linux system when a chat needs it.</string>
     <string name="library_mcp_local_needs">Needs %1$s. Locus doesn\'t install it: do that once with run_command or the Linux terminal.</string>
     <string name="library_mcp_local_stored">Stored encrypted and given only to this server\'s process.</string>
-    <string name="library_mcp_picker_template_subtitle">%1$s · %2$s</string>
 
     <!-- Library → Connectors: local (Linux) MCP servers -->
     <string name="library_localmcp_linux_missing_title">Linux isn\'t installed</string>
@@ -355,14 +355,15 @@
     <string name="library_localmcp_example_needs">%1$s · needs %2$s</string>
     <string name="library_localmcp_badge_running">Running</string>
     <string name="library_localmcp_badge_starting">Starting</string>
-    <string name="library_localmcp_badge_failed">Failed</string>
-    <string name="library_localmcp_badge_stopped">Stopped</string>
+    <string name="library_localmcp_failed_label">Didn\'t start</string>
     <string name="library_localmcp_subtitle">Local MCP server · runs in Linux</string>
     <string name="library_localmcp_command_draft">Approving lets Locus run this command inside its Linux system when a chat uses this server:</string>
     <string name="library_localmcp_command_active">Command, run in /workspace inside Linux:</string>
     <string name="library_localmcp_key_missing">Key not added yet</string>
     <string name="library_localmcp_backup_missing">Part of this command wasn\'t in the backup and shows as REMOVED. Add the server again with the same name and the whole command.</string>
+    <string name="library_localmcp_backup_missing_draft">Part of this command wasn\'t in the backup and shows as REMOVED, so it can\'t be approved. Add the server again with the same name and the whole command. This one then goes away.</string>
     <string name="library_localmcp_key_saved">Key saved on this phone</string>
+    <string name="library_localmcp_key_saved_draft">Gets the saved key “%1$s”</string>
     <string name="library_localmcp_stop">Stop</string>
     <string name="library_localmcp_start">Start</string>
     <string name="library_localmcp_health_running">Running. It stops after 10 idle minutes and with Locus, and starts again when a chat needs it.</string>
@@ -386,10 +387,8 @@
     <string name="library_service_not_encrypted">Not encrypted</string>
     <string name="library_service_test">Test connection</string>
     <string name="library_service_add_failed">Couldn\'t add it</string>
-    <string name="library_service_testing">Testing</string>
     <string name="library_service_result_works">Works</string>
     <string name="library_service_result_failed">Failed</string>
-    <string name="library_service_connection">Connection</string>
     <string name="library_service_trying">Trying the address with the key…</string>
     <string name="library_service_can_do">What Locus can do</string>
     <string name="library_service_reads">Reads</string>
@@ -429,6 +428,8 @@
     <string name="library_toolchanges_sheet_title_restored">Review tools</string>
     <string name="library_toolchanges_sheet_body_restored">“%1$s” came with a backup, so its tools wait until you approve them. The description is what the AI reads, so it can steer it. Approve only what you expect; it applies to every chat.</string>
     <string name="library_toolchanges_until_approved">Until you approve, chats can\'t call these tools. Removing the server under Connectors stops it entirely.</string>
+    <string name="library_toolchanges_newer_title">The tools changed while you were reading</string>
+    <string name="library_toolchanges_newer_body">Nothing was approved. This is how they are now: read them again from the top before you approve.</string>
     <string name="library_toolchanges_chip_new">New</string>
     <string name="library_toolchanges_chip_hints_changed">Hints changed</string>
     <string name="library_toolchanges_chip_changed">Changed</string>
@@ -476,11 +477,6 @@
         <item quantity="one">Its description has %1$d hidden character (text a person can\'t see). Locus removes them before the AI reads it.</item>
         <item quantity="other">Its description has %1$d hidden characters (text a person can\'t see). Locus removes them before the AI reads it.</item>
     </plurals>
-    <!-- English has always said "1 more lines"; the copy is unchanged, the categories are here for translations. -->
-    <plurals name="library_toolchanges_more_lines">
-        <item quantity="one">… %1$d more lines</item>
-        <item quantity="other">… %1$d more lines</item>
-    </plurals>
     <!-- A server's tool list Locus read only part of (docs/design/mcp-connectors.md, "Tool lists in pages") -->
     <string name="library_toollist_title">Tool list incomplete</string>
     <plurals name="library_toollist_cap">
@@ -508,8 +504,6 @@
     <string name="library_error_remove_connector">Couldn\'t remove the connector</string>
     <string name="library_error_save_key">Couldn\'t save the key</string>
     <string name="library_error_confirm_key">Couldn\'t confirm the key</string>
-    <string name="library_error_add_named">Couldn\'t add %1$s</string>
-    <string name="library_error_add_server">Couldn\'t add the server</string>
     <string name="library_error_add_server_body">Couldn\'t add the server.</string>
     <string name="library_error_start_server">Couldn\'t start the server</string>
     <string name="library_error_stop_server">Couldn\'t stop the server</string>
@@ -607,10 +601,10 @@
         <item quantity="one">%1$d skipped: its note changed meanwhile</item>
         <item quantity="other">%1$d skipped: their notes changed meanwhile</item>
     </plurals>
-    <!-- Library → Skills → Prompts (docs/design/saved-prompts.md). Keep / and + as they are. -->
-    <string name="library_prompts_label">Prompts</string>
+    <!-- Library → Prompts (docs/design/saved-prompts.md). Keep / and + as they are. -->
     <string name="library_prompts_note">Text you send often. Type / in an empty composer, or tap + → Insert a prompt, to put one in the box for you to check and send.</string>
     <string name="library_prompts_new">New prompt</string>
+    <string name="library_prompts_starters_body">Ready-made ones by role, to add and make your own</string>
     <string name="library_prompts_icon">Saved prompt</string>
     <string name="library_prompts_move_up">Move up</string>
     <string name="library_prompts_move_down">Move down</string>

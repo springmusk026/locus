@@ -1,6 +1,5 @@
 package dev.locus.feature.browser
 
-import androidx.compose.ui.platform.LocalResources
 import android.content.ClipData
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
@@ -24,6 +23,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.browser.AgentBrowser
 import dev.locus.core.browser.BrowserState
@@ -34,10 +34,10 @@ import dev.locus.core.designsystem.ErrorState
 import dev.locus.core.designsystem.LocusFeedback
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.Tone
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
 /** The address bar's state, remembered by [BrowserScreen] and read and written by its bar. */
 @Stable
@@ -164,7 +164,7 @@ private fun BrowserAddress(ui: BrowserUi, actions: BrowserActions, bar: BrowserB
             if (typed.isNotBlank()) actions.go(typed) { refusal -> feedback.show(addressRefusalText(resources, refusal), Tone.Critical) }
         },
         enabled = ui.userDriving,
-        security = siteSecurityOf(state.url),
+        security = siteSecurity(state),
         // Reload (Stop while loading) inside the pill, where it acts on the address beside it.
         trailing = if (state.hasPage) {
             { ReloadOrStop(state, canDrive, actions) }
@@ -178,7 +178,7 @@ private fun BrowserAddress(ui: BrowserUi, actions: BrowserActions, bar: BrowserB
 private fun ReloadOrStop(state: BrowserState, canDrive: Boolean, actions: BrowserActions) {
     if (state.loading) {
         IconButton(onClick = { actions.navigate(AgentBrowser.UserNavigation.STOP) }, enabled = canDrive) {
-            Icon(LocusIcons.Close, contentDescription = stringResource(R.string.browser_toolbar_stop))
+            Icon(LocusIcons.Stop, contentDescription = stringResource(R.string.browser_toolbar_stop))
         }
     } else {
         IconButton(onClick = { actions.navigate(AgentBrowser.UserNavigation.RELOAD) }, enabled = canDrive) {

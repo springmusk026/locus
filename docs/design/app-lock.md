@@ -8,7 +8,7 @@ Idea #1 of the [November feature research](../research/feature-opportunities-202
 
 - **Settings → About & privacy → Lock → Lock Locus.** Off by default. While it's on, Locus shows its lock screen (the app's mark, "Locus is locked" as large as a page's title, a wide **Unlock**, and on amber why the last try didn't open it) instead of anything else, and asks with Android's own prompt: a fingerprint or face (Class 3), or the phone's PIN, pattern or password. Locus keeps no PIN of its own.
 - **Lock after**: Now, 1 min, 5 min or 15 min in the background (default Now). Shown only while the lock is on.
-- **Lock this chat**: in a chat's long-press menu on home and All chats, and the padlock button in the chat's top bar. Works with or without Lock Locus. A locked chat asks for authentication when it's opened, and its name and text are hidden elsewhere.
+- **Lock this chat**: in a chat's long-press menu on home and All chats, and the ⋮ menu in the chat's top bar (until 2026-12-30 a padlock button). Works with or without Lock Locus. A locked chat asks for authentication when it's opened, and its name and text are hidden elsewhere.
 - **No screen lock**: the switch is disabled with "Needs a screen lock on this phone", and a caution banner explains why with **Open security settings** (`Settings.ACTION_SECURITY_SETTINGS`). Coming back re-checks.
 
 ## Decisions
@@ -103,7 +103,7 @@ A locked chat this session hasn't unlocked:
 - **Home, All chats, Recent chats, the active-chat card, projects**: keeps its place and state (working, waiting), shown as "Locked chat" with a padlock instead of its model's logo. The view model blanks the title, so nothing can show it by mistake. Rename is hidden; Delete says "Locked chat".
 - **Agents**: a coding agent's chat and its session in the agent's earlier sessions show as "Locked chat" (`AgentsViewModel`, `withoutLockedTitles`).
 - **Search**: left out entirely, even a match on its name, so a search can't reveal that a locked chat contains a word.
-- **Activity**: its steps (and its helpers') are left out of the list. **Analytics**: listed as "Locked chat".
+- **Activity**: its steps (and its helpers') are left out of the list and of the counts over it, and a view of that chat falls back to everything while it's locked (`hiddenChats`). **Analytics**: listed as "Locked chat".
 - Once the session is unlocked it shows normally, still with the padlock.
 
 ## Backups

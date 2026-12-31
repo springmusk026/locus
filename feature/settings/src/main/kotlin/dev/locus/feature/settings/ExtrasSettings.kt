@@ -5,9 +5,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import dev.locus.core.designsystem.CardGroup
-import dev.locus.core.designsystem.GroupDivider
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.ListRow
@@ -24,7 +24,6 @@ import dev.locus.core.llm.RemoteModel
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.HelperPrompt
 import dev.locus.core.model.ProviderConfig
-import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.RowChevron
 import dev.locus.core.designsystem.SwitchRow
 import dev.locus.core.ui.providerName
@@ -51,22 +50,25 @@ internal fun ExtrasSettings(
 
     SettingsPageScaffold(stringResource(R.string.settings_extras_title), onBack) {
         item {
-            CardGroup {
-                ListRow(
-                    title = stringResource(R.string.settings_extras_helper_title),
-                    subtitle = helper?.let { summaryJoin(providerName(it.name), dev.locus.core.model.ModelNames.display(state.helperModel.ifBlank { it.model })) }
-                        ?: if (state.helperAutomatic) stringResource(R.string.settings_extras_helper_automatic_row) else stringResource(R.string.settings_extras_helper_same),
-                    subtitleMaxLines = 2,
-                    onClick = { editingHelper = true },
-                    leading = {
-                        when {
-                            helper != null -> ProviderBadge(helper.name, helper.baseUrl, false, size = IconSize.tile)
-                            state.helperAutomatic -> IconTile(LocusIcons.Sparkle)
-                            else -> IconTile(LocusIcons.Chats)
-                        }
-                    },
-                    trailing = { RowChevron() },
-                )
+            JoinedList {
+                piece {
+                    ListRow(
+                        title = stringResource(R.string.settings_extras_helper_title),
+                        modifier = Modifier.setting(Setting.HelperModel),
+                        subtitle = helper?.let { summaryJoin(providerName(it.name), dev.locus.core.model.ModelNames.display(state.helperModel.ifBlank { it.model })) }
+                            ?: if (state.helperAutomatic) stringResource(R.string.settings_extras_helper_automatic_row) else stringResource(R.string.settings_extras_helper_same),
+                        subtitleMaxLines = 2,
+                        onClick = { editingHelper = true },
+                        leading = {
+                            when {
+                                helper != null -> ProviderBadge(helper.name, helper.baseUrl, false, size = IconSize.tile)
+                                state.helperAutomatic -> IconTile(LocusIcons.Sparkle)
+                                else -> IconTile(LocusIcons.Chats)
+                            }
+                        },
+                        trailing = { RowChevron() },
+                    )
+                }
             }
         }
         state.retirements.helper?.let { notice -> item { HelperModelRetirement(notice, state.reviewerMode, onSwitch = onSwitchRetiring) } }
@@ -76,46 +78,55 @@ internal fun ExtrasSettings(
                 NotePadding,
             )
         }
-        item { SectionLabel(stringResource(R.string.settings_extras_chat_section), SectionPadding) }
+        item { SectionLabel(stringResource(R.string.settings_extras_chat_section), large = true) }
         item {
-            CardGroup {
-                SwitchRow(
-                    title = stringResource(R.string.settings_extras_auto_title_title),
-                    checked = state.autoTitle,
-                    onCheckedChange = onSetAutoTitle,
-                    subtitle = stringResource(R.string.settings_extras_auto_title_subtitle),
-                    icon = LocusIcons.Chats,
-                )
-                GroupDivider(inset = Insets.iconRow)
-                SwitchRow(
-                    title = stringResource(R.string.settings_extras_suggest_title),
-                    checked = state.suggestFollowUps,
-                    onCheckedChange = onSetSuggest,
-                    subtitle = stringResource(R.string.settings_extras_suggest_subtitle),
-                    icon = LocusIcons.Send,
-                )
-                GroupDivider(inset = Insets.iconRow)
-                SwitchRow(
-                    title = stringResource(R.string.settings_extras_reflect_title),
-                    checked = state.reflectAfterTasks,
-                    onCheckedChange = onSetReflect,
-                    subtitle = stringResource(R.string.settings_extras_reflect_subtitle),
-                    icon = LocusIcons.Note,
-                )
+            JoinedList {
+                piece {
+                    SwitchRow(
+                        title = stringResource(R.string.settings_extras_auto_title_title),
+                        modifier = Modifier.setting(Setting.ChatNames),
+                        checked = state.autoTitle,
+                        onCheckedChange = onSetAutoTitle,
+                        subtitle = stringResource(R.string.settings_extras_auto_title_subtitle),
+                        icon = LocusIcons.Chats,
+                    )
+                }
+                piece {
+                    SwitchRow(
+                        title = stringResource(R.string.settings_extras_suggest_title),
+                        modifier = Modifier.setting(Setting.FollowUps),
+                        checked = state.suggestFollowUps,
+                        onCheckedChange = onSetSuggest,
+                        subtitle = stringResource(R.string.settings_extras_suggest_subtitle),
+                        icon = LocusIcons.Send,
+                    )
+                }
+                piece {
+                    SwitchRow(
+                        title = stringResource(R.string.settings_extras_reflect_title),
+                        modifier = Modifier.setting(Setting.LearnAfterTasks),
+                        checked = state.reflectAfterTasks,
+                        onCheckedChange = onSetReflect,
+                        subtitle = stringResource(R.string.settings_extras_reflect_subtitle),
+                        icon = LocusIcons.Note,
+                    )
+                }
             }
         }
-        item { SectionLabel(stringResource(R.string.settings_extras_prompts_section), SectionPadding) }
+        item { SectionLabel(stringResource(R.string.settings_extras_prompts_section), Modifier.setting(Setting.Prompts), large = true) }
         item {
-            CardGroup {
-                HelperPrompt.entries.forEachIndexed { i, prompt ->
-                    if (i > 0) GroupDivider(inset = Insets.iconRow)
-                    ListRow(
-                        title = stringResource(prompt.labelRes),
-                        subtitle = stringResource(if (prompt in state.helperPrompts) R.string.settings_extras_prompt_edited else R.string.settings_extras_prompt_default),
-                        onClick = { editingPrompt = prompt },
-                        leading = { IconTile(prompt.icon) },
-                        trailing = { RowChevron() },
-                    )
+            JoinedList {
+                HelperPrompt.entries.forEach { prompt ->
+                    piece {
+                        ListRow(
+                            title = stringResource(prompt.labelRes),
+                            modifier = Modifier.settingAnchor(Setting.prompt(prompt)),
+                            subtitle = stringResource(if (prompt in state.helperPrompts) R.string.settings_extras_prompt_edited else R.string.settings_extras_prompt_default),
+                            onClick = { editingPrompt = prompt },
+                            leading = { IconTile(prompt.icon) },
+                            trailing = { RowChevron() },
+                        )
+                    }
                 }
             }
         }
@@ -169,23 +180,28 @@ private fun HelperSheet(
         subtitle = stringResource(R.string.settings_extras_sheet_subtitle),
         onDismiss = onDismiss,
         action = stringResource(R.string.settings_extras_sheet_save),
+        unsavedChanges = id != selectedId || model != selectedModel || (id == null && automatic != selectedAutomatic),
         onAction = { onSave(id, if (id == null) "" else model, id == null && automatic) },
     ) {
-        CardGroup {
-            HelperOption(
+        JoinedList {
+            piece {
+                HelperOption(
                 stringResource(R.string.settings_extras_option_automatic_title),
                 stringResource(R.string.settings_extras_option_automatic_subtitle),
                 selected = id == null && automatic,
                 onClick = { id = null; model = ""; automatic = true },
             ) { IconTile(LocusIcons.Sparkle) }
-            GroupDivider(inset = Insets.iconRow)
-            HelperOption(stringResource(R.string.settings_extras_helper_same), stringResource(R.string.settings_extras_option_same_subtitle), selected = id == null && !automatic, onClick = { id = null; model = ""; automatic = false }) {
-                IconTile(LocusIcons.Chats)
+            }
+            piece {
+                HelperOption(stringResource(R.string.settings_extras_helper_same), stringResource(R.string.settings_extras_option_same_subtitle), selected = id == null && !automatic, onClick = { id = null; model = ""; automatic = false }) {
+                    IconTile(LocusIcons.Chats)
+                }
             }
             providers.forEach { p ->
-                GroupDivider(inset = Insets.iconRow)
-                HelperOption(providerName(p.name), dev.locus.core.model.ModelNames.display(p.model), selected = id == p.id, onClick = { if (id != p.id) { id = p.id; model = "" } }) {
-                    ProviderBadge(p.name, p.baseUrl, false, size = IconSize.tile)
+                piece {
+                    HelperOption(providerName(p.name), dev.locus.core.model.ModelNames.display(p.model), selected = id == p.id, onClick = { if (id != p.id) { id = p.id; model = "" } }) {
+                        ProviderBadge(p.name, p.baseUrl, false, size = IconSize.tile)
+                    }
                 }
             }
         }

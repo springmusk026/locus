@@ -148,7 +148,7 @@ Text on a tone's container uses `tone.onContainer()`, never `tone.color()`. In t
 
 `LocusTheme(darkTheme)` decides, and everything reads it back as `Locus.isDark`. `Accent`, `LocusCard`'s glow, the file-type tile and the ChatGPT button now do this too, so the design system has no `isSystemInDarkTheme()` left apart from the theme's default argument. Six feature files still compute it themselves (the baseline lists them). They move over in their screens' migration PRs.
 
-### Appearance (Settings → Appearance)
+### Appearance (Settings → Appearance and language)
 
 `LocusTheme(appearance)` takes the user's `AppearanceSettings` (core/model, stored in `AppSettings.appearance`, not sealed: it grants nothing; its "Start in the last chat" is in [app-start.md](app-start.md)). With no arguments it is Locus's own look, following the phone, which is what previews, screenshot tests and the Glance widget (`LocusLightColors`/`LocusDarkColors`, unchanged) use. The colour rules are plain functions in `LocusSchemes` (Appearance.kt), tested without a device.
 
@@ -176,7 +176,7 @@ Text on a tone's container uses `tone.onContainer()`, never `tone.color()`. In t
 | `code` | `CodeTextStyle`, left to right | Code and command output |
 | `source` | `CodeTextStyle`, by its own first letter | Prompts, templates and Markdown shown or typed as source |
 | `figure` | titleLarge, mono | A figure in a row of figures on a card ("Requests 1.2k") |
-| `heroFigure` | 40sp mono semibold | The one big number a screen is about (Insights' token total) |
+| `heroFigure` | 40sp mono semibold | The one big number a screen is about (Insights' spend, or its tokens without prices) |
 
 `SupportingText(text, style = LocusType.supporting)` is the muted pair, a supporting role in `onSurfaceVariant`. It replaces the 98 hand-written pairs: 42 bodySmall, 21 bodyMedium and 35 MonoCaption, each with onSurfaceVariant.
 
@@ -231,7 +231,7 @@ The joined look, chosen by the owner from pictures, 2026-12-30. Screens move to 
 | `JoinedButtons` | Two answers to one question | An outlined and a filled button side by side, `LocusSplitButton` | `JoinedButtons(quiet = ButtonSpec("Deny", …), main = ButtonSpec("Allow", …))`; `stack = false` keeps both in one row at 200%; `ButtonSpec(tone = Tone.Critical)` makes the main one red for what deletes or can't be undone |
 | `MainButton` | The main action, 56dp | A stretched `Button` | `MainButton(label, onClick, Modifier.fillMaxWidth())`; `tonal = true` when it's always there |
 | `ChoiceRow` | One of two to four short choices | `Segmented` | `ChoiceRow("Theme", choices, selected, onSelect)`; `tone = Tone.Caution` on a request |
-| `JoinedBar` | Home's doors | Home's five tiles | `JoinedBar(listOf(JoinedDoor(label, icon, description, attention) { … }))` |
+| `JoinedBar` | Home's doors; with `selected`, the tabs of one page (Library's kinds) | Home's five tiles, a row of tabs | `JoinedBar(listOf(JoinedDoor(label, icon, description, attention) { … }))`; tabs add `selected = 1, label = "Show"` |
 | Large page title | An app page's name, which folds into the bar on scroll | `LocusTopBar` on the app's own pages | `LocusScreen(…, largeTitle = true)`, `LocusListScreen(…, largeTitle = true)` |
 | `rememberSteadyListState` | A list whose rows change places by themselves (a task that starts to run) stays at its top, or keeps the other rows where they are | `rememberLazyListState` there, which follows the first row | `LocusListScreen(…, listState = rememberSteadyListState(keys))`, `keys` being the items' keys from the top |
 | Large heading | The name of a joined list | The small `SectionLabel` | `SectionLabel(text, large = true)`, `LocusSection(…, large = true)`, `locusSection(…, large = true)` |
@@ -566,7 +566,7 @@ Each remaining step below is one PR. It moves the screen completely, then lowers
 
    *After WP-3.*
 
-   *Done: every page and sheet is on the system, and feature/settings has no baseline entries left. The local `SwitchRow` is gone (every switch, including the certificate's "Trust for every provider", the proxy sign-in and the key-header override, is the shared one in a `CardGroup`); "Delete?", "Remove?", "Sign out?" and "Clear?" are `ConfirmSheet`s; download, backup and restore progress are `Meter`s; the model suggestions sit in a `CardGroup`; the MCP cards are `LocusCard`s; the instruction and helper-prompt editors are the new `TextArea`. `SshAuthFields` and `TelegramSheet` in core/ui went with it. Two things are left: the shared `IntegrationKeySheet` (onboarding's has key validation, so merging them changes behaviour; it waits for the Onboarding PR. Both now confirm Remove key), and the "Settings → Network" hints inside the provider's network sheet, which stay text because a link would leave an unsaved form.*
+   *Done: every page and sheet is on the system, and feature/settings has no baseline entries left. The local `SwitchRow` is gone (every switch, including the certificate's "Trust for every provider", the proxy sign-in and the key-header override, is the shared one in a `CardGroup`); "Delete?", "Remove?", "Sign out?" and "Clear?" are `ConfirmSheet`s; download, backup and restore progress are `Meter`s; the model suggestions sit in a `CardGroup`; the MCP cards are `LocusCard`s; the instruction and helper-prompt editors are the new `TextArea`. `SshAuthFields` and `TelegramSheet` in core/ui went with it. Two things are left: the shared `IntegrationKeySheet` (onboarding's has key validation, so merging them changes behaviour; it waits for the Onboarding PR. Both now confirm Remove key), and the "Settings → Models and network → Network" hints inside the provider's network sheet, which stay text because a link would leave an unsaved form.*
 4. **Library**:
    - `LoadingState` and `ErrorState` per tab
    - `ImportBanner` → `Banner`

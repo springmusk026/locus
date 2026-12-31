@@ -137,6 +137,7 @@
     <string name="tasks_trigger_ntfy_token_optional">Token de acesso (opcional)</string>
     <string name="tasks_trigger_ntfy_token_keep">Deixe vazio para mantê-lo</string>
     <string name="tasks_trigger_ntfy_token_help">Fica no cofre criptografado do Locus e só é enviado a este servidor.</string>
+    <string name="tasks_trigger_ntfy_token_check">Confira o endereço do tópico acima. Ao salvar, o token salvo é enviado a esse servidor.</string>
     <string name="tasks_trigger_ntfy_token_not_copied">O token da outra tarefa não é copiado. Digite um se este tópico precisar.</string>
     <string name="tasks_trigger_ntfy_token_remove">Remover o token salvo</string>
     <string name="tasks_trigger_ntfy_priority">Prioridade mínima</string>
@@ -173,6 +174,8 @@
     <string name="tasks_trigger_problem_unreachable">Origem inacessível</string>
     <string name="tasks_trigger_problem_not_set_up">Não configurado</string>
     <string name="tasks_trigger_problem_check_failed">A última verificação falhou</string>
+    <string name="tasks_trigger_problem_token">Confira o token de acesso</string>
+    <string name="tasks_trigger_problem_token_text">Esta tarefa veio com um backup. Edite-a, confira o endereço do tópico e salve. O Locus então usa ali o token de acesso salvo.</string>
     <string name="tasks_test_title">Enviar um evento de teste</string>
     <string name="tasks_test_subtitle">Passa pelo filtro de “%1$s” como evento de %2$s. Se corresponder, a tarefa roda agora, mesmo pausada, com limite de frequência ou no horário silencioso.</string>
     <string name="tasks_test_send">Enviar</string>
@@ -204,7 +207,7 @@
     <string name="tasks_reminders_cancelled">Lembrete cancelado: %1$s</string>
     <string name="tasks_reminders_clear">Limpar lembrete: %1$s</string>
     <string name="tasks_reminders_note">Um lembrete é uma notificação do Locus; nada roda quando ele aparece.</string>
-    <string name="tasks_reminders_note_inexact">Um lembrete é uma notificação do Locus; nada roda quando ele aparece. Sem horário exato (Configurações → Telefone), ele pode aparecer até 10 minutos atrasado.</string>
+    <string name="tasks_reminders_note_inexact">Um lembrete é uma notificação do Locus; nada roda quando ele aparece. Sem horário exato (Configurações → Telefone e automação), ele pode aparecer até 10 minutos atrasado.</string>
     <string name="tasks_reminders_shown">Exibido às %1$s</string>
     <string name="tasks_reminders_today">Hoje %1$s</string>
     <string name="tasks_reminders_tomorrow">Amanhã %1$s</string>

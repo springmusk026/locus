@@ -1,11 +1,11 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.designsystem.ShapedIcon
 import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.ui.NoteText
 import dev.locus.core.designsystem.directedBy
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import dev.locus.core.designsystem.WorkingMark
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.designsystem.asString
 import dev.locus.core.designsystem.labelRes
@@ -48,7 +48,6 @@ import dev.locus.core.data.agent.SubagentRunner
 import dev.locus.core.data.agent.SubagentView
 import dev.locus.core.designsystem.TextArea
 import dev.locus.core.designsystem.LocusCard
-import dev.locus.core.designsystem.AccentTile
 import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.CodeTextStyle
 import dev.locus.core.designsystem.Emphasis
@@ -147,7 +146,7 @@ internal fun SubagentRow(item: ChatItem.ToolCall) {
             }
             when {
                 running -> {
-                    if (helper.waitingApproval) StatusDot(Tone.Caution) else WorkingMark(compact = true)
+                    if (helper.waitingApproval) StatusDot(Tone.Caution) else CurrentMark(stringResource(R.string.chat_checks_running))
                     if (!actionsBelow) Row(Modifier.padding(start = Spacing.xs)) { actions() }
                 }
                 helper.status == SubagentStatus.COMPLETED ->
@@ -209,8 +208,7 @@ private fun RefusedSpawn(item: ChatItem.ToolCall) {
         verticalArrangement = Arrangement.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            val (accent, icon) = accentFor(item.name)
-            AccentTile(accent, icon, size = IconSize.large)
+            ShapedIcon(accentFor(item.name).second, size = IconSize.large)
             Text(
                 localizedToolLabel(item.name, item.argumentsJson, done = item.result != null),
                 modifier = Modifier.padding(start = Spacing.sm).weight(1f),
@@ -219,7 +217,7 @@ private fun RefusedSpawn(item: ChatItem.ToolCall) {
                 overflow = TextOverflow.Ellipsis,
             )
             when {
-                item.result == null -> WorkingMark(compact = true)
+                item.result == null -> CurrentMark(stringResource(R.string.chat_checks_running))
                 item.result.isError -> SupportingText(stringResource(R.string.chat_helper_not_started), style = LocusType.chip)
             }
         }
@@ -361,8 +359,7 @@ private fun TranscriptCall(entry: Entry.Call) {
         verticalArrangement = Arrangement.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            val (accent, icon) = accentFor(entry.name)
-            AccentTile(accent, icon, size = IconSize.large)
+            ShapedIcon(accentFor(entry.name).second, size = IconSize.large)
             Text(
                 localizedToolLabel(entry.name, entry.argumentsJson, done = entry.result != null),
                 modifier = Modifier.padding(start = Spacing.sm).weight(1f),
@@ -371,7 +368,7 @@ private fun TranscriptCall(entry: Entry.Call) {
                 overflow = TextOverflow.Ellipsis,
             )
             when {
-                entry.result == null -> WorkingMark(compact = true)
+                entry.result == null -> CurrentMark(stringResource(R.string.chat_checks_running))
                 entry.result.isError -> SupportingText(stringResource(R.string.chat_helper_failed), style = LocusType.chip)
                 else -> Icon(LocusIcons.Check, contentDescription = stringResource(R.string.chat_helper_done), modifier = Modifier.size(IconSize.small), tint = Locus.colors.live)
             }

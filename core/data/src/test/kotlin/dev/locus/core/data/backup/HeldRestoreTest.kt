@@ -6,14 +6,19 @@ import androidx.sqlite.execSQL
 import dev.locus.core.agent.home.Connector
 import dev.locus.core.data.mcp.McpPinning
 import dev.locus.core.data.mcp.McpToolDef
+import dev.locus.core.data.network.NetworkPlan
 import dev.locus.core.database.ConversationEntity
 import dev.locus.core.database.DatabaseBackup
 import dev.locus.core.database.MessageEntity
+import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.AppSettings
 import dev.locus.core.model.McpToolPin
 import dev.locus.core.model.McpToolPins
 import dev.locus.core.model.NetworkDefaults
+import dev.locus.core.model.ProviderConfig
+import dev.locus.core.model.ProviderNetwork
 import dev.locus.core.model.ProxyConfig
+import dev.locus.core.model.ProxyMode
 import dev.locus.core.model.ProxyType
 import dev.locus.core.model.TrustedCertificate
 import dev.locus.core.testing.TestGraph
@@ -168,6 +173,45 @@ class HeldRestoreTest {
         assertEquals(network, restore(old, withPermissions = true).settings.data.first().network)
     }
 
+    private fun proxy(host: String) = ProxyConfig(ProxyType.HTTP, host, 8080)
+    private fun through(host: String, vararg certificates: String) = ProviderNetwork(proxyMode = ProxyMode.CUSTOM, proxy = proxy(host), certificateIds = certificates.toList())
+    private fun provider(id: String, network: ProviderNetwork, address: String = "https://api.example/v1") = ProviderConfig(id, id, ApiFormat.OPENAI_CHAT, address, "m", network = network)
+
+    @Test
+    fun `without the permissions providers keep the proxy and the certificates this phone uses for them`() = runBlocking {
+        val shared = TrustedCertificate("c", pem = "pem", subject = "Office CA", sha256 = "sha", notAfter = 0, allProviders = true)
+        val swapped = shared.copy(id = "d", pem = "one", allProviders = false)
+        val mine = AppSettings(
+            network = NetworkDefaults(proxy("mine.example"), listOf(shared, swapped)),
+            providers = listOf(
+                provider("same", through("own.example", "c")), provider("other", through("own.example", "d")), provider("moved", through("own.example", "c")),
+                provider("default", ProviderNetwork()), provider("direct", ProviderNetwork(proxyMode = ProxyMode.DIRECT)),
+            ),
+        )
+        val backup = AppSettings(
+            network = NetworkDefaults(proxy("two.example"), listOf(shared, swapped.copy(pem = "two"))),
+            providers = listOf(
+                provider("same", through("own.example", "c")), provider("other", through("two.example", "c", "d")),
+                provider("moved", ProviderNetwork(proxyMode = ProxyMode.DIRECT, certificateIds = listOf("c")), "https://two.example/v1"),
+                provider("default", through("two.example")), provider("direct", through("two.example")), provider("new", through("two.example", "c")),
+            ),
+        )
+        val old = phone("old phone")
+        old.settings.updateData { backup }
+        old.backUp(BackupOptions())
+        val phone = phone("new phone")
+        phone.settings.updateData { mine }
+        phone.check(old.picked)
+        phone.confirm()
+        val after = phone("new phone", phone.end()).settings.data.first()
+        assertEquals(NetworkDefaults(proxy("mine.example"), listOf(shared, swapped.copy(pem = "two"))), after.network)
+        val expected = mapOf(
+            "same" to through("own.example", "c"), "other" to through("own.example"), "moved" to through("own.example"),
+            "default" to ProviderNetwork(), "direct" to ProviderNetwork(proxyMode = ProxyMode.DIRECT), "new" to ProviderNetwork(),
+        )
+        assertEquals(expected, after.providers.associate { it.id to it.network })
+    }
+
     @Test
     fun `without the permissions the one-time questions are asked again`() = runBlocking {
         val old = phone("old phone")
@@ -178,5 +222,43 @@ class HeldRestoreTest {
         assertEquals(AppSettings(), held.copy(policySeal = "", endpointSeal = ""))
         assertEquals(asked, restore(old, withPermissions = true).settings.data.first().copy(policySeal = "", endpointSeal = ""))
         assertNull(held.network.proxy)
+    }
+
+    @Test
+    fun `a provider uses a certificate again only when this phone trusts everything under its id`() = runBlocking {
+        fun state(vararg pems: String) = AppSettings(
+            network = NetworkDefaults(certificates = pems.map { TrustedCertificate("c", pem = it, subject = "Office CA", sha256 = "sha", notAfter = 0) }),
+            providers = listOf(provider("p", ProviderNetwork(certificateIds = listOf("c")))),
+        )
+        mapOf(listOf("here", "there") to emptyList(), listOf("here", "here") to listOf("here"), listOf("here") to listOf("here")).forEach { (pems, used) ->
+            val old = phone("old phone")
+            old.settings.updateData { state(*pems.toTypedArray()) }
+            old.backUp(BackupOptions())
+            val phone = phone("new phone")
+            phone.settings.updateData { state("here") }
+            phone.check(old.picked)
+            phone.confirm()
+            val after = phone("new phone", phone.end()).settings.data.first()
+            assertEquals(used, NetworkPlan.resolve(after.providers.single(), after.network).certificates.map { it.pem }, "$pems")
+        }
+    }
+
+    @Test
+    fun `only certificates this phone trusts are used, whatever their order, chosen or for all`() = runBlocking {
+        for (pems in listOf(listOf("there", "here"), listOf("here", "there"), listOf("there"))) for (all in listOf(false, true)) {
+            fun state(pems: List<String>) = AppSettings(
+                network = NetworkDefaults(certificates = pems.map { TrustedCertificate("c", pem = it, subject = "Office CA", sha256 = "sha", notAfter = 0, allProviders = all) }),
+                providers = listOf(provider("p", ProviderNetwork(certificateIds = listOf("c")))),
+            )
+            val old = phone("old phone")
+            old.settings.updateData { state(pems) }
+            old.backUp(BackupOptions())
+            val phone = phone("new phone")
+            phone.settings.updateData { state(listOf("here")) }
+            phone.check(old.picked)
+            phone.confirm()
+            val after = phone("new phone", phone.end()).settings.data.first()
+            assertEquals(emptyList(), NetworkPlan.resolve(after.providers.single(), after.network).certificates.map { it.pem } - "here", "$pems, $all")
+        }
     }
 }

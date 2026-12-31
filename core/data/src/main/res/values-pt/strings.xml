@@ -342,7 +342,7 @@
     <!-- Why a provider can't answer yet (ProviderAccess.problem); the model and the run's state read the English in the code -->
     <string name="data_provider_not_signed_in">%1$s não está conectado. Continue com o ChatGPT em Configurações → Modelos.</string>
     <string name="data_provider_no_key">%1$s não tem chave de API. Adicione-a em Configurações → Modelos.</string>
-    <string name="data_provider_unconfirmed">As configurações de %1$s foram alteradas fora do Locus, então a chave dele não é enviada até você conferir o endereço (%2$s) e salvá-lo em Configurações → Modelos.</string>
+    <string name="data_provider_unconfirmed">As configurações de %1$s vieram de um backup ou foram alteradas fora do Locus, então a chave dele não é enviada até você conferir o endereço (%2$s) e salvá-lo em Configurações → Modelos.</string>
     <string name="data_vault_needs_reset">O Locus não consegue abrir suas chaves salvas. Abra o Locus para redefini-las, ou veja Configurações → Sobre e privacidade → Diagnóstico.</string>
     <string name="data_vault_unavailable">O Locus não consegue abrir suas chaves salvas agora. Tente de novo em instantes; os detalhes estão em Configurações → Sobre e privacidade → Diagnóstico.</string>
 
@@ -426,7 +426,7 @@
     <string name="data_linux_packages_cancelled">Interrompido. Os pacotes já reinstalados continuam instalados.</string>
     <string name="data_linux_apk_locked">O apk está ocupado com outro comando. Tente de novo quando ele terminar.</string>
     <string name="data_calendar_rationale_write_title">Permitir que o Locus altere seu calendário?</string>
-    <string name="data_calendar_rationale_write_message">O Locus precisa de acesso ao calendário para ler seus eventos e para adicionar, alterar ou excluir eventos quando você pedir. Quando você pede, ele lê seus eventos e os envia ao provedor de modelo do chat. Uma tarefa iniciada por um evento do calendário também envia o título, o local e a descrição desse evento. Um modelo no dispositivo os mantém no celular. Ele só grava no calendário que você escolher em Configurações → Telefone, e cada alteração mostra o evento antes. Os eventos são sincronizados com a conta desse calendário.</string>
+    <string name="data_calendar_rationale_write_message">O Locus precisa de acesso ao calendário para ler seus eventos e para adicionar, alterar ou excluir eventos quando você pedir. Quando você pede, ele lê seus eventos e os envia ao provedor de modelo do chat. Uma tarefa iniciada por um evento do calendário também envia o título, o local e a descrição desse evento. Um modelo no dispositivo os mantém no celular. Ele só grava no calendário que você escolher em Configurações → Telefone e automação, e cada alteração mostra o evento antes. Os eventos são sincronizados com a conta desse calendário.</string>
     <string name="data_calendar_rationale_read_title">Permitir que o Locus leia seu calendário?</string>
     <string name="data_calendar_rationale_read_message">Quando você pede, o Locus lê seus eventos e os envia ao provedor de modelo do chat como parte da conversa. Uma tarefa iniciada por um evento do calendário também envia o título, o local e a descrição desse evento. Um modelo no dispositivo os mantém no celular.</string>
     <string name="data_calendar_rationale_blocked">O acesso ao calendário está desativado para o Locus. Permita em Informações do app → Permissões → Agenda.</string>

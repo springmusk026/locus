@@ -235,7 +235,7 @@ class ExternalQuestionScreenshots : ScreenshotTest() {
         )
         ExternalChatScreen(
             header, true,
-            ExternalChatState(phase = ExternalPhase.Working(0), transcript = transcript, questions = listOf(question)),
+            ExternalChatState(phase = ExternalPhase.Working(System.currentTimeMillis() - 80_000), transcript = transcript, questions = listOf(question)),
             emptyMap(), null, ExternalChatActions(),
             chrome = ExternalChrome(waiting = WaitingBannerState(2, WaitingEntry("other", WaitingKind.APPROVAL, "Trip plan"))),
         )

@@ -58,6 +58,43 @@ class RunsTest {
         assertEquals(before, after)
     }
 
+    @Test fun `a day's rows are its runs, and only an open one's calls`() {
+        val (first, second) = runs(call("a", 0), call("a", min), call("b", 60 * min))
+        assertEquals(listOf(DayRow.Head(first, false), DayRow.Head(second, false)), dayRows(listOf(first, second), emptySet(), emptySet()))
+        assertEquals(
+            listOf(DayRow.Head(first, false), DayRow.Head(second, true)) + second.entries.map { DayRow.Call(second, it) } + DayRow.Foot(second),
+            dayRows(listOf(first, second), setOf(second.key), emptySet()),
+        )
+    }
+
+    @Test fun `an open run is a list of its own, so its calls don't run into the next run`() {
+        val day = runs(call("a", 0), call("b", 60 * min), call("c", 120 * min), call("d", 180 * min))
+        val (first, second, third) = day
+        val fourth = day.last()
+        fun groups(vararg open: Run) = joinedGroups(dayRows(day, open.map { it.key }.toSet(), emptySet())).map { rows -> rows.map { it.run }.distinct() }
+        assertEquals("closed runs stay one list", listOf(day), groups())
+        assertEquals(listOf(listOf(first), listOf(second), listOf(third, fourth)), groups(second))
+        assertEquals("two open ones side by side", listOf(listOf(first, second), listOf(third), listOf(fourth)), groups(third, fourth))
+        assertEquals(emptyList<List<DayRow>>(), joinedGroups(emptyList()))
+    }
+
+    @Test fun `in a deleted chat's own view an open run ends with its calls`() {
+        val run = runs(call("a", 0)).single().let { it.copy(chat = it.chat.copy(exists = false)) }
+        fun last(inChat: Boolean) = dayRows(listOf(run), setOf(run.key), emptySet(), inChat).last()
+        assertEquals(DayRow.Foot(run), last(inChat = false))
+        assertEquals(DayRow.Call(run, run.entries.single()), last(inChat = true))
+    }
+
+    @Test fun `a long run shows its last 40 calls and says how many came before, until asked for all`() {
+        val run = runs(*Array(43) { call("a", it * 1_000L) }).single()
+        val short = dayRows(listOf(run), setOf(run.key), emptySet())
+        assertEquals(DayRow.Earlier(run, 3), short[1])
+        assertEquals(run.entries.drop(3), short.filterIsInstance<DayRow.Call>().map { it.entry })
+        val all = dayRows(listOf(run), setOf(run.key), setOf(run.key))
+        assertEquals(run.entries, all.filterIsInstance<DayRow.Call>().map { it.entry })
+        assertEquals("every row has its own key", all.size, all.map { it.key }.toSet().size)
+    }
+
     @Test fun `a helper's run is named after its job and its chat, or a deleted chat`() {
         assertEquals(UiText.Res(R.string.activity_helper_chat, "Research", UiText.Plain("Trip plans")), helperTitle("research", "Trip plans"))
         assertEquals(UiText.Res(R.string.activity_helper_chat, "Research", UiText.Res(R.string.activity_deleted_chat)), helperTitle("research", null))

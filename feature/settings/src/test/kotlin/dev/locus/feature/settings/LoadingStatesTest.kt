@@ -103,7 +103,7 @@ class LoadingStatesTest {
     @Test
     fun `appearance shows a spinner, not the defaults, until the stored choice is read`() {
         var stored by mutableStateOf<AppearanceSettings?>(null)
-        show { AppearanceOrLoading(stored, onBack = {}, onChange = {}) }
+        show { AppearancePage(stored, onBack = {}, onChange = {}) }
         waitPastDelay()
         assertEquals(1, spinnerCount())
         compose.onAllNodesWithText(context.getString(R.string.settings_appearance_theme_section)).assertCountEquals(0)

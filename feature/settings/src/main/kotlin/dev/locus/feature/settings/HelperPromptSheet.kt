@@ -3,7 +3,6 @@ package dev.locus.feature.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -17,16 +16,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.Spacing
+import dev.locus.core.designsystem.StateSurface
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.TextArea
 import dev.locus.core.designsystem.TextAreaSize
+import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.labelRes
 import dev.locus.core.model.HelperPrompt
 import dev.locus.core.model.HelperPrompts
@@ -69,9 +69,10 @@ internal fun HelperPromptSheet(
         onDismiss = onDismiss,
         action = stringResource(R.string.settings_helper_prompt_save),
         actionEnabled = check.ok && text.trim() != current.trim(),
+        unsavedChanges = text != current,
         onAction = { onSave(HelperPrompts.normalize(prompt, text)) },
     ) {
-        LocusCard {
+        StateSurface(Tone.Neutral) {
             TextArea(
                 value = text,
                 onValueChange = { text = it },

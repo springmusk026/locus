@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.designsystem.ShapedIcon
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,7 +25,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import dev.locus.core.designsystem.AccentTile
 import dev.locus.core.designsystem.CodeSurface
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.Locus
@@ -75,8 +75,7 @@ internal fun RuleNoteRow(item: ChatItem.Note) {
         verticalArrangement = Arrangement.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            val (accent, icon) = accentFor(ProjectRules.ENTRY)
-            AccentTile(accent, icon, size = IconSize.large)
+            ShapedIcon(accentFor(ProjectRules.ENTRY).second, size = IconSize.large)
             Text(
                 item.shown(LocalResources.current),
                 modifier = Modifier.padding(start = Spacing.sm).weight(1f),

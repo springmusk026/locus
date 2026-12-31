@@ -62,7 +62,7 @@ class ConnectedFolderScreenshots : ScreenshotTest() {
     }
 
     private fun screen(g: TestGraph, vm: WorkspaceViewModel): @androidx.compose.runtime.Composable () -> Unit = {
-        WithViewModels(main.own(LinuxViewModel(g.linuxSetup, g.linux, g.settingsRepository, g.io) {})) { Settled { WorkspaceRoute(onBack = {}, onOpenHealth = {}, viewModel = vm) } }
+        WithViewModels(main.own(LinuxViewModel(g.linuxSetup, g.linux, g.settingsRepository, g.io) {})) { Settled { WorkspaceRoute(onBack = {}, viewModel = vm) } }
     }
 
     @Test

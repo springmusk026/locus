@@ -3,6 +3,7 @@ emulator. Run: python3 -m unittest discover -s tools -p 'test_*.py'"""
 
 import argparse
 import contextlib
+import inspect
 import io
 import json
 import os
@@ -187,8 +188,8 @@ class ScreensTest(unittest.TestCase):
         self.assertEqual(routes, {r for r in self.opened | set(self.left_out) if " " not in r})
 
     def test_every_settings_page(self):
-        source = read("feature", "settings", "src", "main", "kotlin", "dev", "locus", "feature", "settings", "SettingsScreen.kt")
-        pages = set(re.search(r"enum class SettingsPage \{([^}]*)\}", source).group(1).replace(" ", "").split(",")) - {"Hub"}
+        source = read("feature", "settings", "src", "main", "kotlin", "dev", "locus", "feature", "settings", "SettingsPages.kt")
+        pages = set(re.findall(r"^    (\w+)\(R\.string\.", source, re.M)) - {"Hub"}
         self.assertGreater(len(pages), 15)
         listed = {r.removeprefix("Settings page ") for r in self.opened | set(self.left_out) if " " in r}
         self.assertEqual(pages | {"Language"}, listed)  # Language is a sheet
@@ -201,6 +202,24 @@ class ScreensTest(unittest.TestCase):
     def test_a_screen_with_screens_inside_has_a_title_to_come_back_to(self):
         for screen in release_screens_test.every(release_screens_test.SCREENS):
             self.assertEqual(bool(screen.inside), bool(screen.title), screen.tap)
+
+    def test_library_and_setup_are_checked_with_the_same_labels_in_the_unit_tests(self):
+        """Those find each label on the real screens in the emulator's window, so a changed text fails there first."""
+        def unit_test(module, name):
+            return read("feature", module, "src", "test", "kotlin", "dev", "locus", "feature", module, f"{name}.kt")
+
+        library, setup = unit_test("library", "LibraryOnTheEmulatorTest"), unit_test("onboarding", "SetupOnTheEmulatorTest")
+        kinds = next(s for s in release_screens_test.SCREENS if s.route == "LibraryRoute")
+        self.assertIn(f'"{kinds.text}"', library)
+        for kind in kinds.inside:
+            self.assertIn(f'"{kind.tap}" to "{kind.text}"', library)
+        for label in (update_test.NOTE, update_test.NOTE_TEXT):
+            self.assertIn(label, library)
+        labels = re.findall(r'phone\.(?:tap|wait)\("([^"]+)"', inspect.getsource(app_driver.set_up))
+        self.assertGreater(len(labels), 6)
+        persona = next(s for s in release_screens_test.every(release_screens_test.SCREENS) if s.route == "PersonaRoute")
+        for label in (*labels, persona.text):
+            self.assertIn(f'"{label}"', setup)
 
     def test_the_list_asks_for_every_screen(self):
         screens = len(list(release_screens_test.every(release_screens_test.SCREENS)))

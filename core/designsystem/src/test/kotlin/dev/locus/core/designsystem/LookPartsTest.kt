@@ -40,6 +40,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -51,6 +52,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
@@ -187,6 +189,63 @@ class LookPartsTest {
         assertEquals(2, chosen)
         compose.onNodeWithText("This chat").assertDoesNotExist()
         compose.onNodeWithContentDescription("Allow git push, Always").assertExists()
+    }
+
+    /** Three tabs, the second of which needs the user; [names] may be longer than the window. */
+    private fun showTabs(fontScale: Float = 1f, names: List<String> = listOf("Memory", "Skills", "Prompts"), chosen: () -> Int, onSelect: (Int) -> Unit) = show(fontScale) {
+        val icons = listOf(LocusIcons.Note, LocusIcons.Library, LocusIcons.Prompt)
+        JoinedBar(names.mapIndexed { i, name -> JoinedDoor(name, icons[i], if (i == 1) "$name, 2 need you" else name, attention = i == 1) { onSelect(i) } }, selected = chosen(), label = "Show")
+    }
+
+    @Test
+    fun `a bar with an open door is tabs, which say what is open and what needs the user`() {
+        var chosen by mutableIntStateOf(0)
+        showTabs(chosen = { chosen }) { chosen = it; calls += "$it" }
+        compose.onNodeWithText("Memory").assertIsSelected()
+        assertEquals(Role.Tab, compose.onNodeWithText("Prompts").fetchSemanticsNode().config[SemanticsProperties.Role])
+        compose.onNodeWithContentDescription("Skills, 2 need you").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Skills").assertIsSelected()
+        compose.onNodeWithText("Memory").assertIsNotSelected()
+        // The open one doesn't open again.
+        compose.onNodeWithText("Skills").performClick()
+        assertEquals(listOf("1"), calls)
+        assertEquals(360.dp, bounds("Memory").width + bounds("Skills").width + bounds("Prompts").width + 4.dp)
+        assertEquals(emptyList(), A11yRules.inspect("test", compose.onRoot().fetchSemanticsNode()).map { it.toString() })
+    }
+
+    @Test
+    fun `tabs with names wider than the window are whole, and scroll`() {
+        val names = listOf("Erinnerungen und Notizen", "Fähigkeiten und Abläufe", "Gespeicherte Vorlagen")
+        showTabs(names = names, chosen = { 0 }) { calls += "$it" }
+        names.forEach { name ->
+            val text = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithText(name, useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(text)
+            assertTrue(text.single().run { size.width >= multiParagraph.maxIntrinsicWidth }, name)
+        }
+        compose.onNodeWithText(names.last()).performScrollTo().assertIsDisplayed().performClick()
+        assertEquals(listOf("2"), calls)
+    }
+
+    @Test
+    fun `at a large font the tabs are one row that names the open one and opens the others`() {
+        var chosen by mutableIntStateOf(0)
+        showTabs(fontScale = 2f, chosen = { chosen }) { chosen = it }
+        compose.onNodeWithText("Prompts").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Show, Memory").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Skills, 2 need you").performClick()
+        compose.waitForIdle()
+        assertEquals(1, chosen)
+        compose.onNodeWithContentDescription("Show, Skills").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h360dp-land-mdpi")
+    fun `in a short window a tab is its name alone`() {
+        showTabs(chosen = { 0 }) {}
+        assertEquals(48.dp, bounds("Memory").height)
+        compose.onNodeWithContentDescription("Skills, 2 need you").assertExists()
     }
 
     @Test

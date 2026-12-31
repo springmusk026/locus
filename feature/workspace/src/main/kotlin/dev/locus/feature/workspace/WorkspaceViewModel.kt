@@ -6,14 +6,15 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.locus.core.agent.tools.TrashEntry
 import dev.locus.core.agent.tools.Workspace
+import dev.locus.core.data.di.IoDispatcher
+import dev.locus.core.data.repository.WorkspaceEntry
+import dev.locus.core.data.repository.WorkspaceRepository
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.linux.EngineTextError
 import dev.locus.feature.workspace.linux.toUiText
 import dev.locus.feature.workspace.preview.FileLoader
 import dev.locus.feature.workspace.preview.OpenFile
-import dev.locus.core.data.repository.WorkspaceEntry
-import dev.locus.core.data.di.IoDispatcher
-import dev.locus.core.data.repository.WorkspaceRepository
+import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
@@ -24,7 +25,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 data class WorkspaceUiState(
     val folder: String = ".",
@@ -379,6 +379,15 @@ class WorkspaceViewModel @Inject constructor(
 
     fun purge(id: String) = launchSafely {
         repository.purge(id)
+        refresh()
+    }
+
+    /** Deletes everything in the trash for good, after the screen asked, and says so if some of it wouldn't go. */
+    fun emptyTrash() = launchSafely {
+        val deleted = repository.emptyTrash()
+        val left = repository.trash().size
+        val said = if (left == 0) UiText.Plural(R.plurals.workspace_trash_emptied, deleted) else UiText.Plural(R.plurals.workspace_trash_left, left, left, deleted)
+        _uiState.update { it.copy(message = said) }
         refresh()
     }
 

@@ -393,7 +393,7 @@
     <!-- Why a provider can't answer yet (ProviderAccess.problem); the model and the run's state read the English in the code -->
     <string name="data_provider_not_signed_in">لم يتم تسجيل الدخول إلى %1$s. تابع باستخدام ChatGPT في الإعدادات ← النماذج.</string>
     <string name="data_provider_no_key">ليس لدى %1$s مفتاح API. أضفه في الإعدادات ← النماذج.</string>
-    <string name="data_provider_unconfirmed">تم تغيير إعدادات %1$s خارج Locus، لذلك لا يُرسَل مفتاحه حتى تتحقق من عنوانه (%2$s) وتحفظه في الإعدادات ← النماذج.</string>
+    <string name="data_provider_unconfirmed">إعدادات %1$s جاءت من نسخة احتياطية أو تغيّرت من خارج Locus، لذلك لا يُرسَل مفتاحه حتى تتحقق من عنوانه (%2$s) وتحفظه في الإعدادات ← النماذج.</string>
     <string name="data_vault_needs_reset">يتعذّر على Locus فتح مفاتيحك المحفوظة. افتح Locus لإعادة ضبطها، أو راجع الإعدادات ← حول التطبيق والخصوصية ← التشخيص.</string>
     <string name="data_vault_unavailable">يتعذّر على Locus فتح مفاتيحك المحفوظة الآن. أعد المحاولة بعد قليل؛ التفاصيل في الإعدادات ← حول التطبيق والخصوصية ← التشخيص.</string>
 
@@ -481,7 +481,7 @@
     <string name="data_linux_packages_cancelled">تم الإيقاف. الحزم التي أُعيد تثبيتها بالفعل تبقى مثبّتة.</string>
     <string name="data_linux_apk_locked">برنامج apk مشغول بأمر آخر. أعد المحاولة عند انتهائه.</string>
     <string name="data_calendar_rationale_write_title">هل تريد السماح لتطبيق Locus بتغيير تقويمك؟</string>
-    <string name="data_calendar_rationale_write_message">يحتاج Locus إلى الوصول إلى التقويم لقراءة أحداثك، ولإضافتها أو تغييرها أو حذفها عندما تطلب ذلك. عندما تطلب، يقرأ أحداثك ويرسلها إلى مزوّد نموذج المحادثة. كما أن المهمة التي يبدؤها حدث في التقويم ترسل عنوان ذلك الحدث ومكانه ووصفه. أما النموذج على الجهاز فيبقيها على الهاتف. لا يكتب Locus إلا في التقويم الواحد الذي تختاره في الإعدادات ← الهاتف، ويعرض عليك الحدث أولًا قبل كل تغيير. تتم مزامنة الأحداث مع حساب ذلك التقويم.</string>
+    <string name="data_calendar_rationale_write_message">يحتاج Locus إلى الوصول إلى التقويم لقراءة أحداثك، ولإضافتها أو تغييرها أو حذفها عندما تطلب ذلك. عندما تطلب، يقرأ أحداثك ويرسلها إلى مزوّد نموذج المحادثة. كما أن المهمة التي يبدؤها حدث في التقويم ترسل عنوان ذلك الحدث ومكانه ووصفه. أما النموذج على الجهاز فيبقيها على الهاتف. لا يكتب Locus إلا في التقويم الواحد الذي تختاره في الإعدادات ← الهاتف والأتمتة، ويعرض عليك الحدث أولًا قبل كل تغيير. تتم مزامنة الأحداث مع حساب ذلك التقويم.</string>
     <string name="data_calendar_rationale_read_title">هل تريد السماح لتطبيق Locus بقراءة تقويمك؟</string>
     <string name="data_calendar_rationale_read_message">عندما تطلب، يقرأ Locus أحداثك ويرسلها إلى مزوّد نموذج المحادثة كجزء من المحادثة. كما أن المهمة التي يبدؤها حدث في التقويم ترسل عنوان ذلك الحدث ومكانه ووصفه. أما النموذج على الجهاز فيبقيها على الهاتف.</string>
     <string name="data_calendar_rationale_blocked">الوصول إلى التقويم متوقف لتطبيق Locus. اسمح به من معلومات التطبيق ← الأذونات ← التقويم.</string>

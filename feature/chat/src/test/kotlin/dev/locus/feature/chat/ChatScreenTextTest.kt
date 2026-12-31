@@ -47,6 +47,14 @@ class ChatScreenTextTest {
         val reading = ChatUiState(run = RunState(running = true, activeTool = "read_file"))
         assertEquals(dev.locus.core.designsystem.toolActivityText("read_file") to Tone.Live, liveStatus(reading, thinking = false, hasText = false))
         assertEquals(dev.locus.core.model.toolActivity("read_file"), liveStatus(reading, thinking = false, hasText = false)!!.first.asString(testResources))
+        // A command Locus knows as a check is named by what it checks; any other command isn't.
+        fun runs(command: String) = ChatUiState(
+            items = listOf(ChatItem.ToolCall("m:c", "run_command", """{"command":"$command"}""", null)),
+            run = RunState(running = true, activeTool = "run_command"),
+        )
+        assertEquals(UiText.Res(R.string.chat_live_tests) to Tone.Live, liveStatus(runs("npm test"), thinking = false, hasText = false))
+        assertEquals(UiText.Res(R.string.chat_live_build) to Tone.Live, liveStatus(runs("./gradlew assembleDebug"), thinking = false, hasText = false))
+        assertEquals(dev.locus.core.designsystem.toolActivityText("run_command") to Tone.Live, liveStatus(runs("ls"), thinking = false, hasText = false))
         // The agent's own progress line is shown as it came.
         val progress = ChatUiState(run = RunState(running = true, progress = "Fetching page 2\nFetching page 3"))
         assertEquals(UiText.Plain("Fetching page 3") to Tone.Live, liveStatus(progress, thinking = false, hasText = false))

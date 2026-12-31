@@ -8,12 +8,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.agent.integrations.Integrations
-import dev.locus.core.designsystem.CardGroup
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.ChipFlow
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.IconTile
-import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusIcons
@@ -55,18 +53,20 @@ internal fun ProviderDestinationRow(p: ModelDestination, onClick: () -> Unit) {
 @Composable
 internal fun HelpersCard(map: PrivacyMap, nav: PrivacyNavigation) {
     val helpers = map.providers.isNotEmpty()
-    CardGroup(Modifier.padding(top = Spacing.md)) {
-        if (helpers) PrivacyRow(stringResource(R.string.settings_privacy_helper_title), helperText(map.helper), LocusIcons.Sparkle) { nav.page(SettingsPage.Extras) }
+    JoinedList(Modifier.padding(top = Spacing.md)) {
+        if (helpers) piece { PrivacyRow(stringResource(R.string.settings_privacy_helper_title), helperText(map.helper), LocusIcons.Sparkle) { nav.page(SettingsPage.Extras) } }
         if (helpers && map.reviewer) {
-            GroupDivider(inset = Insets.iconRow)
-            PrivacyRow(stringResource(R.string.settings_privacy_reviewer_title), stringResource(R.string.settings_privacy_reviewer_body), LocusIcons.Shield) {
-                nav.page(SettingsPage.Permissions)
+            piece {
+                PrivacyRow(stringResource(R.string.settings_privacy_reviewer_title), stringResource(R.string.settings_privacy_reviewer_body), LocusIcons.Shield) {
+                    nav.page(SettingsPage.Permissions)
+                }
             }
         }
         if (map.catalog) {
-            if (helpers) GroupDivider(inset = Insets.iconRow)
-            PrivacyRow(stringResource(R.string.settings_privacy_catalog_title), stringResource(R.string.settings_privacy_catalog_body), LocusIcons.Library) {
-                nav.page(SettingsPage.Models)
+            piece {
+                PrivacyRow(stringResource(R.string.settings_privacy_catalog_title), stringResource(R.string.settings_privacy_catalog_body), LocusIcons.Library) {
+                    nav.page(SettingsPage.Models)
+                }
             }
         }
     }

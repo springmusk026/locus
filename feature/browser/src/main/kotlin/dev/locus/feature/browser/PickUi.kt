@@ -4,13 +4,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.AbsoluteAlignment
@@ -20,12 +18,18 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import dev.locus.core.browser.PickFailure
 import dev.locus.core.browser.PickedElement
-import dev.locus.core.designsystem.Banner
+import dev.locus.core.designsystem.ButtonSpec
+import dev.locus.core.designsystem.JoinedButtons
+import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Spacing
+import dev.locus.core.designsystem.StateHeader
+import dev.locus.core.designsystem.StateSurface
 import dev.locus.core.designsystem.Stroke
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.color
@@ -113,17 +117,20 @@ internal fun PickPanel(pick: PickMode, onCancel: () -> Unit, onAttach: () -> Uni
     val selection = pick.selection
     val failure = pick.failure
     val (title, message, tone) = when {
-        pick.busy -> Triple(stringResource(R.string.browser_pick_title), stringResource(R.string.browser_pick_checking), Tone.Live)
+        pick.busy -> Triple(stringResource(R.string.browser_pick_title), stringResource(R.string.browser_pick_checking), Tone.Brand)
         pick.attachFailed -> Triple(stringResource(R.string.browser_pick_title), stringResource(R.string.browser_pick_attach_failed), Tone.Critical)
         failure != null -> Triple(stringResource(R.string.browser_pick_title), failureText(failure), Tone.Caution)
-        selection != null -> Triple(selection.label, selectionText(selection), Tone.Live)
-        else -> Triple(stringResource(R.string.browser_pick_title), stringResource(R.string.browser_pick_hint), Tone.Live)
+        selection != null -> Triple(selection.label, selectionText(selection), Tone.Brand)
+        else -> Triple(stringResource(R.string.browser_pick_title), stringResource(R.string.browser_pick_hint), Tone.Brand)
     }
-    Banner(message, tone, Modifier.padding(Spacing.lg), title = title, actionsBelow = true) {
-        TextButton(onClick = onCancel) { Text(stringResource(R.string.browser_pick_cancel)) }
-        Button(onClick = onAttach, enabled = selection != null && !pick.busy, modifier = Modifier.padding(start = Spacing.sm)) {
-            Text(stringResource(R.string.browser_pick_attach))
-        }
+    StateSurface(tone, Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md)) {
+        StateHeader(title, tone)
+        Text(message, Modifier.padding(top = Spacing.xs).semantics { liveRegion = LiveRegionMode.Polite }, style = LocusType.rowSupporting)
+        JoinedButtons(
+            quiet = ButtonSpec(stringResource(R.string.browser_pick_cancel), onCancel),
+            main = ButtonSpec(stringResource(R.string.browser_pick_attach), onAttach, enabled = selection != null && !pick.busy),
+            modifier = Modifier.padding(top = Spacing.lg),
+        )
     }
 }
 

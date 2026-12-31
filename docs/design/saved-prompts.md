@@ -8,7 +8,7 @@ A prompt is not a skill (a how-to the agent may read) and not a workflow (a task
 
 ## Where they are
 
-- **Library → Skills → Prompts**, between Workflows and Skills: the list in the user's order, New prompt, and per prompt (tap to open) its full text, what it asks for, Move up, Move down, Remove and Edit. When the tab has nothing at all, its empty state offers New prompt beside Import a skill.
+- **Library → Prompts**, its own kind in Library's bar since the joined look (chosen by the owner from pictures, 2026-12-30); until then it was a section of Skills. The list in the user's order, New prompt under it, and per prompt (tap to open its sheet) its full text, what it asks for, Move up, Move down, Remove and Edit.
 - **The composer**, in a chat and on home, and in a coding agent's chat ([below](#in-a-coding-agents-chat)):
   - Typing `/` into an empty box shows a short list over the text box: up to 4 saved prompts matching what follows the `/`, best first, `/btw` in a chat, then the chat's built-in commands that match ([below](#built-in-commands)). With no prompts saved, a bare `/` offers "Saved prompts: none yet", which opens the picker where one can be made. A list taller than five rows (`ComposerSizes.suggestions`, 320 dp) scrolls rather than pushing the box up.
   - **+ → Insert a prompt** opens the picker: a search box, every prompt, and New prompt. Its empty state explains prompts and offers New prompt. A prompt made there is saved and the picker comes back with it.
@@ -136,7 +136,7 @@ The clipboard is read only when the user picks a prompt that uses `{{clipboard}}
 
 `{{date}}` and `{{time}}` are text the user inserts into their own message, so they read the way the user does, not the English that model-facing text keeps (docs/design/localization.md, "What stays English"):
 
-- the date is Java's full localized date in the language Locus is shown in (the phone's, unless Settings → Language picks another): "Saturday, November 21, 2026", "sábado, 21 de noviembre de 2026", "2026年11月21日星期六";
+- the date is Java's full localized date in the language Locus is shown in (the phone's, unless Settings → Appearance and language picks another): "Saturday, November 21, 2026", "sábado, 21 de noviembre de 2026", "2026年11月21日星期六";
 - the time follows the phone's 12- or 24-hour setting (`DateFormat.getTimeFormat`);
 - both use the phone's time zone.
 
@@ -161,7 +161,7 @@ Status: built 2026-12-08. Roadmap: "Starter prompts by role" under "From the cod
 
 A new user sees what Locus is for by what they do. 24 short prompts in six roles: students (flashcards from notes as an artifact, quiz me on a PDF, explain a topic, a study plan with a reminder per session), writers (tighten a draft, reply to an email, headlines, an outline), small business (receipt photos into `expenses.csv` with a monthly total, reply to a customer, competitors' prices from the web, social posts), researchers (find and compare 3 sources, summarise a PDF, recent papers, notes into a CSV table), developers (explain code, write and run a script, fix an error, a commit message) and everyday life (meal plan and shopping list, a weekly reminder, split a bill exactly, a packing list from the forecast). Each one uses something Locus can do (attachments, the workspace, web search, artifacts, `remind_me`, `calculate`) and the prompt syntax above: `{{selection}}` for the text it works on, `{{field:…}}` with defaults for the blanks.
 
-- **Where.** The empty Home (a card above "no chats yet", while there are no chats), a new chat's suggestions (Browse starter prompts under them), the prompt picker (a row under New prompt, and a button in its empty state), Library → Skills → Prompts (a row under New prompt) and the Skills tab's empty state.
+- **Where.** The empty Home (a card above "no chats yet", while there are no chats), a new chat's suggestions (Browse starter prompts under them), the prompt picker (a row under New prompt, and a button in its empty state), and Library → Prompts (a row, also while there are none).
 - **The sheet.** Role chips, then that role's prompts, each with its name, a one-line preview (blanks as `[Label]`, the shared text as `…`) and Add, or a check once added; **Add all N** beside the role's name adds the ones not yet added. The sheet stays open, so several roles can be added in a row; a failure shows a banner in it.
 - **Written once, in the user's language.** Names and texts are string resources, translated (es, pt, zh-Hans, ar, field labels too); adding reads them in the language Locus shows then and saves ordinary prompts. Nothing ties them back to the catalog: they are edited, reordered and removed like any other, and a language change doesn't rewrite them.
 - **No copies.** A starter counts as added when a saved prompt has its name (ignoring case) or its exact text, so a renamed or reworded one is the user's and adding the set again doesn't bring back a second copy. `addAll` checks every prompt first and writes once; it stops at 200 prompts.

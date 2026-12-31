@@ -164,7 +164,7 @@ private val ExternalChatState.typeable: Boolean
 private fun PlanStrip(state: ExternalChatState) {
     val plan = state.transcript.plan
     if (!plan.isNullOrEmpty()) {
-        ChecklistStrip(plan.map(AcpPlanEntry::toTodo), running = state.working)
+        ChecklistStrip(plan.map(AcpPlanEntry::toTodo))
         GroupDivider(inset = Spacing.lg)
     }
 }

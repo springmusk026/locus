@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -151,16 +150,8 @@ private fun problemText(problem: QuotaProblem, agentName: String): String = when
     QuotaProblem.FAILED -> stringResource(R.string.quota_problem_failed, agentName)
 }
 
-/**
- * The header's usage button: the context meter once the agent reports its context (usage_update); before that, when
- * the agent has a plan section ([hasPlan], docs/design/external-agents.md, "Plan quota"), a gauge that opens the same sheet.
- */
+/** How full the agent's memory is, in the top bar once it's nearly full ([nearlyFull]); until then it's in the menu. */
 @Composable
-internal fun UsageButton(state: ExternalChatState, hasPlan: Boolean, onClick: () -> Unit) {
-    val usage = state.transcript.usage
-    if (usage != null) {
-        ContextMeter(usage.fraction, usage.used, onClick = onClick)
-    } else if (hasPlan) {
-        IconButton(onClick = onClick) { Icon(LocusIcons.Gauge, contentDescription = stringResource(R.string.quota_open)) }
-    }
+internal fun UsageMeter(state: ExternalChatState, onClick: () -> Unit) {
+    state.transcript.usage?.let { ContextMeter(it.fraction, it.used, onClick = onClick) }
 }

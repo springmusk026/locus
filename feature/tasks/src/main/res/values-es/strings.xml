@@ -137,6 +137,7 @@
     <string name="tasks_trigger_ntfy_token_optional">Token de acceso (opcional)</string>
     <string name="tasks_trigger_ntfy_token_keep">Déjalo vacío para conservarlo</string>
     <string name="tasks_trigger_ntfy_token_help">Se guarda en la bóveda cifrada de Locus y solo se envía a este servidor.</string>
+    <string name="tasks_trigger_ntfy_token_check">Revisa la dirección del tema de arriba. Al guardar, el token guardado se envía a ese servidor.</string>
     <string name="tasks_trigger_ntfy_token_not_copied">El token de la otra tarea no se copia. Introduce uno si este tema lo necesita.</string>
     <string name="tasks_trigger_ntfy_token_remove">Quitar el token guardado</string>
     <string name="tasks_trigger_ntfy_priority">Prioridad mínima</string>
@@ -173,6 +174,8 @@
     <string name="tasks_trigger_problem_unreachable">Origen inaccesible</string>
     <string name="tasks_trigger_problem_not_set_up">Sin configurar</string>
     <string name="tasks_trigger_problem_check_failed">La última comprobación falló</string>
+    <string name="tasks_trigger_problem_token">Revisa el token de acceso</string>
+    <string name="tasks_trigger_problem_token_text">Esta tarea vino con una copia de seguridad. Edítala, revisa la dirección del tema y guarda. Locus usa entonces ahí el token de acceso guardado.</string>
     <string name="tasks_test_title">Enviar un evento de prueba</string>
     <string name="tasks_test_subtitle">Pasa por el filtro de “%1$s” como evento de %2$s. Si coincide, la tarea se ejecuta ahora, incluso en pausa, con límite de frecuencia o en horas de silencio.</string>
     <string name="tasks_test_send">Enviar</string>
@@ -204,7 +207,7 @@
     <string name="tasks_reminders_cancelled">Recordatorio cancelado: %1$s</string>
     <string name="tasks_reminders_clear">Borrar recordatorio: %1$s</string>
     <string name="tasks_reminders_note">Un recordatorio es una notificación de Locus; al mostrarse no se ejecuta nada.</string>
-    <string name="tasks_reminders_note_inexact">Un recordatorio es una notificación de Locus; al mostrarse no se ejecuta nada. Sin precisión exacta (Ajustes → Teléfono) puede aparecer hasta 10 minutos tarde.</string>
+    <string name="tasks_reminders_note_inexact">Un recordatorio es una notificación de Locus; al mostrarse no se ejecuta nada. Sin precisión exacta (Ajustes → Teléfono y automatización) puede aparecer hasta 10 minutos tarde.</string>
     <string name="tasks_reminders_shown">Mostrado a las %1$s</string>
     <string name="tasks_reminders_today">Hoy %1$s</string>
     <string name="tasks_reminders_tomorrow">Mañana %1$s</string>
