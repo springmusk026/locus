@@ -51,7 +51,7 @@ class ModuleBorderTest {
     /** Module name → build file; the convention plugins, which add dependencies too, by their class name. */
     private fun buildFiles(): List<Pair<String, File>> {
         val modules = root.walkTopDown().maxDepth(MODULE_DEPTH)
-            .onEnter { it.name != "build" && it.name != "build-logic" && !it.name.startsWith(".") }
+            .onEnter { it == root || it.name != "build" && it.name != "build-logic" && !it.name.startsWith(".") }
             .filter { it.name == "build.gradle.kts" && it.parentFile != root }
             .map { it.parentFile.relativeTo(root).invariantSeparatorsPath.replace('/', ':') to it }
         val plugins = File(root, "build-logic/convention/src/main/kotlin").walkTopDown().filter { it.extension == "kt" }.map { it.nameWithoutExtension to it }
