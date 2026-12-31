@@ -1,3 +1,0 @@
-### Fixed
-- **Checks before text leaves the phone say so when saved keys can't be read.** Locus takes your saved keys out of what it sends. While the phone's key store isn't open, attaching a file to a coding agent, publishing a page, copying a project to a linked computer, deploying, an agent's copy to the clipboard and a task started by an event stop with a plain reason. Not yet tried on a phone.
-- **Sharing a chat and backing up without keys still work then, and say what wasn't checked.** One line tells you that saved keys couldn't be read. Anything that looks like a key is still removed. Not yet tried on a phone.
