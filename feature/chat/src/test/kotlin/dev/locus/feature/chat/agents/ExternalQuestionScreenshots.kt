@@ -183,11 +183,11 @@ class ExternalQuestionScreenshots : ScreenshotTest() {
 
     /** Each kind of thing an agent asks for: a command whose title says something else, two file changes, and a web address. */
     @Test
-    fun permissionKinds() = snap("external-permission-kinds", heightDp = 2100) { Kinds() }
+    fun permissionKinds() = snap("external-permission-kinds", heightDp = 2200) { Kinds() }
 
     @Test
     @org.robolectric.annotation.Config(qualifiers = "+ar")
-    fun permissionKindsArabic() = snap("external-permission-kinds-arabic", heightDp = 2100) { Kinds() }
+    fun permissionKindsArabic() = snap("external-permission-kinds-arabic", heightDp = 2200) { Kinds() }
 
     @Composable
     private fun Kinds() = OnBackground {
