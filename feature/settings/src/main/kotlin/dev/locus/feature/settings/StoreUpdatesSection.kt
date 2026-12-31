@@ -97,7 +97,8 @@ internal fun LazyListScope.storeUpdatesSection(ui: StoreUpdatesUi, actions: Stor
 @Composable
 private fun StoreUpdateCard(ui: StoreUpdatesUi, actions: StoreUpdateActions) {
     val urgent = (ui.state as? StoreUpdateState.Available)?.urgent == true
-    val tone = if (urgent) Tone.Critical else Tone.Brand
+    // Important, not failed: red is for what went wrong.
+    val tone = if (urgent) Tone.Caution else Tone.Brand
     StateSurface(tone, Modifier.padding(top = Spacing.sm)) {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             StateHeader(stringResource(cardTitle(ui.state)), tone)

@@ -382,6 +382,8 @@ private fun Failed(ui: PublishUi, hostName: String) {
     val error = ui.error.takeUnless { ui.keysClosed }
     val message = when {
         ui.keysClosed -> stringResource(R.string.chat_publish_failed_keys)
+        // The tools say it to the agent ("Ask the user to..."); the button below opens the page it names.
+        hasSettingsAction(error) -> stringResource(R.string.chat_publish_failed_key, hostName)
         error != null -> error
         ui.failedAt == PublishStep.Destination -> stringResource(R.string.chat_publish_failed_build)
         else -> stringResource(R.string.chat_publish_failed_generic, hostName)

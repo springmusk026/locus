@@ -193,20 +193,6 @@ private fun SshHostEditor(
             portLabel = stringResource(R.string.settings_ssh_port),
         )
         LocalNetworkNote(host, localNetwork)
-        OutlinedTextField(
-            user, { user = it.trim() },
-            label = { Text(stringResource(R.string.settings_ssh_user)) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Next),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        SshAuthFields(
-            method, { method = it },
-            privateKey, { privateKey = it },
-            password, { password = it },
-            passphrase, { passphrase = it },
-            needsSecret = sshNeedsSecret(method, initial.authMethod, isNew),
-        )
         // A saved machine without a trusted key: a restore or a change outside Locus took it away.
         if (!isNew && initial.fingerprint.isBlank() && fingerprint.isBlank()) {
             Text(stringResource(R.string.settings_ssh_key_unconfirmed), style = LocusType.supporting, color = Locus.colors.onCautionContainer)
@@ -232,6 +218,20 @@ private fun SshHostEditor(
             }) { Text(stringResource(if (checking) R.string.settings_ssh_checking else R.string.settings_ssh_check)) }
             probeError?.let { Text(it, color = Locus.colors.critical, style = LocusType.supporting) }
         }
+        OutlinedTextField(
+            user, { user = it.trim() },
+            label = { Text(stringResource(R.string.settings_ssh_user)) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Next),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        SshAuthFields(
+            method, { method = it },
+            privateKey, { privateKey = it },
+            password, { password = it },
+            passphrase, { passphrase = it },
+            needsSecret = sshNeedsSecret(method, initial.authMethod, isNew),
+        )
         if (!isNew) CriticalOutlinedButton(stringResource(R.string.settings_ssh_remove), onClick = { confirmRemove = true })
     }
     // Removing deletes the saved key or password and the trusted host key with it, which can't be undone.

@@ -523,7 +523,7 @@ private fun TimeOfDay(draft: TaskDraft, changed: Boolean, zone: java.time.ZoneId
     }
     if (at != null && changed) {
         val runs = nextRuns(at, draft.intervalMinutes, java.time.Instant.ofEpochMilli(now).atZone(zone))
-        val flags = android.text.format.DateUtils.FORMAT_SHOW_TIME or android.text.format.DateUtils.FORMAT_SHOW_WEEKDAY or android.text.format.DateUtils.FORMAT_ABBREV_WEEKDAY
+        val flags = android.text.format.DateUtils.FORMAT_SHOW_TIME or android.text.format.DateUtils.FORMAT_SHOW_WEEKDAY or android.text.format.DateUtils.FORMAT_ABBREV_WEEKDAY or dateFlags(draft.intervalMinutes)
         val times = runs.joinToString(", ") { android.text.format.DateUtils.formatDateTime(context, it.toInstant().toEpochMilli(), flags) }
         SupportingText(stringResource(R.string.tasks_sheet_next_runs, times, zoneName(zone)))
     }
@@ -563,9 +563,13 @@ private fun StartingAt(draft: TaskDraft, zone: java.time.ZoneId, now: Long, onPi
             )
         }
     }
-    val times = runs.joinToString(", ") { format(it, android.text.format.DateUtils.FORMAT_SHOW_WEEKDAY or android.text.format.DateUtils.FORMAT_ABBREV_WEEKDAY) }
+    val times = runs.joinToString(", ") { format(it, android.text.format.DateUtils.FORMAT_SHOW_WEEKDAY or android.text.format.DateUtils.FORMAT_ABBREV_WEEKDAY or dateFlags(draft.intervalMinutes)) }
     SupportingText(stringResource(R.string.tasks_sheet_next_runs, times, zoneName(zone)))
 }
+
+/** Runs more than a day apart are told apart by their date: "Fri, Jan 8, 1:15 PM", not the same Friday three times. */
+private fun dateFlags(intervalMinutes: Long): Int =
+    if (intervalMinutes > ScheduleIntervals.DAILY.minutes) android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_NO_YEAR or android.text.format.DateUtils.FORMAT_ABBREV_MONTH else 0
 
 /** The time zone as people say it ("Nepal Time", "Central European Standard Time"), in the app's language. */
 @Composable

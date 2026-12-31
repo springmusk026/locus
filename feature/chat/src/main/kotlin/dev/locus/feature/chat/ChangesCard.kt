@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.ButtonSpec
 import androidx.compose.animation.animateContentSize
@@ -42,7 +43,6 @@ import dev.locus.core.data.repository.UndoCheck
 import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusCard
-import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
@@ -371,19 +371,19 @@ private fun UndoSheet(confirm: Confirm, onDismiss: () -> Unit, onConfirm: () -> 
     // One file: its name in the title, where it lives under it, so a large font cuts neither.
     val single = confirm.id != null
     val folder = if (single) confirm.what.substringBeforeLast('/', "").ifEmpty { null } else null
-    LocusSheet(
+    ConfirmSheet(
         title = if (single) stringResource(R.string.chat_changes_undo_title_file, confirm.what.substringAfterLast('/')) else pluralStringResource(R.plurals.chat_changes_undo_title_turn, confirm.count, confirm.count),
-        subtitle = folder,
-        action = stringResource(if (blocked == null) R.string.chat_changes_undo else R.string.chat_changes_view_diff),
-        actionTone = if (blocked == null) Tone.Critical else Tone.Brand,
-        onAction = if (blocked == null) onConfirm else onViewDiff,
+        message = folder,
+        confirmLabel = stringResource(if (blocked == null) R.string.chat_changes_undo else R.string.chat_changes_view_diff),
+        tone = if (blocked == null) Tone.Critical else Tone.Brand,
+        onConfirm = if (blocked == null) onConfirm else onViewDiff,
         onDismiss = onDismiss,
     ) {
         if (blocked != null) {
             // Why, then what still works: the diff shows every line that changed.
             Text(undoBlockText(blocked, confirm.check.folder).asString(), style = LocusType.rowSupporting)
             SupportingText(undoBlockedNextStep(single).asString(), style = LocusType.rowSupporting)
-            return@LocusSheet
+            return@ConfirmSheet
         }
         SupportingText(
             stringResource(if (confirm.id == null) R.string.chat_changes_undo_body_turn else R.string.chat_changes_undo_body_file),

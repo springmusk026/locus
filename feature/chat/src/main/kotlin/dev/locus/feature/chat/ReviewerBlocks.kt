@@ -1,6 +1,5 @@
 package dev.locus.feature.chat
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,13 +19,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.data.agent.ReviewerBlock
 import dev.locus.core.designsystem.IconSize
+import dev.locus.core.designsystem.JoinedPiece
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.SideOrBelow
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.Tone
-import dev.locus.core.designsystem.container
+import dev.locus.core.designsystem.fill
 import dev.locus.core.ui.pressedOnceStill
 import dev.locus.core.ui.rememberStillCard
 import dev.locus.core.ui.standsStill
@@ -50,10 +50,8 @@ internal fun ReviewerBlockChips(
         blocks.filterIndexed { i, block -> block.interruption != null || i >= blocks.size - 2 }.forEach { block -> key(block.callId) {
             val still = rememberStillCard(block.callId)
             // The whole sentence is read; the actions sit beside it while it keeps most of the width, under it otherwise.
-            SideOrBelow(
-                Modifier.fillMaxWidth().standsStill(still)
-                    .background(Tone.Caution.container(), MaterialTheme.shapes.small)
-                    .padding(start = Spacing.md),
+            JoinedPiece(0, 1, Modifier.standsStill(still), color = Tone.Caution.fill()) { SideOrBelow(
+                Modifier.fillMaxWidth().padding(start = Spacing.lg),
                 gap = Spacing.xs,
                 main = {
                     Column(Modifier.padding(top = Spacing.sm, bottom = Spacing.sm, end = Spacing.md)) {
@@ -80,7 +78,7 @@ internal fun ReviewerBlockChips(
                         }
                     }
                 }
-            }
+            } }
         } }
     }
 }

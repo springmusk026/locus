@@ -480,7 +480,7 @@ private fun RestoreSheet(
                 else if (step.error != null) Banner(text = step.error.asString(), tone = Tone.Critical)
                 Banner(
                     text = restoreWarning(LocalResources.current, step.manifest),
-                    tone = Tone.Critical,
+                    tone = Tone.Caution,
                 )
                 ManifestPreview(step.manifest)
                 BackupPermissionsCard(step.manifest.permissions, step.withPermissions, onWithPermissions)

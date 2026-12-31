@@ -2078,6 +2078,7 @@
     <string name="chat_publish_failed_title">Não foi possível publicar</string>
     <string name="chat_publish_failed_build">Não foi possível criar a página.</string>
     <string name="chat_publish_failed_keys">O Locus não conseguiu ler suas chaves salvas para verificar se elas aparecem na página, então nada foi publicado. Veja Configurações → Sobre e privacidade → Diagnóstico.</string>
+    <string name="chat_publish_failed_key">A %1$s não aceitou a chave ou não tem nenhuma. Verifique em Configurações e tente de novo.</string>
     <string name="chat_publish_failed_generic">A %1$s não aceitou a página. Verifique a conexão e tente de novo.</string>
     <string name="chat_publish_pages">Páginas publicadas</string>
     <string name="chat_publish_page_meta">%1$s · %2$s</string>

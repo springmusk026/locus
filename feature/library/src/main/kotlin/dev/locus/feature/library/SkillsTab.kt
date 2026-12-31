@@ -251,7 +251,7 @@ internal fun UpdateDiff(diff: SkillManifestDiff, current: String) {
     val res = LocalResources.current
     val lines = { diff.changes().joinToString("\n") { changeText(res, it) } }
     when {
-        diff.grown -> Notice(lines(), Tone.Critical, title = stringResource(R.string.library_skills_diff_more, current))
+        diff.grown -> Notice(lines(), Tone.Caution, title = stringResource(R.string.library_skills_diff_more, current))
         diff.shrunk -> Notice(lines(), Tone.Brand, title = stringResource(R.string.library_skills_diff_less, current))
         diff.same -> Notice(stringResource(R.string.library_skills_diff_same, current), Tone.Neutral, title = stringResource(R.string.library_skills_diff_no_changes))
     }

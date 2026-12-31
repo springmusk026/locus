@@ -50,7 +50,6 @@ internal fun InstallSheet(
         // While the install runs the sheet stays (it has Cancel); hiding it without closing blocked every tap.
         dismissible = result != null,
         action = next?.first ?: stringResource(if (result == null) R.string.agents_cancel else R.string.agents_done),
-        actionTone = if (result == null) Tone.Critical else Tone.Brand,
         onAction = next?.second ?: { if (result == null) actions.onCancelInstall() else actions.onDismissInstall() },
     ) {
         InstallOutcome(spec, install, actions)
@@ -128,7 +127,7 @@ private fun installTitle(spec: ExternalAgentSpec, result: AgentInstall.Result?):
 @Composable
 private fun InstallOutcome(spec: ExternalAgentSpec, install: AgentInstall, actions: AgentsActions) {
     when (install.result) {
-        null -> Meter(install.step.toFloat() / install.total.coerceAtLeast(1), contentDescription = stringResource(R.string.agents_install_step, install.step, install.total))
+        null -> Meter(install.step.toFloat() / install.total.coerceAtLeast(1), tone = Tone.Brand, contentDescription = stringResource(R.string.agents_install_step, install.step, install.total))
         AgentInstall.Result.DONE -> SupportingText(
             if ((spec.signIn != null || spec.login != null) && !optionalSignIn(spec, install)) stringResource(R.string.agents_install_done_sign_in, spec.name) else stringResource(R.string.agents_install_done, spec.name),
             style = LocusType.rowSupporting,

@@ -7,6 +7,7 @@ import android.content.Intent
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -17,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.ui.text.style.TextOverflow
@@ -185,10 +187,20 @@ internal fun LazyListScope.automationSections(
     item {
         JoinedList {
             piece { KeyValueRow(stringResource(R.string.settings_automation_developers_permission), state.permission, mono = true) }
-            piece { KeyValueRow(stringResource(R.string.settings_automation_developers_intents), "docs/design/android-bridge.md", mono = true) }
+            piece {
+                val uriHandler = LocalUriHandler.current
+                ListRow(
+                    stringResource(R.string.settings_automation_developers_intents),
+                    onClick = { uriHandler.openUri(INTENTS_PAGE) },
+                    trailing = { Icon(LocusIcons.OpenExternal, contentDescription = null) },
+                )
+            }
         }
     }
 }
+
+/** The names, extras and examples for whoever sets up the other app. */
+private const val INTENTS_PAGE = "https://github.com/springmusk026/locus/blob/main/docs/design/android-bridge.md"
 
 /** Locus as the phone's assistant app; [assistant] is null when Android doesn't say. */
 private fun LazyListScope.assistantSection(assistant: Boolean?, onOpenAssistant: () -> Unit) {

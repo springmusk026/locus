@@ -2,7 +2,7 @@ package dev.locus.feature.library
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
-import dev.locus.core.designsystem.LocusSheet
+import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.Tone
 
 /**
@@ -25,12 +25,11 @@ internal fun ChangedOutsideBanner(kind: String, approvedActive: Boolean) {
 /** Asks before approving a version changed outside Locus. */
 @Composable
 internal fun ConfirmApproveChanged(name: String, kind: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
-    LocusSheet(
+    ConfirmSheet(
         title = stringResource(R.string.library_changed_outside_confirm_title),
-        subtitle = stringResource(R.string.library_changed_outside_confirm_body, kind, name),
+        message = stringResource(R.string.library_changed_outside_confirm_body, kind, name),
+        confirmLabel = stringResource(R.string.library_action_approve),
+        onConfirm = onConfirm,
         onDismiss = onDismiss,
-        action = stringResource(R.string.library_action_approve),
-        actionTone = Tone.Caution,
-        onAction = onConfirm,
-    ) {}
+    )
 }

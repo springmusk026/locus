@@ -163,3 +163,11 @@ fun chipCount(resources: Resources, n: Int, max: Int = 99): String = when {
 @Composable
 @ReadOnlyComposable
 fun chipCount(n: Int, max: Int = 99): String = chipCount(LocalResources.current, n, max)
+
+/** One choice of several, as filter chips that wrap: for more than a [ChoiceRow] holds, none of them out of sight. */
+@Composable
+fun ChoiceChips(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    ChipFlow {
+        options.forEachIndexed { i, label -> LocusChip(label, variant = ChipVariant.Filter, selected = i == selected, onClick = { onSelect(i) }) }
+    }
+}

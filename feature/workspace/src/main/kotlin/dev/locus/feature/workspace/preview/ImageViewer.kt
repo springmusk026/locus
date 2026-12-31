@@ -64,7 +64,7 @@ private sealed interface Decoded {
  * GIF/WebP), else BitmapFactory, downsampled to [MAX_DECODE_EDGE]. [onInfo] reports "W × H".
  */
 @Composable
-internal fun ImageViewer(file: File, modifier: Modifier = Modifier, onInfo: (String) -> Unit = {}) {
+internal fun ImageViewer(file: File, modifier: Modifier = Modifier, otherApp: (@Composable () -> Unit)? = null, onInfo: (String) -> Unit = {}) {
     val work = LocalPreviewDispatchers.current
     // Try again reads the file once more: it may have been mid-write when it first failed.
     var attempt by rememberSaveable { mutableIntStateOf(0) }
@@ -80,6 +80,7 @@ internal fun ImageViewer(file: File, modifier: Modifier = Modifier, onInfo: (Str
             stringResource(R.string.workspace_preview_image_failed_body),
             onRetry = { attempt++ },
             modifier = modifier,
+            action = otherApp,
         )
         is Decoded.Still -> {
             val size = stringResource(R.string.workspace_preview_image_size, d.width, d.height)

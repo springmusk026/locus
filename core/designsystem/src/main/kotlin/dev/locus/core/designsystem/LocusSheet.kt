@@ -275,7 +275,7 @@ private fun SheetProblem(text: String) {
 @Composable
 private fun SheetHeader(title: String, subtitle: String?, action: @Composable () -> Unit) {
     SideOrBelow(
-        Modifier.fillMaxWidth().padding(start = Spacing.xl, end = Spacing.lg, bottom = Spacing.sm),
+        Modifier.fillMaxWidth().padding(start = Spacing.xl, end = Spacing.xl, bottom = Spacing.sm),
         gap = Spacing.sm,
         // A subtitle of more than two short lines keeps the full width: the action goes under it.
         // So does a large font (from 150%), where a short subtitle beside the action was squeezed to a word a line.

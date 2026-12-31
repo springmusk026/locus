@@ -658,7 +658,7 @@ private fun keysAboveDoors(asks: List<Any>, heading: Boolean, connect: Boolean, 
 private fun ConnectModelCard(actions: HomeActions, modifier: Modifier = Modifier) {
     val settings = Locus.settings
     StateSurface(Tone.Brand, modifier) {
-        StateHeader(stringResource(R.string.chat_home_connect_title), Tone.Neutral, icon = LocusIcons.Plug)
+        StateHeader(stringResource(R.string.chat_home_connect_title), Tone.Brand, icon = LocusIcons.Plug)
         SupportingText(stringResource(R.string.chat_home_connect_body), Modifier.padding(top = Spacing.md), style = LocusType.rowSupporting)
         MainButton(
             stringResource(R.string.chat_home_choose_model),

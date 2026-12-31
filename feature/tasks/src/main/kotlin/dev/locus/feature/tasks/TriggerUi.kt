@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.pluralStringResource
+import dev.locus.core.designsystem.ChoiceChips
 import dev.locus.core.designsystem.PasswordField
 import dev.locus.core.designsystem.IconSize
 import androidx.compose.foundation.layout.Row
@@ -324,14 +325,6 @@ internal fun TriggerFields(
         }
     }
     draft.problem?.let { Text(it.asString(), style = LocusType.rowSupporting, color = Locus.colors.critical) }
-}
-
-/** One choice of a few, as filter chips that wrap (a segmented row clips at large font sizes). */
-@Composable
-internal fun ChoiceChips(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    ChipFlow {
-        options.forEachIndexed { i, label -> LocusChip(label, variant = ChipVariant.Filter, selected = i == selected, onClick = { onSelect(i) }) }
-    }
 }
 
 /** "Send a test event": text that goes through the task's trigger like a real event. */

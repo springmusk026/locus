@@ -337,7 +337,7 @@ private fun CertificateSheet(
         if (cert.allProviders) {
             Banner(
                 stringResource(R.string.settings_network_cert_trust_all_warning),
-                Tone.Critical,
+                Tone.Caution,
             )
         }
         CriticalOutlinedButton(stringResource(R.string.settings_network_cert_remove), onClick = { confirmRemove = true })

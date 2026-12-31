@@ -2,6 +2,7 @@ package dev.locus.feature.chat.agents
 
 import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.SheetPages
+import dev.locus.core.designsystem.isLargeFont
 import dev.locus.core.designsystem.shownChatTitle
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -153,6 +154,7 @@ internal fun AgentsScreen(
         title = stringResource(R.string.agents_title),
         onBack = actions.onBack,
         subtitle = project?.name,
+        largeTitle = true,
     ) {
         // Until the first state, not a card with only Add a custom agent that the agents then push down.
         if (!state.loaded) {
@@ -365,13 +367,16 @@ private fun AgentListRow(row: AgentRow, where: AgentWhere, plan: QuotaView?, now
     // The plan's tightest window, under where it runs: "Weekly 12% left · resets Mon".
     val quota = quotaLine(plan, now)
     val old = row.outgrown != null || where.outgrown(row.spec).isNotEmpty()
+    val noted = free || old || quota != null
+    val large = isLargeFont()
+    val status = @Composable { LocusChip(label, tone = tone, dot = row.status == AgentPhoneStatus.RUNNING) }
     ListRow(
         title = row.spec.name,
         subtitle = if (ready.isEmpty()) whereLine(row) else stringResource(R.string.agents_machine_ready_on, ready),
         subtitleMaxLines = 2,
         onClick = onClick,
         leading = { AgentLogo(row.spec) },
-        meta = if (!free && !old && quota == null) null else {
+        meta = if (!noted && !large) null else {
             {
                 if (free) FreeModelsLine()
                 OldVersionsOf(row, where)
@@ -383,9 +388,11 @@ private fun AgentListRow(row: AgentRow, where: AgentWhere, plan: QuotaView?, now
                         maxLines = 2,
                     )
                 }
+                if (large) status()
             }
         },
-        trailing = { LocusChip(label, tone = tone, dot = row.status == AgentPhoneStatus.RUNNING) },
+        // Beside a large title it was cut to "Need…".
+        trailing = if (large) null else ({ status() }),
     )
 }
 

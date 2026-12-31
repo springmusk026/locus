@@ -33,6 +33,7 @@ import dev.locus.core.data.repository.RewindFile
 import dev.locus.core.data.repository.TrackedChange
 import dev.locus.core.designsystem.ActionRow
 import dev.locus.core.designsystem.Banner
+import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.FileTypeIcon
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.LocusCard
@@ -214,11 +215,11 @@ internal fun RewindSheet(preview: RewindPreview, onConfirm: () -> Unit, onDismis
     val restore = preview.files.filter { it.state == RewindFile.State.RESTORE }
     val changedSince = preview.files.filter { it.state == RewindFile.State.CHANGED_SINCE }
     val gone = preview.files.filter { it.state in CANT_GO_BACK }
-    LocusSheet(
+    ConfirmSheet(
         title = stringResource(R.string.chat_rewind_title),
-        action = stringResource(R.string.chat_rewind_action),
-        actionTone = if (restore.isEmpty()) Tone.Brand else Tone.Critical,
-        onAction = onConfirm,
+        confirmLabel = stringResource(R.string.chat_rewind_action),
+        tone = if (restore.isEmpty()) Tone.Brand else Tone.Critical,
+        onConfirm = onConfirm,
         onDismiss = onDismiss,
     ) {
         SupportingText(

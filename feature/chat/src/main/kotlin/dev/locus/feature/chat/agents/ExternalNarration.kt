@@ -19,12 +19,18 @@ internal fun NarrationNote(text: String) {
     Box(Modifier.fillMaxWidth().padding(horizontal = Spacing.md, vertical = Spacing.sm)) { ThoughtMarkdown(text.trim()) }
 }
 
-/** The folded steps card's line: the latest narration, two lines, its `code` shown as code and nothing removed. */
+/** The folded steps card's line: the latest narration, two lines, its `code` shown as code, without the marks of bold words. */
 @Composable
 internal fun NarrationPreview(text: String) {
     SupportingText(
-        codeSpans(text.trim()),
+        codeSpans(withoutBoldMarks(text.trim())),
         Modifier.padding(start = Spacing.md, end = Spacing.md, bottom = Spacing.sm),
         maxLines = 2,
     )
 }
+
+/** "**Hono** is fastest" as "Hono is fastest". Only marks around words: `**kwargs`, `2 ** 3` and code stay as they are. */
+internal fun withoutBoldMarks(text: String): String =
+    text.split('`').mapIndexed { i, part -> if (i % 2 == 0) BOLD.replace(part, "$1") else part }.joinToString("`")
+
+private val BOLD = Regex("""(?<![\w*])\*\*([^\s*](?:[^*\n]*[^\s*])?)\*\*(?![\w*])""")

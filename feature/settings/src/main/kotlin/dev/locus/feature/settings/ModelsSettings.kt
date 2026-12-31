@@ -1,6 +1,7 @@
 package dev.locus.feature.settings
 
 import androidx.compose.ui.text.input.ImeAction
+import dev.locus.core.designsystem.ChoiceChips
 import dev.locus.core.designsystem.RowChevron
 import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.SheetPages
@@ -70,7 +71,6 @@ import dev.locus.core.designsystem.ProviderBadge
 import dev.locus.core.designsystem.CriticalOutlinedButton
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
-import dev.locus.core.designsystem.Segmented
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.StatusPill
 import dev.locus.core.designsystem.Tone
@@ -231,6 +231,7 @@ internal fun ModelsSettings(
                             subtitleMaxLines = 3,
                             onClick = onOpenAgents,
                             leading = { IconTile(LocusIcons.Terminal) },
+                            trailing = { RowChevron() },
                         )
                     }
                 }
@@ -795,7 +796,7 @@ private fun ProviderEditor(
             Text(stringResource(R.string.settings_models_effort), style = LocusType.label)
             // Blank is "Default": no level is sent and the model uses its own.
             val levels = listOf("", "low", "medium", "high", "xhigh")
-            Segmented(
+            ChoiceChips(
                 listOf(
                     stringResource(R.string.settings_models_effort_default),
                     stringResource(R.string.settings_models_effort_low),
@@ -803,7 +804,8 @@ private fun ProviderEditor(
                     stringResource(R.string.settings_models_effort_high),
                     stringResource(R.string.settings_models_effort_xhigh),
                 ),
-                selected = levels.indexOf(effort), onSelect = { effort = levels[it] }, modifier = Modifier.fillMaxWidth())
+                selected = levels.indexOf(effort), onSelect = { effort = levels[it] },
+            )
             val modelDefault = dev.locus.core.model.Effort.modelDefault(initial.format, baseUrl, model)
             SupportingText(
                 if (modelDefault != null) {
