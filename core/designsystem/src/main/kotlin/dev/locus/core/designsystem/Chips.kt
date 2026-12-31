@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.semantics.Role
@@ -99,7 +100,8 @@ fun LocusChip(
     val activeTone = if (filter && tone == Tone.Neutral) Tone.Brand else tone
     val fill: Color = when {
         filter && !selected -> Color.Transparent
-        filter -> activeTone.container()
+        // On the page's colour, whatever card it stands on: an answer chosen on an amber card stays readable.
+        filter -> activeTone.container().compositeOver(MaterialTheme.colorScheme.surface)
         else -> tone.container()
     }
     val content: Color = when {

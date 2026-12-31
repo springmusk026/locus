@@ -80,6 +80,8 @@ private fun DiffBody(diff: FileDiff, highlighter: DiffHighlighter?) = Column(ver
         Modifier.fillMaxWidth()
             .heightIn(max = Sizes.inlineScroll)
             .clip(MaterialTheme.shapes.small)
+            // Its tints and small text are made for the page's colour, whatever card it stands on.
+            .background(MaterialTheme.colorScheme.surface)
             .background(MaterialTheme.colorScheme.onSurface.copy(alpha = Emphasis.subtleFill))
             .verticalScroll(rememberScrollState()),
     ) {
