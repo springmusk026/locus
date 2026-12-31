@@ -42,7 +42,7 @@ class KeptSessionTest {
     private val where = ExternalWhere.Ssh("h1", "build", home.path)
     private var limit: Duration? = 1.hours
 
-    /** Asks permission in each prompt, answers it once permission came (or cancel did), and logs every line it gets. */
+    /** Asks permission in each prompt, answers it once permission came (or cancel did), and logs every line it gets. Ends with its folder. */
     private val script = """
         n=0; p=
         say() { printf '%s\n' "${'$'}1"; }
@@ -56,7 +56,7 @@ class KeptSessionTest {
             *'"session/new"'*) say '{"jsonrpc":"2.0","id":'${'$'}id',"result":{"sessionId":"s1"}}' ;;
             *'"session/load"'*) say '{"jsonrpc":"2.0","id":'${'$'}id',"result":{}}' ;;
             *'"session/prompt"'*) p=${'$'}id; text 'one '
-              (while [ ! -f "${'$'}HOME/go" ]; do sleep 0.1; done; text 'two '
+              (while [ ! -f "${'$'}HOME/go" ]; do [ -d "${'$'}HOME" ] || exit; sleep 0.1; done; text 'two '
                say '{"jsonrpc":"2.0","id":900,"method":"session/request_permission","params":{"sessionId":"s1","toolCall":{"toolCallId":"t1","title":"Run tests","kind":"execute"},"options":[{"optionId":"yes","name":"Allow","kind":"allow_once"}]}}') & ;;
             *'"session/cancel"'*) say '{"jsonrpc":"2.0","id":'${'$'}p',"result":{"stopReason":"cancelled"}}' ;;
             *'"id":900'*) text 'three'; say '{"jsonrpc":"2.0","id":'${'$'}p',"result":{"stopReason":"end_turn"}}' ;;

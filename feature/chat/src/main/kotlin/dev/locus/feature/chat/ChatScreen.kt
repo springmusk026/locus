@@ -1,5 +1,9 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.designsystem.StateSurface
+import dev.locus.core.designsystem.StateHeader
+import dev.locus.core.designsystem.JoinedButtons
+import dev.locus.core.designsystem.ButtonSpec
 import dev.locus.core.designsystem.ShapedIcon
 import dev.locus.core.model.Verification
 import androidx.compose.ui.text.font.FontWeight
@@ -19,13 +23,17 @@ import dev.locus.core.data.repository.addedToDraft
 import dev.locus.core.ui.QuestionCard
 import dev.locus.core.ui.UsageAction
 import dev.locus.core.ui.UsageTarget
+import dev.locus.core.ui.pressedOnceStill
 import dev.locus.core.ui.rememberOpenUsage
+import dev.locus.core.ui.rememberStillCard
+import dev.locus.core.ui.standsStill
 import dev.locus.core.ui.largeFont
 import androidx.compose.runtime.getValue
 import dev.locus.core.designsystem.SuggestionRow
 import dev.locus.core.designsystem.Motion
 import dev.locus.core.designsystem.LocusFeedbackState
 import dev.locus.core.designsystem.rememberLocusFeedbackState
+import androidx.compose.runtime.key
 import androidx.compose.runtime.setValue
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -1879,18 +1887,23 @@ private fun ChatDock(
         ImportedDock(imported, state.createdAt, dock.onContinueImported)
         return
     }
-    // While an approval or a question waits, the transcript matters less than answering it: the cards
-    // get more of the height, and the card scrolls its own buttons into view (a large font).
+    // While something waits for the user, the transcript matters less than answering it: the cards get more of the height.
+    val approval = state.pendingApproval != null || state.run.parked?.expired == true
     ChatDockFrame(
         follower,
         onJumpToLatest,
-        waiting = state.pendingApproval != null || state.pendingQuestion != null,
+        waiting = approval || state.pendingQuestion != null || state.browserHandoff != null || state.run.budgetPause != null,
         cards = { DockCards(state, ui, dock) },
         composer = { ChatComposer(state, ui, index, dock) },
+        request = if (approval) ({ DockApproval(state, dock) }) else null,
     )
 }
 
-/** The cards above the composer: the run's banners, edits, approvals and questions, then follow-ups. */
+@Composable
+private fun DockApproval(state: ChatUiState, dock: DockActions) =
+    DockApprovalCard(state.pendingApproval, state.run.parked, dock.onAnswer, dock.onRemember, dock.onDenyWithReason, dock.controls.dismissParked, dockBannerModifier())
+
+/** The cards above the composer: the run's banners, edits and questions, then follow-ups. */
 @Composable
 private fun DockCards(state: ChatUiState, ui: ChatScreenState, dock: DockActions) {
     val bannerModifier = dockBannerModifier()
@@ -1902,7 +1915,6 @@ private fun DockCards(state: ChatUiState, ui: ChatScreenState, dock: DockActions
         EditingBanners(ui)
         ReviewerBlockChips(state.run.reviewerBlocks, dock.controls.runAnyway, dock.controls.dismissReviewerBlock, bannerModifier)
         state.run.budgetPause?.let { pause -> BudgetPauseCard(pause, state.run.budget, state.usageTarget(), budgetAnswer(dock), bannerModifier) }
-        DockApprovalCard(state.pendingApproval, state.run.parked, dock.onAnswer, dock.onRemember, dock.onDenyWithReason, dock.controls.dismissParked, bannerModifier)
         state.pendingQuestion?.let { QuestionCard(it, dock.onAnswerQuestion, bannerModifier) }
         dock.aside?.takeIf { it.open }?.let { thread ->
             SideQuestionCard(thread, running = state.run.running, onDismiss = dock.asideActions.dismiss, onClear = dock.asideActions.clear, modifier = bannerModifier)
@@ -2103,7 +2115,8 @@ private fun ChatComposer(state: ChatUiState, ui: ChatScreenState, index: Transcr
         prompts = dock.prompts,
         mentions = dock.composerTools.mentions,
         commands = commands,
-        dock = state.todos?.takeIf { todos -> state.run.running || todos.any { it.status != dev.locus.core.model.TodoStatus.COMPLETED } }?.let { todos ->
+        // Not over a request that waits: the height is the request's (docs/design/approvals-waiting.md).
+        dock = state.todos?.takeIf { state.pendingApproval == null }?.takeIf { todos -> state.run.running || todos.any { it.status != dev.locus.core.model.TodoStatus.COMPLETED } }?.let { todos ->
             { ChecklistStrip(todos) }
         },
     )
@@ -3018,14 +3031,20 @@ private fun budgetAnswer(dock: DockActions): (Boolean) -> Unit = { go ->
     dock.controls.answerBudget(go)
 }
 
-/** "Paused at the task budget": which limit, what's been used, with Usage & limits, Stop and Continue under it. */
+/** "Paused at the task budget": which limit, what's been used, with Stop and Continue, and Usage & limits under them. */
 @Composable
-private fun BudgetPauseCard(pause: dev.locus.core.data.agent.BudgetPause, meter: dev.locus.core.agent.BudgetMeter?, usage: UsageTarget, onAnswer: (Boolean) -> Unit, modifier: Modifier) {
+internal fun BudgetPauseCard(pause: dev.locus.core.data.agent.BudgetPause, meter: dev.locus.core.agent.BudgetMeter?, usage: UsageTarget, onAnswer: (Boolean) -> Unit, modifier: Modifier) = key(pause) {
+    val still = rememberStillCard(pause)
     val haptics = dev.locus.core.designsystem.rememberLocusHaptics()
-    Banner(budgetPauseText(LocalResources.current, pause.message, meter, pause.reached), Tone.Caution, modifier, title = stringResource(R.string.chat_screen_budget_paused), actionsBelow = true) {
+    StateSurface(Tone.Caution, modifier.standsStill(still), quietEnd = dev.locus.core.ui.rememberOpenUsage() != null) {
+        StateHeader(stringResource(R.string.chat_screen_budget_paused), Tone.Caution, icon = LocusIcons.Gauge)
+        Text(budgetPauseText(LocalResources.current, pause.message, meter, pause.reached), Modifier.padding(vertical = Spacing.md), style = LocusType.rowSupporting)
+        JoinedButtons(
+            quiet = ButtonSpec(stringResource(R.string.chat_screen_stop), { still.answer { haptics.reject(); onAnswer(false) } }),
+            main = ButtonSpec(stringResource(R.string.chat_screen_continue), { still.answer { haptics.confirm(); onAnswer(true) } }),
+            modifier = Modifier.pressedOnceStill(still),
+        )
         UsageAction(usage)
-        TextButton(onClick = { haptics.reject(); onAnswer(false) }) { Text(stringResource(R.string.chat_screen_stop)) }
-        Button(onClick = { haptics.confirm(); onAnswer(true) }) { Text(stringResource(R.string.chat_screen_continue)) }
     }
 }
 

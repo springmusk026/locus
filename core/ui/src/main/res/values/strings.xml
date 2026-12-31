@@ -37,12 +37,46 @@
     <string name="ui_approval_allow_in_chat">Allow %1$s in this chat</string>
     <!-- %1$s as above. -->
     <string name="ui_approval_always_allow">Always allow %1$s</string>
-    <!-- The chevron beside Allow that opens a menu of the two above and "Allow … for the rest of this task", as TalkBack reads it. -->
-    <string name="ui_approval_more_choices">More ways to allow</string>
     <!-- %1$s is the helper's name. -->
     <string name="ui_approval_asked_by">Asked by %1$s</string>
     <!-- %1$s is a host name. -->
     <string name="ui_approval_site_for_task">Allow %1$s for the rest of this task</string>
+    <!-- How long a request may be allowed: the choice above Deny and Allow, short enough to stand side by side. -->
+    <string name="ui_approval_once">Once</string>
+    <string name="ui_approval_this_chat">This chat</string>
+    <string name="ui_approval_always">Always</string>
+    <string name="ui_approval_this_task">This task</string>
+    <!-- What the choice of the four above is about, as TalkBack reads it. -->
+    <string name="ui_approval_allow_for">How long to allow it</string>
+    <!-- Over the choice; %1$s is what it is about: a command prefix (shown in the code font), a site, a folder, a recipient. -->
+    <string name="ui_approval_allow_scope">Allow %1$s</string>
+    <!-- The Allow button once Always is chosen. -->
+    <string name="ui_approval_allow_always">Always allow</string>
+    <!-- Under "Always allow …": where and how long it counts. -->
+    <string name="ui_approval_always_reach">For 30 days, here and in other chats</string>
+    <string name="ui_approval_always_reach_no_project">For 30 days, in every chat outside projects</string>
+    <!-- %1$s is the project's name. -->
+    <string name="ui_approval_always_reach_project">For 30 days, in every chat of %1$s</string>
+    <string name="ui_approval_always_reach_this_project">For 30 days, in every chat of this project</string>
+    <!-- In place of Allow until everything the card asks has been in view: it scrolls on. -->
+    <string name="ui_approval_show_rest">Show the rest</string>
+    <!-- Where a command runs; %1$s is a folder. -->
+    <string name="ui_approval_place_phone">In %1$s, on this phone</string>
+    <string name="ui_approval_place_workspace">In the workspace, on this phone</string>
+    <!-- %1$s is a folder, %2$s the computer's name. -->
+    <string name="ui_approval_place_machine">In %1$s, on %2$s</string>
+    <!-- The folder of a command that names none, outside projects. -->
+    <string name="ui_approval_workspace">Workspace</string>
+    <!-- Details: label of the computer a command runs on. -->
+    <string name="ui_approval_fact_where">Runs on</string>
+    <string name="ui_approval_fact_phone">This phone</string>
+    <string name="ui_approval_fact_folder">Folder</string>
+    <string name="ui_approval_fact_project">Project</string>
+    <string name="ui_approval_fact_tool">Tool</string>
+    <string name="ui_approval_fact_why">Why it asks</string>
+    <string name="ui_approval_fact_why_set">This tool is set to ask first</string>
+    <!-- Label of the reason why it can't be remembered. -->
+    <string name="ui_approval_fact_once">Only once</string>
     <!-- A memory write on the approval card (docs/design/memory-approval.md). -->
     <string name="ui_approval_memory_label">Memory</string>
     <string name="ui_approval_memory_general">General memory</string>

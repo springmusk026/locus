@@ -1,22 +1,12 @@
 package dev.locus.feature.chat
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -27,24 +17,20 @@ import dev.locus.core.data.agent.WaitingChats
 import dev.locus.core.data.agent.WaitingKind
 import dev.locus.core.data.lock.AppLock
 import dev.locus.core.data.repository.ConversationRepository
-import dev.locus.core.designsystem.Emphasis
-import dev.locus.core.designsystem.IconSize
-import dev.locus.core.designsystem.LocusCard
-import dev.locus.core.designsystem.LocusIcons
-import dev.locus.core.designsystem.LocusType
-import dev.locus.core.designsystem.Spacing
+import dev.locus.core.designsystem.JoinedPiece
+import dev.locus.core.designsystem.ListRow
+import dev.locus.core.designsystem.RowChevron
 import dev.locus.core.designsystem.StatusDot
-import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
-import dev.locus.core.designsystem.color
+import dev.locus.core.designsystem.fill
 import dev.locus.core.model.AppLockStatus
+import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import javax.inject.Inject
 
 /**
  * A chat waiting for the user, as the banner may name it: [title] is null for a locked chat (counted,
@@ -56,12 +42,7 @@ data class WaitingEntry(val chatId: String, val kind: WaitingKind, val title: St
 
 /** The banner: how many chats wait, and the one that has waited longest, which a tap opens. */
 @Immutable
-data class WaitingBannerState(
-    val count: Int,
-    val oldest: WaitingEntry,
-    /** Home only: these are beyond the chat its featured card shows waiting, so the title says "more". */
-    val more: Boolean = false,
-)
+data class WaitingBannerState(val count: Int, val oldest: WaitingEntry)
 
 /** [chats] as the banner may show them under [lock], titles from [titles]. Pure. */
 internal fun waitingEntries(chats: List<WaitingChat>, titles: Map<String, String>, lock: AppLockStatus?): List<WaitingEntry> =
@@ -70,14 +51,10 @@ internal fun waitingEntries(chats: List<WaitingChat>, titles: Map<String, String
         WaitingEntry(c.chatId, c.kind, if (hidden) null else titles[c.chatId].orEmpty())
     }
 
-/**
- * The banner for a screen that already shows [exclude] (the chat you're in, or home's featured card for a
- * chat waiting on an approval); null when no other chat waits. [entries] are oldest first. With [sayMore]
- * (home, under its featured card), the title says "more" when a chat was left out for being shown already. Pure.
- */
-internal fun waitingBanner(entries: List<WaitingEntry>, exclude: Set<String>, sayMore: Boolean = false): WaitingBannerState? {
+/** The banner for a screen that already shows [exclude] (the chat you're in); null when no other chat waits. [entries] are oldest first. Pure. */
+internal fun waitingBanner(entries: List<WaitingEntry>, exclude: Set<String>): WaitingBannerState? {
     val others = entries.filterNot { it.chatId in exclude }
-    return others.firstOrNull()?.let { WaitingBannerState(others.size, it, more = sayMore && others.size < entries.size) }
+    return others.firstOrNull()?.let { WaitingBannerState(others.size, it) }
 }
 
 /** Chats waiting for the user, for the banner on home and in a chat (docs/design/approvals-waiting.md). */
@@ -93,27 +70,23 @@ class WaitingChatsViewModel @Inject constructor(waiting: WaitingChats, conversat
 }
 
 /**
- * "2 chats are waiting for you": a compact caution card at the top of home and of a chat, for chats
- * other than the one on screen that wait on an approval, a question or a budget pause. A tap opens the
- * one that has waited longest; nothing is answered from here. A locked chat is counted but never named.
+ * "2 chats are waiting for you": a compact amber row at the top of a chat and of other screens (on Home only while Needs you
+ * doesn't list them yet), for chats other than the one on screen that wait on an approval, a question or a budget pause. A tap
+ * opens the one that has waited longest; nothing is answered from here. A locked chat is counted but never named.
  */
 @Composable
 internal fun WaitingChatsBanner(state: WaitingBannerState, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
-    val caution = Tone.Caution.color()
-    LocusCard(
-        modifier.fillMaxWidth(),
-        onClick = { onOpen(state.oldest.chatId) },
-        outline = caution.copy(alpha = Emphasis.toneOutline),
-        contentPadding = PaddingValues(horizontal = Spacing.md, vertical = Spacing.sm),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-            StatusDot(Tone.Caution)
-            Column(Modifier.weight(1f)) {
-                Text(pluralStringResource(if (state.more) R.plurals.chat_waiting_more_title else R.plurals.chat_waiting_title, state.count, state.count), style = LocusType.cardTitle)
-                SupportingText(waitingDetail(state), maxLines = 2)
-            }
-            Icon(LocusIcons.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(IconSize.medium))
-        }
+    JoinedPiece(0, 1, modifier, color = Tone.Caution.fill()) {
+        ListRow(
+            title = pluralStringResource(R.plurals.chat_waiting_title, state.count, state.count),
+            subtitle = waitingDetail(state),
+            titleMaxLines = 3,
+            subtitleMaxLines = 4,
+            onClick = { onOpen(state.oldest.chatId) },
+            leading = { StatusDot(Tone.Caution) },
+            trailing = { RowChevron() },
+            strong = true,
+        )
     }
 }
 

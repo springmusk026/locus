@@ -125,4 +125,5 @@
 
     <!-- Where Linux is installed (LINUX_INSTALL_PATH, the English the agent quotes), in the app's own labels -->
     <string name="linux_install_path">首页 → 工作区 → Linux</string>
+    <string name="linux_open">打开 Linux</string>
 </resources>

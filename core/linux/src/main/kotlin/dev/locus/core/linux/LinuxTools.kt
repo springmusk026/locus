@@ -1,5 +1,6 @@
 package dev.locus.core.linux
 
+import dev.locus.core.agent.CallMachine
 import dev.locus.core.agent.ObjectSchema
 import dev.locus.core.agent.SavedOutput
 import dev.locus.core.agent.Tool
@@ -29,17 +30,6 @@ import kotlinx.serialization.json.JsonObject
  */
 fun linuxTools(linux: LinuxEnvironment, ws: Workspace, remote: RemoteBackend? = null, commandChanges: CommandChangeTracker? = null): List<Tool> =
     listOf(RunCommand(linux, ws, remote, commandChanges), ServiceStart(linux, ws, remote), ServiceStop(linux, remote), ServiceList(linux, remote))
-
-/** The machine this call's project runs on, as [Tool.sendsOffPhone] reports it; null on the phone or when that can't be told. */
-internal suspend fun RemoteBackend?.offPhone(): String? = this?.let { runCatching { it.target() }.getOrNull()?.alias }
-
-/**
- * The line a routed result carries after its status line, so the agent knows where it ran (the tool's
- * description talks about Linux on the phone, and stays the same for the cached prefix).
- */
-internal fun remoteNote(target: RemoteTarget, sync: String): String =
-    "[Ran on ${target.alias} in ${target.folder}, not on the phone: it's the user's own machine with its own tools (not Alpine; don't use apk). " +
-        "The project's files were synced there first and changes come back after. $sync]"
 
 /**
  * What run_command says about its saved output. The agent loop adds the line naming the file (see
@@ -108,6 +98,7 @@ private class RunCommand(
     override fun describeText(args: JsonObject) = ApprovalLineText(ApprovalPhrase.RUN_COMMAND, "${args.str("command")}")
 
     override suspend fun sendsOffPhone(args: JsonObject): String? = remote.offPhone()
+    override suspend fun runsOn(args: JsonObject): CallMachine? = remote.machine()
 
     /** A connected folder isn't in Linux: a command can't start in one (docs/design/connected-folders.md). */
     override suspend fun precheck(args: JsonObject): String? = connectedCwdProblem(ws, args.str("cwd"))
@@ -216,6 +207,7 @@ private class ServiceStart(private val linux: LinuxEnvironment, private val ws: 
     override fun describeText(args: JsonObject) = ApprovalLineText(ApprovalPhrase.START_SERVICE, "${args.str("name")}", "${args.str("command")}")
 
     override suspend fun sendsOffPhone(args: JsonObject): String? = remote.offPhone()
+    override suspend fun runsOn(args: JsonObject): CallMachine? = remote.machine()
 
     /** A bad name, or a directory in a connected folder, is refused before the user is asked. */
     override suspend fun precheck(args: JsonObject): String? =

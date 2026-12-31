@@ -5,6 +5,8 @@ import dev.locus.core.agent.ApprovalFlag
 import dev.locus.core.agent.ApprovalPreview
 import dev.locus.core.agent.ApprovalRequest
 import dev.locus.core.agent.BudgetLimit
+import dev.locus.core.agent.CallMachine
+import dev.locus.core.agent.CallPlace
 import dev.locus.core.agent.tools.UserQuestion
 import dev.locus.core.data.agent.BudgetPause
 import dev.locus.core.data.needsyou.NeedsYouFeed
@@ -15,15 +17,15 @@ import dev.locus.core.data.needsyou.ProposalStatus
 import dev.locus.core.data.needsyou.ResultItem
 import dev.locus.core.data.needsyou.Waiting
 import dev.locus.core.data.repository.WorkspaceEntry
-import dev.locus.core.model.TaskRunOutcome
-import dev.locus.core.model.ToolRisk
-import dev.locus.core.model.Conversation
-import dev.locus.core.model.Project
 import dev.locus.core.data.search.ChatSearchHit
 import dev.locus.core.data.search.Highlighted
 import dev.locus.core.data.search.MessageMatch
+import dev.locus.core.model.Conversation
+import dev.locus.core.model.Project
 import dev.locus.core.model.Role
 import dev.locus.core.model.SetupItem
+import dev.locus.core.model.TaskRunOutcome
+import dev.locus.core.model.ToolRisk
 import dev.locus.core.screenshot.ScreenshotTest
 import dev.locus.core.screenshot.Step
 import dev.locus.core.screenshot.UtcRule
@@ -94,7 +96,7 @@ class HomeScreenshots : ScreenshotTest() {
         row("c7", "Weekly groceries list", 6 * day),
     )
 
-    /** The tool each running chat is using (the featured card's status line). */
+    /** The tool each running chat is using (its tile's line). */
     private val tools = mapOf("c1" to "run_command", "c2" to "browser_click")
 
     private val ready = ConversationsUiState.Ready(
@@ -124,11 +126,11 @@ class HomeScreenshots : ScreenshotTest() {
     ) = ConversationsScreen(state, actions, composer = HomeComposer(Fx.settings), projects = projects, remoteModeUntil = remoteUntil, needsYou = needsYou, now = now, waiting = waiting, activeTool = { tools[it] }, prompts = prompts, offerBackup = offerBackup)
 
     @Test
-    fun home() = snap("home") { Home(ready, projects) }
+    fun home() = snap("home", variants = Variant.look) { Home(ready, projects) }
 
-    // ---- "Questions waiting": chats beyond the featured one that wait for the user
+    // ---- "Questions waiting": what Home shows until Needs you lists them
 
-    /** c2 waits on an approval (the featured card); the banner counts the two others, the oldest named. */
+    /** Three chats wait, counted once each, the oldest named. */
     @Test
     fun homeWaiting() = snap("home-waiting") {
         Home(
@@ -159,15 +161,15 @@ class HomeScreenshots : ScreenshotTest() {
         )
     }
 
-    /** No chat featured, one locked chat waiting: counted, never named. */
+    /** One locked chat waiting: counted, never named. */
     @Test
     fun homeWaitingLocked() = snap("home-waiting-locked") {
         Home(calm, waiting = listOf(WaitingEntry("c9", dev.locus.core.data.agent.WaitingKind.APPROVAL, title = null)))
     }
 
-    // ---- The projects shelf: none, a few, many, and a project with a chat working or waiting
+    // ---- Projects: none, a few, many, and a project with a chat working or waiting
 
-    /** Home with no chat featured, so the shelf sits right under the launcher. */
+    /** Home with nothing at work. */
     private val calm = ready.copy(rows = rows.drop(2))
 
     @Test fun projectsNone() = snap("home-projects-0") { Home(calm) }
@@ -178,17 +180,17 @@ class HomeScreenshots : ScreenshotTest() {
 
     @Test fun projectsEight() = snap("home-projects-8") { Home(calm, listOf(many[0].copy(running = 0)) + many.drop(1)) }
 
-    /** A chat in garden-app is working: it comes first with the live dot. */
+    /** A chat in garden-app is working: it comes first and says so. */
     @Test fun projectsRunning() = snap("home-projects-running") { Home(ready, many.take(4)) }
 
-    /** A chat in Portfolio site waits for an approval: first, outlined, in the caution tone. */
+    /** A chat in Portfolio site waits for an approval: first, and says so. */
     @Test
     fun projectsApproval() = snap("home-projects-approval") {
         Home(ready, listOf(many[1].copy(approvals = 1), many[0], many[2], many[3]))
     }
 
     @Test
-    fun homeQuiet() = snap("home-quiet") {
+    fun homeQuiet() = snap("home-quiet", variants = Variant.look) {
         Home(ready.copy(rows = rows.drop(2), counts = ready.counts.copy(latestResult = null, tasksActive = 0)), remoteUntil = Fx.T0 + 2 * hour)
     }
 
@@ -229,7 +231,7 @@ class HomeScreenshots : ScreenshotTest() {
     }
 
     @Test
-    fun homeNoProvider() = snap("home-no-provider") {
+    fun homeNoProvider() = snap("home-no-provider", variants = Variant.look) {
         Home(ConversationsUiState.Ready(rows = emptyList(), hasProvider = false))
     }
 
@@ -301,7 +303,7 @@ class HomeScreenshots : ScreenshotTest() {
         rows[5],
     )
 
-    /** Agent chats among Locus's: the agent's logo and name for the provider's; one working (featured), one asking. */
+    /** Agent chats among Locus's: the agent's logo and name for the provider's; one working, one asking. */
     @Test
     fun homeAgentChats() = snap("home-agent-chats", heightDp = 1500) { Home(ready.copy(rows = agentRows), projects) }
 
@@ -331,7 +333,7 @@ class HomeScreenshots : ScreenshotTest() {
 
     /** All chats with the locked rows. (A row's menu is a popup the screenshot steps can't settle, so it isn't drawn here.) */
     @Test
-    fun allChatsLocked() = snapAfter("home-all-chats-locked", listOf(Step.Tap("All chats")), heightDp = 1400) { Home(locked, projects) }
+    fun allChatsLocked() = snapAfter("home-all-chats-locked", listOf(Step.Tap("All chats")), heightDp = 2600) { Home(locked, projects) }
 
     // ---- Selecting several chats (docs/design/chat-selection.md)
 
@@ -347,11 +349,11 @@ class HomeScreenshots : ScreenshotTest() {
     )
 
     @Test
-    fun allChatsSelected() = snapAfter("home-all-chats-selected", selectSteps, heightDp = 1500) { Home(selectable, projects) }
+    fun allChatsSelected() = snapAfter("home-all-chats-selected", selectSteps, heightDp = 2800) { Home(selectable, projects) }
 
     /** Delete for the selection: the count, the working chats stopped first, the agent's session closed. */
     @Test
-    fun allChatsSelectedDelete() = snapAfter("home-select-delete", selectSteps + Step.Tap("Delete"), heightDp = 1500) { Home(selectable, projects) }
+    fun allChatsSelectedDelete() = snapAfter("home-select-delete", selectSteps + Step.Tap("Delete"), heightDp = 2800) { Home(selectable, projects) }
 
     /** Export for the selection: the locked chat left out, the formats with Share. */
     @Test
@@ -449,15 +451,47 @@ class HomeScreenshots : ScreenshotTest() {
     }
 
     @Test
-    fun needsYouResults() = snap("home-needs-you-results", heightDp = 1400) { Home(calmHome, projects, needsYou = NeedsYouFeed(results = results)) }
+    fun needsYouResults() = snap("home-needs-you-results", heightDp = 1400, variants = Variant.look) { Home(calmHome, projects, needsYou = NeedsYouFeed(results = results)) }
 
     /** Everything at once: a morning after a few scheduled runs. */
     @Test
-    fun needsYouAll() = snap("home-needs-you-all", heightDp = 2400) {
+    fun needsYouAll() = snap("home-needs-you-all", heightDp = 2400, variants = Variant.look + Variant.wide) {
         Home(ready, projects, needsYou = NeedsYouFeed(waiting = waiting.take(1), proposals = items(email), results = results.take(2)))
     }
 
-    /** Nothing needs the user: home as it was (the latest-result card, the featured chat). */
+    /** The page the owner chose from pictures: a command waits, a chat works, a task finished. */
+    private val chosen = ready.copy(
+        rows = listOf(row("c0", "Ship garden-app 2.4", min, running = true, approval = true, projectId = "p1"), row("c1", "Compare Lisbon hotels", 2 * min, running = true, projectId = "p4"), row("c2", "Fix checkout tests", hour)) + rows.takeLast(4),
+        counts = ready.counts.copy(toReview = 0),
+    )
+
+    @Composable
+    private fun ChosenHome() = Home(
+        chosen,
+        listOf(project("p1", "garden-app", 12, min, running = 1, approvals = 1), project("p4", "Lisbon trip", 3, 2 * min, running = 1)),
+        needsYou = NeedsYouFeed(
+            waiting = listOf(
+                Waiting.Approval(
+                    ApprovalRequest("c0", "a0", "run_command", ToolRisk.EXECUTE, "Run: git push origin main --follow-tags", """{"command":"git push origin main --follow-tags"}""", flags = emptySet(), place = CallPlace("garden-app", CallMachine.Phone)),
+                    "Ship garden-app 2.4", redacted = false, since = 3,
+                ),
+            ),
+            results = results.take(1),
+        ),
+    )
+
+    @Test
+    fun chosenLook() = snap("home-chosen", heightDp = 1500, variants = Variant.look) { ChosenHome() }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "+ar")
+    fun chosenLookArabic() = snap("home-chosen-arabic", heightDp = 1500, variants = listOf(Variant.Light360, Variant.Dark360)) { ChosenHome() }
+
+    /** A phone on its side. */
+    @Test
+    fun chosenLookLandscape() = snap("home-chosen-landscape", heightDp = 360, variants = listOf(Variant.Light700)) { ChosenHome() }
+
+    /** Nothing needs the user: the last result as a quiet tile. */
     @Test
     fun needsYouEmpty() = snap("home-needs-you-empty") { Home(calmHome, projects, needsYou = NeedsYouFeed()) }
 

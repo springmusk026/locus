@@ -49,6 +49,7 @@ internal fun EntryProviderScope<NavKey>.homeEntry(backStack: MutableList<NavKey>
             onOpenConversation = { AppNavigation.openFromHome(backStack, ChatRoute(it), twoPane()) },
             onOpenSettings = { backStack.add(SettingsRoute()) },
             onOpenWorkspace = { backStack.add(WorkspaceRoute()) },
+            onOpenLinux = { ScreenMoves.toLinux(backStack) },
             onOpenWorkspaceFile = { path -> backStack.add(WorkspaceRoute(openPath = path)) },
             onOpenActivity = { backStack.add(ActivityRoute()) },
             onOpenLibrary = { backStack.add(LibraryRoute()) },
@@ -142,7 +143,7 @@ internal fun EntryProviderScope<NavKey>.chatEntries(
     entry<LibraryRoute> { key ->
         LibraryScreen(
             onBack = pop, initialTab = key.tab, initialTemplate = key.template, onOpenChat = { AppNavigation.openChat(backStack, it) },
-            suggestMemories = key.suggestMemories, openMemory = key.memory,
+            suggestMemories = key.suggestMemories, openMemory = key.memory, onOpenLinux = { ScreenMoves.toLinux(backStack) },
         )
     }
     entry<TasksRoute> { TasksScreen(onBack = pop, onOpenChat = { AppNavigation.openChat(backStack, it) }) }

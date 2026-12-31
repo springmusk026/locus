@@ -25,7 +25,9 @@ import dev.locus.core.agent.RememberOffer
 import dev.locus.core.designsystem.LocusTheme
 import dev.locus.core.model.ApprovalScopeKind
 import dev.locus.core.model.ToolRisk
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -34,8 +36,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 import org.robolectric.shadows.ShadowDialog
 
 /** TalkBack's Actions menu on the approval card: its answers, the Allow menu's choices and Details, without finding each button. */
@@ -75,6 +75,9 @@ class ApprovalCardA11yActionsTest {
             it.setContent { LocusTheme(darkTheme = false) { content() } }
         }
         compose.waitForIdle()
+        // Until the card has stood still long enough to be answered ([StillCard]).
+        compose.mainClock.advanceTimeBy(600)
+        compose.waitForIdle()
     }
 
     private fun card(
@@ -93,7 +96,6 @@ class ApprovalCardA11yActionsTest {
             allowLabel = allowLabel,
             denyLabel = denyLabel,
             answerable = answerable,
-            bringIntoView = false,
             onDenyWithReason = if (withReason) { key, reason -> calls += "reason:$key:$reason" } else null,
         )
     }
@@ -199,7 +201,7 @@ class ApprovalCardA11yActionsTest {
     @Test
     fun `the reason sheet goes with its request, not over the next one`() {
         var shown by mutableStateOf(request())
-        show { ApprovalCard(shown, onAnswer = { _, _ -> }, onRemember = { _, _ -> }, bringIntoView = false, onDenyWithReason = { key, reason -> calls += "$key:$reason" }) }
+        show { ApprovalCard(shown, onAnswer = { _, _ -> }, onRemember = { _, _ -> }, onDenyWithReason = { key, reason -> calls += "$key:$reason" }) }
         compose.onNodeWithText("Deny").performTouchInput { longClick() }
         compose.waitForIdle()
         val sheet = ShadowDialog.getLatestDialog()

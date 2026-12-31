@@ -94,7 +94,7 @@ SCREENS = [
         Screen("^Usage & limits$", "^(Providers|Coding agents|Nothing to show yet)$", "UsageLimitsRoute"),
     ]),
     Screen("^Coding agents$", "^Claude, Codex, OpenCode and other coding agents", "AgentsRoute"),
-    Screen("^Projects$", "^Workspace folder$", "ProjectEditRoute"),
+    Screen("^New project$", "^Workspace folder$", "ProjectEditRoute"),
     Screen(TITLE, MESSAGE, "ChatRoute"),
     Screen("^All chats$", "^1 chat$", "ConversationsRoute"),
     Screen("^Settings$", "^Models and network$", "SettingsRoute", title="^Settings$", inside=SETTINGS),

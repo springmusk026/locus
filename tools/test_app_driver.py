@@ -174,6 +174,45 @@ class FakeModelTest(unittest.TestCase):
         self.assertNotIn("tool_calls", self.ask(said, tools=self.TOOLS[:1]))
 
 
+class AllowTest(unittest.TestCase):
+    """A card that has just come in ignores a tap: update_test.py taps again while it's there, and no longer."""
+
+    def taps(self, *shown):
+        phone = mock.Mock()
+        phone.find.side_effect = ["card" if there else None for there in shown]
+        with mock.patch.object(update_test.time, "sleep"):
+            update_test.allow(phone)
+        phone.tap.assert_called_once_with("^Allow$", 60)
+        return phone.tap_node.call_count
+
+    def test_an_answered_card_is_left_alone(self):
+        self.assertEqual(0, self.taps(False))
+
+    def test_a_card_that_is_still_there_is_tapped_again(self):
+        self.assertEqual(2, self.taps(True, True, False))
+
+    def test_a_card_that_never_goes_fails(self):
+        with self.assertRaisesRegex(AssertionError, "didn't answer"):
+            self.taps(*[True] * 5)
+
+
+class HomeLabelsTest(unittest.TestCase):
+    """HomeFromOutsideTest finds these labels on the real Home, so its lists have to be the scripts'."""
+
+    def labels(self, name):
+        source = read("feature", "chat", "src", "test", "kotlin", "dev", "locus", "feature", "chat", "HomeFromOutsideTest.kt")
+        return re.findall(r'^        "(.+)" to "', source.split(f"private val {name} = listOf(")[1].split("\n    )")[0], re.M)
+
+    def test_the_tour_is_the_same(self):
+        self.assertEqual([s.tap for s in release_screens_test.SCREENS], self.labels("tour"))
+
+    def test_the_update_check_taps_the_same(self):
+        labels = self.labels("updated")
+        self.assertEqual(4, len(labels))
+        for label in labels:
+            self.assertIn(f'phone.tap("{label}")', read("tools", "update_test.py"))
+
+
 class ScreensTest(unittest.TestCase):
     """A route or a Settings page that's added must be opened, or left out with a reason."""
 

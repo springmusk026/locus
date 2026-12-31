@@ -320,16 +320,37 @@ class ChatScreenshots : ScreenshotTest() {
     }
 
     @Test
-    fun approval() = snap("chat-approval") {
+    fun approval() = snap("chat-approval", variants = Variant.look) { CommandWaits() }
+
+    /** A phone on its side, and the height its keyboard leaves upright. */
+    @Test
+    fun approvalLandscape() = snapAfter("chat-approval-landscape", emptyList(), heightDp = 360, variants = listOf(Variant.Light700)) { CommandWaits() }
+
+    @Test
+    fun approvalLow() = snapAfter("chat-approval-low", emptyList(), heightDp = 480, variants = listOf(Variant.Light360, Variant.Dark360, Variant.Font200)) { CommandWaits() }
+
+    /** Over an open keyboard, with Details open. */
+    @Test
+    fun approvalKeyboard() = snapAfter("chat-approval-keyboard", listOf(dev.locus.core.screenshot.Step.Tap("Details")), heightDp = 540, variants = listOf(Variant.Light360, Variant.Dark360, Variant.Font200)) {
+        CommandWaits("git push origin main --follow-tags", "git push")
+    }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "+ar")
+    fun approvalArabic() = snap("chat-approval-arabic", variants = listOf(Variant.Light360)) { CommandWaits() }
+
+    @Composable
+    private fun CommandWaits(command: String = "cd garden-app && npm test 2>&1 | tail -30", allows: String = "npm test") {
         val request = ApprovalRequest(
             conversationId = "c",
             callId = "t3",
             toolName = "run_command",
             risk = ToolRisk.EXECUTE,
-            summary = "Run: cd garden-app && npm test 2>&1 | tail -30",
-            argumentsJson = """{"command":"cd garden-app && npm test 2>&1 | tail -30"}""",
-            remember = RememberOffer(ApprovalScope("run_command", ApprovalScopeKind.COMMAND, "npm test", "npm test …"), always = true),
+            summary = "Run: $command",
+            argumentsJson = """{"command":"$command"}""",
+            remember = RememberOffer(ApprovalScope("run_command", ApprovalScopeKind.COMMAND, allows, "$allows …"), always = true),
             flags = emptySet(),
+            place = dev.locus.core.agent.CallPlace("garden-app", dev.locus.core.agent.CallMachine.Phone),
         )
         Chat(Fx.state(waitingItems, run = RunState(running = true, step = 7, approvals = listOf(request)), todos = Fx.runningTodos))
     }

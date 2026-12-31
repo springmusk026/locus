@@ -49,7 +49,7 @@
     <ID>ViewModelForwarding:AgentsTab.kt:HelperSheet(agent, viewModel, approvedActive = own.any { it.name == agent.name }, onDismiss = { open = null })</ID>
     <ID>ViewModelForwarding:LibraryPrompts.kt:PromptSheets(sheet, all, viewModel)</ID>
     <ID>ViewModelForwarding:LibraryScreen.kt:AgentsTab(s.library, viewModel, Modifier)</ID>
-    <ID>ViewModelForwarding:LibraryScreen.kt:ConnectorsTab(s.library, viewModel, Modifier, addingMcp, onAddingMcp = { addingMcp = it })</ID>
+    <ID>ViewModelForwarding:LibraryScreen.kt:ConnectorsTab(s.library, viewModel, Modifier, addingMcp, onAddingMcp = { addingMcp = it }, onOpenLinux = onOpenLinux)</ID>
     <ID>ViewModelForwarding:LibraryScreen.kt:MemoryTab(s.library, viewModel, onOpenChat = onOpenChat, suggestNow = suggestMemories)</ID>
     <ID>ViewModelForwarding:LibraryScreen.kt:SkillsTab(s.library, viewModel, Modifier, onOpenChat = onOpenChat)</ID>
     <ID>ViewModelForwarding:LibraryWorkflows.kt:ScheduleSheet(s, viewModel)</ID>

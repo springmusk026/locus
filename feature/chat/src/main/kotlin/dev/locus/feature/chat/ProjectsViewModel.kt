@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -40,7 +41,14 @@ class ProjectsViewModel @Inject constructor(
     settings: SettingsRepository,
     /** Lock Locus and locked chats; null in tests that don't need it (nothing is hidden then). */
     appLock: dev.locus.core.data.lock.AppLock? = null,
+    /** What the project's chats are doing now; null in tests that don't need it. */
+    runner: dev.locus.core.data.agent.AgentRunner? = null,
+    external: dev.locus.core.data.acp.ExternalAgents? = null,
 ) : ViewModel() {
+    /** Which chats work or wait for the user, as Home's rows show it, coding agents' too. */
+    internal val runs: StateFlow<Map<String, RowRun>> = withAgentRuns(rowRuns(runner?.states ?: flowOf(emptyMap())), external?.activity ?: flowOf(emptyMap()))
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
     /** Locked chats this session hasn't unlocked are listed as "Locked chat" (docs/design/app-lock.md). */
     val lock: StateFlow<dev.locus.core.model.AppLockStatus?> = appLock?.status ?: kotlinx.coroutines.flow.MutableStateFlow(null)
 

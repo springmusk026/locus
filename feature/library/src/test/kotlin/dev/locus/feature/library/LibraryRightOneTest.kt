@@ -4,9 +4,12 @@ import android.content.ComponentName
 import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -22,6 +25,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.locus.core.agent.home.AgentHome
 import dev.locus.core.agent.home.Connector
 import dev.locus.core.data.mcp.LocalMcpHealth
+import dev.locus.core.data.mcp.McpTemplates
 import dev.locus.core.data.mcp.McpToolDef
 import dev.locus.core.data.mcp.PendingTool
 import dev.locus.core.data.repository.ConnectorEntry
@@ -114,6 +118,24 @@ class LibraryRightOneTest {
         compose.onAllNodesWithText("tracker.example", substring = true).onFirst().assertExists()
         compose.onNodeWithText(label(R.string.library_action_remove)).performScrollTo().assertExists()
         assertEquals(0, count(label(R.string.library_action_approve)), "the one in use has nothing to approve but its tools")
+    }
+
+    @Test
+    fun `a local server without Linux leads to the page that installs it, from a service and from an own command`() {
+        var opened = 0
+        val actions = main.own(LibraryViewModel(TestGraph(scope).library)).connectorActions(onOpenLinux = { opened++ })
+        val linux = context.getString(dev.locus.core.linux.R.string.linux_open)
+        var own by mutableStateOf(false)
+        show {
+            if (own) Column { LocalMcpFields(rememberLocalMcpForm(), linuxInstalled = false, onOpenLinux = actions.openLinux, onExample = {}) }
+            else McpTemplateSheet(checkNotNull(McpTemplates.byId("brave-local")), linuxInstalled = false, onAdd = {}, onDismiss = {}, onOpenLinux = actions.openLinux)
+        }
+        compose.onNodeWithText(linux).performScrollTo().performClick()
+        assertEquals(1, opened)
+        own = true
+        waitFor(label(R.string.library_localmcp_command_label))
+        compose.onNodeWithText(linux).performClick()
+        assertEquals(2, opened)
     }
 
     @Test

@@ -9,9 +9,9 @@ import dev.locus.core.model.ApprovalDecision
 import dev.locus.core.model.ToolPolicy
 import dev.locus.testing.FakeModel
 import dev.locus.testing.LocusTest
+import dev.locus.testing.answer
 import dev.locus.testing.awaitText
 import dev.locus.testing.send
-import dev.locus.testing.tap
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -47,7 +47,7 @@ class ApprovalTest : LocusTest() {
         compose.send("Write approved.txt")
         compose.awaitText("Create approved.txt")
         assertFalse("Nothing runs before the answer", workspace.resolve("approved.txt").exists())
-        compose.tap("Allow")
+        compose.answer("Allow")
         compose.awaitText("Finished.")
         awaitRunEnd(chat)
         assertEquals("yes\n", workspace.resolve("approved.txt").readText())
@@ -61,7 +61,7 @@ class ApprovalTest : LocusTest() {
         launchChat(chat)
         compose.send("Write approved.txt")
         compose.awaitText("Create approved.txt")
-        compose.tap("Deny")
+        compose.answer("Deny")
         compose.awaitText("Finished.")
         awaitRunEnd(chat)
         assertFalse(workspace.resolve("approved.txt").exists())

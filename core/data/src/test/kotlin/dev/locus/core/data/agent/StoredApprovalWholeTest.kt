@@ -3,6 +3,8 @@ package dev.locus.core.data.agent
 import dev.locus.core.agent.ApprovalFlag
 import dev.locus.core.agent.ApprovalPreview
 import dev.locus.core.agent.ApprovalRequest
+import dev.locus.core.agent.CallMachine
+import dev.locus.core.agent.CallPlace
 import dev.locus.core.agent.FileDiff
 import dev.locus.core.agent.ParkedStep
 import dev.locus.core.agent.ProposalDraft
@@ -62,6 +64,13 @@ class StoredApprovalWholeTest {
         val back = parked(request(ApprovalPreview(rows)))
         assertEquals(why, back.why)
         assertEquals(rows.map { it.value to it.outward }, back.preview?.rows?.map { it.value to it.outward })
+    }
+
+    @Test
+    fun `a parked card still says where it runs, and claims no place it doesn't know`() {
+        listOf(null, CallPlace("app", CallMachine.Phone), CallPlace(null, CallMachine.Remote("h", "pi", "/srv/app")), CallPlace("app", null)).forEach { place ->
+            assertEquals(place, parked(request(null).copy(place = place)).place)
+        }
     }
 
     @Test

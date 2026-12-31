@@ -30,7 +30,6 @@ import dev.locus.core.designsystem.ChipFlow
 import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.EmptyState
 import dev.locus.core.designsystem.GroupDivider
-import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.InlineSwitch
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LoadingState
@@ -52,6 +51,9 @@ import dev.locus.core.designsystem.locusSection
 import dev.locus.core.model.ProjectRule
 import dev.locus.core.model.RuleProblem
 import dev.locus.core.model.RuleTrigger
+import dev.locus.core.designsystem.ShapedIcon
+import dev.locus.core.designsystem.MainButton
+import dev.locus.core.designsystem.JoinedList
 
 /**
  * Project → Rules (docs/design/rules.md): commands Locus runs after an edit or before the agent
@@ -96,6 +98,7 @@ private fun RulesList(state: ProjectRulesState, onBack: () -> Unit, onOpenLinux:
         title = stringResource(R.string.chat_rules_title),
         subtitle = state.projectName,
         onBack = onBack,
+        largeTitle = true,
         actions = {
             if (state.rules.isNotEmpty() && !state.full) {
                 IconButton(onClick = viewModel::add) { Icon(LocusIcons.Add, contentDescription = addLabel) }
@@ -118,7 +121,7 @@ private fun RulesList(state: ProjectRulesState, onBack: () -> Unit, onOpenLinux:
                     stringResource(R.string.chat_rules_no_linux),
                     Tone.Info,
                     Modifier.padding(bottom = Spacing.sm),
-                    actions = { TextButton(onClick = onOpenLinux) { Text(stringResource(R.string.chat_rules_open_linux)) } },
+                    actions = { TextButton(onClick = onOpenLinux) { Text(stringResource(dev.locus.core.linux.R.string.linux_open)) } },
                 )
             }
         }
@@ -128,7 +131,7 @@ private fun RulesList(state: ProjectRulesState, onBack: () -> Unit, onOpenLinux:
                     title = stringResource(R.string.chat_rules_empty_title),
                     body = stringResource(R.string.chat_rules_empty_body),
                     icon = LocusIcons.Shield,
-                    action = { TextButton(onClick = viewModel::add) { Text(addLabel) } },
+                    action = { MainButton(addLabel, viewModel::add) },
                 )
             }
             return@LocusListScreen
@@ -136,12 +139,11 @@ private fun RulesList(state: ProjectRulesState, onBack: () -> Unit, onOpenLinux:
         RuleTrigger.entries.forEach { trigger ->
             val rules = state.rules.filter { it.trigger == trigger }
             if (rules.isEmpty()) return@forEach
-            locusSection(title = titles.getValue(trigger), key = "section-${trigger.wire}", note = notes.getValue(trigger)) {
+            locusSection(title = titles.getValue(trigger), key = "section-${trigger.wire}", note = notes.getValue(trigger), large = true) {
                 item(key = "rules-${trigger.wire}") {
-                    CardGroup {
-                        rules.forEachIndexed { i, rule ->
-                            if (i > 0) GroupDivider()
-                            RuleRow(rule, inactive = trigger.runsCommand && !state.linuxReady, onOpen = { viewModel.edit(rule) }, onEnabled = { viewModel.setEnabled(rule.id, it) })
+                    JoinedList {
+                        rules.forEach { rule ->
+                            piece { RuleRow(rule, inactive = trigger.runsCommand && !state.linuxReady, onOpen = { viewModel.edit(rule) }, onEnabled = { viewModel.setEnabled(rule.id, it) }) }
                         }
                     }
                 }
@@ -181,7 +183,8 @@ private fun RuleRow(rule: ProjectRule, inactive: Boolean, onOpen: () -> Unit, on
         title = rule.name,
         titleMaxLines = 2,
         onClick = onOpen,
-        leading = { IconTile(icon, tint = if (rule.suspended) Locus.colors.caution else MaterialTheme.colorScheme.onSurfaceVariant) },
+        leading = { ShapedIcon(icon, tone = if (rule.suspended) Tone.Caution else Tone.Neutral) },
+        strong = true,
         trailing = {
             InlineSwitch(
                 checked = rule.enabled,

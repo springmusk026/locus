@@ -1,7 +1,9 @@
 package dev.locus.core.data.linux
 
+import dev.locus.core.agent.CallMachine
 import dev.locus.core.agent.ChatScope
 import dev.locus.core.agent.Tool
+import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.UntrustedContent
 import dev.locus.core.agent.tools.RemoteBackend
 import dev.locus.core.agent.tools.RemoteRun
@@ -145,9 +147,18 @@ class CodingPathTest {
         assertNull(LinuxSyntaxCheck(linux, graph.workspace, Linked(RemoteTarget("a", "h", "box", "/srv/a", "projects/a"))).problems(file, "broken.sh"))
     }
 
-    /** A remote backend that only answers where the project runs. */
-    private class Linked(private val target: RemoteTarget?) : RemoteBackend {
-        override suspend fun target() = target
+    @Test
+    fun `a command's card names the phone or the project's machine only where that's known`() = runBlocking {
+        suspend fun machine(remote: RemoteBackend?) = linuxTools(linux, graph.workspace, remote).filter { it.spec.name in setOf("run_command", "linux_service_start") }.map { it.runsOn(JsonObject(emptyMap())) }.distinct().single()
+        assertEquals(CallMachine.Phone, machine(null))
+        assertEquals(CallMachine.Phone, machine(Linked(null)))
+        assertEquals(CallMachine.Remote("h", "box", "/srv/a"), machine(Linked(RemoteTarget("a", "h", "box", "/srv/a", "projects/a"))))
+        assertNull(machine(Linked(null, gone = true)))
+    }
+
+    /** A remote backend that only answers where the project runs; [gone] when its machine was removed. */
+    private class Linked(private val target: RemoteTarget?, private val gone: Boolean = false) : RemoteBackend {
+        override suspend fun target() = if (gone) throw ToolException("removed") else target
         override suspend fun run(target: RemoteTarget, command: String, cwd: String, timeoutMs: Long, saveFullOutputTo: File?): RemoteRun = error("unused")
         override suspend fun startService(target: RemoteTarget, name: String, command: String, cwd: String): RemoteText = error("unused")
         override suspend fun serviceLog(target: RemoteTarget, name: String, lines: Int, filter: Regex?): RemoteText = error("unused")

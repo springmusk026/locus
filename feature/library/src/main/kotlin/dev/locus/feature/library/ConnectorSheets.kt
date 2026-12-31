@@ -130,6 +130,7 @@ internal fun McpTemplateHost(
                 else host.localNetwork.run(url) { actions.addMcpTemplate(template, url, key.takeUnless { saved }, env, saved) }
             },
             onDismiss = { actions.resetServiceSetup(); onAddingMcp(null) },
+            onOpenLinux = actions.openLinux,
         )
     }
 }
@@ -223,7 +224,7 @@ internal fun CustomMcpSheet(
         if (custom.mode == 0) {
             RemoteMcpFields(custom, host.localNetwork)
         } else {
-            LocalMcpFields(form, linuxInstalled = linuxInstalled, onExample = { ex -> form.command = ex.command; if (custom.name.isBlank()) custom.name = ex.nameIn(res) })
+            LocalMcpFields(form, linuxInstalled = linuxInstalled, onOpenLinux = actions.openLinux, onExample = { ex -> form.command = ex.command; if (custom.name.isBlank()) custom.name = ex.nameIn(res) })
         }
     }
 }

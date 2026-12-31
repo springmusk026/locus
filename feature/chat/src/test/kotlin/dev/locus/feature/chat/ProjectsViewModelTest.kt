@@ -7,20 +7,21 @@ import dev.locus.core.model.SshHost
 import dev.locus.core.model.ToolPolicy
 import dev.locus.core.testing.MainDispatcherRule
 import dev.locus.core.testing.ScriptedProvider
+import dev.locus.core.testing.ScriptedProvider.script
 import dev.locus.core.testing.TestGraph
 import dev.locus.core.testing.ViewModelHost
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestScope
-import org.junit.Rule
-import org.junit.Test
 import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import org.junit.Rule
+import org.junit.Test
 
 /** The project editor and list (docs/design/projects.md). */
 class ProjectsViewModelTest {
@@ -213,5 +214,17 @@ class ProjectsViewModelTest {
         g.conversations.appendUserMessage(chat.id, "hello")
         val row = vm.rows.first { r -> r?.singleOrNull()?.chats == 1 }!!.single()
         assertEquals("Garden", row.project.name)
+    }
+
+    @Test
+    fun `a project's page knows which of its chats waits for the user`() = runTest {
+        val g = graph()
+        val project = assertNotNull(g.projects.create("Garden"))
+        val vm = host.add(ProjectsViewModel(g.projects, g.conversations, g.settingsRepository, runner = g.runner))
+        backgroundScope.launch { vm.runs.collect {} }
+        val chat = g.conversations.create(null, project.id)
+        g.script(ScriptedProvider.toolCall("call-1", "run_command", """{"command":"npm test"}"""), ScriptedProvider.text("Done."))
+        g.runner.send(chat.id, "test it")
+        assertTrue(vm.runs.first { it[chat.id]?.approval == true }.getValue(chat.id).running)
     }
 }

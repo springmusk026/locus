@@ -234,8 +234,8 @@ internal object DesignGuard {
         Rule(
             "old-look",
             // A screen that has moved to the joined look doesn't slip back part by part ("Look C parts").
-            Regex("""\b(CardGroup|GroupDivider|Segmented|ShelfCard)\b\s*[({]"""),
-            "use JoinedList / joinedItems, ChoiceRow or StateTile: this module has moved to the joined look",
+            Regex("""\b(CardGroup|GroupDivider|Segmented)\b\s*[({]"""),
+            "use JoinedList / joinedItems or ChoiceRow: this module has moved to the joined look",
             only = MOVED,
         ),
     )

@@ -27,12 +27,12 @@ Setup has nine steps. Only the model is needed to chat; identity, Linux, SSH mac
 
 **Quick start** stores the skipped steps that aren't already done in `AppSettings.setupLater` (identity unless persona files exist, Linux unless it's installed or can't run on this phone, SSH unless a machine is saved, connectors unless a key or connector is), then marks onboarding done and opens a first chat, whose starters are real tasks (the first one needs no Linux). The setup card waits on Home, one step back. *Until 2026-12-30 it landed on Home so that the card was in view; there a newcomer met tiles and cards before anything Locus can do. The look and this landing: chosen by the owner from pictures, 2026-12-30.*
 
-**Home: one card at a time.** The first pending item is a `SetupCard` after the projects strip and before a task result and the chat groups, so it never pushes the active chat or the launcher down. Its eyebrow reads "Finish setting up · 3 left". The action opens the screen where that step is done, and the close button dismisses it. While Home has a backup reminder to show, it has this place instead ([backup.md](backup.md), "The reminder on Home").
+**Home: one card at a time.** The first pending item is a `SetupCard` after the projects and before the chats, so it never pushes what needs the user, the tiles or the doors down. Its eyebrow reads "Finish setting up · 3 left". The action opens the screen where that step is done, and the close button dismisses it. While Home has a backup reminder to show, it has this place instead ([backup.md](backup.md), "The reminder on Home").
 
 | Item | Card | Opens |
 |---|---|---|
 | Identity | Name your agent | Settings → Agent identity (`PersonaRoute`) |
-| Linux | Install Linux | Workspace, whose Linux card installs it |
+| Linux | Install Linux | The Linux page (`ScreenMoves.toLinux`), which installs it; so do "Set up Linux" in Home's agent picker and "Open Linux" where Library adds a local MCP server (back returns to the form; a key typed there is asked for again) |
 | SSH | Add a machine | Settings → SSH machines |
 | Connectors | Connect your services | Settings → Integrations |
 
@@ -62,4 +62,4 @@ Setup has nine steps. Only the model is needed to chat; identity, Linux, SSH mac
 ## Not done
 
 - No "Remind me later" (snooze). Dismissing is final for that card, and every item stays one tap away in Settings or the Workspace.
-- The card doesn't show progress (for example, Linux installing). The Workspace's own card does.
+- The card doesn't show progress (for example, Linux installing). The Linux page does.

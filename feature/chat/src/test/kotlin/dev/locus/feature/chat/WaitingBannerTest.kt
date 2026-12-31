@@ -5,9 +5,9 @@ import dev.locus.core.data.agent.WaitingKind
 import dev.locus.core.model.AppLockSettings
 import dev.locus.core.model.AppLockStatus
 import dev.locus.core.model.LockSession
-import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import org.junit.Test
 
 /** The "questions waiting" banner: who is counted, who is named, and which chat a tap opens. */
 class WaitingBannerTest {
@@ -55,11 +55,6 @@ class WaitingBannerTest {
         val inTrip = waitingBanner(entries, exclude = setOf("trip"))!!
         assertEquals(2, inTrip.count)
         assertEquals("secret", inTrip.oldest.chatId)
-
-        // Home under its featured card says "more" only when it left that chat out; the chat screen never does.
-        assertEquals(true, waitingBanner(entries, exclude = setOf("secret"), sayMore = true)!!.more)
-        assertEquals(false, waitingBanner(entries, exclude = setOf("elsewhere"), sayMore = true)!!.more)
-        assertEquals(false, inTrip.more)
 
         // Only the chat on screen waits: no banner.
         assertNull(waitingBanner(entries.take(1), exclude = setOf("trip")))

@@ -134,10 +134,12 @@
     <string name="chat_receipt_outcome_refused">El modelo la rechazó</string>
     <string name="chat_receipt_outcome_step_limit">Límite de pasos alcanzado</string>
     <string name="chat_receipt_outcome_interrupted">Interrumpida</string>
-    <string name="chat_parked_title">En espera — falta tu aprobación</string>
     <string name="chat_parked_byline">La tarea se detuvo aquí y sigue cuando respondas. Espera hasta el %1$s.</string>
     <string name="chat_parked_expired_title">Aprobación caducada</string>
     <string name="chat_parked_expired_byline">Nadie respondió en 7 días, así que no se ejecutó.</string>
+    <string name="chat_parked_title">Esperando tu aprobación</string>
+    <string name="chat_parked_end">Terminar la tarea</string>
+    <string name="external_permission_after">Después de esta: %1$d más</string>
     <string name="chat_receipt_outcome_parked">Esperando tu aprobación</string>
     <string name="chat_receipt_outcome_parked_before">Se pausó para pedir tu aprobación</string>
     <string name="chat_receipt_cost_unknown_short">coste desconocido</string>
@@ -494,7 +496,6 @@
     <string name="chat_hand_over_ended_failed">Locus no pudo confirmar que el código se rellenó. Abre la página para comprobarlo.</string>
     <string name="chat_hand_over_open_page">Abrir la página</string>
     <string name="chat_hand_over_open_chat">Abrir chat</string>
-    <string name="chat_screen_open">Abrir</string>
     <string name="chat_screen_editing_body">Al enviar se crea una rama nueva; el original y sus respuestas se conservan. Cierra para enviarlo como mensaje nuevo.</string>
     <string name="chat_screen_editing_title">Editando un mensaje</string>
     <string name="chat_screen_stop_editing">Dejar de editar</string>
@@ -636,19 +637,6 @@
     <string name="chat_home_delete">Eliminar</string>
     <string name="chat_home_rename_title">Renombrar chat</string>
     <string name="chat_home_rename_save">Guardar</string>
-    <plurals name="chat_home_needs_approval">
-        <item quantity="one">%1$d acción necesita tu aprobación</item>
-        <item quantity="many">%1$d acciones necesitan tu aprobación</item>
-        <item quantity="other">%1$d acciones necesitan tu aprobación</item>
-    </plurals>
-    <plurals name="chat_home_working">
-        <item quantity="one">Trabajando en %1$d chat</item>
-        <item quantity="many">Trabajando en %1$d chats</item>
-        <item quantity="other">Trabajando en %1$d chats</item>
-    </plurals>
-    <string name="chat_home_ready_model">Listo · %1$s</string>
-    <string name="chat_home_ready">Listo</string>
-    <string name="chat_home_no_model">Ningún modelo conectado</string>
     <string name="chat_home_pinned">Fijados</string>
     <string name="chat_home_recent">Recientes</string>
     <string name="chat_home_recent_files">Archivos recientes</string>
@@ -658,7 +646,6 @@
     <string name="chat_home_remote_description">El modo remoto por Telegram está activo hasta %1$s. Abre Ajustes, Integraciones.</string>
     <string name="chat_home_all_chats">Todos los chats</string>
     <string name="chat_home_workspace">espacio de trabajo</string>
-    <string name="chat_home_waiting_approval">Esperando tu aprobación</string>
     <string name="chat_home_thinking">Pensando</string>
     <string name="chat_home_library">Biblioteca</string>
     <plurals name="chat_home_notes">
@@ -724,7 +711,6 @@
     <string name="chat_home_setup_identity_action">Configurar identidad</string>
     <string name="chat_home_setup_linux_title">Instala Linux</string>
     <string name="chat_home_setup_linux_body">Un pequeño sistema Linux en este teléfono permite al agente ejecutar comandos, Python y git.</string>
-    <string name="chat_home_setup_linux_action">Abrir Espacio de trabajo</string>
     <string name="chat_home_import_title">Trae tus chats de ChatGPT o Claude</string>
     <string name="chat_home_import_body">Importa su exportación de datos para tener aquí tus chats anteriores: de solo lectura, con búsqueda, y un chat nuevo puede continuar desde uno. El archivo se lee en este teléfono.</string>
     <string name="chat_home_import_action">Importar chats</string>
@@ -742,7 +728,6 @@
     <string name="chat_home_setup_eyebrow">Termina la configuración\u00A0·\u00A0faltan\u00A0%1$d</string>
     <string name="chat_home_projects">Proyectos</string>
     <string name="chat_home_projects_hint">Chats con su propia carpeta y memoria</string>
-    <string name="chat_home_new">Nuevo</string>
     <string name="chat_home_project_no_chats">Aún no hay chats</string>
     <string name="chat_home_project_needs_approval">Necesita aprobación</string>
     <plurals name="chat_home_project_n_need_approval">
@@ -1870,11 +1855,6 @@
         <item quantity="many">%1$d chats te están esperando</item>
         <item quantity="other">%1$d chats te están esperando</item>
     </plurals>
-    <plurals name="chat_waiting_more_title">
-        <item quantity="one">%1$d chat más te está esperando</item>
-        <item quantity="many">%1$d chats más te están esperando</item>
-        <item quantity="other">%1$d chats más te están esperando</item>
-    </plurals>
     <string name="chat_waiting_named">«%1$s»</string>
     <string name="chat_waiting_locked">Un chat bloqueado</string>
     <string name="chat_waiting_untitled">Un chat sin título</string>
@@ -1886,7 +1866,6 @@
     <string name="chat_waiting_kind_budget">En pausa por su presupuesto</string>
     <string name="chat_waiting_kind_sign_in">Necesita que inicies sesión</string>
     <string name="chat_waiting_kind_browser">Te necesita en el navegador</string>
-    <string name="chat_needs_you_title">Te necesita</string>
     <plurals name="chat_home_needs_you">
         <item quantity="one">%1$d cosa te necesita</item>
         <item quantity="many">%1$d cosas te necesitan</item>
@@ -1905,7 +1884,6 @@
     <string name="chat_needs_you_agent_sign_in_title">Inicia sesión en %1$s</string>
     <string name="chat_needs_you_agent_sign_in">Tu mensaje se enviará cuando inicies sesión</string>
     <string name="chat_needs_you_proposes">%1$s propone</string>
-    <string name="chat_needs_you_proposed">%1$s propuso</string>
     <plurals name="chat_needs_you_expires_in">
         <item quantity="one">Propuesta %2$s · caduca en %1$d día</item>
         <item quantity="many">Propuesta %2$s · caduca en %1$d días</item>
@@ -1956,7 +1934,6 @@
     <string name="chat_rules_restored_banner">Las reglas que ejecutan un comando quedan suspendidas al restaurar. Abre cada una, léela y reanúdala si es tuya.</string>
     <string name="chat_rules_no_linux">Linux no está instalado, así que las reglas que ejecutan comandos están inactivas. Las reglas de bloqueo siguen aplicándose.</string>
     <string name="chat_rules_no_linux_short">Linux no está instalado: esta regla no se ejecutará hasta que lo esté.</string>
-    <string name="chat_rules_open_linux">Abrir Espacio de trabajo</string>
     <string name="chat_rules_empty_title">Aún no hay reglas</string>
     <string name="chat_rules_empty_body">Ejecuta una comprobación después de que el agente edite archivos o antes de que termine, o bloquea comandos que nunca debe ejecutar. Los comandos solo se ejecutan en el Linux de este proyecto, nunca por la red.</string>
     <string name="chat_rules_trigger_after_edit">Tras una edición</string>
