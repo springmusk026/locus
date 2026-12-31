@@ -15,8 +15,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -140,7 +138,7 @@ fun ProjectRoute(
         if (rows != null && row == null) {
             Box(Modifier.fillMaxSize().padding(padding)) {
                 EmptyState(stringResource(R.string.chat_project_screen_not_found), stringResource(R.string.chat_project_screen_not_found_body), icon = LocusIcons.Folder) {
-                    OutlinedButton(onClick = onBack) { Text(stringResource(R.string.chat_project_screen_back)) }
+                    MainButton(stringResource(R.string.chat_project_screen_back), onBack)
                 }
             }
             return@LocusScreen

@@ -32,6 +32,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.locus.core.data.device.LinuxHeatAdvice
 import dev.locus.core.designsystem.ButtonSpec
+import dev.locus.core.designsystem.R as DesignR
 import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.EmptyState
 import dev.locus.core.designsystem.ErrorState
@@ -278,9 +279,11 @@ fun WorkspaceRoute(
                 shown.folderError != null -> dev.locus.core.designsystem.ErrorState(
                     title = stringResource(R.string.workspace_files_folder_error_title),
                     message = shown.folderError?.asString().orEmpty(),
-                    onRetry = viewModel::refresh,
+                    // A connected folder that is gone comes back by picking it again, which is what the message says.
+                    onRetry = { if (connected != null) pickFolder(connected.id) else viewModel.refresh() },
+                    retryLabel = stringResource(if (connected != null) R.string.workspace_files_reconnect else DesignR.string.common_try_again),
                     modifier = Modifier.padding(padding),
-                    action = if (connected != null) ({ TextButton(onClick = { pickFolder(connected.id) }) { Text(stringResource(R.string.workspace_files_reconnect)) } }) else null,
+                    action = if (connected != null) ({ TextButton(onClick = viewModel::refresh) { Text(stringResource(DesignR.string.common_try_again)) } }) else null,
                 )
                 shown.entries.isEmpty() && connected != null -> EmptyState(
                     title = stringResource(R.string.workspace_files_folder_empty_title),

@@ -197,6 +197,7 @@ internal fun PdfViewer(
     password: String?,
     onPassword: (String) -> Unit,
     modifier: Modifier = Modifier,
+    otherApp: (@Composable () -> Unit)? = null,
     onPageCount: (Int) -> Unit = {},
 ) {
     // The password given is kept by the screen's view model with the open file ([password]): a rotation, or another
@@ -232,6 +233,7 @@ internal fun PdfViewer(
             stringResource(R.string.workspace_preview_pdf_failed_body, s.message.asString()),
             onRetry = { attempt++ },
             modifier = modifier,
+            action = otherApp,
         )
         is PdfState.NeedsPassword -> PasswordPrompt(s.wrong, file.path, modifier, onPassword)
         is PdfState.Ready -> if (s.doc.pageCount == 0) {

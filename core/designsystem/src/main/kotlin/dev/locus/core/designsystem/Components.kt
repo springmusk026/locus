@@ -1,5 +1,11 @@
 package dev.locus.core.designsystem
 
+import androidx.compose.foundation.ScrollState
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.LayoutDirection
 import java.util.Locale
 import android.content.res.Resources
 import androidx.compose.runtime.ReadOnlyComposable
@@ -94,6 +100,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 // ---------------------------------------------------------------------------------------------
@@ -260,7 +267,7 @@ fun ListRow(
     trailing: (@Composable RowScope.() -> Unit)? = null,
     subtitleMaxLines: Int = 1,
     meta: (@Composable () -> Unit)? = null,
-    titleMaxLines: Int = 1,
+    titleMaxLines: Int = if (isLargeFont()) 2 else 1,
     enabled: Boolean = true,
     selected: Boolean = false,
     strong: Boolean = false,
@@ -277,7 +284,7 @@ fun ListRow(
     trailing: (@Composable RowScope.() -> Unit)? = null,
     subtitleMaxLines: Int = 1,
     meta: (@Composable () -> Unit)? = null,
-    titleMaxLines: Int = 1,
+    titleMaxLines: Int = if (isLargeFont()) 2 else 1,
     enabled: Boolean = true,
     selected: Boolean = false,
     strong: Boolean = false,
@@ -599,29 +606,52 @@ fun Segmented(
                 }
             }
         } else {
-            val scroll = rememberScrollState()
-            Row(Modifier.fillMaxSize().horizontalScroll(scroll)) {
-                options.forEachIndexed { i, label ->
-                    val isSelected = i == selected
-                    Box(
-                        Modifier.fillMaxHeight().clip(Radius.pill)
-                            .then(
-                                if (isSelected) {
-                                    Modifier.background(Locus.colors.raised, Radius.pill).border(Stroke.hairline, Locus.colors.hairline, Radius.pill)
-                                } else {
-                                    Modifier
-                                },
-                            )
-                            .semantics { role = Role.Tab; this.selected = isSelected }
-                            .clickable { select(i) }
-                            .padding(horizontal = Spacing.md),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(label, style = style, color = labelColor(i), maxLines = 1, softWrap = false)
-                    }
-                }
+            ScrollingSegments(options, selected, select, style, labelColor)
+        }
+    }
+}
+
+/** [Segmented] when a label doesn't fit its share: pills as wide as their labels in a row that scrolls, the chosen one in view. */
+@Composable
+private fun ScrollingSegments(options: List<String>, selected: Int, onSelect: (Int) -> Unit, style: TextStyle, color: @Composable (Int) -> Color) {
+    val scroll = rememberScrollState()
+    var chosen by remember { mutableStateOf<IntRange?>(null) }
+    KeepInView(chosen, scroll)
+    Row(Modifier.fillMaxSize().horizontalScroll(scroll)) {
+        options.forEachIndexed { i, label ->
+            val isSelected = i == selected
+            Box(
+                Modifier.fillMaxHeight()
+                    .then(if (isSelected) Modifier.onPlaced { val x = it.positionInParent().x.roundToInt(); chosen = x..x + it.size.width } else Modifier)
+                    .clip(Radius.pill)
+                    .then(
+                        if (isSelected) {
+                            Modifier.background(Locus.colors.raised, Radius.pill).border(Stroke.hairline, Locus.colors.hairline, Radius.pill)
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .semantics { role = Role.Tab; this.selected = isSelected }
+                    .clickable { onSelect(i) }
+                    .padding(horizontal = Spacing.md),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(label, style = style, color = color(i), maxLines = 1, softWrap = false)
             }
         }
+    }
+}
+
+/** Scrolls a row of options sideways so the [chosen] one, by its place in the row, is in the middle: it is never out of sight. */
+@Composable
+private fun KeepInView(chosen: IntRange?, scroll: ScrollState) {
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    LaunchedEffect(chosen, scroll.viewportSize, scroll.maxValue) {
+        chosen ?: return@LaunchedEffect
+        val middle = (chosen.first + chosen.last) / 2
+        // Read from the right, the scroll counts from the row's right end.
+        val from = if (rtl) scroll.viewportSize + scroll.maxValue - middle else middle
+        scroll.scrollTo((from - scroll.viewportSize / 2).coerceIn(0, scroll.maxValue))
     }
 }
 

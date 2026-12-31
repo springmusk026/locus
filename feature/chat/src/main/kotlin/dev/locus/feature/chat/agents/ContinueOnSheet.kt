@@ -93,7 +93,6 @@ internal fun ContinueOnSheet(
         dismissible = step == null,
         unsavedChanges = step == null && edited != null && edited != made,
         action = stringResource(actionLabel(review.working, step)),
-        actionTone = if (step != null) Tone.Critical else Tone.Brand,
         // The last step is one write: too late to cancel.
         actionEnabled = if (step != null) step != MoveRun.Step.SWITCHING else made != null && review.mayGo(note),
         onAction = { if (step != null) actions.onCancel() else actions.onContinue(note, false, false) },

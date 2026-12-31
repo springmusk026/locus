@@ -2,20 +2,14 @@ package dev.locus.core.designsystem
 
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,7 +25,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 
 /**
  * A small spinner that sits in a row, a button or a chip while something works: [IconSize.medium]
@@ -87,13 +80,7 @@ fun ErrorState(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(
-            Modifier.padding(bottom = Spacing.lg).size(IconSize.hero)
-                .background(tone.container(), RoundedCornerShape(IconSize.hero / 3.5f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(icon, contentDescription = null, tint = tone.onContainer(), modifier = Modifier.size(IconSize.large + Spacing.xs))
-        }
+        ShapedIcon(icon, Modifier.padding(bottom = Spacing.lg), tone = tone, size = IconSize.hero)
         Text(
             title,
             Modifier.semantics { heading() },
@@ -115,16 +102,7 @@ fun ErrorState(
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                if (onRetry != null) {
-                    Button(onClick = onRetry, enabled = !retrying, modifier = Modifier.heightIn(min = Sizes.touchTarget)) {
-                        if (retrying) {
-                            InlineSpinner(Modifier.padding(end = Spacing.sm), size = IconSize.small)
-                        } else {
-                            Icon(LocusIcons.Regenerate, contentDescription = null, modifier = Modifier.padding(end = Spacing.sm).size(IconSize.small))
-                        }
-                        Text(retryLabel, style = LocusType.label)
-                    }
-                }
+                if (onRetry != null) MainButton(retryLabel, onRetry, icon = LocusIcons.Regenerate, busy = retrying)
                 action?.invoke()
             }
         }

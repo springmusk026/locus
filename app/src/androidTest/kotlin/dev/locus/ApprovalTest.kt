@@ -74,19 +74,20 @@ class ApprovalTest : LocusTest() {
 
     /**
      * In the background the request is a notification (AgentService's approval notification, or the
-     * Live Update on Android 16+) with Deny and Allow, here for a call its line says whole; tapping Allow in the shade runs it.
+     * Live Update on Android 16+) with Deny and Allow, here for a call its line says whole, short enough for
+     * the one line a pop-up has on a small phone; tapping Allow in the shade runs it.
      * Drives SystemUI with UiAutomator, so shade layouts differ by phone; see docs/TESTING.md.
      */
     @Test
     fun allowFromTheNotification() {
         val chat = newChat()
-        workspace.resolve("draft.txt").writeText("yes\n")
+        workspace.resolve("a.txt").writeText("yes\n")
         FakeModel.script { r ->
-            if (r.toolResults == 0) FakeModel.toolCall("call_1", "move_path", """{"from":"draft.txt","to":"approved.txt"}""") else FakeModel.text("Finished.")
+            if (r.toolResults == 0) FakeModel.toolCall("call_1", "move_path", """{"from":"a.txt","to":"b.txt"}""") else FakeModel.text("Finished.")
         }
         launchChat(chat)
         compose.send("Rename it")
-        compose.awaitText("Move draft.txt")
+        compose.awaitText("Move a.txt")
 
         device.pressHome()
         waitUntil("Locus to go to the background") { !appVisible() }
@@ -100,7 +101,7 @@ class ApprovalTest : LocusTest() {
             var button = device.wait(Until.findObject(By.text(allow).clickable(true)), 10_000)
             if (button == null) {
                 // Collapsed: expand the notification, then look again.
-                device.findObject(By.textContains("approved.txt"))?.swipe(Direction.DOWN, 1f)
+                device.findObject(By.textContains("b.txt"))?.swipe(Direction.DOWN, 1f)
                 button = device.wait(Until.findObject(By.text(allow).clickable(true)), 5_000)
             }
             assertNotNull("No Allow action in the notification shade", button)
@@ -109,7 +110,7 @@ class ApprovalTest : LocusTest() {
         } finally {
             device.pressBack()
         }
-        assertEquals("yes\n", workspace.resolve("approved.txt").readText())
+        assertEquals("yes\n", workspace.resolve("b.txt").readText())
         assertEquals(ApprovalDecision.USER_APPROVED, decisionFor(chat, "move_path"))
     }
 

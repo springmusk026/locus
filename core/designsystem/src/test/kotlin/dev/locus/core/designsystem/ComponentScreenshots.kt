@@ -348,6 +348,11 @@ class ComponentScreenshots : ScreenshotTest() {
     }
 
     @Test
+    fun choiceChips() = snap("choice-chips", heightDp = 240) {
+        Page { ChoiceChips(listOf("Default", "Low", "Medium", "High", "Extra high"), selected = 2, onSelect = {}) }
+    }
+
+    @Test
     fun sideOrBelow() = snap("side-or-below", heightDp = 240) {
         Page {
             SideOrBelow(main = { Text("Short title") }) { LocusChip("Ready", tone = Tone.Live) }

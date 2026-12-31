@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -141,7 +142,7 @@ class TelegramRemoteHub @Inject constructor(
         settings.settings.map { it.telegramRemote.approvals }.distinctUntilChanged().collectLatest { on ->
             if (!on) {
                 target()?.let { t -> channel.offered().forEach { runCatchingCancellable { channel.withdraw(t, it, "Approvals from Telegram were switched off. Answer in Locus.") } } }
-                offeredTick.value++
+                offeredTick.update { it + 1 }
                 return@collectLatest
             }
             combine(
@@ -167,7 +168,7 @@ class TelegramRemoteHub @Inject constructor(
                             }
                         }
                     }
-                    offeredTick.value++
+                    offeredTick.update { it + 1 }
                 }
         }
     }

@@ -125,7 +125,7 @@ class PowerPolicyTest {
     @Test fun `task defaults are battery not low, and older tasks keep no conditions`() {
         assertEquals(TaskConditions(requiresCharging = false, unmeteredOnly = false, batteryNotLow = true), PowerSettings().taskDefaults)
         assertTrue(PowerSettings().downloadsUnmeteredOnly)
-        assertEquals("Only battery not low", TaskConditions().summary)
+        assertEquals("Only while the battery isn't low", TaskConditions().summary)
         assertEquals("Any time", TaskConditions.LEGACY.summary)
         assertEquals("Only when charging, on Wi-Fi", TaskConditions(requiresCharging = true, unmeteredOnly = true).summary)
     }

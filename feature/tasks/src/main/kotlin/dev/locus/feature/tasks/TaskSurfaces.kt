@@ -28,6 +28,7 @@ import dev.locus.core.designsystem.StateSurface
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.directedBy
+import dev.locus.core.designsystem.hasSettingsAction
 import dev.locus.core.designsystem.relativeTimeInSentence
 import dev.locus.core.model.ScheduledTask
 import dev.locus.core.model.TaskRunOutcome
@@ -71,6 +72,7 @@ private fun offeredFor(task: ScheduledTask): Set<TaskButton> = if (checkFailed(t
 @Composable
 internal fun NeedsYouTask(row: TaskRowState, index: Int, count: Int, modifier: Modifier = Modifier) = TaskSurface(
     row, Tone.Caution, row.item.statusLine(row.list.clock), row.task.trigger?.source?.icon().takeIf { index == 0 }, index, count, TaskSays.SOURCE, modifier = modifier,
+    offered = if (setInTheTask(row.task)) setOf(TaskButton.EDIT) else emptySet(),
     about = {
         val message = row.task.triggerMessage
         if (message != null) Reason(if (asksInSettings(row)) stringResource(R.string.tasks_trigger_calendar_denied, message) else message, whole = true)
@@ -79,11 +81,15 @@ internal fun NeedsYouTask(row: TaskRowState, index: Int, count: Int, modifier: M
     val context = LocalContext.current
     val wide = Modifier.fillMaxWidth().padding(top = Spacing.lg)
     when {
+        setInTheTask(row.task) -> MainButton(stringResource(R.string.tasks_row_action_edit), { row.list.onEdit(row.task) }, wide)
         row.task.triggerHealth != TriggerHealth.NO_PERMISSION -> SettingsLinkIn(row.task.triggerMessage, Modifier.padding(top = Spacing.sm))
         row.calendar.denied -> MainButton(stringResource(R.string.tasks_trigger_open_app_settings), { context.startActivity(appSettingsIntent(context.packageName)) }, wide)
         else -> MainButton(stringResource(R.string.tasks_trigger_allow_calendar), row.calendar.request, wide)
     }
 }
+
+/** What its source lacks is set in the task itself (a topic, its token): its message names no page of the settings. */
+private fun setInTheTask(task: ScheduledTask) = task.triggerHealth != TriggerHealth.NO_PERMISSION && !hasSettingsAction(task.triggerMessage)
 
 private fun asksInSettings(row: TaskRowState) = row.task.triggerHealth == TriggerHealth.NO_PERMISSION && row.calendar.denied
 

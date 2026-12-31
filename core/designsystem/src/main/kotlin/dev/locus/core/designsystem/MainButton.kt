@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -62,7 +63,7 @@ fun JoinedButtons(quiet: ButtonSpec, main: ButtonSpec, modifier: Modifier = Modi
 /** Material's button of this height, drawn here because its own takes no long press. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TallButton(spec: ButtonSpec, tonal: Boolean, modifier: Modifier = Modifier, shape: Shape = Radius.pill) {
+private fun TallButton(spec: ButtonSpec, tonal: Boolean, modifier: Modifier = Modifier, shape: Shape = TallShape) {
     val colors: ButtonColors = when {
         tonal -> ButtonDefaults.filledTonalButtonColors()
         // Red for what deletes or can't be undone.
@@ -92,6 +93,9 @@ private fun TallButton(spec: ButtonSpec, tonal: Boolean, modifier: Modifier = Mo
         }
     }
 }
+
+/** Round ends on one line. A label of several lines keeps these corners instead of turning into a circle that cuts it. */
+private val TallShape = RoundedCornerShape(Sizes.mainButton / 2)
 
 private val TallPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.md)
 

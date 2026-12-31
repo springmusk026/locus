@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.designsystem.WrappingStatusLine
 import dev.locus.core.designsystem.joinSentences
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -14,7 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.Spacing
-import dev.locus.core.designsystem.StatusLine
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.UiText
@@ -84,7 +84,7 @@ internal fun HeatHoldSheet(hold: HeatHold, onLight: () -> Unit, onSendAnyway: ()
 @Composable
 internal fun PausedChip(reason: PauseReason, onRunAnyway: () -> Unit, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth().padding(horizontal = Spacing.lg), verticalAlignment = Alignment.CenterVertically) {
-        StatusLine(stringResource(reason.chipRes), Tone.Caution, Modifier.weight(1f))
+        WrappingStatusLine(stringResource(reason.chipRes), Tone.Caution, Modifier.weight(1f))
         TextButton(onClick = onRunAnyway) { Text(stringResource(R.string.chat_heat_run_anyway)) }
     }
 }

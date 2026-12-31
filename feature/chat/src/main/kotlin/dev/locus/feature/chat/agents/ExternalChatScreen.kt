@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -36,6 +35,7 @@ import dev.locus.core.data.repository.TrackedChange
 import dev.locus.core.designsystem.ErrorState
 import dev.locus.core.designsystem.LoadingState
 import dev.locus.core.designsystem.LocusFeedbackState
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.rememberLocusFeedbackState
@@ -478,7 +478,7 @@ private fun ChatBody(
             stringResource(R.string.external_gone_body),
             onRetry = null,
             modifier = Modifier.padding(padding),
-            action = { OutlinedButton(onClick = actions.onBack) { Text(stringResource(R.string.external_back)) } },
+            action = { MainButton(stringResource(R.string.external_back), actions.onBack) },
         )
         // The chat gate showed its spinner while it looked the chat up: a second one here would flash. The header
         // already has the title; the rest comes in a moment.

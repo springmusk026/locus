@@ -111,7 +111,7 @@ private fun DetailActions(row: TaskRowState, offered: Set<TaskButton>) {
         }
         val running = row.item.running
         if (TaskButton.RUN !in offered) RowAction(stringResource(if (running) R.string.tasks_row_action_running else R.string.tasks_row_action_run_now), LocusIcons.Play, enabled = !running, onClick = actions.onRunNow)
-        RowAction(stringResource(R.string.tasks_row_action_edit), LocusIcons.Edit, onClick = actions.onEdit)
+        if (TaskButton.EDIT !in offered) RowAction(stringResource(R.string.tasks_row_action_edit), LocusIcons.Edit, onClick = actions.onEdit)
         RowAction(stringResource(R.string.tasks_row_action_duplicate), LocusIcons.Copy, onClick = actions.onDuplicate)
         RowAction(stringResource(R.string.tasks_row_action_delete), LocusIcons.Trash, color = Tone.Critical.onContainer(), onClick = actions.onDelete)
     }

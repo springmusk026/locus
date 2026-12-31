@@ -176,8 +176,8 @@ internal fun installableHere(header: ExternalChatHeader): Boolean = when (header
 /** Set up Linux, Install (an agent missing where it runs, when Locus can install it there), and Reconnect where trying again can help. */
 @Composable
 private fun ProblemActions(header: ExternalChatHeader, problem: ExternalProblem, actions: ExternalChatActions, sheets: DockSheets) {
-    // Its computer was removed: nothing here can bring it back.
-    if (header.machineGone) return
+    // Its computer was removed, or Android stops the agent on this phone each time: nothing here can bring it back.
+    if (header.machineGone || problem is ExternalProblem.BadSystemCall) return
     val installable = problem is ExternalProblem.NotInstalled && installableHere(header)
     val settings = Locus.settings
     ActionRow(contentPadding = PaddingValues()) {

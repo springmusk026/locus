@@ -12,8 +12,11 @@ import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.offset
 
 /**
  * Picks a time of day on the one sheet ([LocusSheet]): Material's clock dial, in the phone's 12- or
@@ -95,13 +98,21 @@ fun DateSheet(
     ) {
         androidx.compose.material3.DatePicker(
             state,
-            Modifier.fillMaxWidth(),
+            // Seven days of 48dp need the sheet's whole width on a small phone: inside its margins Saturday was cut off.
+            Modifier.wider(Spacing.xl).fillMaxWidth(),
             title = null,
             headline = null,
             showModeToggle = false,
             colors = androidx.compose.material3.DatePickerDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
         )
     }
+}
+
+/** Takes [by] more on each side than its parent offers, over the parent's own margins. */
+private fun Modifier.wider(by: Dp): Modifier = layout { measurable, constraints ->
+    val extra = by.roundToPx()
+    val placeable = measurable.measure(constraints.offset(horizontal = extra * 2))
+    layout(placeable.width - extra * 2, placeable.height) { placeable.place(-extra, 0) }
 }
 
 private const val DAY_MS = 24 * 60 * 60 * 1000L

@@ -374,7 +374,7 @@
     <string name="tasks_conditions_join">%1$s, %2$s</string>
     <string name="tasks_condition_charging">when charging</string>
     <string name="tasks_condition_wifi">on Wi-Fi</string>
-    <string name="tasks_condition_battery">battery not low</string>
+    <string name="tasks_condition_battery">while the battery isn\'t low</string>
     <!-- What an event trigger waits for; the filters wrap it: "%1$s with “%2$s”". -->
     <string name="tasks_trigger_summary_calendar_starts">When a calendar entry starts</string>
     <plurals name="tasks_trigger_summary_calendar_before">

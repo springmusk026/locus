@@ -2,8 +2,6 @@ package dev.locus.feature.chat
 
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -21,6 +19,7 @@ import dev.locus.core.designsystem.ErrorState
 import dev.locus.core.designsystem.LocalDetailPane
 import dev.locus.core.designsystem.LoadingState
 import dev.locus.core.designsystem.LocusScreen
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.model.Conversation
 import dev.locus.feature.chat.agents.ExternalChatRoute
 import kotlinx.coroutines.flow.SharingStarted
@@ -192,7 +191,7 @@ internal fun ChatGateState(kind: ChatKind, onBack: () -> Unit) {
                 stringResource(R.string.external_gone_body),
                 onRetry = null,
                 modifier = Modifier.padding(padding),
-                action = { OutlinedButton(onClick = onBack) { Text(stringResource(R.string.external_back)) } },
+                action = { MainButton(stringResource(R.string.external_back), onBack) },
             )
         } else {
             LoadingState(Modifier.padding(padding))

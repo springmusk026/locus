@@ -54,7 +54,12 @@ import dev.locus.core.designsystem.Tone
  */
 @Composable
 internal fun ColumnScope.IdentityFields(state: OnboardingUiState, viewModel: OnboardingViewModel, full: Boolean = false) {
-    StepHeading(stringResource(R.string.onboarding_identity_title), stringResource(R.string.onboarding_identity_body))
+    // In Settings the page has its own title.
+    if (full) {
+        SupportingText(stringResource(R.string.onboarding_identity_body), Modifier.padding(horizontal = Spacing.sm), style = LocusType.rowSupporting)
+    } else {
+        StepHeading(stringResource(R.string.onboarding_identity_title), stringResource(R.string.onboarding_identity_body))
+    }
     if (!viewModel.personaLoaded) {
         StatusLine(stringResource(R.string.onboarding_shared_loading), Tone.Neutral)
         return
@@ -216,6 +221,7 @@ fun PersonaRoute(onBack: () -> Unit, viewModel: OnboardingViewModel = hiltViewMo
     LocusScreen(
         stringResource(R.string.onboarding_identity_route_title),
         onBack = onBack,
+        largeTitle = true,
         bottomBar = {
             StepBottom {
                 MainButton(

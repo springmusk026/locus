@@ -376,13 +376,19 @@ private fun LinkActions(context: Context, url: String, title: String, feedback: 
     }
 }
 
+/** A tool's message without its words for the agent: "Ask the user to check it in Settings" is "Check it in Settings" to the person. */
+internal fun saidToThePerson(message: String): String =
+    ASK_THE_USER.replace(message) { m -> if (m.groupValues[1] == "A") m.groupValues[2].uppercase() else m.groupValues[2] }
+
+private val ASK_THE_USER = Regex("""\b([Aa])sk the user to (\w)""")
+
 @Composable
 private fun Failed(ui: PublishUi, hostName: String) {
     // In the app's language, not the tools' words for it.
     val error = ui.error.takeUnless { ui.keysClosed }
     val message = when {
         ui.keysClosed -> stringResource(R.string.chat_publish_failed_keys)
-        error != null -> error
+        error != null -> saidToThePerson(error)
         ui.failedAt == PublishStep.Destination -> stringResource(R.string.chat_publish_failed_build)
         else -> stringResource(R.string.chat_publish_failed_generic, hostName)
     }
@@ -416,7 +422,7 @@ private fun PublishedPageSheet(page: PublishedPage, actions: PublishActions, onD
             }
             failure?.let { message ->
                 Banner(
-                    listOfNotNull(message.ifBlank { null }, host?.let { stringResource(manualRemoval(it), page.site) }).joinToString("\n\n"),
+                    listOfNotNull(saidToThePerson(message).ifBlank { null }, host?.let { stringResource(manualRemoval(it), page.site) }).joinToString("\n\n"),
                     Tone.Critical,
                     title = stringResource(R.string.chat_publish_unpublish_failed),
                 )

@@ -1,6 +1,7 @@
 package dev.locus.feature.chat
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -24,6 +25,7 @@ import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.SupportingText
+import dev.locus.core.designsystem.isLargeFont
 
 /** An entry of a chat's menu ([ChatMenu]); [value] stands at its end ("64%"), and the ring for [fill] takes the [icon]'s place. */
 @Immutable
@@ -53,14 +55,21 @@ internal fun ChatMenu(items: List<ChatMenuItem>, end: @Composable (close: () -> 
 /** The entries themselves, out of their popup. */
 @Composable
 internal fun ChatMenuItems(items: List<ChatMenuItem>, close: () -> Unit) = items.forEach { item ->
+    val large = isLargeFont()
     DropdownMenuItem(
-        text = { Text(item.label) },
+        text = {
+            Column {
+                Text(item.label)
+                // Beside a large label there is no room: "Task bud / get".
+                if (large) item.value?.let { SupportingText(it, style = LocusType.mono) }
+            }
+        },
         leadingIcon = when {
             item.fill != null -> ({ ContextRing(item.fill, size = IconSize.medium) })
             item.icon != null -> ({ Icon(item.icon, contentDescription = null, modifier = Modifier.size(IconSize.medium)) })
             else -> null
         },
-        trailingIcon = item.value?.let { { SupportingText(it, style = LocusType.mono) } },
+        trailingIcon = item.value?.takeIf { !large }?.let { { SupportingText(it, style = LocusType.mono) } },
         enabled = item.enabled,
         onClick = { close(); item.onClick() },
     )

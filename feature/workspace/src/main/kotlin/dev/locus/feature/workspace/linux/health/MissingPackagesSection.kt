@@ -31,6 +31,7 @@ import dev.locus.core.designsystem.StateHeader
 import dev.locus.core.designsystem.StateSurface
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
+import dev.locus.core.designsystem.isLargeFont
 import dev.locus.feature.workspace.R
 import dev.locus.feature.workspace.linux.asString
 
@@ -77,6 +78,20 @@ internal fun canReinstall(p: MissingPackage): Boolean = p.failure?.problem != Re
 private fun MissingRow(p: MissingPackage, missing: MissingState, idle: Boolean, onReinstall: (String) -> Unit) {
     val busy = missing.run?.busy(p.name) == true
     val failure = p.failure
+    val large = isLargeFont()
+    val button: @Composable () -> Unit = {
+        if (busy) {
+            InlineSpinner(contentDescription = stringResource(R.string.workspace_packages_missing_installing_description, p.name))
+        } else {
+            val description = stringResource(R.string.workspace_packages_reinstall_description, p.name)
+            TextButton(
+                onClick = { onReinstall(p.name) },
+                enabled = idle,
+                modifier = Modifier.heightIn(min = Sizes.touchTarget).semantics { contentDescription = description },
+            ) { Text(stringResource(R.string.workspace_packages_reinstall)) }
+        }
+    }
+    val offered = busy || canReinstall(p)
     ListRow(
         title = p.name,
         subtitle = when {
@@ -86,18 +101,9 @@ private fun MissingRow(p: MissingPackage, missing: MissingState, idle: Boolean, 
         },
         subtitleMaxLines = MAX_REASON_LINES,
         strong = true,
-        trailing = if (!busy && !canReinstall(p)) null else ({
-            if (busy) {
-                InlineSpinner(contentDescription = stringResource(R.string.workspace_packages_missing_installing_description, p.name))
-            } else {
-                val description = stringResource(R.string.workspace_packages_reinstall_description, p.name)
-                TextButton(
-                    onClick = { onReinstall(p.name) },
-                    enabled = idle,
-                    modifier = Modifier.heightIn(min = Sizes.touchTarget).semantics { contentDescription = description },
-                ) { Text(stringResource(R.string.workspace_packages_reinstall)) }
-            }
-        }),
+        // Beside large text the word broke ("Reinstal / l"): under it there.
+        meta = button.takeIf { offered && large },
+        trailing = if (offered && !large) ({ button() }) else null,
     )
 }
 

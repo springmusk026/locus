@@ -78,7 +78,7 @@ data class TaskConditions(
             TaskCondition.BATTERY_NOT_LOW.takeIf { batteryNotLow && !requiresCharging },
         )
 
-    /** "Only when charging, on Wi-Fi", "Only battery not low", or "Any time" when none is set: [parts] in English. */
+    /** "Only when charging, on Wi-Fi", "Only while the battery isn't low", or "Any time" when none is set: [parts] in English. */
     val summary: String
         get() = parts.let { parts -> if (parts.isEmpty()) "Any time" else "Only " + parts.joinToString(", ") { it.english } }
 
@@ -92,7 +92,7 @@ data class TaskConditions(
 enum class TaskCondition(val english: String) {
     CHARGING("when charging"),
     UNMETERED("on Wi-Fi"),
-    BATTERY_NOT_LOW("battery not low"),
+    BATTERY_NOT_LOW("while the battery isn't low"),
 }
 
 /** Settings → Battery & heat. */

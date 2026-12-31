@@ -261,10 +261,10 @@ internal fun OnDeviceModelDetail(state: DetailUiState, onBack: () -> Unit, actio
 @Composable
 private fun Header(state: DetailUiState, info: ModelInfo) {
     StateSurface(Tone.Neutral, Modifier.padding(top = Spacing.sm)) {
-        SupportingText(
-            info.description?.let { onDeviceDescriptionText(LocalResources.current, it) } ?: fitSentence(state.fit, state.installed?.ramBytes ?: state.selectedOption?.ramBytes, state.memory),
-            style = LocusType.rowSupporting,
-        )
+        // How it fits is the banner's to say when it says so.
+        val text = info.description?.let { onDeviceDescriptionText(LocalResources.current, it) }
+            ?: fitSentence(state.fit, state.installed?.ramBytes ?: state.selectedOption?.ramBytes, state.memory).takeIf { !warnsOfFit(state.fit) }
+        if (text != null) SupportingText(text, style = LocusType.rowSupporting)
         ModelChips(info.engine, state.fit, info.tools)
     }
 }
@@ -275,7 +275,7 @@ private fun Header(state: DetailUiState, info: ModelInfo) {
  */
 @Composable
 private fun FitBanners(state: DetailUiState) {
-    val fitBanner = state.fit == Fit.Tight || state.fit == Fit.TooLarge
+    val fitBanner = warnsOfFit(state.fit)
     Column(Modifier.padding(top = Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         if (fitBanner) {
             Banner(
@@ -287,6 +287,8 @@ private fun FitBanners(state: DetailUiState) {
         state.background?.let { BackgroundMemoryBanner(it, titled = !fitBanner) }
     }
 }
+
+private fun warnsOfFit(fit: Fit?) = fit == Fit.Tight || fit == Fit.TooLarge
 
 @Composable
 private fun Files(state: DetailUiState, onSelect: (String) -> Unit, onRetry: () -> Unit) {

@@ -51,8 +51,8 @@ internal fun FilePreview(
     val notices = textNotices(file)
     val resources = LocalResources.current
     when {
-        file.kind == PreviewKind.Pdf -> PdfViewer(file.file, pdfPassword, onPdfPassword, modifier) { onDetail(UiText.Plural(R.plurals.workspace_preview_pages, it).asString(resources)) }
-        file.kind == PreviewKind.Image -> ImageViewer(file.file, modifier, onDetail)
+        file.kind == PreviewKind.Pdf -> PdfViewer(file.file, pdfPassword, onPdfPassword, modifier, { OpenWithButton(file) }) { onDetail(UiText.Plural(R.plurals.workspace_preview_pages, it).asString(resources)) }
+        file.kind == PreviewKind.Image -> ImageViewer(file.file, modifier, { OpenWithButton(file) }, onDetail)
         file.kind == PreviewKind.Video -> VideoPlayer(file.file, modifier)
         file.kind == PreviewKind.Audio -> AudioPlayer(file.file, modifier)
         text == null -> FileInfoCard(file, onExport, modifier)
@@ -62,11 +62,9 @@ internal fun FilePreview(
         file.kind == PreviewKind.Web -> Column(modifier.fillMaxSize()) {
             if (notices.isNotEmpty()) PreviewNote(notices)
             webNotice(text)?.let { notice ->
-                val context = LocalContext.current
-                val feedback = Locus.feedback
                 // Seeing it whole means the network: the user's call, in an app of their choosing.
                 Banner(notice.asString(), Tone.Info, Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm)) {
-                    TextButton(onClick = { openWith(context, file, feedback) }) { Text(stringResource(R.string.workspace_preview_open_with)) }
+                    OpenWithButton(file)
                 }
             }
             Box(Modifier.weight(1f)) { WebPreview(text, isSvg = extensionOf(file.name) == "svg") }
@@ -74,6 +72,14 @@ internal fun FilePreview(
         file.kind == PreviewKind.Table -> TableViewer(text, if (extensionOf(file.name) == "tsv") '\t' else ',', modifier, notices)
         else -> CodeViewer(text, syntaxFor(file.name), modifier, notices)
     }
+}
+
+/** Open with…: another app shows what this viewer can't. */
+@Composable
+private fun OpenWithButton(file: OpenFile) {
+    val context = LocalContext.current
+    val feedback = Locus.feedback
+    TextButton(onClick = { openWith(context, file, feedback) }) { Text(stringResource(R.string.workspace_preview_open_with)) }
 }
 
 /**

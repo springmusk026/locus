@@ -1,11 +1,12 @@
 package dev.locus.feature.chat.agents
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxWidth
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.joinSentences
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -64,15 +65,18 @@ private fun signInWhy(header: ExternalChatHeader, phase: ExternalPhase.SignIn): 
 /** How to sign in ([machine]: by hand on the computer; [sheet]: the sign-in sheet; else ACP methods and the terminal), then go on. */
 @Composable
 private fun SignInBannerActions(machine: Boolean, sheet: Boolean, phase: ExternalPhase.SignIn, actions: ExternalChatActions, sheets: DockSheets) {
-    ActionRow(contentPadding = PaddingValues()) {
+    val wide = Modifier.fillMaxWidth()
+    Column(wide.padding(top = Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         when {
-            machine -> Button(onClick = sheets.onSignIn) { Text(stringResource(R.string.external_sign_in_how)) }
-            sheet -> Button(onClick = sheets.onSignIn) { Text(stringResource(R.string.agents_sign_in)) }
+            machine -> MainButton(stringResource(R.string.external_sign_in_how), sheets.onSignIn, wide)
+            sheet -> MainButton(stringResource(R.string.agents_sign_in), sheets.onSignIn, wide)
             else -> {
-                phase.methods.filter { !it.terminal }.forEach { m -> OutlinedButton(onClick = { actions.onAuthenticate(m.id) }) { Text(m.name) } }
-                phase.terminal?.let { t -> Button(onClick = { actions.onOpenTerminal(t) }) { Text(stringResource(R.string.external_open_terminal)) } }
+                phase.methods.filter { !it.terminal }.forEach { m -> MainButton(m.name, { actions.onAuthenticate(m.id) }, wide, tonal = true) }
+                phase.terminal?.let { t -> MainButton(stringResource(R.string.external_open_terminal), { actions.onOpenTerminal(t) }, wide) }
             }
         }
+    }
+    ActionRow(contentPadding = PaddingValues()) {
         if (phase.why == ExternalPhase.SignIn.Why.NO_CREDENTIAL) {
             // Locus only looked for the usual sign-in file: the user may be signed in another way.
             TextButton(onClick = actions.onTryAnyway) { Text(stringResource(R.string.external_try_anyway)) }
