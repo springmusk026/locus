@@ -16,7 +16,6 @@ import dev.locus.core.data.remote.RemoteEntry
 import dev.locus.core.data.remote.RemoteSync
 import dev.locus.core.data.remote.SftpFs
 import dev.locus.core.data.remote.SftpTransfer
-import dev.locus.core.data.repository.SettingsRepository
 import dev.locus.core.model.ApprovalLineText
 import dev.locus.core.model.ApprovalPhrase
 import dev.locus.core.model.SshAuth
@@ -47,7 +46,7 @@ import dev.locus.core.model.ToolReach
  * fingerprint once, and any other key is refused afterwards. Credentials come from the vault.
  */
 @Singleton
-class SshService @Inject constructor(private val settings: SettingsRepository) {
+class SshService @Inject constructor(private val machines: SshMachines) {
 
     /** Connects without authenticating to read a server's host key fingerprint, for the user to confirm. */
     suspend fun probeFingerprint(host: String, port: Int): String = withContext(Dispatchers.IO) {
@@ -70,7 +69,7 @@ class SshService @Inject constructor(private val settings: SettingsRepository) {
     }
 
     /** The machine [hostRef] (alias or id) names, as the tools pick it. */
-    private suspend fun find(hostRef: String): SshHost? = settings.current().sshHosts.firstOrNull { it.alias.equals(hostRef, true) || it.id == hostRef }
+    private suspend fun find(hostRef: String): SshHost? = machines.hosts().firstOrNull { it.alias.equals(hostRef, true) || it.id == hostRef }
 
     /**
      * The approval card's row for the machine [hostRef] names: `user@host:port`, beside the alias the card's line
@@ -89,7 +88,7 @@ class SshService @Inject constructor(private val settings: SettingsRepository) {
      */
     suspend fun <T> withClient(hostRef: String, block: suspend (SshClient, SshHost) -> T): T = withContext(Dispatchers.IO) {
         val host = find(hostRef)
-            ?: throw SshRefusedException("No SSH machine “$hostRef”. Known: ${settings.current().sshHosts.joinToString { it.alias }.ifEmpty { "none, ask the user to add one in Settings" }}")
+            ?: throw SshRefusedException("No SSH machine “$hostRef”. Known: ${machines.hosts().joinToString { it.alias }.ifEmpty { "none, ask the user to add one in Settings" }}")
         if (host.fingerprint.isBlank()) throw SshRefusedException("${host.alias}'s host key hasn't been confirmed yet. Ask the user to confirm it in Settings → SSH machines.")
         val client = SshClient(host.host, port = host.port, hostKeyVerifier = object : HostKeyVerifier {
             override suspend fun verify(key: PublicKey) = KeyFingerprint.sha256(key.encoded) == host.fingerprint
@@ -104,7 +103,7 @@ class SshService @Inject constructor(private val settings: SettingsRepository) {
             is ConnectResult.ProtocolError -> throw ToolException("SSH error: ${result.message}")
         }
         try {
-            val (password, key, passphrase) = settings.sshCredentials(host.id)
+            val (password, key, passphrase) = machines.credentials(host.id)
             val login = SshLogin.choose(host, password, key, passphrase) ?: throw SshRefusedException("No credentials saved for ${host.alias}.")
             val auth = when (login) {
                 is SshLogin.Key -> client.authenticatePublicKey(host.user, login.privateKey, login.passphrase)
@@ -181,8 +180,8 @@ class SshService @Inject constructor(private val settings: SettingsRepository) {
     }
 }
 
-fun sshTools(ssh: SshService, settings: SettingsRepository, workspace: Workspace): List<Tool> =
-    listOf(SshHosts(settings), SshExec(ssh), SshJobStart(ssh), SshJobStatus(ssh), SshJobStop(ssh), SftpDownload(ssh, workspace), SftpUpload(ssh, workspace))
+fun sshTools(ssh: SshService, machines: SshMachines, workspace: Workspace): List<Tool> =
+    listOf(SshHosts(machines), SshExec(ssh), SshJobStart(ssh), SshJobStatus(ssh), SshJobStop(ssh), SftpDownload(ssh, workspace), SftpUpload(ssh, workspace))
 
 /** Long jobs that outlive the SSH session and Locus itself (see [RemoteJobs]). */
 private class SshJobStart(private val ssh: SshService) : Tool {
@@ -258,12 +257,12 @@ private class SshJobStop(private val ssh: SshService) : Tool {
     }
 }
 
-private class SshHosts(private val settings: SettingsRepository) : Tool {
+private class SshHosts(private val machines: SshMachines) : Tool {
     override val risk = ToolRisk.READ
     override val spec = ToolSpec("ssh_hosts", "List the machines the user has allowed you to reach over SSH.", ObjectSchema().build())
     override fun describe(args: JsonObject) = "List SSH machines"
     override suspend fun execute(args: JsonObject): ToolResult {
-        val hosts = settings.current().sshHosts
+        val hosts = machines.hosts()
         if (hosts.isEmpty()) return ToolResult("No SSH machines yet. The user can add one in Settings → SSH machines.")
         return ToolResult(
             hosts.joinToString("\n") { h ->
