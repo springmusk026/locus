@@ -1,2 +1,0 @@
-### Changed
-- **Project sync over SSH says when a folder is too large.** A folder with more than 200,000 files and folders, or with paths over 4,096 characters, stops with a message that names `.locusignore`, instead of running on. `**/name` in `.locusignore` now also matches at the top of the project, as in a `.gitignore`, and file patterns there and in project rules take the same short time however many stars they have.

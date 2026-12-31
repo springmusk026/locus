@@ -1,2 +1,0 @@
-### Fixed
-- **What you type reads in its own direction.** Arabic typed into a task, a saved prompt, a workflow, a memory note, a project's name and the other fields for words now starts at the right with its full stop at its end, also when Locus is in English, and English in an Arabic app starts at the left. Each paragraph goes its own way; an empty field, the labels and the lines under a field follow the app's language. A workflow's address and path inputs always read left to right. Not yet tried on a phone.

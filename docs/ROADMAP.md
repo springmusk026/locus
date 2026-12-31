@@ -2,9 +2,11 @@
 
 Locus aims to give you what Meta's Muse and OpenAI's Dots offer (an agent that keeps working, acts for you and asks before sensitive actions) without a cloud account in the middle. Each phase ends with a usable app.
 
-This page was updated on 2026-12-26, with release 0.6.1. Earlier plans, the full feature list by phase and the research notes are in [ROADMAP-HISTORY.md](ROADMAP-HISTORY.md). That file is a record, not a plan. What changed in each release is in [CHANGELOG.md](../CHANGELOG.md).
+This page was updated on 2026-12-31, with release 0.7.0. Earlier plans, the full feature list by phase and the research notes are in [ROADMAP-HISTORY.md](ROADMAP-HISTORY.md). That file is a record, not a plan. What changed in each release is in [CHANGELOG.md](../CHANGELOG.md).
 
 ## What shipped
+
+**0.7.0 (2026-12-31).** The whole app has a new look: Home, chats, approvals, Library, Tasks, Workspace, Settings, widgets and notifications. Approvals show everything you allow, in plain words. Settings and notes can be searched. Dictation goes on through pauses, and read aloud goes on in other chats. A reply that stops halfway is kept, pictures in replies are shown, and coding agents take files up to 100 MB. Costs follow the model that answered and what OpenRouter really charged. A restore asks before it brings back permissions. Locus opens sooner.
 
 **0.6.1 (2026-12-26).** Moves, deletes, renames and restores in connected folders keep your files. Coding agents run on any of your SSH machines, with or without a project, reconnect by themselves, and can carry on on another device. Read aloud and voice mode can use a speech model of your own, voice mode lets you pause to think, and you choose the language it listens for. Locus speaks Arabic, from right to left. You can reply from a finished notification, add your own fields to a provider's requests, and keep backup models to one provider. Mail, posts, published pages and exports say what an AI wrote. Backups without keys are faster and clean chats too, and scheduled runs are never sent twice. Most of this hasn't been tried on a phone yet.
 
@@ -14,31 +16,29 @@ This page was updated on 2026-12-26, with release 0.6.1. Earlier plans, the full
 
 ## In progress
 
-- Files up to 100 MB in coding-agent chats, as a copy in the session's folder (#970).
-- Voice mode that goes on when the phone's speech engine stops in the middle of a sentence (#984).
-- Tests: HTML previews can't reach the network (#370, #687), and random sequences of actions checked against the rules (#877).
+- Smaller modules: the largest ones are split by what they are responsible for, one per change, without changing what the app does.
+- The rest of the new look: older cards and buttons that still differ in a few sheets.
 
 ## Next
 
 Best value first.
 
 1. **Developer verification** (#770). Google is reviewing the GitHub release key for `dev.locus`; the rollout starts in January 2027.
-2. **Phone checks for what 0.6.0 and 0.6.1 shipped**, among them Codex commands on the phone (#880), model downloads in the background (#888) and timers without a tap (#840).
+2. **Phone checks for what 0.6.0 to 0.7.0 shipped**, among them the new look, Codex commands on the phone (#880), model downloads in the background (#888) and timers without a tap (#840).
 3. **On-device models under the new memory limits** (#772, #658). Test them under Android 18's background limits and Google Play's thresholds from 2027-02-15.
-4. **Costs that follow the model that really answered**, and peak-hour prices (#981).
-5. **The release build opens every screen**, as a check before each release (#862, #879).
-6. **MCP: the newer Kotlin SDK, for old and new servers** (#978), then skills and events from servers (#775, #776).
-7. **Tall formulas in a sentence** (#896). They wait for Compose 1.13.
-8. **Faster cold start** (#557). Startup still reads every chat in full and builds most of the app on the main thread.
-9. **Open security issues** (#376, #370, #687).
-10. **Small wins** (#901, #984): connector keys in a named header, a step limit for scheduled runs.
+4. **What pictures in a reply cost** (#1015). They are priced like text today, except through OpenRouter.
+5. **MCP: the newer Kotlin SDK, for old and new servers** (#978), then skills and events from servers (#775, #776).
+6. **Tall formulas in a sentence** (#896). Compose 1.13, which they waited for, is in.
+7. **Faster cold start** (#557). Home no longer waits for keys, notes and connectors; a baseline profile is the next step.
+8. **Open security issues** (#376, #370, #687).
+9. **Small wins** (#901, #984).
 
 ## Later
 
 **Tests and quality**
 - More tests for risky code (#721, #877). They cover background runs, approvals and random action sequences.
 - Split the most complex functions, add per-module coverage floors and a baseline profile (#359, #331).
-- Phone checks for what 0.2.0 to 0.6.1 shipped, most of which is unit-tested only. This includes the Android 17 checks: read aloud with the screen off, and custom CAs under the Certificate Transparency default.
+- Phone checks for what 0.2.0 to 0.7.0 shipped, most of which is unit-tested only. This includes the Android 17 checks: read aloud with the screen off, and custom CAs under the Certificate Transparency default.
 - A full TalkBack walk-through.
 
 **Models and providers**
