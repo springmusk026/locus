@@ -19,6 +19,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -376,11 +377,11 @@ class BackupManager @Inject constructor(
         // Room's open: the migrations and the schema's identity check, which throw for a database it can't use.
         val opened = confirming.withLock { runCatching { pending.confirmDatabase { database.schemaVersion() } }.getOrDefault(false) }
         if (opened) {
-            restoreFinal.value++
+            restoreFinal.update { it + 1 }
         } else {
             scope.launch(Dispatchers.IO) {
                 pending.keepConfirming(confirming) { database.schemaVersion() }
-                restoreFinal.value++
+                restoreFinal.update { it + 1 }
             }
         }
         opened

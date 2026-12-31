@@ -33,7 +33,7 @@ class UndoTest : LocusTest() {
         }
         launchChat(chat)
         compose.send("Tidy my notes")
-        compose.awaitText("Changed 2 files")
+        compose.awaitText("2 files changed")
         awaitRunEnd(chat)
         assertEquals("shopping:\nbuy oat milk\nbuy bread\n", workspace.resolve("notes.md").readText())
         assertTrue(workspace.resolve("todo.md").exists())
