@@ -138,6 +138,11 @@ data class ApprovalRequest(
      * before Locus noted it, or a request built elsewhere. No surface without the card offers to allow it then.
      */
     val lineSaysAll: Boolean = false,
+    /**
+     * Where the call belongs, for the card's words; null where it isn't known (a card kept from before a restart, or a
+     * request built elsewhere).
+     */
+    val place: CallPlace? = null,
 ) {
     /**
      * Why only a tap in Locus may answer this, never a remote button (docs/design/telegram-remote.md); null
@@ -150,6 +155,17 @@ data class ApprovalRequest(
      * enough: two chats (or two helpers of one chat) can wait on calls with the same id (#521).
      */
     val key: String get() = ApprovalKeys.of(conversationId, callId)
+}
+
+/** The [project]'s folder name, null outside projects, and the [machine] the call runs on; null where that isn't known, so no card claims one. */
+data class CallPlace(val project: String?, val machine: CallMachine?)
+
+/** What a call runs on ([Tool.runsOn]). */
+sealed interface CallMachine {
+    data object Phone : CallMachine
+
+    /** The user's own machine: told apart by its [id] and [folder] there, since two may share a [name]. */
+    data class Remote(val id: String, val name: String, val folder: String) : CallMachine
 }
 
 /**
@@ -1428,6 +1444,10 @@ class AgentLoop(
         /** How many outside sources the card's line on why a call can't be remembered names. */
         private const val NOTE_SOURCES = 3
 
+        /** What a call reads whose machine is another one than its approved card named. */
+        const val MOVED = "Not run: the user approved this call, but where the project's commands run has changed since their card was shown. " +
+            "Call it again if it's still needed, so the user sees where it would run now."
+
         /** Shown on the approval card of a call the on-device adapter rebuilt from unparsed text (AssistantTurn.repairedCallIds). */
         const val REPAIRED_CALL_REASON =
             "Rebuilt call: the on-device model's tool call was malformed and Locus reconstructed it from the text, " +
@@ -2589,6 +2609,9 @@ class AgentLoop(
         var rememberedFolder = false
         var checked: Checked? = null
         lateinit var decision: ApprovalDecision
+
+        /** What the card the user approved said about where it runs; null when nobody was asked. */
+        var approvedPlace: CallPlace? = null
     }
 
     /** Deterministic limits come first, before the arguments are prepared or checked, and the reviewer is never consulted for them. */
@@ -2831,6 +2854,8 @@ class AgentLoop(
                     else -> ApprovalDecision.AUTO_ALLOWED
                 }
                 parkedReply.compareAndSet(answered, null)
+                // The yes was for the machine its card named, also when the tool is allowed by now.
+                approvedPlace = answered?.step?.request?.place
                 null
             }
             else -> askUser(c, checked)
@@ -2849,7 +2874,7 @@ class AgentLoop(
         val line = withContext(scope) { tool.approvalText(args) }
         val content = withContext(scope) { tool.cardContent(args, line) }
         val request = approvalRequest(conversationId, call, tool, args, confirmReason, checked?.note, flags, reasonTexts, line)
-            .copy(remember = offer, rememberNote = rememberNote, siteForTask = siteOffer, reviewerFix = checked?.fix, preview = content.preview, lineSaysAll = content.lineSaysAll)
+            .copy(remember = offer, rememberNote = rememberNote, siteForTask = siteOffer, reviewerFix = checked?.fix, preview = content.preview, lineSaysAll = content.lineSaysAll, place = placeOf(c))
         // A resumed call: the user's answer to the card it parked on, if this card asks no more than that one. One that
         // now asks for more isn't asked again under the same call id (an old notification or Telegram button would
         // answer the new card): it doesn't run, and the model calls again for a fresh card if it still needs it.
@@ -2868,8 +2893,31 @@ class AgentLoop(
             return@with Authorized(ApprovalDecision.USER_DENIED, ToolResult.error(DenyReason.result(reply.reason)), checked?.audit)
         }
         approved(c, answer, offer, siteOffer)
+        approvedPlace = request.place
         decision = ApprovalDecision.USER_APPROVED
         null
+    }
+
+    private suspend fun placeOf(c: CallCheck): CallPlace = with(c) {
+        CallPlace(limits.project?.folder?.substringAfterLast('/'), machineOf(c))
+    }
+
+    private suspend fun machineOf(c: CallCheck): CallMachine? = withContext(ChatScope.element(limits.project)) { c.tool.runsOn(c.args) }
+
+    /** Why an allowed call doesn't run after all: what was approved isn't what it would do now. */
+    private suspend fun changedSince(c: CallCheck): String? = with(c) {
+        // Checked again right before it runs, to narrow the window for swapping a folder for a symbolic link
+        // between the rule's match (and the reviewer's look) and the write.
+        // (A rule's call the reviewer then cleared counts too: the rule is what let it skip the user.)
+        val path = if (rememberedFolder) withContext(ChatScope.element(limits.project)) { tool.indirectTarget(args) } else null
+        val place = approvedPlace
+        when {
+            path != null -> "Not run: the path changed after the remembered approval was checked. $path Ask the user before writing there."
+            // The project may have been given another machine while the card waited. A new call gets a new card, never the same
+            // one: an old notification's button would answer it.
+            place != null && place.machine != machineOf(c) -> MOVED
+            else -> null
+        }
     }
 
     /** What the user's yes also chose: the site for the rest of the task, or a remembered approval. */
@@ -2923,18 +2971,10 @@ class AgentLoop(
         }
     }
 
-    /** Runs the call once it's allowed, after checking a remembered folder rule's path once more. */
+    /** Runs the call once it's allowed, if that still stands ([changedSince]). */
     private suspend fun runAuthorized(c: CallCheck): Authorized = with(c) {
-        // Checked again right before it runs, to narrow the window for swapping a folder for a symbolic link
-        // between the rule's match (and the reviewer's look) and the write.
-        // (A rule's call the reviewer then cleared counts too: the rule is what let it skip the user.)
-        val reason = if (rememberedFolder) withContext(ChatScope.element(limits.project)) { tool.indirectTarget(args) } else null
-        if (reason != null) {
-            return@with Authorized(
-                ApprovalDecision.POLICY_DENIED,
-                ToolResult.error("Not run: the path changed after the remembered approval was checked. $reason Ask the user before writing there."),
-            )
-        }
+        val changed = changedSince(c)
+        if (changed != null) return@with Authorized(ApprovalDecision.POLICY_DENIED, ToolResult.error(changed))
         // A command a rule let run without the user (alone or with the reviewer) runs git with hooks and fsmonitor off.
         val runArgs = if (remembered?.kind == ApprovalScopeKind.COMMAND && decision != ApprovalDecision.USER_APPROVED) ApprovalScopes.forRule(args) else args
         val context = callContext(conversationId, call.id, transcript, review, taint)

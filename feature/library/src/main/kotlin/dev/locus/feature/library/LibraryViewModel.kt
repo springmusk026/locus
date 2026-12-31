@@ -339,8 +339,9 @@ class LibraryViewModel @Inject constructor(private val repository: LibraryReposi
             if (!isActive || result.exceptionOrNull() is CancellationException) return@launch
             val problem = result.exceptionOrNull()?.userText(UiText.Res(R.string.library_connectors_sign_in_failed))
             val formOpen = inForm && _setup.value.adding
-            if (formOpen) _setup.value = ServiceSetup(error = problem, added = problem == null)
+            // The page first: once the form says how it ended, nothing says it's still going on.
             _signIn.value = problem?.takeUnless { formOpen }?.let { SignInStatus.Failed(it, retry = { signingIn(label, block = block) }) }
+            if (formOpen) _setup.value = ServiceSetup(error = problem, added = problem == null)
         }
     }
 

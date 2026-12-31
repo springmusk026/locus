@@ -294,7 +294,7 @@ class BrowserScreenshots : ScreenshotTest() {
     fun approvalsQueued() = shot("browser-approval-queued", BrowserUi(page, agentRunning = true, approvals = listOf(newSite, reserveClick)))
 
     @Test
-    fun approvalDetails() = shot("browser-approval-details", BrowserUi(page, agentRunning = true, approvals = listOf(reserveClick)), startDetails = reserveClick.callId)
+    fun approvalDetails() = shot("browser-approval-details", BrowserUi(page, agentRunning = true, approvals = listOf(reserveClick)), startDetails = reserveClick.key)
 
     /** An ask_user question: no composer here, so an open question brings its own answer field. */
     @Test

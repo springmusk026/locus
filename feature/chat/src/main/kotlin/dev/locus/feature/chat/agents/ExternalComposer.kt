@@ -7,12 +7,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -163,7 +163,8 @@ private val ExternalChatState.typeable: Boolean
 @Composable
 private fun PlanStrip(state: ExternalChatState) {
     val plan = state.transcript.plan
-    if (!plan.isNullOrEmpty()) {
+    // Not over a request that waits: the height is the request's.
+    if (!plan.isNullOrEmpty() && state.permissions.isEmpty()) {
         ChecklistStrip(plan.map(AcpPlanEntry::toTodo))
         GroupDivider(inset = Spacing.lg)
     }

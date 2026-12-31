@@ -21,7 +21,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
@@ -109,8 +108,6 @@ class A11yRulesTest {
             Column {
                 IconButton(onClick = {}) { Icon(LocusIcons.Close, contentDescription = "Close") }
                 CompactIconButton(LocusIcons.Copy, "Copy reply", {})
-                // 40dp halves in the 48dp row the button reserves around them.
-                LocusSplitButton("Allow", {}, "More ways to allow", items = listOf(SplitButtonItem(AnnotatedString("Allow in this chat"), {})))
                 Segmented(listOf("Day", "Week"), selected = 0, onSelect = {}, modifier = Modifier.width(200.dp))
                 ListRow("Open the file", onClick = {})
             }

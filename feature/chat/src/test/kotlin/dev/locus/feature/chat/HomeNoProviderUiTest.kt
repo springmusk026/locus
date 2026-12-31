@@ -6,9 +6,12 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import dev.locus.core.designsystem.LocusTheme
@@ -69,8 +72,9 @@ class HomeNoProviderUiTest {
         show { ConversationsScreen(noProvider, actions) }
         compose.onNodeWithText("Connect a model").assertExists()
         compose.onNodeWithText("Choose a model").assertExists()
-        compose.onAllNodesWithText("Plan a 3-day trip to Lisbon").assertCountEquals(1)
         compose.onAllNodesWithText("Fix the checkout tests").assertCountEquals(1)
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Plan a 3-day trip to Lisbon"))
+        compose.onAllNodesWithText("Plan a 3-day trip to Lisbon").assertCountEquals(1)
         // No agents offered here: nothing could take a message, so no ask bar.
         compose.onAllNodesWithText("Ask Locus anything").assertCountEquals(0)
         compose.onAllNodesWithText("Ask a coding agent").assertCountEquals(0)

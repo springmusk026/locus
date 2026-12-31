@@ -283,6 +283,12 @@ interface Tool {
     suspend fun sendsOffPhone(args: JsonObject): String? = null
 
     /**
+     * What this call runs on, for its card's words and to hold a yes to what the card said. Null when that can't be told
+     * (the project's machine was removed) or means nothing for the tool. Runs with the call's [dev.locus.core.agent.ChatScope].
+     */
+    suspend fun runsOn(args: JsonObject): CallMachine? = null
+
+    /**
      * Why the path this call changes isn't the path it names, so a remembered folder approval
      * (docs/design/remembered-approvals.md) can't cover it: it goes through a symbolic link, or
      * resolves somewhere else. Null when the named path is the real one, or the tool takes no path.

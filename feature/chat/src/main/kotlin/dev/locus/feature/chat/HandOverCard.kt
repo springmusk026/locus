@@ -3,24 +3,18 @@ package dev.locus.feature.chat
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -30,15 +24,17 @@ import dev.locus.core.browser.CodeEnd
 import dev.locus.core.browser.CodeOffer
 import dev.locus.core.browser.CodeStep
 import dev.locus.core.browser.HandOver
-import dev.locus.core.designsystem.Banner
-import dev.locus.core.designsystem.Emphasis
-import dev.locus.core.designsystem.LocusCard
+import dev.locus.core.designsystem.ButtonSpec
+import dev.locus.core.designsystem.JoinedButtons
+import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.PasswordField
 import dev.locus.core.designsystem.Spacing
+import dev.locus.core.designsystem.StateHeader
+import dev.locus.core.designsystem.StateSurface
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
-import dev.locus.core.designsystem.color
 import dev.locus.core.designsystem.directedBy
 import dev.locus.core.designsystem.directionShown
 import dev.locus.core.designsystem.rememberTypedSecret
@@ -48,44 +44,43 @@ private const val MESSAGE_LINES = 6
 
 /**
  * "Your turn in the browser": the agent handed the page over and waits. When the page waits for a sign-in code and
- * Locus may take it (docs/design/browser.md, "A sign-in code, typed in the chat"), the card has a field for it; else it's
- * the plain card. In the chat [onOpen] opens the page; with [inNeedsYou] it opens the chat, and [byline] says which.
+ * Locus may take it (docs/design/browser.md, "A sign-in code, typed in the chat"), the card has a field for it; else it only
+ * opens the page. In the chat [onOpen] opens the page; with [inNeedsYou] it opens the chat, and [byline] says which.
  */
 @Composable
-internal fun HandOverCard(handOver: HandOver, onOpen: () -> Unit, modifier: Modifier = Modifier, inNeedsYou: Boolean = false, byline: String? = null) {
+internal fun HandOverCard(
+    handOver: HandOver,
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
+    inNeedsYou: Boolean = false,
+    byline: String? = null,
+    index: Int = 0,
+    count: Int = 1,
+) {
     val code = handOver.code?.takeUnless { it is CodeStep.Ended && it.reason == CodeEnd.OPENED }
-    if (code == null && byline == null) {
-        val open = stringResource(if (inNeedsYou) R.string.chat_hand_over_open_chat else R.string.chat_screen_open)
-        Banner(handOver.message, Tone.Caution, modifier, title = stringResource(R.string.chat_screen_browser_title)) { Button(onClick = onOpen) { Text(open) } }
-        return
-    }
     val openLabel = stringResource(if (inNeedsYou) R.string.chat_hand_over_open_chat else R.string.chat_hand_over_open_page)
-    val caution = Tone.Caution.color()
-    LocusCard(modifier, glow = caution, outline = caution.copy(alpha = Emphasis.toneOutline)) {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            Column {
-                Text(stringResource(R.string.chat_screen_browser_title), Modifier.semantics { heading() }, style = LocusType.cardTitle)
-                byline?.let { SupportingText(it, style = LocusType.rowSupporting, maxLines = 2) }
-            }
-            AgentWords(handOver.message)
+    StateSurface(Tone.Caution, modifier, index, count) {
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            StateHeader(stringResource(R.string.chat_screen_browser_title), Tone.Caution, below = byline, icon = LocusIcons.Globe)
+            AgentWords(handOver.message, marked = code != null || byline != null)
             when (code) {
                 is CodeStep.Offered -> CodeField(code.offer, openLabel, onOpen)
                 is CodeStep.Filling -> Status(R.string.chat_hand_over_filling)
                 is CodeStep.Ended -> Status(ended(code.reason))
                 null -> Unit
             }
-            if (code !is CodeStep.Offered) Actions { Button(onClick = onOpen) { Text(openLabel) } }
+            if (code !is CodeStep.Offered) MainButton(openLabel, onOpen, Modifier.fillMaxWidth())
         }
     }
 }
 
-/** What the agent wrote, marked as its own: Locus's line about the site is never part of it. */
+/** What the agent wrote, [marked] as its own where Locus says something too: its line about the site is never part of it. */
 @Composable
-private fun AgentWords(message: String) {
+private fun AgentWords(message: String, marked: Boolean) {
     if (message.isBlank()) return
     val shown = directionShown(message)
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
-        SupportingText(stringResource(R.string.chat_hand_over_agent_says))
+        if (marked) SupportingText(stringResource(R.string.chat_hand_over_agent_says))
         Text(shown, style = LocusType.rowSupporting.directedBy(shown), maxLines = MESSAGE_LINES, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -116,10 +111,10 @@ private fun CodeField(offer: CodeOffer, openLabel: String, onOpen: () -> Unit) =
         autofill = false,
     )
     if (refused) Status(R.string.chat_hand_over_not_a_code, error = true)
-    Actions {
-        TextButton(onClick = onOpen) { Text(openLabel) }
-        Button(onClick = fill, enabled = typed.isNotBlank()) { Text(stringResource(R.string.chat_hand_over_fill)) }
-    }
+    JoinedButtons(
+        quiet = ButtonSpec(openLabel, onOpen),
+        main = ButtonSpec(stringResource(R.string.chat_hand_over_fill), fill, enabled = typed.isNotBlank()),
+    )
 }
 
 /** A line TalkBack reads when it appears. */
@@ -131,15 +126,6 @@ private fun Status(@StringRes text: Int, error: Boolean = false) {
         style = LocusType.rowSupporting,
         color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
     )
-}
-
-@Composable
-private fun Actions(buttons: @Composable () -> Unit) {
-    FlowRow(
-        Modifier.fillMaxWidth().padding(top = Spacing.xs),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.End),
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) { buttons() }
 }
 
 @StringRes

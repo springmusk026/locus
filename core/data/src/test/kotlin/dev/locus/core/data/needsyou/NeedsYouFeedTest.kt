@@ -19,8 +19,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * Needs you's feed (docs/design/needs-you.md): what's waiting in chats, proposals and unread results, each newest
- * first; a locked chat's items keep their place but are redacted until the session is unlocked; settled proposals
+ * Needs you's feed (docs/design/needs-you.md): what's waiting in chats, proposals and unread results: what
+ * asks oldest first, results newest first; a locked chat's items keep their place but are redacted until the session is unlocked; settled proposals
  * leave; the count is what still needs a decision or a read. And the one notification's text never describes a
  * locked chat's proposal.
  */
@@ -65,16 +65,16 @@ class NeedsYouFeedTest {
             "locked" to dev.locus.core.data.attention.AgentAsks("Codex", signIn = true),
         )
         val f = needsYouFeed(emptyMap(), emptyList(), emptyList(), titles, emptyMap(), locked, now, agents) { key -> if ("permission" in key) 9L else 5L }
-        assertEquals(listOf("agent:b:permission:1", "agent:b:sign-in", "agent:locked:sign-in"), f.waiting.map { it.key })
-        val first = f.waiting.first() as Waiting.Agent
+        assertEquals(listOf("agent:b:sign-in", "agent:locked:sign-in", "agent:b:permission:1"), f.waiting.map { it.key })
+        val first = f.waiting.last() as Waiting.Agent
         assertEquals("Fix tests", first.chatTitle)
         assertTrue(first.ask is dev.locus.core.data.attention.Attention.AgentPermission)
-        assertTrue(f.waiting.last().redacted)
+        assertTrue(f.waiting[1].redacted)
         assertEquals(3, f.count)
     }
 
     @Test
-    fun `waiting items from every chat, newest first, with their chats' titles`() {
+    fun `waiting items from every chat, oldest first, with their chats' titles`() {
         val states = mapOf(
             "a" to RunState(approvals = listOf(approval("a", "c1"))),
             "b" to RunState(
@@ -84,8 +84,8 @@ class NeedsYouFeedTest {
         )
         // Keyed by chat and call: two chats' calls with one id are two items (#521).
         val f = feed(states, seen = mapOf("approval:a/c1" to 5, "question:b/q1" to 9, "budget:b" to 7))
-        assertEquals(listOf("question:b/q1", "budget:b", "approval:a/c1"), f.waiting.map { it.key })
-        assertEquals("Book a table", f.waiting.last().chatTitle)
+        assertEquals(listOf("approval:a/c1", "budget:b", "question:b/q1"), f.waiting.map { it.key })
+        assertEquals("Book a table", f.waiting.first().chatTitle)
         assertEquals(3, f.count)
     }
 
@@ -104,7 +104,7 @@ class NeedsYouFeedTest {
     }
 
     @Test
-    fun `proposals newest first, expired ones shown as expired, settled ones gone, only waiting ones counted`() {
+    fun `proposals oldest first, expired ones shown as expired, settled ones gone, only waiting ones counted`() {
         val f = feed(
             proposals = listOf(
                 proposal("old", "r1", createdAt = 1, expiresAt = now),
@@ -118,9 +118,9 @@ class NeedsYouFeedTest {
                 proposal("bad", "r1", createdAt = 9, status = ProposalStatus.FAILED),
             ),
         )
-        assertEquals(listOf("bad", "bak", "lost", "run", "new", "mid", "old"), f.proposals.map { it.proposal.id })
+        assertEquals(listOf("old", "mid", "new", "run", "lost", "bak", "bad"), f.proposals.map { it.proposal.id })
         assertEquals(
-            listOf(ProposalState.FAILED, ProposalState.STALE, ProposalState.INTERRUPTED, ProposalState.RUNNING, ProposalState.WAITING, ProposalState.WAITING, ProposalState.EXPIRED),
+            listOf(ProposalState.EXPIRED, ProposalState.WAITING, ProposalState.WAITING, ProposalState.RUNNING, ProposalState.INTERRUPTED, ProposalState.STALE, ProposalState.FAILED),
             f.proposals.map { it.state },
         )
         assertEquals(2, f.count)

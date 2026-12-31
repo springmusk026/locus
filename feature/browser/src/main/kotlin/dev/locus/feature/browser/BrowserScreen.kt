@@ -418,21 +418,22 @@ private fun WaitingDock(ui: BrowserUi, actions: BrowserActions, onDetails: (Stri
         }
     }
     if (approval == null && question == null) return
-    Column(Modifier.fillMaxWidth().heightIn(max = maxHeight).verticalScroll(rememberScrollState())) {
-        val cardModifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm)
-        if (approval != null) {
-            ApprovalCard(
-                approval, actions.answerApproval, actions.rememberApproval, cardModifier,
-                onDetails = { onDetails(approval.key) },
-                onDenyWithReason = actions.denyWithReason,
-            )
-        } else if (question != null) {
+    val cardModifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm)
+    if (approval != null) {
+        ApprovalCard(
+            approval, actions.answerApproval, actions.rememberApproval, Modifier.heightIn(max = maxHeight).then(cardModifier),
+            onDetails = { onDetails(approval.key) },
+            pinned = true,
+            onDenyWithReason = actions.denyWithReason,
+        )
+    } else if (question != null) {
+        Column(Modifier.fillMaxWidth().heightIn(max = maxHeight).verticalScroll(rememberScrollState())) {
             QuestionCard(question, actions.answerQuestion, cardModifier, composerBelow = false)
         }
     }
 }
 
-/** At most this share of the screen's height for the waiting card; past it the card scrolls and the page stays in view. */
+/** At most this share of the screen's height for the waiting card; past it what is asked scrolls, its answers and the page stay in view. */
 private const val DOCK_MAX_SHARE = 0.55f
 
 /** "1 of 3": the request on show is the oldest; the rest follow as each is answered. */

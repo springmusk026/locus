@@ -103,7 +103,7 @@ class ApprovalCardWholeTest {
 
     private fun cardShowsAll(fontScale: Float) {
         RuntimeEnvironment.setFontScale(fontScale)
-        show { ApprovalCard(request, onAnswer = { _, _ -> }, onRemember = { _, _ -> }, bringIntoView = false) }
+        show { ApprovalCard(request, onAnswer = { _, _ -> }, onRemember = { _, _ -> }) }
         val texts = wholeTexts()
         // Each its own text: the action, the warning, the note and the message.
         listOf(line.english, taint.english, note, message).forEach { assertTrue(it in texts, "Missing: $it in $texts") }

@@ -96,7 +96,7 @@ internal fun visibleHits(hits: List<ChatSearchHit>, lock: dev.locus.core.model.A
 
 /**
  * The parts of a run's state the home list needs. Not the tool in use: that changes at every tool call
- * of every chat, and would rebuild every row each time ([ConversationsViewModel.activeTools] carries it for the featured card).
+ * of every chat, and would rebuild every row each time ([ConversationsViewModel.activeTools] carries it for its tile).
  */
 internal data class RowRun(val running: Boolean, val approval: Boolean, val interrupted: Boolean)
 
@@ -119,7 +119,7 @@ internal fun searchInputs(chats: Flow<List<Conversation>>): Flow<List<Triple<Str
 private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
 
 /**
- * A project on home's shelf: how many chats it has, when it was last active (its newest chat, or the
+ * A project on home: how many chats it has, when it was last active (its newest chat, or the
  * project itself when that's newer: just made or edited), and how many of its chats are working or
  * waiting for an approval right now.
  */
@@ -183,7 +183,7 @@ internal data class HomeComposer(
     val attachments: List<dev.locus.core.model.Part.Attachment> = emptyList(),
 )
 
-data class TaskResult(val title: String, val summary: String, val at: Long)
+data class TaskResult(val title: String, val summary: String, val at: Long, val chatId: String? = null)
 
 sealed interface ConversationsUiState {
     data object Loading : ConversationsUiState
@@ -333,7 +333,7 @@ class ConversationsViewModel @Inject constructor(
     /** Only what the list shows of each run, so streamed text doesn't rebuild every row; agent chats' agents too. */
     private val runs = withAgentRuns(rowRuns(runner.states), external?.activity ?: kotlinx.coroutines.flow.flowOf(emptyMap()))
 
-    /** The tool each running chat is using, for the featured card's status line only (see [RowRun]). */
+    /** The tool each running chat is using, for its tile's line only (see [RowRun]). */
     val activeTools: StateFlow<Map<String, String>> = activeToolsOf(runner.states)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
@@ -553,7 +553,7 @@ class ConversationsViewModel @Inject constructor(
             latestResult = list.filter { it.lastRunAt != null && !it.lastSummary.isNullOrBlank() && !it.lastNoNews }
                 .maxByOrNull { it.lastRunAt!! }
                 ?.takeIf { System.currentTimeMillis() - it.lastRunAt!! < 24 * 60 * 60 * 1000L }
-                ?.let { TaskResult(it.title, it.lastSummary!!.trim(), it.lastRunAt!!) },
+                ?.let { TaskResult(it.title, it.lastSummary!!.trim(), it.lastRunAt!!, it.lastConversationId) },
         )
     }
 

@@ -128,7 +128,7 @@ plan:" only in an empty composer. Tests: `ChatDraftsTest`, `ComposerDraftTest`, 
 
 - Each row takes from a chat's run only running, waiting for an approval and interrupted
   (`rowRuns`). The tool in use, which changes at every tool call of every chat, comes separately
-  (`ConversationsViewModel.activeTools`) and is read only inside the featured card, so a tool call
+  (`ConversationsViewModel.activeTools`) and is read only inside its tile, so a tool call
   doesn't re-map every row or recompose the list.
 - Room re-emits the chat list on any write to the conversations table, a helper chat's included;
   home drops equal lists, and an open search runs again only when a chat's title or last activity

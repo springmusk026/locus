@@ -51,7 +51,9 @@ class ParkedApprovalLoopTest {
         val runs = mutableListOf<String>()
         override val spec = ToolSpec(name, "test", ObjectSchema().string("path", "p").build())
         override fun describe(args: JsonObject) = "$name ${args.str("path")}"
+        var machine: CallMachine? = null
         override suspend fun mustConfirm(args: JsonObject): String? = confirm
+        override suspend fun runsOn(args: JsonObject): CallMachine? = machine
         override suspend fun execute(args: JsonObject): ToolResult {
             runs += args.str("path").orEmpty()
             return ToolResult("${spec.name} ${args.str("path")} ok")
@@ -164,6 +166,22 @@ class ParkedApprovalLoopTest {
     }
 
     @Test
+    fun `approving later holds for the card's machine, even if the tool is allowed by now`() = runTest {
+        val pi = CallMachine.Remote("h", "pi", "/srv/app")
+        write.machine = CallMachine.Phone
+        val (step, history) = parked()
+        suspend fun resumed(on: CallMachine) = Store().also { store ->
+            write.machine = on
+            loop(Model(done), Answering(allow = true), store, policy = { ToolPolicy.ALLOW }).run(conversation, history, ParkedAnswer(step, ApprovalReply(ApprovalAnswer.ALLOW))).toList()
+        }.messages.first().toolResults.getValue("b")
+
+        assertTrue(resumed(on = pi).isError)
+        assertTrue(write.runs.isEmpty())
+        assertTrue(!resumed(on = CallMachine.Phone).isError)
+        assertEquals(listOf("b.md"), write.runs)
+    }
+
+    @Test
     fun `a denial with a reason reaches the model in the parked call's result`() = runTest {
         val (step, history) = parked()
         val store = Store()
@@ -247,6 +265,20 @@ class ParkedApprovalLoopTest {
         // Fewer reasons to ask than the card had is fine.
         val flagged = parked.copy(flags = setOf(ApprovalFlag.TAINTED))
         assertEquals(allow, ParkedApprovals.replyFor(flagged, parked, allow))
+    }
+
+    @Test
+    fun `a stored answer stands only for the machine the card named`() {
+        fun on(place: CallPlace?) = ApprovalRequest("c", "b", "run_command", ToolRisk.EXECUTE, "Run: ls", """{"command":"ls"}""", flags = emptySet(), place = place)
+        val phone = on(CallPlace("app", CallMachine.Phone))
+        val box = on(CallPlace("app", CallMachine.Remote("h", "pi", "/srv/app")))
+        val allow = ApprovalReply(ApprovalAnswer.ALLOW)
+        assertEquals(allow, ParkedApprovals.replyFor(phone, phone, allow))
+        assertNull(ParkedApprovals.replyFor(phone, box, allow))
+        assertNull(ParkedApprovals.replyFor(box, phone, allow))
+        assertNull(ParkedApprovals.replyFor(phone, on(CallPlace("app", null)), allow))
+        // Kept from before cards said where: it named none.
+        assertEquals(allow, ParkedApprovals.replyFor(on(null), box, allow))
     }
 
     private fun List<Part.ToolResult>.getValue(id: String) = first { it.callId == id }

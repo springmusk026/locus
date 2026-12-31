@@ -51,7 +51,7 @@ object ParkedApprovals {
     /**
      * The stored answer for [now], the request the resumed call builds against today's settings, when it asks no
      * more than [parked], the card the user answered: the same tool and arguments, no reason to ask that the card
-     * didn't have, and no reviewer note it didn't show. Null otherwise: the user is asked again, with the new card.
+     * didn't have, no reviewer note it didn't show, and no other machine than it named. Null otherwise: the user is asked again, with the new card.
      * A "Don't ask again" or site choice only stands when [now] offers the same one; else it's a plain Allow.
      * Only for an allowing [reply]: a denial never runs the checks ([AgentLoop]).
      */
@@ -64,7 +64,9 @@ object ParkedApprovals {
         val after = now.flags
         val sameCall = parked.callId == now.callId && parked.toolName == now.toolName && parked.argumentsJson == now.argumentsJson
         val sameFlags = before != null && after != null && before.containsAll(after)
-        return sameCall && sameFlags && (now.reviewerNote == null || now.reviewerNote == parked.reviewerNote)
+        // A card that named no machine claimed none.
+        val samePlace = parked.place == null || parked.place.machine == now.place?.machine
+        return sameCall && sameFlags && samePlace && (now.reviewerNote == null || now.reviewerNote == parked.reviewerNote)
     }
 
     /** "Don't ask again" or a site for the task only where [now] offers the same one; else a plain Allow. */

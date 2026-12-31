@@ -77,9 +77,11 @@ internal class ConnectorActions(
     val approveTools: (id: String, shown: List<PendingTool>) -> List<PendingTool>?,
     val checkToolsAgain: (String, () -> Unit) -> Unit,
     val removeConnector: (String) -> Unit,
+    /** The page that installs Linux, which local servers run in. */
+    val openLinux: () -> Unit,
 )
 
-internal fun LibraryViewModel.connectorActions() = ConnectorActions(
+internal fun LibraryViewModel.connectorActions(onOpenLinux: () -> Unit = {}) = ConnectorActions(
     cancelSignIn = ::cancelSignIn,
     dismissSignIn = ::dismissSignIn,
     startLocalMcp = ::startLocalMcp,
@@ -101,6 +103,7 @@ internal fun LibraryViewModel.connectorActions() = ConnectorActions(
     approveTools = ::approveTools,
     checkToolsAgain = ::checkToolsAgain,
     removeConnector = ::removeConnector,
+    openLinux = onOpenLinux,
 )
 
 /** The remote MCP servers already in use (their sign-in or key in place), whose tools are checked for changes. */

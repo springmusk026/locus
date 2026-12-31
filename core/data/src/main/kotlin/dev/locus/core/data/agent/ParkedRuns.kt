@@ -3,6 +3,8 @@ package dev.locus.core.data.agent
 import dev.locus.core.agent.ApprovalFlag
 import dev.locus.core.agent.ApprovalRequest
 import dev.locus.core.agent.ApprovalScope
+import dev.locus.core.agent.CallMachine
+import dev.locus.core.agent.CallPlace
 import dev.locus.core.agent.ParkedApprovals
 import dev.locus.core.agent.ParkedStep
 import dev.locus.core.agent.RememberOffer
@@ -49,6 +51,8 @@ internal data class ParkedRecord(
     val previewJson: String? = null,
     /** [ApprovalRequest.lineSaysAll]; false in a record from before it was kept. */
     val lineSaysAll: Boolean = false,
+    /** [ApprovalRequest.place]; null in a record from before it was kept. */
+    val place: SavedPlace? = null,
     val done: List<Part.ToolResult> = emptyList(),
     val repaired: List<String> = emptyList(),
     val since: Long,
@@ -57,6 +61,19 @@ internal data class ParkedRecord(
 ) {
     @Serializable
     data class SavedOffer(val tool: String, val kind: ApprovalScopeKind, val value: String, val label: String, val always: Boolean)
+
+    /** [remote] is null for this phone, and where the machine wasn't [known]. */
+    @Serializable
+    data class SavedPlace(val project: String?, val known: Boolean, val remote: SavedMachine? = null) {
+        fun place() = CallPlace(project, remote?.let { CallMachine.Remote(it.id, it.name, it.folder) } ?: CallMachine.Phone.takeIf { known })
+
+        companion object {
+            fun of(place: CallPlace) = SavedPlace(place.project, place.machine != null, (place.machine as? CallMachine.Remote)?.let { SavedMachine(it.id, it.name, it.folder) })
+        }
+    }
+
+    @Serializable
+    data class SavedMachine(val id: String, val name: String, val folder: String)
 
     /**
      * The card as it was. Flags Locus no longer knows make it unknown (asked again on resume, never answered with less).
@@ -76,6 +93,7 @@ internal data class ParkedRecord(
             preview = Proposal.previewOf(previewJson) ?: if (lineSaysAll) null else rowsOfArguments(summary.lineSequence().first(), argumentsJson),
             why = why,
             lineSaysAll = lineSaysAll,
+            place = place?.place(),
         )
     }
 
@@ -96,6 +114,7 @@ internal data class ParkedRecord(
                 why = r.why,
                 previewJson = r.preview?.let { Proposal.previewJson(it, r.summary, r.argumentsJson) },
                 lineSaysAll = r.lineSaysAll,
+                place = r.place?.let(SavedPlace::of),
                 done = step.done,
                 repaired = step.repaired.sorted(),
                 since = since,
