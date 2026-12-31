@@ -4,7 +4,7 @@ import java.io.InputStream
 import java.io.OutputStream
 
 /** The machine's side of a [RemoteSync] that only looks at the phone ([RemoteSync.scanLocal]): nothing reaches it. */
-internal object NoMachine : RemoteFs {
+object NoMachine : RemoteFs {
     override suspend fun list(dir: String): List<RemoteEntry>? = none()
     override suspend fun stat(path: String): RemoteStat? = none()
     override suspend fun upload(path: String, source: () -> InputStream, executable: Boolean): RemoteStat = none()

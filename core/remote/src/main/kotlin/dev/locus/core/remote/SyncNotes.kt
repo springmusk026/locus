@@ -4,7 +4,7 @@ package dev.locus.core.data.remote
  * The paragraph that opens a sync note for the agent when files changed on both the phone and the machine: it must
  * tell the user, and not edit those files on the strength of what it last read.
  */
-internal object SyncNotes {
+object SyncNotes {
     /** Paths named in full; the rest are counted. */
     const val MAX_LISTED = 20
 

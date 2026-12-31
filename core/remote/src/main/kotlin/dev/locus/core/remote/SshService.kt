@@ -37,16 +37,13 @@ import org.connectbot.sshlib.PublicKey
 import org.connectbot.sshlib.SessionExit
 import org.connectbot.sshlib.SftpResult
 import org.connectbot.sshlib.SshClient
-import javax.inject.Inject
-import javax.inject.Singleton
 import dev.locus.core.model.ToolReach
 
 /**
  * SSH to machines the user added in Settings. Host keys are pinned: the user confirms the
  * fingerprint once, and any other key is refused afterwards. Credentials come from the vault.
  */
-@Singleton
-class SshService @Inject constructor(private val machines: SshMachines) {
+class SshService(private val machines: SshMachines) {
 
     /** Connects without authenticating to read a server's host key fingerprint, for the user to confirm. */
     suspend fun probeFingerprint(host: String, port: Int): String = withContext(Dispatchers.IO) {
@@ -311,7 +308,7 @@ internal fun markSshOutput(text: String, host: String): String {
 }
 
 /** Limits for one sftp_upload or sftp_download: per file, per folder copy. */
-internal object SftpLimits {
+object SftpLimits {
     const val MAX_FILE = 100L * 1024 * 1024
     const val MAX_FOLDER_BYTES = 2L * 1024 * 1024 * 1024
     const val MAX_FOLDER_FILES = 20_000

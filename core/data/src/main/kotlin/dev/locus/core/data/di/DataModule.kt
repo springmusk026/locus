@@ -131,6 +131,10 @@ internal object DataModule {
     @Provides
     fun sshMachines(saved: dev.locus.core.data.repository.SavedSshMachines): dev.locus.core.data.ssh.SshMachines = saved
 
+    @Provides
+    @Singleton
+    fun sshService(machines: dev.locus.core.data.ssh.SshMachines): dev.locus.core.data.ssh.SshService = dev.locus.core.data.ssh.SshService(machines)
+
     /** Which address each connector key belongs to (docs/design/mcp-connectors.md, "Keys belong to an address"). */
     @Provides
     fun keyOrigins(origins: dev.locus.core.data.mcp.ConnectorKeyOrigins): dev.locus.core.agent.home.KeyOrigins = origins

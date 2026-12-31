@@ -6,10 +6,6 @@ plugins {
 
 android {
     namespace = "dev.locus.core.data"
-    defaultConfig {
-        // Keep rules for libraries this module brings that ship none (sshlib's JCA provider).
-        consumerProguardFiles("consumer-rules.pro")
-    }
     // The Robolectric worker and service tests read this module's strings.
     testOptions { unitTests.isIncludeAndroidResources = true }
 }
@@ -21,6 +17,7 @@ dependencies {
     implementation(projects.core.browser)
     implementation(projects.core.linux)
     implementation(projects.core.ondevice)
+    implementation(projects.core.remote)
     api(projects.core.model)
     implementation(projects.core.database)
     // The memory search index's SQLite (the same bundled build Room uses).
@@ -33,8 +30,6 @@ dependencies {
     implementation(libs.mcp.client)
     implementation(libs.androidx.javascriptengine)
     implementation(libs.androidx.concurrent.futures.ktx)
-    // sshlib depends on JVM Tink; the app already ships tink-android (same version, same API).
-    implementation(libs.sshlib) { exclude(group = "com.google.crypto.tink", module = "tink") }
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.service)

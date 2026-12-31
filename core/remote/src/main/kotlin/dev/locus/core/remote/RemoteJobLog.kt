@@ -10,7 +10,7 @@ import java.io.IOException
  * What's kept in memory runs [MARGIN] past what's shown on each side of a cut, and [shown] scrubs before it cuts, so a
  * secret is always whole when the scrubber sees it.
  */
-internal class RemoteJobLog(private val spool: File, private val clock: () -> Long = System::currentTimeMillis) {
+class RemoteJobLog(private val spool: File, private val clock: () -> Long = System::currentTimeMillis) {
     private var offset = 0L
     private val head = StringBuilder()
     private val tail = StringBuilder()

@@ -9,7 +9,7 @@ import java.nio.file.StandardCopyOption
  * and folder the project is linked to, and [link] for a link in progress to another one. A link works on [link] so
  * that one cut off, or one that fails, leaves [main] as it was; it becomes [main] once the link succeeded.
  */
-internal class ProjectSyncStores(dir: File, name: String) {
+class ProjectSyncStores(dir: File, name: String) {
     val main = SyncStore(File(dir, "$name.json"))
     val link = SyncStore(File(dir, "$name.link.json"))
 
