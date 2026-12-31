@@ -108,6 +108,29 @@ class LibraryRepositoryTest {
     }
 
     @Test
+    fun `adding a server again takes the place of the draft a backup left incomplete, and of no other draft`() = runTest {
+        val g = TestGraph(backgroundScope)
+        fun local(id: String, command: String) = Connector(id, kind = "mcp", name = id, description = "", local = Connector.Local(command))
+        g.home.draftConnector(local("brave", "brave --api-key REMOVED"))
+        g.home.draftConnector(local("files", "files-server --fast"))
+        g.library.addLocalMcpServer("Brave", "brave --api-key-env KEY", emptyList(), emptyList())
+        g.library.addLocalMcpServer("Files", "files-server", emptyList(), emptyList())
+        assertEquals(listOf("brave", "files"), g.home.connectors().map { it.id })
+        assertEquals(listOf("files"), g.home.connectorDrafts().map { it.id })
+    }
+
+    @Test
+    fun `adding a server again also takes the place of an incomplete draft of the same name under another id`() = runTest {
+        val g = TestGraph(backgroundScope)
+        fun draft(id: String, name: String, command: String) = g.home.draftConnector(Connector(id, kind = "mcp", name = name, description = "", local = Connector.Local(command)))
+        draft("brave-search", "Brave", "brave --api-key REMOVED")
+        draft("brave-whole", "Brave", "brave")
+        draft("other", "Other", "other --api-key REMOVED")
+        g.library.addLocalMcpServer(" brave ", "brave --api-key x", emptyList(), emptyList())
+        assertEquals(listOf("brave-whole", "other"), g.home.connectorDrafts().map { it.id })
+    }
+
+    @Test
     fun `an OAuth connector counts as set up only with its own session`() = runTest {
         val g = TestGraph(backgroundScope)
         g.home.addConnector(draft("notion", Connector.Auth("oauth", secret = "notion-oauth")).copy(kind = "mcp", operations = emptyList()))

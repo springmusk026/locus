@@ -152,10 +152,10 @@ fun Resources.providerName(name: String): String = textOr(CatalogRes.PRESET_NAME
 
 /**
  * A connector's name: a catalogue template's English name (saved when it was added from the template) in the
- * app's language; any other, the user's or the agent's, as it is.
+ * app's language; any other, the user's or the agent's, as [Connector.shownName].
  */
 fun Connector.displayName(r: Resources): String =
-    McpTemplates.official(this)?.takeIf { it.name == name }?.displayName(r) ?: name
+    McpTemplates.official(this)?.takeIf { it.name == name }?.displayName(r) ?: shownName
 
 /**
  * A connector's description: a catalogue template's, or one Locus wrote when it was added, in the app's language;

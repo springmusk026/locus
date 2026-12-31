@@ -24,7 +24,7 @@ class TaskSheetStateTest {
                 trigger = TaskTrigger(TriggerSource.NTFY, topicUrl = "https://ntfy.sh/homelab", contains = "backup", minPriority = 4),
                 apps = "com.example.a, com.example.b", quietOn = true, quietFrom = "23:00", quietTo = "06:30",
                 token = "tk_secret", hasToken = true, clearToken = false, firstRunAt = 7 * 60 + 30, keepRuns = 200,
-                notify = dev.locus.core.model.TaskNotify.PROBLEMS,
+                notify = dev.locus.core.model.TaskNotify.PROBLEMS, tokenUnconfirmed = true,
             ),
         )
         drafts.forEach { draft ->
@@ -39,6 +39,15 @@ class TaskSheetStateTest {
         assertEquals(edit, SheetTargetSaver.restore(restored))
         val blank = with(SheetTargetSaver) { androidx.compose.runtime.saveable.SaverScope { true }.save(SheetTarget.New()) }!!
         assertEquals(SheetTarget.New(), SheetTargetSaver.restore(blank))
+    }
+
+    @Test
+    fun `an edited task can be saved once something changed, or as it is while its token waits`() {
+        val task = TaskDraft("Backups", "Say what failed.", hasToken = true)
+        assertFalse(task.savesOver(task))
+        assertTrue(task.copy(title = "Backup alerts").savesOver(task))
+        val waiting = task.copy(tokenUnconfirmed = true)
+        assertTrue(waiting.savesOver(waiting))
     }
 
     @Test

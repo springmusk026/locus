@@ -377,7 +377,7 @@ class ProjectEditorViewModel @AssistedInject constructor(
             ProjectToolRow(t.spec.name, t.spec.description, global, policy.toolPolicies[t.spec.name], effective, machineTool)
         }
         val connectors = library.library.first().connectors.filter { !it.draft }.map { e ->
-            ProjectConnectorRow(e.connector.id, e.connector.name.ifBlank { e.connector.id }, policy.allowsConnector(e.connector.id))
+            ProjectConnectorRow(e.connector.id, e.connector.shownName, policy.allowsConnector(e.connector.id))
         }
         _state.update { it.copy(tools = rows, connectors = connectors, allowedConnectors = policy.allowedConnectors) }
     }

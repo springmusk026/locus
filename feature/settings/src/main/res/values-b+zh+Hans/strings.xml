@@ -556,6 +556,8 @@
     <string name="settings_ssh_host_key_hint">请核对它与服务器一致（ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub）。Locus 会拒绝任何其他密钥。</string>
     <string name="settings_ssh_checking">正在检查…</string>
     <string name="settings_ssh_check">检查主机密钥</string>
+    <string name="settings_ssh_pill_check_key">检查主机密钥</string>
+    <string name="settings_ssh_key_unconfirmed">此主机来自备份，或在 Locus 之外被更改过。请核对它的地址和主机密钥：在你信任并保存之前，Locus 不会登录。</string>
     <string name="settings_ssh_remove">移除主机</string>
     <string name="settings_ssh_remove_title">移除 %1$s？</string>
     <string name="settings_ssh_remove_message">它保存的密钥或密码以及你信任的主机密钥会从这部手机中删除，智能体将无法连接到它。如需再次使用，请重新添加并检查其主机密钥。在它上面运行的编程智能体聊天仍可阅读，但无法继续。</string>
@@ -943,11 +945,14 @@
     <string name="settings_backup_restore_confirm">恢复并重启</string>
     <string name="settings_backup_allows_title">此备份允许以下操作而不询问</string>
     <string name="settings_backup_allows_switch">同时恢复这些权限</string>
-    <string name="settings_backup_allows_switch_text">关闭时，已记住的回答、你添加的编程智能体、SSH 关联和默认代理不会恢复。规则、连接器工具以及会运行命令的连接器会等待你审核，任务保持关闭，直到你将其开启。备份中设为拒绝或询问的内容始终会恢复。</string>
+    <string name="settings_backup_allows_switch_text">关闭时，工具会照常询问。已记住的回答、你添加的编程智能体、SSH 关联和代理不会恢复。安全审查器、任务、其他应用启动的任务、Telegram 以及发送给编程智能体的指令保持关闭，直到你将其开启。规则、连接器工具以及会运行命令的连接器会等待你审核。已连接的文件夹为只读，证书在你选择之前不会被任何提供商使用。备份中设为拒绝或询问的内容始终会恢复。这部手机已在使用的代理和证书会继续使用。</string>
     <string name="settings_backup_allows_reviewer">安全审查器可以代你回答</string>
     <string name="settings_backup_allows_automation">其他应用可以启动任务</string>
     <string name="settings_backup_allows_telegram">Telegram 可以批准操作或启动任务</string>
     <string name="settings_backup_allows_proxy">模型提供商使用的默认代理</string>
+    <plurals name="settings_backup_allows_provider_proxies">
+        <item quantity="other">%1$d 个使用自有代理的提供商</item>
+    </plurals>
     <plurals name="settings_backup_allows_tools">
         <item quantity="other">%1$d 个工具设为“允许”</item>
     </plurals>
@@ -983,6 +988,9 @@
     </plurals>
     <plurals name="settings_backup_allows_certificates">
         <item quantity="other">%1$d 个受所有提供商信任的证书</item>
+    </plurals>
+    <plurals name="settings_backup_allows_provider_certificates">
+        <item quantity="other">%1$d 个信任自有证书的提供商</item>
     </plurals>
     <string name="settings_backup_unknown_title">部分设置不会恢复</string>
     <string name="settings_backup_unknown_text">此版本的 Locus 不认识这些设置，因此会将其略过。</string>
@@ -1105,8 +1113,9 @@
     <string name="settings_remove_failed">无法移除。请重试。</string>
     <string name="settings_models_name">名称</string>
     <string name="settings_models_base_url">基础 URL</string>
-    <string name="settings_models_address_changed">此地址在 Locus 之外被更改过。请核对：保存之前 Locus 不会发送你的密钥。</string>
-    <string name="settings_models_address_changed_no_key">此地址在 Locus 之外被更改过。请核对：保存之前 Locus 不会连接它。</string>
+    <string name="settings_models_address_changed">此地址来自备份，或在 Locus 之外被更改过。请核对：保存之前 Locus 不会发送你的密钥。</string>
+    <string name="settings_models_address_changed_no_key">此地址来自备份，或在 Locus 之外被更改过。请核对：保存之前 Locus 不会连接它。</string>
+    <string name="settings_models_signin_unconfirmed">此提供商来自备份，或在 Locus 之外被更改过。保存之前 Locus 不会使用你的登录信息。登录信息只会发送到 api.openai.com。</string>
     <string name="settings_models_api_key_saved">API 密钥（已保存，输入以替换）</string>
     <string name="settings_models_api_key">API 密钥</string>
     <string name="settings_models_backup_keys_saved">备用密钥（已保存，输入以替换）</string>

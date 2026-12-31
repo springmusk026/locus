@@ -2,6 +2,8 @@ package dev.locus.core.data.backup
 
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
+import dev.locus.core.agent.home.AgentHome
+import dev.locus.core.agent.home.Connector
 import dev.locus.core.data.network.withoutProxySignIns
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.AppSettings
@@ -13,6 +15,7 @@ import dev.locus.core.model.ProviderNetwork
 import dev.locus.core.model.ProxyConfig
 import dev.locus.core.model.ProxyMode
 import dev.locus.core.model.ProxyType
+import dev.locus.core.model.SshHost
 import dev.locus.core.model.ToolPolicy
 import org.junit.Rule
 import org.junit.Test
@@ -106,7 +109,7 @@ class RestoredPermissionsStageTest {
     private fun names(folder: String) = File(staged, "${BackupArchive.AGENT_HOME}/$folder").list().orEmpty().toSet()
 
     @Test
-    fun `connectors that run a command are held as drafts, either way round, and a draft of the same name comes back`() {
+    fun `connectors that run a command are held as drafts, either way round, and a draft of the same name waits on beside them`() {
         stage("{}", tasks = false)
         val active = connector("connectors", "files", """{"id":"files","kind":"mcp","name":"Files","description":"","local":{"command":"files-server"}}""")
         val command = active.readText()
@@ -120,13 +123,96 @@ class RestoredPermissionsStageTest {
             permissions.apply(granted = false)
             assertEquals(setOf("linear.json", "web.json"), names("connectors"))
             assertEquals(command, draft.readText())
+            assertEquals(setOf("files.json", "files-2.json"), names("connectors-drafts"))
+            val waiting = AgentHome.json.decodeFromString(Connector.serializer(), File(draft.parentFile, "files-2.json").readText())
+            assertEquals(listOf("files-2", "Older", "older"), listOf(waiting.id, waiting.name, waiting.local?.command))
             permissions.apply(granted = true)
             assertEquals(setOf("files.json", "linear.json", "web.json"), names("connectors"))
             assertEquals(command, active.readText())
             assertEquals(older, draft.readText())
+            assertEquals(setOf("files.json"), names("connectors-drafts"))
         }
         val pins = BackedUpSettings.read(settingsFile.readText())!!.settings.mcpToolPins
         assertEquals(McpToolPins(mapOf("files" to emptyMap(), "linear" to emptyMap()), restored = setOf("files", "linear")), pins)
+    }
+
+    @Test
+    fun `a held connector with something left out is named after the restore, a draft of the backup's isn't`() {
+        stage("{}", tasks = false)
+        connector("connectors", "brave", """{"id":"brave","kind":"mcp","name":"Brave","description":"","local":{"command":"brave --api-key REMOVED"}}""")
+        connector("connectors", "files", """{"id":"files","kind":"mcp","name":"Files","description":"","local":{"command":"files-server"}}""")
+        connector("connectors-drafts", "old", """{"id":"old","kind":"mcp","name":"Old","description":"","local":{"command":"old --key REMOVED"}}""")
+        val permissions = RestoredPermissions(staged)
+        val home = File(staged, BackupArchive.AGENT_HOME)
+        listOf(false, true, false).forEach { granted ->
+            permissions.apply(granted)
+            assertEquals(if (granted) emptySet() else setOf("brave", "files"), permissions.heldConnectors)
+            assertEquals(listOf("Brave"), RestoredConnectors.missing(home, permissions.heldConnectors), "$granted")
+            assertEquals(if (granted) emptyList() else listOf("Files"), RestoredConnectors.waiting(home, permissions.heldConnectors), "$granted")
+        }
+    }
+
+    @Test
+    fun `while this phone's saved keys can't be known, only the addresses it has already are used`() {
+        val provider = ProviderConfig("p", "P", ApiFormat.OPENAI_CHAT, "https://api.example/v1", "m")
+        val machine = SshHost("h", "box", "10.0.0.5", 22, "me", fingerprint = "SHA256:abc")
+        val mine = AppSettings(providers = listOf(provider), sshHosts = listOf(machine))
+        val backup = AppSettings(
+            providers = listOf(provider, provider.copy(id = "q"), provider.copy(id = "phone", format = ApiFormat.ON_DEVICE, baseUrl = "")),
+            sshHosts = listOf(machine, machine.copy(id = "i")),
+        )
+        fun restored(current: AppSettings, saved: Set<String>?): Pair<List<Boolean>, List<String>> {
+            stage(BackedUpSettings.json(backup), tasks = false)
+            RestoredPermissions(staged).apply(granted = true, ThisPhone(current, saved = saved))
+            database.delete()
+            return BackedUpSettings.read(settingsFile.readText())!!.settings.run { providers.map { it.addressUnconfirmed } to sshHosts.map { it.fingerprint } }
+        }
+        assertEquals(listOf(false, true, false) to listOf("SHA256:abc", ""), restored(mine, saved = null))
+        assertEquals(listOf(false, false, false) to listOf("SHA256:abc", "SHA256:abc"), restored(mine, saved = emptySet()))
+        // An address this phone hasn't confirmed itself is confirmed by no backup.
+        val unsure = mine.copy(providers = listOf(provider.copy(addressUnconfirmed = true)), sshHosts = listOf(machine.copy(fingerprint = "")))
+        assertEquals(listOf(true, true, false) to listOf("", ""), restored(unsure, saved = null))
+    }
+
+    @Test
+    fun `while this phone's saved keys can't be known, a connector keeps only the key names this phone has for it`() {
+        fun online(id: String, url: String) = """{"id":"$id","kind":"mcp","name":"$id","description":"","baseUrl":"$url","auth":{"type":"bearer","secret":"$id-key"}}"""
+        fun server(id: String) = """{"id":"$id","kind":"mcp","name":"$id","description":"","local":{"command":"$id","env":[{"name":"API_KEY","secret":"$id-api-key"}]}}"""
+        fun read(json: String) = AgentHome.json.decodeFromString(Connector.serializer(), json)
+        val mine = listOf(online("linear", "https://mcp.example/mcp"), online("moved", "https://mcp.example/mcp"), server("files")).map(::read)
+        fun secrets(phone: ThisPhone): Map<String, String> {
+            stage("{}", tasks = false)
+            mapOf(
+                "linear" to online("linear", "https://mcp.example/other"), "moved" to online("moved", "https://two.example/mcp"),
+                "new" to online("new", "https://two.example/mcp"), "files" to server("files"), "notes" to server("notes"),
+            ).forEach { (id, json) -> connector("connectors", id, json) }
+            RestoredPermissions(staged).apply(granted = true, phone)
+            database.delete()
+            return names("connectors").map { read(File(staged, "${BackupArchive.AGENT_HOME}/connectors/$it").readText()) }.associate { it.id to it.secretNames.single() }
+        }
+        val asBefore = mapOf("linear" to "linear-key", "moved" to "moved-key", "new" to "new-key", "files" to "files-api-key", "notes" to "notes-api-key")
+        val unknown = secrets(ThisPhone(connectors = mine, saved = null))
+        assertEquals(setOf("linear", "files"), unknown.filter { (id, name) -> name == asBefore[id] }.keys)
+        assertEquals(asBefore, secrets(ThisPhone(connectors = mine)), "no keys here")
+        assertEquals(asBefore, secrets(ThisPhone(saved = null, keepsKeys = false)), "the backup has its own keys")
+    }
+
+    @Test
+    fun `two restored servers never share a key name, and a draft that gives way gets its own`() {
+        fun server(id: String, secret: String) = """{"id":"$id","kind":"mcp","name":"$id","description":"","local":{"command":"$id","env":[{"name":"KEY","secret":"$secret"}]}}"""
+        stage("{}", tasks = false)
+        connector("connectors", "a", server("a", "shared"))
+        connector("connectors", "b", server("b", "shared"))
+        connector("connectors-drafts", "b", server("b", "shared"))
+        val permissions = RestoredPermissions(staged)
+        repeat(2) {
+            permissions.apply(granted = false)
+            val held = names("connectors-drafts").map { AgentHome.json.decodeFromString(Connector.serializer(), File(staged, "${BackupArchive.AGENT_HOME}/connectors-drafts/$it").readText()) }
+            assertEquals(setOf("a", "b", "b-2"), held.map { it.id }.toSet())
+            assertEquals(3, held.flatMap { it.secretNames }.toSet().size, "$held")
+            permissions.apply(granted = true)
+            assertEquals(setOf("b.json"), names("connectors-drafts"))
+        }
     }
 
     @Test
@@ -135,7 +221,7 @@ class RestoredPermissionsStageTest {
         connector("connectors", "linear", """{"id":"linear","kind":"mcp","name":"Linear","description":"","baseUrl":"https://mcp.example"}""")
         val mine = mapOf("search" to McpToolPin("abc"))
         val current = AppSettings(customInstructions = "Mine.", mcpToolPins = McpToolPins(mapOf("linear" to mine, "other" to mine)))
-        RestoredPermissions(staged).apply(granted = true, current)
+        RestoredPermissions(staged).apply(granted = true, ThisPhone(current))
         val kept = BackedUpSettings.read(settingsFile.readText())!!.settings
         assertEquals("Mine.", kept.customInstructions)
         assertEquals(McpToolPins(mapOf("linear" to emptyMap(), "other" to mine), restored = setOf("linear")), kept.mcpToolPins)

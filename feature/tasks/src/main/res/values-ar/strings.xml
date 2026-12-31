@@ -149,6 +149,7 @@
     <string name="tasks_trigger_ntfy_token_optional">رمز الدخول (اختياري)</string>
     <string name="tasks_trigger_ntfy_token_keep">اتركه فارغًا للاحتفاظ به</string>
     <string name="tasks_trigger_ntfy_token_help">يُحفظ في خزنة Locus المشفّرة ولا يُرسَل إلا إلى هذا الخادم.</string>
+    <string name="tasks_trigger_ntfy_token_check">تحقّق من عنوان الموضوع أعلاه. بعد الحفظ يُرسَل الرمز المحفوظ إلى ذلك الخادم.</string>
     <string name="tasks_trigger_ntfy_token_not_copied">لا يُنسخ رمز الدخول الخاص بالمهمة الأخرى. أدخل رمزًا إذا كان هذا الموضوع يحتاج إليه.</string>
     <string name="tasks_trigger_ntfy_token_remove">إزالة رمز الدخول المحفوظ</string>
     <string name="tasks_trigger_ntfy_priority">أدنى أولوية</string>
@@ -186,6 +187,8 @@
     <string name="tasks_trigger_problem_unreachable">تعذّر الوصول إلى المصدر</string>
     <string name="tasks_trigger_problem_not_set_up">غير معدّ</string>
     <string name="tasks_trigger_problem_check_failed">فشلت آخر عملية تحقق</string>
+    <string name="tasks_trigger_problem_token">تحقّق من رمز الدخول</string>
+    <string name="tasks_trigger_problem_token_text">جاءت هذه المهمة مع نسخة احتياطية. عدّلها وتحقّق من عنوان الموضوع ثم احفظها. عندها يستخدم Locus رمز الدخول المحفوظ هناك.</string>
 
     <string name="tasks_test_title">إرسال حدث تجريبي</string>
     <string name="tasks_test_subtitle">يمر عبر عامل تصفية «%1$s» على أنه %2$s. إذا طابقه، تعمل المهمة الآن، حتى لو كانت متوقفة مؤقتًا أو بلغت حد التشغيل أو كانت في ساعات الهدوء.</string>

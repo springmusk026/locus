@@ -318,7 +318,7 @@ internal fun ToolReviewHost(
     // Approved (or the server changed back) while open: nothing left to review.
     if (ui.reviewingTools != null && reviewed == null) LaunchedEffect(ui.reviewingTools) { ui.reviewingTools = null }
     SheetFor(reviewed) { (id, pending) ->
-        val name = library.connectors.firstOrNull { !it.draft && it.connector.id == id }?.connector?.name ?: id
+        val name = library.connectors.firstOrNull { !it.draft && it.connector.id == id }?.connector?.displayName(LocalResources.current) ?: id
         // The list as it was opened stays on screen while it is read: Approve is for that one, and shows a newer one first.
         var shown by remember(id) { mutableStateOf(pending) }
         var changed by remember(id) { mutableStateOf(false) }

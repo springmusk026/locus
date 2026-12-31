@@ -624,6 +624,8 @@
     <string name="settings_ssh_host_key_hint">تحقق من أن هذا يطابق الخادم (ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub). سيرفض Locus أي مفتاح آخر.</string>
     <string name="settings_ssh_checking">جارٍ التحقق…</string>
     <string name="settings_ssh_check">التحقق من مفتاح المضيف</string>
+    <string name="settings_ssh_pill_check_key">تحقق من المفتاح</string>
+    <string name="settings_ssh_key_unconfirmed">جاء هذا الحاسوب من نسخة احتياطية أو تغيّر من خارج Locus. تحقق من عنوانه ومن مفتاح المضيف: لن يسجّل Locus الدخول إليه إلى أن تثق به وتحفظ.</string>
     <string name="settings_ssh_remove">إزالة الحاسوب</string>
     <string name="settings_ssh_remove_title">هل تريد إزالة %1$s؟</string>
     <string name="settings_ssh_remove_message">يُحذف من هذا الهاتف مفتاحه أو كلمة مروره المحفوظة ومفتاح المضيف الذي وثقت به، ولا يعود الوكيل قادرًا على الوصول إليه. لاستخدامه مجددًا، أضفه من جديد وتحقق من مفتاح المضيف. تبقى محادثات وكلاء البرمجة التي تعمل عليه قابلة للقراءة، لكن لا يمكن متابعتها.</string>
@@ -1046,11 +1048,19 @@
     <string name="settings_backup_restore_confirm">الاستعادة وإعادة التشغيل</string>
     <string name="settings_backup_allows_title">تسمح هذه النسخة الاحتياطية بما يلي بدون سؤال</string>
     <string name="settings_backup_allows_switch">استعادة هذه الأذونات أيضًا</string>
-    <string name="settings_backup_allows_switch_text">عند الإيقاف: لا تُستعاد الإجابات المحفوظة ووكلاء البرمجة الذين أضفتهم وروابط SSH والخادم الوسيط الافتراضي. وتنتظر مراجعتك القواعد وأدوات الموصلات والموصلات التي تشغّل أمرًا، وتبقى المهام متوقفة إلى أن تشغّلها. أما ما تحظره النسخة الاحتياطية أو تسأل عنه فيُستعاد دائمًا.</string>
+    <string name="settings_backup_allows_switch_text">عند الإيقاف: تسأل الأدوات كالمعتاد. ولا تُستعاد الإجابات المحفوظة ووكلاء البرمجة الذين أضفتهم وروابط SSH والخوادم الوسيطة. ويبقى مراجع السلامة والمهام والمهام التي تبدؤها تطبيقات أخرى وTelegram والتعليمات المرسلة إلى وكلاء البرمجة متوقفة إلى أن تشغّلها. وتنتظر مراجعتك القواعد وأدوات الموصلات والموصلات التي تشغّل أمرًا. وتكون المجلدات المتصلة للقراءة فقط، ولا يستخدم أي مزوّد الشهادات إلى أن تختارها. أما ما تحظره النسخة الاحتياطية أو تسأل عنه فيُستعاد دائمًا. ويبقى مستخدمًا ما يستخدمه هذا الهاتف بالفعل من خوادم وسيطة وشهادات.</string>
     <string name="settings_backup_allows_reviewer">يمكن لمراجع السلامة الإجابة نيابةً عنك</string>
     <string name="settings_backup_allows_automation">يمكن لتطبيقات أخرى بدء المهام</string>
     <string name="settings_backup_allows_telegram">يمكن عبر Telegram الموافقة على الإجراءات أو بدء المهام</string>
     <string name="settings_backup_allows_proxy">خادم وسيط افتراضي لمزوّدي النماذج</string>
+    <plurals name="settings_backup_allows_provider_proxies">
+        <item quantity="zero">%1$d مزوّد له خادم وسيط خاص به</item>
+        <item quantity="one">مزوّد واحد له خادم وسيط خاص به</item>
+        <item quantity="two">مزوّدان لكل منهما خادم وسيط خاص به (%1$d)</item>
+        <item quantity="few">%1$d مزوّدين لكل منهم خادم وسيط خاص به</item>
+        <item quantity="many">%1$d مزوّدًا لكل منهم خادم وسيط خاص به</item>
+        <item quantity="other">%1$d مزوّد لكل منهم خادم وسيط خاص به</item>
+    </plurals>
     <plurals name="settings_backup_allows_tools">
         <item quantity="zero">%1$d أداة مضبوطة على «سماح»</item>
         <item quantity="one">أداة واحدة مضبوطة على «سماح»</item>
@@ -1146,6 +1156,14 @@
         <item quantity="few">%1$d شهادات موثوقة لكل المزوّدين</item>
         <item quantity="many">%1$d شهادة موثوقة لكل المزوّدين</item>
         <item quantity="other">%1$d شهادة موثوقة لكل المزوّدين</item>
+    </plurals>
+    <plurals name="settings_backup_allows_provider_certificates">
+        <item quantity="zero">%1$d مزوّد يثق بشهادات خاصة به</item>
+        <item quantity="one">مزوّد واحد يثق بشهادات خاصة به</item>
+        <item quantity="two">مزوّدان يثقان بشهادات خاصة بهما (%1$d)</item>
+        <item quantity="few">%1$d مزوّدين يثقون بشهادات خاصة بهم</item>
+        <item quantity="many">%1$d مزوّدًا يثقون بشهادات خاصة بهم</item>
+        <item quantity="other">%1$d مزوّد يثقون بشهادات خاصة بهم</item>
     </plurals>
     <string name="settings_backup_unknown_title">لن تُستعاد بعض الإعدادات</string>
     <string name="settings_backup_unknown_text">لا يعرفها هذا الإصدار من Locus، لذلك تُترك.</string>
@@ -1296,7 +1314,7 @@
     <string name="settings_models_save">حفظ</string>
     <string name="settings_models_name">الاسم</string>
     <string name="settings_models_base_url">عنوان URL الأساسي</string>
-    <string name="settings_models_address_changed">تغيّر هذا العنوان من خارج Locus. تحقق منه: لن يرسل Locus مفتاحك إلى أن تحفظ.</string>
+    <string name="settings_models_address_changed">جاء هذا العنوان من نسخة احتياطية أو تغيّر من خارج Locus. تحقق منه: لن يرسل Locus مفتاحك إلى أن تحفظ.</string>
     <string name="settings_models_api_key_saved">مفتاح API (محفوظ — اكتب لاستبداله)</string>
     <string name="settings_models_api_key">مفتاح API</string>
     <string name="settings_models_backup_keys_saved">المفاتيح البديلة (محفوظة — اكتب لاستبدالها)</string>
@@ -2346,7 +2364,8 @@
     <string name="settings_privacy_notices_body">يحتوي إشعار انتهاء الرد على بداية الرد. قد تعرضه أو تقرؤه بصوت عالٍ ساعة أو نظارة توصلها بهذا الهاتف. تقرأ نظارات Google الصوتية الإشعارات بصوت عالٍ باستخدام Gemini Live. لا يذكر إشعار المحادثة المقفلة أي شيء من ذلك.</string>
     <string name="settings_save_failed">تعذّر الحفظ. أعد المحاولة.</string>
     <string name="settings_remove_failed">تعذّرت الإزالة. أعد المحاولة.</string>
-    <string name="settings_models_address_changed_no_key">تغيّر هذا العنوان من خارج Locus. تحقّق منه: لن يتصل به Locus حتى تحفظ.</string>
+    <string name="settings_models_address_changed_no_key">جاء هذا العنوان من نسخة احتياطية أو تغيّر من خارج Locus. تحقّق منه: لن يتصل به Locus حتى تحفظ.</string>
+    <string name="settings_models_signin_unconfirmed">جاء هذا المزوّد من نسخة احتياطية أو تغيّر من خارج Locus. لن يستخدم Locus تسجيل دخولك إلى أن تحفظ، ولا يُرسَل إلا إلى api.openai.com.</string>
     <string name="settings_models_load_failed_unknown">تعذّر تحميل النماذج. تحقّق من العنوان والمفتاح.</string>
     <string name="settings_models_load">تحميل النماذج</string>
     <string name="settings_models_load_note">أكمل العنوان أولًا. يتصل به Locus، مع إرسال مفتاحك، عند النقر على «تحميل النماذج» أو «حفظ».</string>

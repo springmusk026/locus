@@ -3,13 +3,20 @@ package dev.locus.core.data.backup
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import dev.locus.core.data.tasks.triggers.TriggerState
+import dev.locus.core.datastore.SecretStore
+import dev.locus.core.model.ScheduledTask
+import dev.locus.core.model.TaskTrigger
+import dev.locus.core.model.TriggerHealth
+import dev.locus.core.model.TriggerSource
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * A restore starts each event trigger over from the restore (#537): the backup's cursors are where the tasks stood
@@ -72,6 +79,36 @@ class RestoredTriggersTest {
         assertEquals(now, cal.notBefore)
         assertNull(s["plain"])
         listOf("-wal", "-shm", "-journal").forEach { assertEquals(false, File(db.path + it).exists(), it) }
+    }
+
+    @Test
+    fun `an ntfy task's saved token waits unless this phone has the task on that server`() {
+        fun task(topic: String, waiting: Boolean = false) =
+            ScheduledTask("ntfy", "Alerts", "", 60, true, null, null, trigger = TaskTrigger(TriggerSource.NTFY, topicUrl = topic), tokenUnconfirmed = waiting)
+        fun waits(phone: ThisPhone): Boolean {
+            val db = database(withTriggers = true)
+            RestoredTriggers(driver).restart(db, now, phone)
+            val states = states(db).mapValues { TriggerState.fromJson(it.value).tokenUnconfirmed }
+            assertEquals(emptySet(), states.filterValues { it }.keys - "ntfy")
+            return states.getValue("ntfy")
+        }
+        val token = setOf(SecretStore.triggerToken("ntfy"))
+        val same = listOf(task("https://ntfy.example/other"))
+        assertFalse(waits(ThisPhone(tasks = same, saved = token)))
+        assertFalse(waits(ThisPhone(tasks = same, saved = null)))
+        assertFalse(waits(ThisPhone(saved = emptySet())))
+        assertFalse(waits(ThisPhone(saved = emptySet(), keepsKeys = false)))
+        assertTrue(waits(ThisPhone(saved = token)))
+        assertTrue(waits(ThisPhone(saved = null)))
+        assertTrue(waits(ThisPhone(tasks = listOf(task("https://two.example/t")), saved = token)))
+        assertTrue(waits(ThisPhone(tasks = listOf(task("https://ntfy.example/t", waiting = true)), saved = token)))
+    }
+
+    @Test
+    fun `a state saved without the token's mark is read as it was`() {
+        val saved = """{"cursor":"Ab12","health":"OFFLINE","message":"m","checkedAt":5}"""
+        assertEquals(TriggerState("Ab12", TriggerHealth.OFFLINE, "m", 5), TriggerState.fromJson(saved))
+        assertEquals(saved, TriggerState.fromJson(saved).toJson())
     }
 
     @Test

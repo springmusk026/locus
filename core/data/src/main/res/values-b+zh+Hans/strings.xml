@@ -306,7 +306,7 @@
     <!-- Why a provider can't answer yet (ProviderAccess.problem); the model and the run's state read the English in the code -->
     <string name="data_provider_not_signed_in">%1$s 尚未登录。请在 设置 → 模型 中选择“使用 ChatGPT 继续”。</string>
     <string name="data_provider_no_key">%1$s 没有 API 密钥。请在 设置 → 模型 中添加。</string>
-    <string name="data_provider_unconfirmed">%1$s 的设置在 Locus 之外被更改，因此在你检查其地址（%2$s）并在 设置 → 模型 中保存之前，不会发送它的密钥。</string>
+    <string name="data_provider_unconfirmed">%1$s 的设置来自备份，或在 Locus 之外被更改，因此在你检查其地址（%2$s）并在 设置 → 模型 中保存之前，不会发送它的密钥。</string>
     <string name="data_vault_needs_reset">Locus 无法打开你保存的密钥。请打开 Locus 重置它们，或查看 设置 → 关于与隐私 → 诊断。</string>
     <string name="data_vault_unavailable">Locus 暂时无法打开你保存的密钥。请稍后再试；详情见 设置 → 关于与隐私 → 诊断。</string>
 

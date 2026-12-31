@@ -393,7 +393,7 @@
     <!-- Why a provider can't answer yet (ProviderAccess.problem); the model and the run's state read the English in the code -->
     <string name="data_provider_not_signed_in">لم يتم تسجيل الدخول إلى %1$s. تابع باستخدام ChatGPT في الإعدادات ← النماذج.</string>
     <string name="data_provider_no_key">ليس لدى %1$s مفتاح API. أضفه في الإعدادات ← النماذج.</string>
-    <string name="data_provider_unconfirmed">تم تغيير إعدادات %1$s خارج Locus، لذلك لا يُرسَل مفتاحه حتى تتحقق من عنوانه (%2$s) وتحفظه في الإعدادات ← النماذج.</string>
+    <string name="data_provider_unconfirmed">إعدادات %1$s جاءت من نسخة احتياطية أو تغيّرت من خارج Locus، لذلك لا يُرسَل مفتاحه حتى تتحقق من عنوانه (%2$s) وتحفظه في الإعدادات ← النماذج.</string>
     <string name="data_vault_needs_reset">يتعذّر على Locus فتح مفاتيحك المحفوظة. افتح Locus لإعادة ضبطها، أو راجع الإعدادات ← حول التطبيق والخصوصية ← التشخيص.</string>
     <string name="data_vault_unavailable">يتعذّر على Locus فتح مفاتيحك المحفوظة الآن. أعد المحاولة بعد قليل؛ التفاصيل في الإعدادات ← حول التطبيق والخصوصية ← التشخيص.</string>
 

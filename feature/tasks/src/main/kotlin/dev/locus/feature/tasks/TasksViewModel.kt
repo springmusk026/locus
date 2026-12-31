@@ -152,6 +152,8 @@ data class TaskDraft(
     val hasToken: Boolean = false,
     /** The ntfy topic [hasToken]'s token was saved with. */
     val tokenTopic: String = "",
+    /** The saved token waits for this save ([ScheduledTask.tokenUnconfirmed]), so its field says where it will go. */
+    val tokenUnconfirmed: Boolean = false,
     /** Remove the saved access token. */
     val clearToken: Boolean = false,
     /**
@@ -191,6 +193,9 @@ data class TaskDraft(
     /** The saved access token stays: it isn't being removed, and the topic is still on the server it was saved for. */
     val keepsToken: Boolean get() = hasToken && !clearToken && trigger.sameServer(TaskTrigger(TriggerSource.NTFY, topicUrl = tokenTopic))
 
+    /** Whether an edit of [saved] has something to save: a change, or an access token that waits for the user's look at the task. */
+    fun savesOver(saved: TaskDraft): Boolean = this != saved || saved.tokenUnconfirmed
+
     /** The access token to save: null keeps the saved one, empty removes it. */
     val tokenToSave: String?
         get() = when {
@@ -220,6 +225,7 @@ data class TaskDraft(
                 quietTo = trigger?.quietHours?.let { QuietHours.clock(it.endMinute) } ?: "07:00",
                 hasToken = hasToken,
                 tokenTopic = trigger?.topicUrl.orEmpty(),
+                tokenUnconfirmed = task.tokenUnconfirmed,
                 firstRunAt = timeOfDay,
                 keepRuns = task.keepRuns,
                 notify = task.notify,
@@ -270,7 +276,7 @@ data class TaskDraft(
  */
 internal object TaskDraftState {
     /** How many values [toList] writes. */
-    const val SIZE = 23
+    const val SIZE = 24
 
     /** Where [toList] puts the notify mode, and after it the topic the saved token is for. */
     private const val NOTIFY_INDEX = 18
@@ -279,12 +285,14 @@ internal object TaskDraftState {
     /** Whether it's a copy, then the copy's plan ("" for none) and whether a token was left out ([TaskCopy]). */
     private const val COPIED_INDEX = 20
 
+    private const val TOKEN_UNCONFIRMED_INDEX = 23
+
     fun toList(d: TaskDraft): List<Any> = listOf(
         d.title, d.prompt, d.intervalMinutes,
         d.conditions.requiresCharging, d.conditions.unmeteredOnly, d.conditions.batteryNotLow,
         d.mode.name, d.trigger.toJson(), d.apps, d.quietOn, d.quietFrom, d.quietTo,
         "", d.hasToken, d.clearToken, d.firstRunAt ?: -1, d.readsCalendar, d.keepRuns, d.notify.name, d.tokenTopic,
-        d.copied != null, d.copied?.planNote.orEmpty(), d.copied?.tokenLeftOut == true,
+        d.copied != null, d.copied?.planNote.orEmpty(), d.copied?.tokenLeftOut == true, d.tokenUnconfirmed,
     )
 
     fun fromList(v: List<Any?>): TaskDraft = TaskDraft(
@@ -307,6 +315,7 @@ internal object TaskDraftState {
         notify = TaskNotify.parse(v[NOTIFY_INDEX] as String),
         tokenTopic = v[TOKEN_TOPIC_INDEX] as String,
         copied = if (v[COPIED_INDEX] as Boolean) TaskCopy((v[COPIED_INDEX + 1] as String).ifEmpty { null }, v[COPIED_INDEX + 2] as Boolean) else null,
+        tokenUnconfirmed = v[TOKEN_UNCONFIRMED_INDEX] as Boolean,
     )
 }
 

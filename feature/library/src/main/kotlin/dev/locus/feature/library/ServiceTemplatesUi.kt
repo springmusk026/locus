@@ -426,7 +426,7 @@ internal fun HomeRulesSheet(connector: Connector, onSave: (Connector.HomeAssista
     val rules = rememberSaveable(connector.id, saver = RulesForm.Saver) { RulesForm(connector.homeAssistant ?: Connector.HomeAssistantRules()) }
     LocusSheet(
         title = stringResource(R.string.library_connectors_what_always_asks),
-        subtitle = stringResource(R.string.library_rules_sheet_subtitle, connector.name),
+        subtitle = stringResource(R.string.library_rules_sheet_subtitle, connector.shownName),
         onDismiss = onDismiss,
         action = stringResource(R.string.library_action_save),
         actionEnabled = rules.parsed != null,

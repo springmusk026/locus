@@ -687,10 +687,13 @@ private fun ProviderEditor(
             pickerRow()
         } else {
             if (signsIn) ChatGptAccountSection(initial.id, chatGptSignedIn, chatGptEmail, chatGpt)
+            val unconfirmed = unconfirmedNote(initial)
             if (azure) {
                 AzureFields(azureForm, onChange = { f -> azureEndpoint = f.endpoint; model = f.deployment; baseUrl = f.baseUrl })
             }
             cloudForm?.let { f -> CloudFields(f, onChange = { cloudForm = it; baseUrl = it.baseUrl }) }
+            // Under a form of its own; the plain address field below says it itself.
+            if (signsIn || azure || cloud != null) unconfirmed?.let { Text(it.asString(), style = LocusType.supporting, color = Locus.colors.onCautionContainer) }
             // A ChatGPT provider's address is fixed: its tokens are only for api.openai.com.
             if (!signsIn && !azure && cloud == null) OutlinedTextField(
                 baseUrl,
@@ -699,13 +702,9 @@ private fun ProviderEditor(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
-                supportingText = (
-                    urlWarning ?: if (initial.addressUnconfirmed) {
-                        UiText.Res(if (initial.requiresKey) R.string.settings_models_address_changed else R.string.settings_models_address_changed_no_key)
-                    } else {
-                        null
-                    }
-                    )?.let { { Text(it.asString(), color = Locus.colors.caution) } },
+                supportingText = listOfNotNull(unconfirmed, urlWarning).takeIf { it.isNotEmpty() }?.let { notes ->
+                    { Column { notes.forEach { Text(it.asString(), color = Locus.colors.onCautionContainer) } } }
+                },
             )
             if (!signsIn && !azure && cloud == null) {
                 CleartextNote(baseUrl)

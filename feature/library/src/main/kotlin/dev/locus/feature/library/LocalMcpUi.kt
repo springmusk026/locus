@@ -207,10 +207,10 @@ internal fun ColumnScope.LocalServerDetails(entry: ConnectorEntry, onAddSecret: 
         Text((listOf(local.command) + local.args.map { "'$it'" }).joinToString(" "), Modifier.padding(Spacing.md), style = LocusType.code)
     }
     // A backup without keys left part of it out (docs/design/backup.md): said the way a missing key is.
-    if (LeftOutOfBackup.inCommand(local)) Notice(stringResource(R.string.library_localmcp_backup_missing), Tone.Caution) {
+    if (LeftOutOfBackup.inCommand(local)) Notice(stringResource(if (entry.draft) R.string.library_localmcp_backup_missing_draft else R.string.library_localmcp_backup_missing), Tone.Caution) {
         MainButton(stringResource(R.string.library_connectors_add_mcp), onAddAgain, Modifier.fillMaxWidth().padding(top = Spacing.sm))
     }
-    if (local.env.isNotEmpty()) JoinedList { local.env.forEach { e -> piece { VariableRow(e, missing = e.secret in entry.missingSecrets, onAddSecret) } } }
+    if (local.env.isNotEmpty()) JoinedList { local.env.forEach { e -> piece { VariableRow(e, missing = e.secret in entry.missingSecrets, entry.draft, onAddSecret) } } }
     if (entry.draft) return
     // Stopping while it starts cancels the start (or stops it as soon as a chat's start finishes).
     val stoppable = health is LocalMcpHealth.Running || health == LocalMcpHealth.Starting
@@ -220,15 +220,15 @@ internal fun ColumnScope.LocalServerDetails(entry: ConnectorEntry, onAddSecret: 
     }
 }
 
-/** A variable the server reads, and whether its key is saved; the vault's own id stays out of sight. */
+/** A variable the server reads, and whether its key is saved. For review, a [draft] also says which key that is. */
 @Composable
-private fun VariableRow(variable: Connector.EnvVar, missing: Boolean, onAddSecret: (String) -> Unit) = Row(
+private fun VariableRow(variable: Connector.EnvVar, missing: Boolean, draft: Boolean, onAddSecret: (String) -> Unit) = Row(
     Modifier.fillMaxWidth().padding(start = Spacing.lg, end = Spacing.sm, top = Spacing.sm, bottom = Spacing.sm), verticalAlignment = Alignment.CenterVertically,
 ) {
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
         Text(variable.name, style = LocusType.code)
         if (missing) Text(stringResource(R.string.library_localmcp_key_missing), style = LocusType.supporting, color = Locus.colors.onCautionContainer)
-        else SupportingText(stringResource(R.string.library_localmcp_key_saved))
+        else SupportingText(if (draft) stringResource(R.string.library_localmcp_key_saved_draft, variable.secret) else stringResource(R.string.library_localmcp_key_saved))
     }
     TextButton(onClick = { onAddSecret(variable.secret) }) { Text(stringResource(if (missing) R.string.library_action_add else R.string.library_action_replace)) }
 }

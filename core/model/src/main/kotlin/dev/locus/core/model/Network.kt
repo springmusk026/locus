@@ -59,6 +59,10 @@ data class ProviderNetwork(
     val http1Only: Boolean = false,
 ) {
     val isDefault: Boolean get() = this == ProviderNetwork()
+
+    /** Without a proxy and certificates of its own: straight to the provider unless the default proxy applies. */
+    fun withoutOwnRoute(): ProviderNetwork =
+        copy(proxyMode = if (proxyMode == ProxyMode.CUSTOM) ProxyMode.DIRECT else proxyMode, proxy = null, certificateIds = emptyList())
 }
 
 /**

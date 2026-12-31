@@ -465,12 +465,7 @@ object EndpointSeal {
         providers = s.providers.map { p ->
             p.copy(
                 addressUnconfirmed = p.addressUnconfirmed || p.baseUrl.isNotBlank(),
-                network = p.network.copy(
-                    allowAuthOverride = false,
-                    proxyMode = if (p.network.proxyMode == ProxyMode.CUSTOM) ProxyMode.DIRECT else p.network.proxyMode,
-                    proxy = null,
-                    certificateIds = emptyList(),
-                ),
+                network = p.network.withoutOwnRoute().copy(allowAuthOverride = false),
             )
         },
         network = NetworkDefaults(),

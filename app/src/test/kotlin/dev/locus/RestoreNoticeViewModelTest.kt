@@ -32,9 +32,10 @@ class RestoreNoticeViewModelTest {
 
     private val host = ViewModelHost()
 
-    private class FakeNotices(failure: RestoreFailure? = null, missing: List<String>? = null) : RestoreNotices {
+    private class FakeNotices(failure: RestoreFailure? = null, missing: List<String>? = null, waiting: List<String>? = null) : RestoreNotices {
         var failure: RestoreFailure? = failure
         val missing = MutableStateFlow(missing)
+        val waiting = MutableStateFlow(waiting)
         var dismissedMissing = 0
         var dismissedFailure = 0
 
@@ -47,9 +48,11 @@ class RestoreNoticeViewModelTest {
 
         override suspend fun dismissRescheduleFailure() = Unit
         override fun missingConnectors(): Flow<List<String>?> = missing
+        override fun waitingConnectors(): Flow<List<String>?> = waiting
         override suspend fun dismissMissingConnectors() {
             dismissedMissing++
             missing.value = null
+            waiting.value = null
         }
     }
 
@@ -61,7 +64,7 @@ class RestoreNoticeViewModelTest {
         val notices = FakeNotices(missing = listOf("Brave", "Zap"))
         val vm = host.add(RestoreNoticeViewModel(notices))
         assertEquals(
-            "Some details of these connectors weren't in the backup: Brave, Zap. Open Library → Connectors and type them in again.",
+            "Some details of these connectors weren't in the backup: “Brave”, “Zap”. Open Library → Connectors and type them in again.",
             text(vm.message.value),
         )
         assertFalse(vm.restoreUnfinished)
@@ -77,15 +80,15 @@ class RestoreNoticeViewModelTest {
     @Test
     fun `one connector, and a long list cut to a few names`() = runTest(main.dispatcher) {
         assertEquals(
-            "Some details of this connector weren't in the backup: Brave. Open Library → Connectors and type them in again.",
+            "Some details of this connector weren't in the backup: “Brave”. Open Library → Connectors and type them in again.",
             text(host.add(RestoreNoticeViewModel(FakeNotices(missing = listOf("Brave")))).message.value),
         )
         assertEquals(
-            "Some details of these connectors weren't in the backup: A, B, C and 2 more. Open Library → Connectors and type them in again.",
+            "Some details of these connectors weren't in the backup: “A”, “B”, “C” and 2 more. Open Library → Connectors and type them in again.",
             text(host.add(RestoreNoticeViewModel(FakeNotices(missing = listOf("A", "B", "C", "D", "E")))).message.value),
         )
         assertEquals(
-            "Some details of these connectors weren't in the backup: A, B, C and 1 more. Open Library → Connectors and type them in again.",
+            "Some details of these connectors weren't in the backup: “A”, “B”, “C” and 1 more. Open Library → Connectors and type them in again.",
             text(host.add(RestoreNoticeViewModel(FakeNotices(missing = listOf("A", "B", "C", "D")))).message.value),
         )
         host.clear()
@@ -113,6 +116,25 @@ class RestoreNoticeViewModelTest {
         vm.dismiss()
         assertEquals(1, notices.dismissedFailure)
         assertEquals(1, notices.dismissedMissing)
+        host.clear()
+    }
+
+    @Test
+    fun `connectors that wait for a review are named with the reason, until dismissed`() = runTest(main.dispatcher) {
+        val notices = FakeNotices(waiting = listOf("Files"))
+        val vm = host.add(RestoreNoticeViewModel(notices))
+        assertEquals(
+            "This connector runs a command on this phone: “Files”. The command, or the files or keys it uses, came from the backup, " +
+                "so it stays off until you check it. Open Library → Connectors to review and approve it.",
+            text(vm.message.value),
+        )
+        assertFalse(vm.connectorsIncomplete)
+        vm.dismiss()
+        assertNull(vm.message.value)
+        assertEquals(1, notices.dismissedMissing)
+        val both = host.add(RestoreNoticeViewModel(FakeNotices(missing = listOf("Brave"), waiting = listOf("Files", "Notes")))).message.value
+        assertEquals(2, both?.size)
+        assertTrue(text(both).orEmpty().contains("These connectors run a command on this phone: “Files”, “Notes”."), text(both).toString())
         host.clear()
     }
 }
