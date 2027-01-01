@@ -64,7 +64,7 @@ internal fun PermissionsSettings(
     onSetPolicy: (ToolRow, ToolPolicy) -> Unit,
     onSetReviewerMode: (ReviewerMode) -> Unit = {},
     onSetReviewerOutward: (Boolean) -> Unit = {},
-    onLetAutoDecide: () -> Unit = {},
+    auto: AutoActions = AutoActions(),
     onRevoke: (String) -> Unit = {},
     /** Undo for a revoke: the rule comes back as it was. */
     onRestore: (RememberedApproval) -> Unit = {},
@@ -72,7 +72,7 @@ internal fun PermissionsSettings(
     onSwitchRetiring: (RetiringModel) -> Unit = {},
 ) {
     SettingsPageScaffold(stringResource(R.string.settings_permissions_title), onBack) {
-        item { AutoCard(state, onSetReviewerMode, onLetAutoDecide) }
+        item { AutoCard(state, auto) }
         // Auto brings its own rules, so the reviewer's other settings show only without it.
         if (!state.auto) {
             item { SectionLabel(stringResource(R.string.settings_permissions_reviewer_section), Modifier.setting(Setting.Reviewer), large = true) }
@@ -219,27 +219,37 @@ private fun reviewerLabels() = listOf(
     stringResource(R.string.settings_permissions_reviewer_all),
 )
 
+/** What the Auto card does: turn it on or off, hand it the tools set to Ask, and take that back. */
+class AutoActions(val set: (Boolean) -> Unit = {}, val letDecide: () -> Unit = {}, val askAgain: (Set<String>) -> Unit = {})
+
 /** Auto: whether the agent works without calling the user, and the tools that still ask because the user said so. */
 @Composable
-private fun AutoCard(state: SettingsUiState, onSetMode: (ReviewerMode) -> Unit, onLetAutoDecide: () -> Unit) {
-    val asked = state.tools.count { !it.isDefault && it.policy == ToolPolicy.ASK }
+private fun AutoCard(state: SettingsUiState, actions: AutoActions) {
+    val asked = state.tools.filter { !it.isDefault && it.policy == ToolPolicy.ASK }.map { it.name }.toSet()
+    val feedback = Locus.feedback
+    val done = stringResource(R.string.settings_permissions_auto_let_done)
+    val undo = stringResource(dev.locus.core.designsystem.R.string.common_undo)
     JoinedList {
         piece {
             SwitchRow(
                 title = stringResource(R.string.settings_permissions_auto_title),
                 checked = state.auto,
-                onCheckedChange = { onSetMode(if (it) ReviewerMode.AUTO else ReviewerMode.OFF) },
+                onCheckedChange = actions.set,
                 modifier = Modifier.setting(Setting.Auto),
                 subtitle = stringResource(R.string.settings_permissions_auto_subtitle),
                 icon = LocusIcons.Play,
             )
         }
-        if (state.auto && asked > 0) {
+        if (state.auto && asked.isNotEmpty()) {
             piece {
                 ListRow(
-                    title = pluralStringResource(R.plurals.settings_permissions_auto_asked, asked, asked),
+                    title = pluralStringResource(R.plurals.settings_permissions_auto_asked, asked.size, asked.size),
                     titleMaxLines = 3,
-                    trailing = { TextButton(onClick = onLetAutoDecide) { Text(stringResource(R.string.settings_permissions_auto_let)) } },
+                    trailing = {
+                        TextButton(onClick = { actions.letDecide(); feedback.show(done, action = undo, onAction = { actions.askAgain(asked) }) }) {
+                            Text(stringResource(R.string.settings_permissions_auto_let))
+                        }
+                    },
                 )
             }
         }

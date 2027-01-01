@@ -112,6 +112,11 @@ class RestoredPermissionsTest {
     }
 
     @Test
+    fun `Auto in a backup is named as what it is`() {
+        assertEquals(mapOf(PermissionKind.AUTO to 1), BackupPermissions.of(dev.locus.core.model.AppSettings(reviewerMode = dev.locus.core.model.ReviewerMode.AUTO)))
+    }
+
+    @Test
     fun `with the switch on, what the backup allows comes back as it was`() = runBlocking {
         val backup = backedUp()
         val old = backup.settings.data.first()

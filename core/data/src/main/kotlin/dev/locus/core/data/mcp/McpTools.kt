@@ -2,6 +2,7 @@ package dev.locus.core.data.mcp
 
 import dev.locus.core.agent.JsonSchemas
 import dev.locus.core.agent.ObjectSchema
+import dev.locus.core.agent.ReviewerClearance
 import dev.locus.core.agent.Tool
 import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.ToolResult
@@ -15,6 +16,7 @@ import dev.locus.core.agent.mcp.McpAuthException
 import dev.locus.core.agent.mcp.McpOAuth
 import dev.locus.core.agent.str
 import dev.locus.core.model.ToolPolicy
+import dev.locus.core.model.ToolReach
 import dev.locus.core.model.ToolRisk
 import dev.locus.core.model.ToolSpec
 import io.ktor.client.request.header
@@ -24,6 +26,8 @@ import io.modelcontextprotocol.kotlin.sdk.client.StreamableHttpError
 import io.modelcontextprotocol.kotlin.sdk.types.Implementation
 import io.modelcontextprotocol.kotlin.sdk.types.Tool as McpTool
 import java.util.concurrent.ConcurrentHashMap
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,9 +41,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
-import javax.inject.Inject
-import javax.inject.Singleton
-import dev.locus.core.model.ToolReach
 
 /** One MCP client per connector, connected on first use and reused. */
 @Singleton
@@ -485,6 +486,10 @@ private class McpCall(private val clients: McpClients) : Tool {
         HomeAssistantSafety.reason(rules, tool, args.arguments())?.let { return it }
         return base?.let { HomeAssistantSafety.describe(tool, args.arguments()) }
     }
+
+    /** What a home's locks and doors do, and what the user asked Locus to always confirm, is theirs to decide. */
+    override suspend fun reviewerClearance(args: JsonObject): ReviewerClearance =
+        if (homeReason(args) != null) ReviewerClearance.USER_ONLY else ReviewerClearance.REVIEWER
 
     private fun homeReason(args: JsonObject): String? =
         clients.homeAssistantRules(args.str("connector").orEmpty())?.let { HomeAssistantSafety.reason(it, args.str("tool").orEmpty(), args.arguments()) }

@@ -96,14 +96,15 @@ class ConversationsViewModelTest {
     }
 
     @Test
-    fun `Auto is switched for every chat from the mode sheet, and off means no reviewer`() = runTest {
+    fun `Auto is switched for every chat from the mode sheet, and off brings back the reviewer as it was`() = runTest {
         val f = fixture()
+        f.graph.settingsRepository.setReviewerMode(dev.locus.core.model.ReviewerMode.REVIEW_ALL_BUT_READS)
         f.vm.setAuto(true)
         assertTrue(f.vm.composer.first { it.settings.controls.auto }.settings.controls.auto)
         assertEquals(dev.locus.core.model.ReviewerMode.AUTO, f.graph.settingsRepository.current().reviewerMode)
         f.vm.setAuto(false)
         f.vm.composer.first { !it.settings.controls.auto }
-        assertEquals(dev.locus.core.model.ReviewerMode.OFF, f.graph.settingsRepository.current().reviewerMode)
+        assertEquals(dev.locus.core.model.ReviewerMode.REVIEW_ALL_BUT_READS, f.graph.settingsRepository.current().reviewerMode)
     }
 
     @Test

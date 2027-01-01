@@ -200,6 +200,7 @@
     <string name="settings_permissions_auto_note">No Automático, um segundo modelo de IA confere os comandos e tudo o que sai do telefone. O trabalho comum é executado; o que poderia causar um dano real é bloqueado, e o agente continua com o resto. Você ainda pode executar uma etapa bloqueada. Pagamentos, logins salvos e ferramentas que você definiu como Perguntar continuam perguntando. O modelo vê suas mensagens e as ações do agente, nunca as páginas da web, e-mails ou arquivos que ele leu. Em chats com o modelo no dispositivo não há essa verificação, então o que precisaria dela é perguntado a você. Negar sempre prevalece.</string>
     <string name="settings_permissions_auto_decides">O Automático decide</string>
     <string name="settings_permissions_auto_let">Deixar o Automático decidir</string>
+    <string name="settings_permissions_auto_let_done">O Automático agora decide por elas</string>
     <plurals name="settings_permissions_auto_asked">
         <item quantity="one">%1$d ferramenta que você definiu como Perguntar ainda pergunta a você</item>
         <item quantity="many">%1$d ferramentas que você definiu como Perguntar ainda perguntam a você</item>
@@ -1006,6 +1007,7 @@
     <string name="settings_backup_allows_title">Este backup permite sem perguntar</string>
     <string name="settings_backup_allows_switch">Restaurar também estas permissões</string>
     <string name="settings_backup_allows_switch_text">Quando desativado, as ferramentas perguntam como sempre. As respostas lembradas, os agentes de programação adicionados, os vínculos SSH e os proxies ficam de fora. O revisor de segurança, as tarefas, as tarefas de outros apps, o Telegram e as instruções para agentes de programação ficam desativados até você ativá-los. Regras, ferramentas de conectores e conectores que executam um comando aguardam sua revisão. As pastas conectadas ficam somente leitura, e nenhum provedor usa os certificados até você escolhê-los. O que o backup bloqueia ou pergunta é sempre restaurado. Os proxies e certificados que este telefone já usa continuam em uso.</string>
+    <string name="settings_backup_allows_auto">Automático: trabalha em todos os chats sem perguntar a você</string>
     <string name="settings_backup_allows_reviewer">O revisor de segurança pode responder por você</string>
     <string name="settings_backup_allows_automation">Outros apps podem iniciar tarefas</string>
     <string name="settings_backup_allows_telegram">O Telegram pode aprovar ações ou iniciar tarefas</string>

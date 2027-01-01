@@ -88,7 +88,8 @@ internal class ShellLexer(
         var ok = true
         when {
             c in SEPARATORS -> ok = separator(c)
-            c.isWhitespace() -> { out.endWord(); i++ }
+            // Only these two, as in a shell: a no-break space, say, is part of a word, so `a\u00A0#` starts no comment.
+            c == ' ' || c == '\t' -> { out.endWord(); i++ }
             c == '#' && !out.inWord -> while (i < text.length && text[i] != '\n') i++
             // The `{` of `${x}` belongs to the variable.
             else -> { out.bare(c, expansion = c == '{' && i > 0 && text[i - 1] == '$' && out.word.endsWith("${ShellText.VAR}$")); i++ }

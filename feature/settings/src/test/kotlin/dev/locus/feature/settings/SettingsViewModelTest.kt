@@ -348,6 +348,9 @@ class SettingsViewModelTest {
         f.vm.setPolicy(chosen.first { it.name == "run_command" }, ToolPolicy.DENY).join()
         f.vm.letAutoDecide().join()
         assertEquals(mapOf("run_command" to ToolPolicy.DENY), stored())
+
+        f.vm.askAgain(setOf("write_file")).join()
+        assertEquals(ToolPolicy.ASK, stored()["write_file"])
     }
 
     @Test

@@ -186,6 +186,7 @@
     <string name="settings_permissions_auto_note">在自动模式下，第二个 AI 模型会检查命令以及任何离开手机的内容。普通工作直接执行；可能造成真正损害的会被阻止，智能体继续完成其余部分。被阻止的步骤你仍可自行运行。付款、已保存的登录信息以及你设为“询问”的工具仍会询问。该模型能看到你的消息和智能体的操作，绝不会看到它读过的网页、邮件或文件。使用设备端模型的对话没有这项检查，因此需要检查的操作会询问你。“拒绝”始终优先。</string>
     <string name="settings_permissions_auto_decides">由自动模式决定</string>
     <string name="settings_permissions_auto_let">交给自动模式</string>
+    <string name="settings_permissions_auto_let_done">现在由自动模式决定这些工具</string>
     <plurals name="settings_permissions_auto_asked">
         <item quantity="other">你设为“询问”的 %1$d 个工具仍会询问你</item>
     </plurals>
@@ -960,6 +961,7 @@
     <string name="settings_backup_allows_title">此备份允许以下操作而不询问</string>
     <string name="settings_backup_allows_switch">同时恢复这些权限</string>
     <string name="settings_backup_allows_switch_text">关闭时，工具会照常询问。已记住的回答、你添加的编程智能体、SSH 关联和代理不会恢复。安全审查器、任务、其他应用启动的任务、Telegram 以及发送给编程智能体的指令保持关闭，直到你将其开启。规则、连接器工具以及会运行命令的连接器会等待你审核。已连接的文件夹为只读，证书在你选择之前不会被任何提供商使用。备份中设为拒绝或询问的内容始终会恢复。这部手机已在使用的代理和证书会继续使用。</string>
+    <string name="settings_backup_allows_auto">自动：在所有对话中工作时不询问你</string>
     <string name="settings_backup_allows_reviewer">安全审查器可以代你回答</string>
     <string name="settings_backup_allows_automation">其他应用可以启动任务</string>
     <string name="settings_backup_allows_telegram">Telegram 可以批准操作或启动任务</string>

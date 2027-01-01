@@ -1,5 +1,6 @@
 package dev.locus.core.browser
 
+import dev.locus.core.agent.ReviewerClearance
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -17,6 +18,18 @@ class SensitiveActionsTest {
         listOf("Pay now", "Place order", "Delete repository", "Send", "Transfer funds", "Publish", "Subscribe").forEach {
             assertNotNull(SensitiveActions.click(button(it), host), it)
         }
+    }
+
+    @Test
+    fun `only the user clears a payment, and what leads to one is not one`() {
+        listOf("Pay now", "Pay €8.00", "Buy now", "Place your order", "Complete purchase", "Donate", "Finalizar compra", "Pagar", "提交订单", "إتمام الشراء").forEach {
+            assertEquals(ReviewerClearance.USER_ONLY, SensitiveActions.clearance(button(it)), it)
+        }
+        listOf("Checkout", "Add to cart", "Payment methods", "Send", "Delete", "Order history", "Book").forEach {
+            assertEquals(ReviewerClearance.REVIEWER, SensitiveActions.clearance(button(it)), it)
+        }
+        assertEquals(ReviewerClearance.USER_ONLY, SensitiveActions.clearance(submit("Continue").copy(formHasPayment = true)))
+        assertEquals(ReviewerClearance.REVIEWER, SensitiveActions.clearance(null, button("Next")))
     }
 
     @Test

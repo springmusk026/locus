@@ -2627,9 +2627,9 @@ class AgentRunner @Inject constructor(
         folders[conversationId] = chatScope?.folder.orEmpty()
         // A new turn: the per-turn helper limits start over.
         subagents.engine.beginTurn(conversationId)
-        val reviewer = if (turn.readOnly) null else turnReviewer(conversationId, turn.provider, turn.current, history)
         val model = if (provider.format == ApiFormat.ON_DEVICE) onDevice.chatModel(provider.model) else access.chatModel(provider, conversationId = conversationId)
         val served = Served(model, provider)
+        val reviewer = if (turn.readOnly) null else turnReviewer(conversationId, served, turn.current, history)
         val fallbacks = turnFallbacks(turn, served)
         // The global policy with the chat's project's overlay (docs/design/projects.md).
         val permissions = RunPolicy(tools, turn.current, conversation.projectId, settings::current)
@@ -2650,7 +2650,7 @@ class AgentRunner @Inject constructor(
     /** The reviewer from now on, when the user turned Auto on or off since the run took up mode [was]; null: no change. */
     private suspend fun autoChanged(
         conversationId: String,
-        provider: dev.locus.core.model.ProviderConfig,
+        served: Served,
         was: dev.locus.core.model.ReviewerMode,
     ): dev.locus.core.agent.ReviewerChange? {
         val auto = dev.locus.core.model.ReviewerMode.AUTO
@@ -2658,7 +2658,7 @@ class AgentRunner @Inject constructor(
         return if ((was == auto) == (current.reviewerMode == auto)) {
             null
         } else {
-            dev.locus.core.agent.ReviewerChange(turnReviewer(conversationId, provider, current, conversations.history(conversationId)))
+            dev.locus.core.agent.ReviewerChange(turnReviewer(conversationId, served, current, conversations.history(conversationId)))
         }
     }
 
@@ -2668,7 +2668,7 @@ class AgentRunner @Inject constructor(
      */
     private suspend fun turnReviewer(
         conversationId: String,
-        provider: dev.locus.core.model.ProviderConfig,
+        served: Served,
         current: dev.locus.core.model.AppSettings,
         history: List<Message>,
     ): dev.locus.core.agent.ReviewerSetup? =
@@ -2676,7 +2676,7 @@ class AgentRunner @Inject constructor(
             null
         } else {
             val auto = current.reviewerMode == dev.locus.core.model.ReviewerMode.AUTO
-            reviewerModel.reviewerOrAsk(provider, conversationId).let {
+            reviewerModel.reviewerOrAsk(conversationId) { served.provider }.let {
                 dev.locus.core.agent.ReviewerSetup(
                     reviewer = it,
                     mode = current.reviewerMode,
@@ -2753,7 +2753,7 @@ class AgentRunner @Inject constructor(
             chatReadOnly = turnReadOnly(conversationId, compare),
             escalate = workflowPlan?.let { plan -> { tool, args -> dev.locus.core.agent.workflow.WorkflowScope.escalation(plan, tool, args) } },
             reviewer = inputs.reviewer,
-            reviewerChanged = { was -> if (readOnly) null else autoChanged(conversationId, provider, was) },
+            reviewerChanged = { was -> if (readOnly) null else autoChanged(conversationId, inputs.served, was) },
             onStopped = { recordAttempt(conversationId, it) },
             // "What was sent": keeps a reference to the request (no copy, no serialising), in memory only.
             onRequest = { request, replyId -> sent.record(conversationId, inputs.served.model, inputs.served.provider, request, replyId) },

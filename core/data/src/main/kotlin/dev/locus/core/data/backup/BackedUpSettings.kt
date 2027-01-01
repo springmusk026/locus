@@ -22,7 +22,7 @@ internal class BackedUpSettings private constructor(val settings: AppSettings, v
     companion object {
         /** The fields that let Locus do more, or keep it from doing something, without the user being asked. */
         val PERMISSIONS = setOf(
-            "toolPolicies", "reviewerMode", "reviewerApprovesOutward", "projectPolicies", "projectRemotes", "customAgents", "agentInstructions",
+            "toolPolicies", "reviewerMode", "reviewerModeBeforeAuto", "reviewerApprovesOutward", "projectPolicies", "projectRemotes", "customAgents", "agentInstructions",
             "automationEnabled", "automationCallers", "automationSigners", "telegramRemote", "rememberedApprovals", "mcpToolPins",
             "connectedFolders", "projectRules", "memoryApproval", "network",
         )

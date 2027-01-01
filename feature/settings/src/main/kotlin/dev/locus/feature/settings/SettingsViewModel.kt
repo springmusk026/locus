@@ -483,6 +483,11 @@ class SettingsViewModel @Inject constructor(
     fun setModelCatalog(enabled: Boolean) = viewModelScope.launch { settings.setModelCatalog(enabled) }
     fun setReviewerMode(mode: ReviewerMode) = viewModelScope.launch { settings.setReviewerMode(mode) }
 
+    fun setAuto(on: Boolean) = viewModelScope.launch { settings.setAuto(on) }
+
+    /** Undo for [letAutoDecide]: [tools] ask again. */
+    fun askAgain(tools: Set<String>) = viewModelScope.launch { settings.askAgain(tools) }
+
     /** "Let Auto decide": the tools the user set to Ask go back to their defaults. */
     fun letAutoDecide() = viewModelScope.launch { settings.clearAskedTools() }
 

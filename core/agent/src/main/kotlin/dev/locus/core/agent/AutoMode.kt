@@ -6,6 +6,7 @@ import dev.locus.core.model.Message
 import dev.locus.core.model.ReviewAudit
 import dev.locus.core.model.ToolCapability
 import dev.locus.core.model.runCatchingCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 
@@ -24,15 +25,16 @@ internal object AutoMode {
 
     /**
      * Whether the reviewer looks at this call before it runs. [asks]: something other than the tool's setting made it
-     * ask (a confirmation of its own, outside content, a connected folder).
+     * ask (a confirmation of its own, outside content, a connected folder). [remote]: it runs on a machine of the user's,
+     * where nothing is the phone's own: every command and every change is looked at.
      */
-    suspend fun checks(tool: Tool, args: JsonObject, asks: Boolean): Boolean {
+    suspend fun checks(tool: Tool, args: JsonObject, asks: Boolean, remote: Boolean): Boolean {
         val name = tool.spec.name
         return when {
             asks -> true
-            name in COMMANDS -> args.str("command")?.let(AutoCommand::plain) != true
+            name in COMMANDS -> remote || args.str("command")?.let(AutoCommand::plain) != true
             tool.isObservation(args) -> false
-            else -> ToolCapability.of(name) == ToolCapability.OUTWARD
+            else -> remote || ToolCapability.of(name) == ToolCapability.OUTWARD
         }
     }
 
@@ -51,7 +53,7 @@ internal class AutoReview(private val setup: ReviewerSetup, private val clock: (
         val startedAt = clock()
         // A timeout, an empty answer and a passing error count alike: asked once more, then the step is left out.
         val first = ask(ctx)
-        val answer = if (first.getOrNull() == null && !lasting(first.exceptionOrNull())) ask(ctx) else first
+        val answer = if (first.getOrNull() == null && !lasting(first.exceptionOrNull())) again(ctx, failed = first.isFailure) else first
         val verdict = answer.getOrNull()
         val failure = answer.exceptionOrNull()
         val tookMs = clock() - startedAt
@@ -60,6 +62,12 @@ internal class AutoReview(private val setup: ReviewerSetup, private val clock: (
             failure != null && lasting(failure) -> needsFixing(failure, tookMs)
             else -> blocked(UNCHECKED, unavailable(failure, tookMs))
         }
+    }
+
+    /** The second try; after an error a moment later, since a rate limit or a lost connection rarely passes at once. */
+    private suspend fun again(ctx: ReviewContext, failed: Boolean): Result<ReviewVerdict?> {
+        if (failed) delay(PAUSE_MS)
+        return ask(ctx)
     }
 
     private suspend fun ask(ctx: ReviewContext): Result<ReviewVerdict?> =
@@ -94,18 +102,20 @@ internal class AutoReview(private val setup: ReviewerSetup, private val clock: (
         return if (stuck) Checked(ReviewAction.ASK, "Reviewer would block this: $reason", audit.copy(fallback = "breaker")) else Checked(ReviewAction.BLOCK, reason, audit)
     }
 
-    /** A wrong key, an empty account or no model at all: nothing gets checked until the user fixes it, so the card says how. */
+    /** A wrong key, an empty account, a model that's gone or none at all: nothing gets checked until the user fixes it, so the card says how. */
     private fun needsFixing(e: Throwable, tookMs: Long): Checked {
         val (note, fix) = ReviewerTrouble.of(e)
         return Checked(ReviewAction.ASK, note, unavailable(e, tookMs), fix)
     }
 
-    private fun lasting(e: Throwable?) = e is ReviewerNotRunning || (e is LlmException && (e.kind == LlmFailure.AUTH || e.kind == LlmFailure.QUOTA))
+    private fun lasting(e: Throwable?) = e is ReviewerNotRunning || (e is LlmException && (e.kind in LASTING || (e.kind == LlmFailure.OTHER && e.httpStatus != null)))
 
     companion object {
         private const val STUCK_IN_A_ROW = 8
         private const val STUCK_IN_RUN = 25
         private const val WHY_CHARS = 120
+        private const val PAUSE_MS = 1_500L
+        private val LASTING = setOf(LlmFailure.AUTH, LlmFailure.QUOTA)
 
         /** Shown on the blocked step, and told to the agent, when the reviewer gave no verdict. */
         const val UNCHECKED = "the check didn't answer, so this wasn't run"

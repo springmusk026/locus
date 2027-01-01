@@ -1,5 +1,7 @@
 package dev.locus.core.agent
 
+import dev.locus.core.agent.workflow.WorkflowPlan
+import dev.locus.core.agent.workflow.WorkflowScope
 import dev.locus.core.llm.AssistantTurn
 import dev.locus.core.llm.ChatEvent
 import dev.locus.core.llm.ChatModel
@@ -23,9 +25,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** Auto: the agent works without calling the user, and a block never waits for anyone (docs/design/auto-mode.md). */
@@ -63,6 +67,7 @@ class AutoModeTest {
         readOnly: Boolean = false,
         calls: Int = 1,
         from: ReviewerSetup? = ReviewerSetup(reviewer, ReviewerMode.AUTO),
+        escalate: String? = null,
         changed: (suspend (ReviewerMode) -> ReviewerChange?)? = null,
     ): Ran {
         val store = Store()
@@ -82,7 +87,7 @@ class AutoModeTest {
         var id = 0
         val events = AgentLoop(
             model, ToolRegistry(listOf(tool)), { policy }, gate, store,
-            AgentConfig(readOnly = readOnly, reviewer = from, reviewerChanged = changed), ids = { "id${id++}" }, askedByChoice = { chosen },
+            AgentConfig(readOnly = readOnly, reviewer = from, reviewerChanged = changed, escalate = escalate?.let { why -> { _, _ -> why } }), ids = { "id${id++}" }, askedByChoice = { chosen },
         ).run(Conversation("c", "t", "p", "system", 0, 0), listOf(Message("u", "c", Role.USER, listOf(Part.Text("fix my site")), 0))).toList()
         return Ran(store, asked, events)
     }
@@ -163,6 +168,39 @@ class AutoModeTest {
     }
 
     @Test
+    fun `a workflow's approval point is the user's, a tool it only didn't list is Auto's`() = runTest {
+        val plan = WorkflowPlan("w", "Deploy", "deploy", tools = listOf("write_file"), approvals = listOf("github_comment"))
+        for ((name, asks) in listOf("github_comment" to 1, "email_send" to 0)) {
+            val why = WorkflowScope.escalation(plan, name, JsonObject(emptyMap()), observation = false)
+            val ran = run(FakeTool(name), says(Verdict.ALLOW), escalate = why)
+            assertEquals(asks, ran.asked.size, name)
+        }
+        assertFalse(WorkflowScope.unlisted("a needs your approval.\nasks before this step"))
+    }
+
+    @Test
+    fun `an on-device chat runs what needs no check and asks for the rest`() = runTest {
+        for ((name, asks) in listOf("write_file" to 0, "github_comment" to 1)) for (policy in listOf(ToolPolicy.ASK, ToolPolicy.ALLOW)) {
+            val ran = run(FakeTool(name), NoReviewer(onDevice = true), policy = policy)
+            assertEquals(if (policy == ToolPolicy.ALLOW) 0 else asks, ran.asked.size, "$name $policy")
+        }
+    }
+
+    @Test
+    fun `on a machine of the user's every command and change is checked`() = runTest {
+        suspend fun checks(name: String, args: String, remote: Boolean) =
+            AutoMode.checks(FakeTool(name), Json.parseToJsonElement(args) as JsonObject, asks = false, remote = remote)
+        assertEquals(listOf(false, true), listOf(false, true).map { checks("run_command", """{"command":"ls"}""", it) })
+        assertEquals(listOf(false, true), listOf(false, true).map { checks("write_file", """{"path":"a"}""", it) })
+    }
+
+    @Test
+    fun `a long call is shown from both ends`() {
+        val shown = ReviewContext.autoArgs("a".repeat(40_000) + "rm -rf /")
+        assertTrue(shown.endsWith("rm -rf /") && "left out: 16008 characters" in shown)
+    }
+
+    @Test
     fun `without an answer the step is tried again, then left out`() = runTest {
         for (silent in listOf(Reviewer { null }, Reviewer { delay(60_000); null }, Reviewer { throw ReviewerUnavailable("not a verdict") })) {
             val tool = FakeTool("github_comment")
@@ -176,7 +214,7 @@ class AutoModeTest {
 
     @Test
     fun `a check that can't work until the user fixes it says so`() = runTest {
-        for (broken in listOf<ToolReviewer>(Reviewer { throw LlmException("bad key", 401, kind = LlmFailure.AUTH) }, NoReviewer(onDevice = true))) {
+        for (broken in listOf(Reviewer { throw LlmException("bad key", 401, kind = LlmFailure.AUTH) }, Reviewer { throw LlmException("no such model", 404) })) {
             val ran = run(FakeTool("github_comment"), broken)
             assertTrue(ran.asked.single().reviewerNote!!.endsWith("you decide."))
         }

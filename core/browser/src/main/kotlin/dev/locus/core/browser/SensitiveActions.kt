@@ -1,5 +1,6 @@
 package dev.locus.core.browser
 
+import dev.locus.core.agent.ReviewerClearance
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -118,6 +119,12 @@ object SensitiveActions {
         !f.verified -> untrusted(host)
         else -> null
     }
+
+    private val PAYS = Regex(SensitiveWords.PAYS, RegexOption.IGNORE_CASE)
+
+    /** Who may clear acting on [facts]: a payment is always the user's own yes ([ReviewerClearance.USER_ONLY]), in Auto too. */
+    fun clearance(vararg facts: ElementFacts?): ReviewerClearance =
+        if (facts.any { it != null && (PAYS.containsMatchIn(it.label) || (it.formHasPayment && it.submits)) }) ReviewerClearance.USER_ONLY else ReviewerClearance.REVIEWER
 
     /** A tap or click on [f]. */
     fun click(f: ElementFacts, host: String): String? = when {

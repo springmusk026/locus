@@ -1,6 +1,7 @@
 package dev.locus.core.agent
 
 import dev.locus.core.agent.home.MemoryAuthor
+import dev.locus.core.agent.workflow.WorkflowScope
 import dev.locus.core.llm.AssistantTurn
 import dev.locus.core.llm.ChatEvent
 import dev.locus.core.llm.ChatModel
@@ -10,12 +11,11 @@ import dev.locus.core.llm.Failover
 import dev.locus.core.llm.INVALID_INPUT_KEY
 import dev.locus.core.llm.LlmException
 import dev.locus.core.llm.LlmJson
-import dev.locus.core.llm.llmFailure
 import dev.locus.core.llm.ModelCapabilities
 import dev.locus.core.llm.ModelRequirements
 import dev.locus.core.llm.PromptCacheKey
 import dev.locus.core.llm.StopReason
-import dev.locus.core.model.TokenUsage
+import dev.locus.core.llm.llmFailure
 import dev.locus.core.model.ApprovalDecision
 import dev.locus.core.model.ApprovalScopeKind
 import dev.locus.core.model.AuditEntry
@@ -29,11 +29,13 @@ import dev.locus.core.model.ReplyInfo
 import dev.locus.core.model.ReviewAudit
 import dev.locus.core.model.ReviewerMode
 import dev.locus.core.model.Role
-import dev.locus.core.model.startsTurn
+import dev.locus.core.model.TokenUsage
 import dev.locus.core.model.ToolExtra
 import dev.locus.core.model.ToolPolicy
 import dev.locus.core.model.ToolRisk
 import dev.locus.core.model.ToolSpec
+import dev.locus.core.model.startsTurn
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -44,7 +46,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
@@ -52,12 +53,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.takeWhile
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import java.io.IOException
 
 /** Where the loop writes what happened. Implementations persist; the loop never edits history. */
 interface TranscriptStore {
@@ -2608,6 +2609,9 @@ class AgentLoop(
 
         /** The user's setting for the tool is Ask; in Auto only where they chose it themselves ([askedByChoice]). */
         var userAsks = false
+
+        /** Its Ask is only the tool's default, which Auto decides: where nothing else makes it ask, it counts as allowed. */
+        var autoAllows = false
         lateinit var basePolicy: ToolPolicy
         lateinit var scope: kotlin.coroutines.CoroutineContext
         var siteAllowed = false
@@ -2665,19 +2669,27 @@ class AgentLoop(
         // it is checked as it would be in a chat, and where that would run it or ask, it's recorded as a proposal.
         proposable = mayPropose(c)
         val set = if (limits.readOnly && !proposable && !tool.isObservation(args)) ToolPolicy.DENY else resolved.batchedUnder ?: policyFor(tool)
-        userAsks = set == ToolPolicy.ASK && !autoDecides(c)
-        val userPolicy = if (set == ToolPolicy.ASK && !userAsks) ToolPolicy.ALLOW else set
+        val auto = set == ToolPolicy.ASK && autoDecides(c)
+        userAsks = set == ToolPolicy.ASK && !auto
         // A call that asks first (a write to a connected folder) is treated as if the user had chosen Ask, so a
         // remembered "Always for this folder" can still let it through (Tool.asksFirst).
-        basePolicy = if (userPolicy == ToolPolicy.ALLOW && withContext(ChatScope.element(limits.project)) { tool.asksFirst(args) }) ToolPolicy.ASK else userPolicy
+        val asksFirst = (auto || set == ToolPolicy.ALLOW) && withContext(ChatScope.element(limits.project)) { tool.asksFirst(args) }
+        // Auto decides once the user's remembered approvals had their say ([rememberedGate]).
+        autoAllows = auto && !asksFirst
+        basePolicy = if (asksFirst) ToolPolicy.ASK else set
     }
 
     /**
      * Whether Auto decides a call of a tool set to Ask: where that is the tool's default and not the user's choice, and
-     * not for what is the user's own yes in Auto too, such as a saved login ([ReviewerClearance.USER_ONLY]).
+     * not for what is the user's own yes in Auto too, such as a saved login ([ReviewerClearance.USER_ONLY]). Without a
+     * reviewer (an on-device chat) only what needs no check: the rest asks as it does without Auto.
      */
-    private suspend fun autoDecides(c: CallCheck): Boolean = c.review?.auto != null && !askedByChoice(c.tool) &&
-        withContext(ChatScope.element(limits.project)) { c.tool.reviewerClearance(c.args) } != ReviewerClearance.USER_ONLY
+    private suspend fun autoDecides(c: CallCheck): Boolean {
+        val review = c.review
+        return review?.auto != null && !askedByChoice(c.tool) &&
+            withContext(ChatScope.element(limits.project)) { c.tool.reviewerClearance(c.args) } != ReviewerClearance.USER_ONLY &&
+            (review.setup.reviewer !is NoReviewer || !AutoMode.checks(c.tool, c.args, asks = false, remote = machineOf(c) is CallMachine.Remote))
+    }
 
     /** Taint's gate, after the user's policy: a background run that has read outside content is refused. */
     private suspend fun taintGate(c: CallCheck): Authorized? = with(c) {
@@ -2783,6 +2795,7 @@ class AgentLoop(
         rememberedRule(c)
         commandRuleTainted(c)
         rememberedPath(c)
+        if (autoAllows && confirmReason == null) policy = ToolPolicy.ALLOW
         // A call that can only fail (an edit to a file the chat hasn't read) says so without asking anyone.
         val precheck = withContext(callContext(conversationId, call.id, transcript, review, taint) + ChatScope.element(limits.project)) { tool.precheck(args) }
         when {
@@ -3298,9 +3311,16 @@ class AgentLoop(
         private var runDenials = 0
         private var tripped = false
 
-        /** [covers] for a call that went through the gates: in Auto never one the user's own Ask, rule or login decides. */
-        suspend fun covers(c: CallCheck, clearance: ReviewerClearance): Boolean =
-            if (auto == null) covers(c.policy, c.tool, c.args) else !c.userAsks && c.remembered == null && clearance != ReviewerClearance.USER_ONLY && covers(c.policy, c.tool, c.args)
+        /** [covers] for a call that went through the gates: in Auto never one that is the user's ([usersOwn]). */
+        suspend fun covers(c: CallCheck, clearance: ReviewerClearance): Boolean = when {
+            auto == null -> covers(c.policy, c.tool, c.args)
+            usersOwn(c, clearance) || setup.reviewer is NoReviewer -> false
+            else -> AutoMode.checks(c.tool, c.args, asks = c.policy == ToolPolicy.ASK, remote = machineOf(c) is CallMachine.Remote)
+        }
+
+        /** What the user decided or keeps for themselves: an Ask they chose, a remembered approval, a workflow's approval point, a login. */
+        private fun usersOwn(c: CallCheck, clearance: ReviewerClearance) =
+            c.userAsks || c.remembered != null || c.escalated?.let(WorkflowScope::unlisted) == false || clearance == ReviewerClearance.USER_ONLY
 
         suspend fun covers(policy: ToolPolicy, tool: Tool, args: JsonObject): Boolean = when (setup.mode) {
             ReviewerMode.OFF -> false
@@ -3309,7 +3329,7 @@ class AgentLoop(
             ReviewerMode.REVIEW_ASKS -> policy == ToolPolicy.ASK && setup.reviewer !is NoReviewer
             ReviewerMode.REVIEW_ALL_BUT_READS ->
                 (policy == ToolPolicy.ASK && setup.reviewer !is NoReviewer) || (policy == ToolPolicy.ALLOW && !tool.isObservation(args))
-            ReviewerMode.AUTO -> AutoMode.checks(tool, args, asks = policy == ToolPolicy.ASK)
+            ReviewerMode.AUTO -> setup.reviewer !is NoReviewer && AutoMode.checks(tool, args, asks = policy == ToolPolicy.ASK, remote = tool.runsOn(args) is CallMachine.Remote)
         }
 
         /** What the reviewer sees of [c]; in Auto also what the agent did before it. */
@@ -3321,7 +3341,7 @@ class AgentLoop(
                 risk = tool.risk,
                 summary = tool.describe(args) + if (auto != null) machineName(c)?.let { " (on the user's machine $it)" }.orEmpty() else "",
                 confirmReason = confirmReason,
-                argumentsJson = ReviewContext.truncateArgs(call.argumentsJson),
+                argumentsJson = if (auto != null) ReviewContext.autoArgs(call.argumentsJson) else ReviewContext.truncateArgs(call.argumentsJson),
                 auto = auto != null,
                 earlier = if (auto != null) AutoMode.earlier(transcript, call.id) else emptyList(),
                 spent = { providerId, billed -> config.budget?.takeIf { it.active }?.record(billed.usage, providerId, billed.model, billed.reported) },

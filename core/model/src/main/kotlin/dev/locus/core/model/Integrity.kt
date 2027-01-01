@@ -91,6 +91,8 @@ object PolicySeal {
                 "reviewerMode" to JsonPrimitive(s.reviewerMode.name),
                 "reviewerApprovesOutward" to JsonPrimitive(s.reviewerApprovesOutward),
             ).apply {
+                // Only while Auto keeps one, so earlier seals still match.
+                if (s.reviewerModeBeforeAuto != ReviewerMode.OFF) put("reviewerModeBeforeAuto", JsonPrimitive(s.reviewerModeBeforeAuto.name))
                 // Only when there are any, so seals made before projects existed still match.
                 val projects = s.projectPolicies.filterValues { !it.isEmpty }
                 if (projects.isNotEmpty()) put("projectPolicies", JsonObject(projects.toSortedMap().mapValues { (_, p) -> projectPayload(p) }))
@@ -226,7 +228,7 @@ object PolicySeal {
      * permissions (even narrowing ones are sealed, so a change to them is noticed).
      */
     fun isDefault(s: AppSettings): Boolean =
-        s.toolPolicies.isEmpty() && s.reviewerMode == ReviewerMode.OFF && !s.reviewerApprovesOutward && projectsDefault(s) &&
+        s.toolPolicies.isEmpty() && s.reviewerMode == ReviewerMode.OFF && s.reviewerModeBeforeAuto == ReviewerMode.OFF && !s.reviewerApprovesOutward && projectsDefault(s) &&
             !s.automationEnabled && s.automationCallers.isEmpty() && s.telegramRemote.isDefault &&
             s.rememberedApprovals.isEmpty() && s.mcpToolPins.isEmpty && s.connectedFolders.isEmpty() && s.memoryApproval == MemoryApproval.OUTSIDE_CONTENT &&
             s.customAgents.isEmpty()
@@ -282,6 +284,7 @@ object PolicySeal {
     fun restricted(s: AppSettings): AppSettings = s.copy(
         toolPolicies = s.toolPolicies.filterValues { it != ToolPolicy.ALLOW },
         reviewerMode = ReviewerMode.OFF,
+        reviewerModeBeforeAuto = ReviewerMode.OFF,
         reviewerApprovesOutward = false,
         projectPolicies = s.projectPolicies.mapValues { it.value.restricted() },
         // Back to Linux on the phone: nothing leaves it until the user links a machine again.

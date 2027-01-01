@@ -1,40 +1,30 @@
 package dev.locus.core.agent
 
 /**
- * Which shell commands Auto runs without having them checked ([AutoMode]): a line made only of programs that look at
- * things, or that build and test the work, writing nowhere but where they always do. Everything else goes to the
- * reviewer, which costs about a second: this list only has to hold what a coding task runs all the time, so a command
- * that isn't plainly harmless is left out of it.
+ * Which shell commands Auto runs without having them checked ([AutoMode]): a line made only of programs that show
+ * something and, whatever they are given, can neither write a file nor start another program. Everything else goes to
+ * the reviewer, which costs about a second. So git, builds and tests are not here: their options, and the files the
+ * agent writes for them, run code. A program goes in only when no option of its GNU, busybox or macOS version does.
  */
 internal object AutoCommand {
-    /** Programs that only show something, whatever they are given. */
     private val LOOKS = setOf(
-        "ls", "cat", "head", "tail", "wc", "pwd", "echo", "printf", "grep", "egrep", "fgrep", "rg", "tree", "which", "type", "stat", "du", "df", "file",
-        "basename", "dirname", "realpath", "cut", "tr", "uniq", "nl", "diff", "cmp", "jq", "date", "uname", "whoami", "id", "true", "test", "[", "cd", "md5sum", "sha256sum",
+        "ls", "cat", "head", "tail", "wc", "pwd", "echo", "grep", "egrep", "fgrep", "stat", "du", "df",
+        "basename", "dirname", "realpath", "cut", "tr", "nl", "cmp", "uname", "whoami", "id", "true", "cd", "md5sum", "sha256sum",
     )
 
-    /** Programs that are harmless with one of these as their first word. */
-    private val FIRST_WORDS = mapOf(
-        "git" to setOf("status", "log", "show", "diff", "blame", "rev-parse", "ls-files", "shortlog", "describe", "add", "commit"),
-        "npm" to setOf("test", "ls", "-v", "--version"),
-        "node" to setOf("-v", "--version", "--check"),
-        "python3" to setOf("-V", "--version"),
-        "cargo" to setOf("check", "test", "build", "clippy", "fmt", "--version"),
-        "go" to setOf("test", "vet", "build", "version"),
-    )
+    /** What a shell replaces or runs inside a word. Refused outright: what the word becomes can't be read from the line. */
+    private const val EXPANDS = "\$`\\{"
 
     /** Whether every command of [line] is one of these, and nothing in it is hidden, substituted or written to a file. */
     fun plain(line: String): Boolean {
-        val commands = if (NetworkCommand.reach(line) == null) ShellLexer(line, 0).commands() else null
+        val readable = line.none { it in EXPANDS || (it.isISOControl() && it != '\n' && it != '\t') } && NetworkCommand.reach(line) == null
+        val commands = if (readable) ShellLexer(line, 0).commands() else null
         return !commands.isNullOrEmpty() && commands.all(::plain)
     }
 
     private fun plain(c: SimpleCommand): Boolean {
-        val name = c.words.firstOrNull()
         // `2>&1` and `> /dev/null` write nowhere; any other target may be a file that matters.
         val quiet = !c.writes || c.redirects.all { it == "/dev/null" || it.all(Char::isDigit) }
-        val written = c.words.all { ShellText.MARK !in it && !it.startsWith(ShellText.VAR) }
-        return quiet && written && c.words.none { it.startsWith("--output") } && !c.braces && c.substitutions.isEmpty() &&
-            (name in LOOKS || c.words.getOrNull(1)?.let { it in FIRST_WORDS[name].orEmpty() } == true)
+        return quiet && !c.braces && c.substitutions.isEmpty() && c.words.firstOrNull() in LOOKS
     }
 }

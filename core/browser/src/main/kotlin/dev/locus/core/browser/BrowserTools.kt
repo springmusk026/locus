@@ -3,29 +3,30 @@ package dev.locus.core.browser
 import dev.locus.core.agent.ApprovalPreview
 import dev.locus.core.agent.ObjectSchema
 import dev.locus.core.agent.PageAction
+import dev.locus.core.agent.ReviewerClearance
 import dev.locus.core.agent.Tool
+import dev.locus.core.agent.ToolCallContext
 import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.ToolResult
 import dev.locus.core.agent.bool
 import dev.locus.core.agent.int
 import dev.locus.core.agent.str
-import dev.locus.core.agent.ToolCallContext
 import dev.locus.core.agent.tools.SendFile
 import dev.locus.core.agent.tools.Workspace
 import dev.locus.core.agent.tools.htmlToText
 import dev.locus.core.model.ApprovalLineText
 import dev.locus.core.model.ApprovalPhrase
-import kotlinx.coroutines.currentCoroutineContext
 import dev.locus.core.model.ToolPolicy
+import dev.locus.core.model.ToolReach
 import dev.locus.core.model.ToolRisk
 import dev.locus.core.model.ToolSpec
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
-import dev.locus.core.model.ToolReach
 
 /**
  * Tools that drive the agent's in-app browser. Page content is wrapped as untrusted: text on a web
@@ -250,6 +251,8 @@ private class Click(browser: AgentBrowser) : BrowserTool(browser) {
         return SensitiveActions.clickGate(browser.inspect(ref(args)), browser.host())
     }
 
+    override suspend fun reviewerClearance(args: JsonObject) = SensitiveActions.clearance(browser.inspect(ref(args)))
+
     override suspend fun run(args: JsonObject): ToolResult {
         browser.click(ref(args))?.let { return ToolResult.error(it) }
         return browser.view("Clicked ${ref(args)}.")
@@ -298,6 +301,9 @@ private class Type(browser: AgentBrowser) : BrowserTool(browser) {
         return SensitiveActions.submitGate(facts, browser.host())
     }
 
+    override suspend fun reviewerClearance(args: JsonObject) =
+        if (args.bool("submit") == true) SensitiveActions.clearance(browser.inspect(ref(args))?.copy(submits = true)) else ReviewerClearance.REVIEWER
+
     override suspend fun run(args: JsonObject): ToolResult {
         val text = args.str("text").orEmpty()
         // Fails closed (no facts, no typing), and the page refuses if it changed since this check.
@@ -344,6 +350,9 @@ private class Select(browser: AgentBrowser) : BrowserTool(browser) {
         return SensitiveActions.clickGate(facts, host)
             ?: SensitiveActions.click(ElementFacts(label = args.str("value").orEmpty(), verified = true), host)
     }
+
+    override suspend fun reviewerClearance(args: JsonObject) =
+        SensitiveActions.clearance(browser.inspect(ref(args))?.takeIf { it.tag != "select" }, ElementFacts(label = args.str("value").orEmpty()))
 
     override suspend fun run(args: JsonObject): ToolResult {
         val value = args.str("value").orEmpty()
@@ -442,6 +451,9 @@ private class PressKey(browser: AgentBrowser) : BrowserTool(browser) {
     override suspend fun mustConfirm(args: JsonObject): String? {
         return SensitiveActions.keyGate(key(args), browser.inspectFocused(), browser.host())
     }
+
+    override suspend fun reviewerClearance(args: JsonObject) =
+        SensitiveActions.clearance(browser.inspectFocused()?.takeIf { key(args) in setOf("Enter", "Space") }?.let { it.copy(submits = it.submits || it.editable) })
 
     override suspend fun run(args: JsonObject): ToolResult {
         val key = key(args)

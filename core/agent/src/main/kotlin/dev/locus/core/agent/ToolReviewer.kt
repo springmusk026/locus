@@ -179,6 +179,14 @@ data class ReviewContext(
 
         fun truncateArgs(json: String) = if (json.length <= MAX_ARGS_CHARS) json else json.take(MAX_ARGS_CHARS) + "<truncated/>"
 
+        /** In Auto nobody looks after the reviewer, so it sees far more of a long mail or call, its end included. */
+        const val AUTO_ARGS_CHARS = 24_000
+
+        fun autoArgs(json: String): String {
+            val half = AUTO_ARGS_CHARS / 2
+            return if (json.length <= AUTO_ARGS_CHARS) json else json.take(half) + "<left out: ${json.length - 2 * half} characters/>" + json.takeLast(half)
+        }
+
         private fun riskWord(risk: ToolRisk) = when (risk) {
             ToolRisk.READ -> "read"
             ToolRisk.WRITE -> "write (changes files or saved data)"

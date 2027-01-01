@@ -57,6 +57,17 @@ object SensitiveWords {
         ),
     )
 
+    /** A button that pays, and not one that only leads there ("Checkout", "Add to cart"): always the user's own tap. */
+    val PAYS: String = anyOf(
+        words(
+            "pay", "pay (?:now|with|by)", "buy (?:now|with|it now)", "purchase", "donate", "place (?:my |your |the )?order", "order now",
+            "confirm (?:and )?(?:pay|payment|purchase|order)", "complete (?:my |your |the )?(?:order|purchase|payment)", "start (?:my |your )?(?:paid )?subscription",
+            "pagar", "paga(?: ahora)?", "comprar (?:ahora|agora|ya|j[aá])", "finalizar (?:la |a )?compra", "finalizar (?:el |o )?pedido", "realizar pedido", "hacer pedido",
+            "fazer pedido", "fechar pedido", "confirmar (?:el |o |la |a )?(?:pago|pagamento|compra|pedido)", "donar", "doar",
+        ),
+        anywhere("支付", "付款", "立即购买", "立即購買", "买单", "買單", "提交订单", "提交訂單", "确认订单", "確認訂單", "捐款", "ادفع", "إتمام الدفع", "إتمام الشراء", "اشتر الآن", "تأكيد الطلب"),
+    )
+
     /** A button that signs in (asked only on a page with a password field). */
     val LOGIN: String = anyOf(
         words("log ?in", "sign ?in", "sign on", "continue"),

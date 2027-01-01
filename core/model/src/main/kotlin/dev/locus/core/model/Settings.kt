@@ -49,6 +49,8 @@ data class AppSettings(
     val importOfferClosed: Boolean = false,
     /** The AI safety reviewer for tool calls; runs on the helper model. Off until the user turns it on. */
     val reviewerMode: ReviewerMode = ReviewerMode.OFF,
+    /** What [reviewerMode] was when the user turned Auto on: turning it off puts it back. */
+    val reviewerModeBeforeAuto: ReviewerMode = ReviewerMode.OFF,
     /**
      * Whether the reviewer may approve actions that reach outside on their own (calls that always
      * confirm, such as sending an email or deploying). Off: those always come to the user.

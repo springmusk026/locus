@@ -82,6 +82,20 @@ class ReviewerModel @Inject constructor(
             dev.locus.core.agent.NoReviewer(onDevice)
         }
 
+    /** [reviewerOrAsk] for the model that [serves] the chat: once a backup took over, it reviews too, the chat's own being out of reach. */
+    suspend fun reviewerOrAsk(conversationId: String, serves: () -> ProviderConfig): ToolReviewer {
+        val first = serves()
+        val own = reviewerOrAsk(first, conversationId)
+        return if (own is dev.locus.core.agent.NoReviewer) {
+            own
+        } else {
+            ToolReviewer { ctx ->
+                val now = serves()
+                (if (now.id == first.id && now.model == first.model) own else reviewerFor(now, conversationId) ?: own).review(ctx)
+            }
+        }
+    }
+
     private companion object {
         const val MAX_OUTPUT_TOKENS = 1_024
     }
