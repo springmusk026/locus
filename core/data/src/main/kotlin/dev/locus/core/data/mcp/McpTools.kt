@@ -23,7 +23,7 @@ import io.ktor.client.request.header
 import io.modelcontextprotocol.kotlin.sdk.client.Client
 import io.modelcontextprotocol.kotlin.sdk.client.StreamableHttpClientTransport
 import io.modelcontextprotocol.kotlin.sdk.client.StreamableHttpError
-import io.modelcontextprotocol.kotlin.sdk.types.Implementation
+import io.modelcontextprotocol.kotlin.sdk.types.ListToolsResult
 import io.modelcontextprotocol.kotlin.sdk.types.Tool as McpTool
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -239,12 +239,14 @@ class McpClients @Inject constructor(
             connector.auth.type == "query" -> KeyInAddress.header(connector.auth.name, secret)
             else -> ConnectorKeys.header(connector.auth, secret)
         }
-        val transport = StreamableHttpClientTransport(http, connector.baseUrl) {
-            keyHeader?.let { (name, value) -> header(name, value) }
+        return local.protocols.connect(connector, ::isAuthFailure) { mode ->
+            val transport = StreamableHttpClientTransport(http, connector.baseUrl) {
+                keyHeader?.let { (name, value) -> header(name, value) }
+                // By the definitions Locus checked the call against.
+                McpParamHeaders.add(this) { toolLists[connector.id]?.tools.orEmpty() }
+            }
+            mcpClient(mode).also { it.connect(transport) }
         }
-        val client = Client(Implementation(name = "locus", version = "0.1.0"))
-        client.connect(transport)
-        return client
     }
 
     /**
@@ -266,7 +268,7 @@ class McpClients @Inject constructor(
         if (!refresh) toolLists[id]?.let { return it }
         val earlier = toolLists[id]
         val progress = McpToolPages.Progress()
-        val list = runCatching { use(id, idempotent = true) { c -> McpToolPages.read(progress) { cursor -> c.listTools(McpToolPages.request(cursor)) } } }
+        val list = runCatching { use(id, idempotent = true) { c -> McpToolPages.read(progress) { cursor -> withoutBroken(id, c, c.listTools(McpToolPages.request(cursor))) } } }
             .map { McpToolList(progress.pages, it) }
             .recoverCatching { e -> McpToolPages.afterFailure(e, progress, earlier) { scrub(id, it) } ?: throw e }
             .also { noteHealth(id, it.exceptionOrNull()) }
@@ -276,6 +278,10 @@ class McpClients @Inject constructor(
         _partLists.update { m -> (toolLists[id]?.outcome as? McpListing.Partial)?.let { m + (id to it) } ?: (m - id) }
         return list
     }
+
+    /** [page] without the tools [c]'s protocol says a client must leave out: their marks for headers are broken ([McpParamHeaders]). */
+    private fun withoutBroken(id: String, c: Client, page: ListToolsResult): ListToolsResult =
+        if (home.connector(id)?.isLocalMcp == true || !McpProtocols.modern(c)) page else page.copy(tools = page.tools.filter { McpParamHeaders.of(it) != null })
 
     /** How many of [id]'s listed tools [usable] leaves out: new or changed ones held back, or ones for new chats. */
     fun heldBack(id: String, usable: List<McpTool>): Int = (toolLists[id]?.tools?.size ?: 0) - usable.size

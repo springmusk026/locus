@@ -419,6 +419,7 @@ class LibraryRepository @Inject constructor(
         mcp.forget(id)
         // Adding it again is a first connect: its tools are pinned as they are then.
         mcp.pins.forget(id)
+        mcp.local.protocols.forget(id)
         connector?.let { deleteKeys(it) }
     }
 
