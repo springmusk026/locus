@@ -274,8 +274,9 @@ configurations.matching { it.name.endsWith("RuntimeClasspath") && !it.name.conta
 dependencies {
     constraints {
         // Guava comes in through androidx.javascriptengine (32.0.1-android); 33.7.2 fixes
-        // GHSA-xxph-c9ww-hj94 (CVE-2026-102554, unbounded allocation when deserializing CompactHashMap).
-        // Locus never deserializes Java objects, but the APK shouldn't ship a flagged version.
+        // GHSA-xxph-c9ww-hj94 (CVE-2026-102554, unbounded allocation when deserializing CompactHashMap)
+        // and 33.8.0 GHSA-v5x9-67m3-7m56 (CVE-2026-118042, slow HashBiMap with colliding keys).
+        // Locus uses neither, but the APK shouldn't ship a flagged version.
         implementation(libs.guava)
     }
     implementation(projects.core.data)
