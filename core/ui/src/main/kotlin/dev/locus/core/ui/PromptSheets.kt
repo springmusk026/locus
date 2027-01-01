@@ -2,9 +2,10 @@ package dev.locus.core.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.fillMaxWidth
+import dev.locus.core.designsystem.JoinedList
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.ProseField
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -12,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
@@ -22,11 +24,8 @@ import dev.locus.core.agent.prompt.PromptSearch
 import dev.locus.core.agent.prompt.PromptTemplate
 import dev.locus.core.agent.prompt.PromptVariable
 import dev.locus.core.designsystem.AddRow
-import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.ChipFlow
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconTile
-import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusChip
@@ -158,25 +157,18 @@ fun PromptPickerSheet(
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 Text(stringResource(R.string.ui_prompt_none_title), style = LocusType.cardTitle)
                 SupportingText(stringResource(R.string.ui_prompt_none_body), style = LocusType.rowSupporting)
-                Button(onClick = onNew) { Text(stringResource(R.string.ui_prompt_new)) }
-                onStarters?.let { OutlinedButton(onClick = it) { Text(stringResource(R.string.ui_prompt_starters)) } }
+                MainButton(stringResource(R.string.ui_prompt_new), onNew, Modifier.fillMaxWidth())
+                onStarters?.let { MainButton(stringResource(R.string.ui_prompt_starters), it, Modifier.fillMaxWidth(), tonal = true) }
             }
             return@LocusSheet
         }
         SearchField(query, { query = it }, stringResource(R.string.ui_prompt_search))
         val shown = remember(prompts, query) { PromptSearch.filter(prompts, query) }
         if (shown.isEmpty()) SectionNote(stringResource(R.string.ui_prompt_no_match, query.trim()))
-        CardGroup {
-            shown.forEachIndexed { i, p ->
-                if (i > 0) GroupDivider(inset = Insets.iconRow)
-                PromptRow(p, onClick = { onPick(p) })
-            }
-            if (shown.isNotEmpty()) GroupDivider(inset = Insets.iconRow)
-            AddRow(stringResource(R.string.ui_prompt_new), onClick = onNew)
-            onStarters?.let {
-                GroupDivider(inset = Insets.iconRow)
-                AddRow(stringResource(R.string.ui_prompt_starters), icon = LocusIcons.Sparkle, onClick = it)
-            }
+        JoinedList {
+            shown.forEach { p -> piece { PromptRow(p, onClick = { onPick(p) }) } }
+            piece { AddRow(stringResource(R.string.ui_prompt_new), onClick = onNew) }
+            onStarters?.let { piece { AddRow(stringResource(R.string.ui_prompt_starters), icon = LocusIcons.Sparkle, onClick = it) } }
         }
     }
 }

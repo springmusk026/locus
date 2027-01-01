@@ -1,16 +1,15 @@
 package dev.locus.core.ui
 
+import dev.locus.core.designsystem.JoinedList
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.rememberTypedSecret
 import android.content.ClipboardManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,10 +35,7 @@ import dev.locus.core.data.device.PhoneIntents
 import dev.locus.core.data.integrations.ReachMeChannel
 import dev.locus.core.data.integrations.ReachMeSetup
 import dev.locus.core.designsystem.Banner
-import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.ConfirmSheet
-import dev.locus.core.designsystem.IconSize
-import dev.locus.core.designsystem.InlineSpinner
 import dev.locus.core.designsystem.LocalNetworkGate
 import dev.locus.core.designsystem.LocalNetworkNote
 import dev.locus.core.designsystem.Locus
@@ -201,13 +197,15 @@ fun ReachMeSheet(
                 isError = secret.isNotBlank() && !Gotify.isToken(secret.trim()),
             )
         } else {
-            CardGroup {
-                SwitchRow(
-                    stringResource(R.string.ui_reachme_sign_title),
-                    checked = sign,
-                    onCheckedChange = { sign = it; edited() },
-                    subtitle = stringResource(R.string.ui_reachme_sign_subtitle),
-                )
+            JoinedList {
+                piece {
+                    SwitchRow(
+                        stringResource(R.string.ui_reachme_sign_title),
+                        checked = sign,
+                        onCheckedChange = { sign = it; edited() },
+                        subtitle = stringResource(R.string.ui_reachme_sign_subtitle),
+                    )
+                }
             }
             if (sign) {
                 PasswordField(
@@ -230,28 +228,22 @@ fun ReachMeSheet(
             }
         }
 
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            OutlinedButton(
-                enabled = ready,
-                onClick = {
-                    val target = checked.url ?: return@OutlinedButton
+        MainButton(
+            stringResource(R.string.ui_reachme_send_test),
+            onClick = {
+                checked.url?.let { target ->
                     localNetwork.run(target) {
                         running = "test"; edited()
                         actions.test(channel, url, sent) { r -> r.onSuccess { running = null; note = UiText.Res(R.string.ui_reachme_test_sent) }.onFailure(::failed) }
                     }
-                },
-            ) {
-                if (running == "test") {
-                    InlineSpinner(size = IconSize.small)
-                    Spacer(Modifier.size(Spacing.sm))
                 }
-                Text(stringResource(R.string.ui_reachme_send_test))
-            }
-            if (hasKey) TextButton(onClick = { confirmRemove = true }, enabled = !busy) { Text(stringResource(DesignR.string.common_remove), color = Locus.colors.critical) }
-        }
+            },
+            Modifier.fillMaxWidth(), enabled = ready, busy = running == "test", tonal = true,
+        )
         note?.let { SupportingText(it.asString()) }
         SupportingText(stringResource(R.string.ui_reachme_stored))
         TextButton(onClick = { uriHandler.openUri(integration.signupUrl) }) { Text(integration.linkLabelText(res)) }
+        if (hasKey) RemoveButton(onClick = { confirmRemove = true }, enabled = !busy)
     }
 
     SheetWhen(confirmRemove) {

@@ -135,6 +135,7 @@
     <string name="ui_question_send">Send</string>
 
     <!-- SSH login fields (SshAuthFields.kt). -->
+    <string name="ui_auth_method">How to sign in</string>
     <string name="ui_ssh_auth_key">Private key</string>
     <string name="ui_ssh_auth_password">Password</string>
     <string name="ui_ssh_auth_none_title">No authentication</string>
@@ -269,6 +270,7 @@
     <string name="ui_email_summary_outgoing">Outgoing: %1$s %2$s, port %3$s, %4$s</string>
     <string name="ui_email_incoming">Incoming mail (IMAP)</string>
     <string name="ui_email_outgoing">Outgoing mail (SMTP)</string>
+    <string name="ui_email_security">Encryption</string>
     <string name="ui_email_server">Server</string>
     <!-- %1$s is imap or smtp. -->
     <string name="ui_email_server_example" translatable="false">%1$s.example.com</string>

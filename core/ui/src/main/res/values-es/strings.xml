@@ -103,6 +103,7 @@
     <string name="ui_question_expand">Expandir pregunta</string>
     <string name="ui_question_type_below">Escribe tu respuesta abajo</string>
     <string name="ui_question_send">Enviar</string>
+    <string name="ui_auth_method">Cómo iniciar sesión</string>
     <string name="ui_ssh_auth_key">Clave privada</string>
     <string name="ui_ssh_auth_password">Contraseña</string>
     <string name="ui_ssh_auth_none_title">Sin autenticación</string>
@@ -215,6 +216,7 @@
     <string name="ui_email_summary_outgoing">Saliente: %1$s %2$s, puerto %3$s, %4$s</string>
     <string name="ui_email_incoming">Correo entrante (IMAP)</string>
     <string name="ui_email_outgoing">Correo saliente (SMTP)</string>
+    <string name="ui_email_security">Cifrado</string>
     <string name="ui_email_server">Servidor</string>
     <string name="ui_email_server_empty_hint">Déjalo vacío para un buzón que solo envía</string>
     <string name="ui_email_port">Puerto</string>

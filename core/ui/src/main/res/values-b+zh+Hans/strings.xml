@@ -95,6 +95,7 @@
     <string name="ui_question_expand">展开问题</string>
     <string name="ui_question_type_below">请在下方输入你的回答</string>
     <string name="ui_question_send">发送</string>
+    <string name="ui_auth_method">登录方式</string>
     <string name="ui_ssh_auth_key">私钥</string>
     <string name="ui_ssh_auth_password">密码</string>
     <string name="ui_ssh_auth_none_title">无需认证</string>
@@ -207,6 +208,7 @@
     <string name="ui_email_summary_outgoing">发信：%1$s %2$s，端口 %3$s，%4$s</string>
     <string name="ui_email_incoming">收信（IMAP）</string>
     <string name="ui_email_outgoing">发信（SMTP）</string>
+    <string name="ui_email_security">加密方式</string>
     <string name="ui_email_server">服务器</string>
     <string name="ui_email_server_empty_hint">仅用于发送的邮箱请留空</string>
     <string name="ui_email_port">端口</string>

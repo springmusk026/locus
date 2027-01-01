@@ -112,6 +112,7 @@
     <string name="ui_question_type_below_or">أو اكتب إجابتك أدناه</string>
     <string name="ui_question_type_below">اكتب إجابتك أدناه</string>
     <string name="ui_question_send">إرسال</string>
+    <string name="ui_auth_method">طريقة تسجيل الدخول</string>
     <string name="ui_ssh_auth_key">مفتاح خاص</string>
     <string name="ui_ssh_auth_password">كلمة المرور</string>
     <string name="ui_ssh_auth_none_title">بلا مصادقة</string>
@@ -224,6 +225,7 @@
     <string name="ui_email_summary_outgoing">الصادر: %1$s %2$s، المنفذ %3$s، %4$s</string>
     <string name="ui_email_incoming">البريد الوارد (IMAP)</string>
     <string name="ui_email_outgoing">البريد الصادر (SMTP)</string>
+    <string name="ui_email_security">التشفير</string>
     <string name="ui_email_server">الخادم</string>
     <string name="ui_email_server_empty_hint">اتركه فارغًا لصندوق بريد مخصّص للإرسال فقط</string>
     <string name="ui_email_port">المنفذ</string>
