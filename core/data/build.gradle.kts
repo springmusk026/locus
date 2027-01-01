@@ -62,4 +62,6 @@ configurations.matching { it.name.endsWith("UnitTestRuntimeClasspath") }.configu
 // Robolectric at SDK 36 reaches into FileDescriptor internals on JDK 17+ (the flags app/build.gradle.kts gives its tests).
 tasks.withType<Test>().configureEach {
     jvmArgs("--add-exports=java.base/jdk.internal.access=ALL-UNNAMED", "--add-opens=java.base/java.io=ALL-UNNAMED")
+    // The longest module of a check by far, and it ends alone: two processes at once (docs/design/ci.md).
+    maxParallelForks = 2
 }
