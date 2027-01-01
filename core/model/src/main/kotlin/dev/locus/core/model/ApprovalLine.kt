@@ -116,14 +116,14 @@ enum class ApprovalPhrase(val english: String, val englishOne: String? = null) {
     BROWSER_LOGIN("Fill your saved login for %1\$s"),
     BROWSER_LOGIN_THIS_PAGE("Fill your saved login for this page"),
 
-    // Email (core/agent Email)
+    // Email (core/integrations Email)
     EMAIL_SEND("Send email to %1\$s: “%2\$s” — %3\$s"),
     EMAIL_SEND_CC("Send email to %1\$s (cc %2\$s): “%3\$s” — %4\$s"),
     EMAIL_NO_SUBJECT("(no subject)"),
     EMAIL_REPLY_SUBJECT("reply"),
     EMAIL_INVALID_ADDRESSES("(an invalid address list, which won't be sent)"),
 
-    // Developer platforms (core/agent integrations)
+    // Developer platforms (core/integrations)
     GITHUB_CREATE_ISSUE("Open issue “%1\$s” in %2\$s"),
     GITHUB_COMMENT("Comment on %1\$s#%2\$s"),
     GITHUB_CREATE_PR("Open pull request “%1\$s” in %2\$s: %3\$s → %4\$s"),

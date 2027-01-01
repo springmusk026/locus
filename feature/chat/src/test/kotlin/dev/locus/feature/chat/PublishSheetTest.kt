@@ -12,9 +12,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
-import dev.locus.core.agent.integrations.PublishHost
 import dev.locus.core.data.publish.PublishedPage
 import dev.locus.core.designsystem.LocusTheme
+import dev.locus.core.integrations.PublishHost
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith

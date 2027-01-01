@@ -1,10 +1,10 @@
 package dev.locus.core.data.outbox
 
+import dev.locus.core.integrations.Integrations
+import dev.locus.core.integrations.ReachMe
 import dev.locus.core.testing.TestVault
 import dev.locus.core.testing.TestGraph
 import dev.locus.core.agent.home.SecretResolver
-import dev.locus.core.agent.integrations.Integrations
-import dev.locus.core.agent.integrations.ReachMe
 import dev.locus.core.database.ReachMeOutboxEntity
 import dev.locus.core.database.ScheduledTaskEntity
 import dev.locus.core.model.QuietHours

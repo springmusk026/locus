@@ -27,9 +27,9 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import dev.locus.core.agent.integrations.Gotify
-import dev.locus.core.agent.integrations.Integration
-import dev.locus.core.agent.integrations.Webhook
+import dev.locus.core.integrations.Gotify
+import dev.locus.core.integrations.Integration
+import dev.locus.core.integrations.Webhook
 import dev.locus.core.data.connectors.errorText
 import dev.locus.core.data.device.PhoneIntents
 import dev.locus.core.data.integrations.ReachMeChannel

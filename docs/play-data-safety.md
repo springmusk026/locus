@@ -28,7 +28,7 @@ Every row below is: **collected** Yes, **shared** No, **processed ephemerally** 
 | Category → type | What is sent, and by what | Code |
 |---|---|---|
 | Messages → Other in-app messages | The user's chat messages and the replies in the conversation | every model request |
-| Messages → Emails | `email_list` and `email_read` results (subject, sender, recipients, body) | `core/agent/.../integrations/Email.kt` |
+| Messages → Emails | `email_list` and `email_read` results (subject, sender, recipients, body) | `core/integrations/.../Email.kt` |
 | Photos and videos → Photos | Photos attached to a message, and photos picked with `photos_pick` | `core/data` `AndroidPhone.pickPhotos`, attachments |
 | Files and docs → Files and docs | Files attached to a message, and files the agent reads in the workspace | attachments, `FileReads` |
 | Audio → Voice or sound recordings, and Other audio files | A recording attached to a message, when the chat's model can listen; sent only to that model's provider, or to the backup or compared model's the user set up. Music can be attached as well, but Locus doesn't look for it or tell it apart, so Music files isn't declared | `AudioInput`, [audio files](design/audio-files.md) |

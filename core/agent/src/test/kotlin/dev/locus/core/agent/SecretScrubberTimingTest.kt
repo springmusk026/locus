@@ -1,6 +1,5 @@
 package dev.locus.core.agent
 
-import dev.locus.core.agent.integrations.SiteSafety
 import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -46,8 +45,8 @@ class SecretScrubberTimingTest {
         "URL userinfo without @" to repeatTo("x://a:"),
     )
 
-    /** Every pattern the scrubber, the deploy guard and the Activity log run. */
-    private val patterns = (SecretScrubber.RULES + SiteSafety.FILE_SHAPES + AuditRedactor.QUERY_SECRET + AuditRedactor.URL_PASSWORD).distinctBy { it.pattern }
+    /** Every pattern the scrubber and the Activity log run; the deploy guard's are among them. */
+    private val patterns = (SecretScrubber.RULES + AuditRedactor.QUERY_SECRET + AuditRedactor.URL_PASSWORD).distinctBy { it.pattern }
 
     /**
      * Counted, not timed: how often a pattern reads a character is the same on every machine, however busy. Four times the
@@ -85,7 +84,7 @@ class SecretScrubberTimingTest {
      */
     @Test
     fun `scrubbing crafted text takes time in line with its length`() {
-        val works = mapOf<String, (String) -> Any?>("scrub" to scrubber::scrub, "deploy guard" to SiteSafety::tokenAt, "Activity log" to audit::text)
+        val works = mapOf<String, (String) -> Any?>("scrub" to scrubber::scrub, "Activity log" to audit::text)
         val slow = adversarial.flatMap { (name, text) -> works.filterValues { work -> rescans(text) { processorTime { work(it) } } }.keys.map { "$name: $it" } }
         assertEquals(emptyList(), slow)
     }
@@ -160,7 +159,7 @@ class SecretScrubberTimingTest {
     }
 
     @Test
-    fun `JWTs are still found where they start, and SiteSafety still tells a service-role key`() {
+    fun `JWTs are still found where they start`() {
         val jwt = "eyJhbGciOiJIUzI1NiJ9" + ".eyJzdWIiOiIxMjM0NTY3ODkwIn0" + ".SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV"
         for (around in listOf("Bearer-less $jwt.", "token=\"$jwt\"", "($jwt)", "\n$jwt\n")) {
             assertFalse(jwt in scrubber.scrub(around), around)

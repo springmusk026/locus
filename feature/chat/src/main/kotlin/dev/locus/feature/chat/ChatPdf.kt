@@ -6,7 +6,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
-import dev.locus.core.agent.publish.AiXmp
+import dev.locus.core.integrations.publish.AiXmp
 import java.io.ByteArrayOutputStream
 import java.io.OutputStream
 

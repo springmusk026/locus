@@ -1,12 +1,12 @@
 package dev.locus.core.data.integrations
 
-import dev.locus.core.agent.integrations.Integrations
-import dev.locus.core.agent.integrations.ReachMe
-import dev.locus.core.agent.integrations.Webhook
 import dev.locus.core.data.EnglishResources
 import dev.locus.core.data.R
 import dev.locus.core.data.connectors.ServiceSetupException
 import dev.locus.core.datastore.SecretStore
+import dev.locus.core.integrations.Integrations
+import dev.locus.core.integrations.ReachMe
+import dev.locus.core.integrations.Webhook
 import dev.locus.core.linux.EngineText
 import dev.locus.core.testing.TestGraph
 import io.ktor.client.engine.mock.respond

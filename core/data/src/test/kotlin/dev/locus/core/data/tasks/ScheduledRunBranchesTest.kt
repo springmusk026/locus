@@ -90,7 +90,7 @@ class ScheduledRunBranchesTest {
     ): Fixture {
         val g = TestGraph(backgroundScope, settings)
         g.database.scheduledTaskDao.upsert(ScheduledTaskEntity(TASK, "Weather", "Will it rain?", 60, true, 0, null, null, null, notifyMode = mode.name))
-        g.secrets.put(SecretStore.connectorSecret(dev.locus.core.agent.integrations.Integrations.ntfy.secret), "https://ntfy.example/results_4f9a")
+        g.secrets.put(SecretStore.connectorSecret(dev.locus.core.integrations.Integrations.ntfy.secret), "https://ntfy.example/results_4f9a")
         if (script.isNotEmpty()) g.script(*script)
         val run = build(g)
         // Before the proposals' own clock, so a proposal made during the run counts as made since it started.

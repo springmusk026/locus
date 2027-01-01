@@ -1,6 +1,6 @@
 # Cloudflare static deploy: design
 
-Status: researched and built 2026-10-31. The code is in `core/agent/.../integrations/CloudflareStatic.kt` and the mock tests are in `DevPlatformTest`. It has not been tried against the live API yet.
+Status: researched and built 2026-10-31. The code is in `core/integrations/.../CloudflareStatic.kt` and the mock tests are in `DevPlatformTest`. It has not been tried against the live API yet.
 
 ## Why
 A user asked the agent to put a built React site (`dist/`) on Cloudflare. The account had no Pages projects, and `cloudflare_pages_deploy` can only rebuild a Git-connected project. So the agent tried things in this order:

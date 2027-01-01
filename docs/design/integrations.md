@@ -238,7 +238,7 @@ Tasks → **News digest** runs every day from 07:00 (`TaskDraft.newsDigest`), li
 
 ## Supabase read-only queries (`SqlCheck`)
 
-Status: Vault and function checks unreleased. Code: `core/agent/.../integrations/SqlCheck.kt`, `Supabase.kt` (`supabase_query`). Tests: `SupabaseRenderTest`. Issue #380.
+Status: Vault and function checks unreleased. Code: `core/integrations/.../SqlCheck.kt`, `Supabase.kt` (`supabase_query`). Tests: `SupabaseRenderTest`. Issue #380.
 
 `supabase_query` is an observation (it runs in Read-only and plan mode without a card), so `SqlCheck.readOnlyProblem` is a second fence in front of Supabase's read-only endpoint, which runs as `supabase_read_only_user` (`pg_read_all_data`, read-only transactions). It is a text check, not a parser. The goal it states: decrypted Vault and pgsodium secrets must not reach the model.
 

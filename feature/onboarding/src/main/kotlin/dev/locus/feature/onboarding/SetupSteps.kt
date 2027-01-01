@@ -41,8 +41,8 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import dev.locus.core.agent.integrations.Integration
-import dev.locus.core.agent.integrations.Integrations
+import dev.locus.core.integrations.Integration
+import dev.locus.core.integrations.Integrations
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.ui.SshAuthFields

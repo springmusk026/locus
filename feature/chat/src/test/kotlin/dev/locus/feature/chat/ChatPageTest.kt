@@ -1,7 +1,7 @@
 package dev.locus.feature.chat
 
-import dev.locus.core.agent.publish.AiMarks
-import dev.locus.core.agent.publish.PublishPage
+import dev.locus.core.integrations.publish.AiMarks
+import dev.locus.core.integrations.publish.PublishPage
 import dev.locus.core.model.Part
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray

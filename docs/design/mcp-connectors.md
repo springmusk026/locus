@@ -14,7 +14,7 @@ Locus's sign-in needs today. "CIMD" means it also advertises `client_id_metadata
 
 Locus reaches services in two ways:
 
-- **Built-in integrations** (`core/agent/.../integrations/`): hand-written REST tools for GitHub, Vercel,
+- **Built-in integrations** (`core/integrations`): hand-written REST tools for GitHub, Vercel,
   Netlify, Cloudflare, Supabase, Render, Firecrawl, Tavily, Brave, Exa, ntfy, Telegram and Email. Keys
   live in the vault; the model never sees them.
 - **Connectors**: remote MCP servers over Streamable HTTP (OAuth sign-in or a static key), local stdio

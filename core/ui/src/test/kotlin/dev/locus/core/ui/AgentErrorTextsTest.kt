@@ -9,10 +9,10 @@ import dev.locus.core.agent.AgentErrorText
 import dev.locus.core.agent.auth.ChatGptAuthException
 import dev.locus.core.agent.home.SkillFrontmatter
 import dev.locus.core.agent.home.SkillImportException
-import dev.locus.core.agent.integrations.EmailConfig
-import dev.locus.core.agent.integrations.EmailConfigException
 import dev.locus.core.agent.mcp.McpAuthException
 import dev.locus.core.designsystem.UiText
+import dev.locus.core.integrations.EmailConfig
+import dev.locus.core.integrations.EmailConfigException
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner

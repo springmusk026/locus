@@ -38,7 +38,6 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
-import dev.locus.core.agent.integrations.PublishHost
 import dev.locus.core.data.publish.PublishedPage
 import dev.locus.core.designsystem.ActionRow
 import dev.locus.core.designsystem.Banner
@@ -57,6 +56,7 @@ import dev.locus.core.designsystem.RadioRow
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SettingsActionFor
 import dev.locus.core.designsystem.SheetFor
+import dev.locus.core.integrations.PublishHost
 import dev.locus.core.model.SettingsDestination
 import dev.locus.core.designsystem.SettingsLink
 import dev.locus.core.designsystem.Sizes

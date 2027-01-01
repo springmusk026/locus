@@ -2,10 +2,10 @@ package dev.locus.feature.chat
 
 import dev.locus.core.data.repository.KeysClosedException
 import dev.locus.core.agent.home.SecretResolver
-import dev.locus.core.agent.integrations.PublishHost
-import dev.locus.core.agent.integrations.SitePublisher
 import dev.locus.core.data.publish.PublishService
 import dev.locus.core.data.publish.PublishedPagesFile
+import dev.locus.core.integrations.PublishHost
+import dev.locus.core.integrations.SitePublisher
 import dev.locus.core.markdown.artifact.Artifact
 import dev.locus.core.markdown.artifact.ArtifactKind
 import dev.locus.core.markdown.artifact.ArtifactSandbox
@@ -162,7 +162,7 @@ class PublishFlowTest {
 
     @Test
     fun `the preview runs in the artifact sandbox, which has no network`() {
-        val page = ChatPage.build("T", null, listOf(ChatItem.Assistant("a", "![x](https://tracker.example/p.gif)")), PageLabels(), false, dev.locus.core.agent.publish.PublishPage.Scrubber(emptyList()), { null })
+        val page = ChatPage.build("T", null, listOf(ChatItem.Assistant("a", "![x](https://tracker.example/p.gif)")), PageLabels(), false, dev.locus.core.integrations.publish.PublishPage.Scrubber(emptyList()), { null })
         val artifact = publishPreviewArtifact(page.html, "T")
         val served = ArtifactSandbox.contentDocument(artifact)
         assertTrue(ArtifactSandbox.CONTENT_CSP in served)

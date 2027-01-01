@@ -1,10 +1,8 @@
 package dev.locus.core.agent
 
-import dev.locus.core.agent.integrations.SiteSafety
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /** Credentials by their names in env files, config and JSON, Stripe keys, and the prose and code left alone (#684). */
@@ -55,8 +53,6 @@ class SecretScrubberLabelsTest {
             assertEquals("use $secret now", scrubber.scrub("use $key now"), kind)
         }
         assertEquals("pk_live_51HfakeFAKEfake0123456789", scrubber.scrub("pk_live_51HfakeFAKEfake0123456789"))
-        // The deploy guard scans files for the same shapes.
-        assertNotNull(SiteSafety.tokenAt("const stripe = Stripe('$stripeLive');"))
     }
 
     @Test

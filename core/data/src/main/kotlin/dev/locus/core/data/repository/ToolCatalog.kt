@@ -1,5 +1,8 @@
 package dev.locus.core.data.repository
 
+import dev.locus.core.integrations.emailTools
+import dev.locus.core.integrations.integrationTools
+import dev.locus.core.integrations.openDataTools
 import dev.locus.core.model.DiscoveryTools
 import dev.locus.core.agent.Tool
 import dev.locus.core.agent.ToolRegistry
@@ -7,9 +10,6 @@ import dev.locus.core.agent.tools.Workspace
 import dev.locus.core.agent.home.AgentHome
 import dev.locus.core.agent.home.SecretResolver
 import dev.locus.core.agent.home.homeTools
-import dev.locus.core.agent.integrations.emailTools
-import dev.locus.core.agent.integrations.integrationTools
-import dev.locus.core.agent.integrations.openDataTools
 import dev.locus.core.agent.tools.webTools
 import dev.locus.core.browser.AgentBrowser
 import dev.locus.core.browser.browserTools
@@ -185,7 +185,7 @@ class ToolCatalog @Inject constructor(
         ): ToolRegistry {
             val core = dev.locus.core.agent.ToolDiscovery.core(toolDiscovery)
             return cache.getOrPut(mcpFirst to toolDiscovery) {
-                val kept = base.without(dev.locus.core.agent.integrations.McpFirst.leftOut(mcpFirst))
+                val kept = base.without(dev.locus.core.integrations.McpFirst.leftOut(mcpFirst))
                 // A chat from before tool discovery keeps the list it had: tools added since are found on demand only.
                 if (core == null) kept.without(dev.locus.core.agent.ToolDiscovery.DISCOVERY_ONLY) else kept.deferring(core, extras, DiscoveryTools.strict(toolDiscovery))
             }
@@ -259,7 +259,7 @@ class ToolCatalog @Inject constructor(
             followUps: dev.locus.core.data.tasks.FollowUpPlans? = null,
             subagents: () -> dev.locus.core.agent.tools.SubagentEngine,
         ): List<Tool> =
-            workspaceTools(workspace, dev.locus.core.linux.LinuxSyntaxCheck(linux, workspace, remote), reads, changes) + webTools(http, fetchNetwork(settings, home, http)) + browserTools(browser, workspace) + linuxTools(linux, workspace, remote, commandChanges) + dev.locus.core.linux.codingLinuxTools(linux, workspace, remote, changes) + homeTools(home, http, secrets, scripts, origins = { mcp.origins.allowed(it) }, memoryWrites = memoryWrites(settings, conversations, knownSecrets), connectorHttp = connectorClient(http), serverSkills = mcp.skills) + integrationTools(http, secrets, workspace, dev.locus.core.agent.integrations.VaultValues { secretsToSend() }, disclosure(settings, context)) + emailTools(secrets, disclosure(settings, context)) + openDataTools(http) + mcpTools(mcp) + sshTools(ssh, SavedSshMachines(settings), workspace) + deviceTools(context) + dev.locus.core.data.device.deviceIntegrationTools(phone) +
+            workspaceTools(workspace, dev.locus.core.linux.LinuxSyntaxCheck(linux, workspace, remote), reads, changes) + webTools(http, fetchNetwork(settings, home, http)) + browserTools(browser, workspace) + linuxTools(linux, workspace, remote, commandChanges) + dev.locus.core.linux.codingLinuxTools(linux, workspace, remote, changes) + homeTools(home, http, secrets, scripts, origins = { mcp.origins.allowed(it) }, memoryWrites = memoryWrites(settings, conversations, knownSecrets), connectorHttp = connectorClient(http), serverSkills = mcp.skills) + integrationTools(http, secrets, workspace, dev.locus.core.integrations.VaultValues { secretsToSend() }, disclosure(settings, context)) + emailTools(secrets, disclosure(settings, context)) + openDataTools(http) + mcpTools(mcp) + sshTools(ssh, SavedSshMachines(settings), workspace) + deviceTools(context) + dev.locus.core.data.device.deviceIntegrationTools(phone) +
                 dev.locus.core.data.device.calendarWriteTools(phone, calendar, dev.locus.core.data.device.SettingsCalendarChoice(settings)) +
                 dev.locus.core.data.device.reminderTools(reminders ?: dev.locus.core.data.device.Reminders(settings, dev.locus.core.data.device.NoReminderAlarms, dev.locus.core.data.device.NoReminderNotifier)) +
                 dev.locus.core.data.device.phoneHandoffTools(phone, workspace) { dev.locus.core.agent.SecretScrubber(secretsToSend()) } +
@@ -281,7 +281,7 @@ class ToolCatalog @Inject constructor(
 
         /** The line on what the agent writes to other people, as the settings have it at each call, in the app's language. */
         private fun disclosure(settings: SettingsRepository, context: Context) =
-            dev.locus.core.agent.integrations.AgentDisclosure { dev.locus.core.data.integrations.disclosureLines(context.resources, settings.current().aiDisclosure) }
+            dev.locus.core.integrations.AgentDisclosure { dev.locus.core.data.integrations.disclosureLines(context.resources, settings.current().aiDisclosure) }
 
         /**
          * When memory writes ask (Settings → Agent → "Ask before saving to memory"), read for each call, and project

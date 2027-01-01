@@ -3,8 +3,8 @@ package dev.locus.feature.library
 import android.content.Context
 import android.content.res.Resources
 import androidx.test.core.app.ApplicationProvider
-import dev.locus.core.agent.integrations.Integrations
 import dev.locus.core.data.mcp.McpTemplates
+import dev.locus.core.integrations.Integrations
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner

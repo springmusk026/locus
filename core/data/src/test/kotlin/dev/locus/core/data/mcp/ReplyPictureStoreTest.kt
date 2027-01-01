@@ -1,7 +1,7 @@
 package dev.locus.core.data.mcp
 
-import dev.locus.core.agent.publish.AiMarks
 import dev.locus.core.agent.tools.PreparedImage
+import dev.locus.core.integrations.publish.AiMarks
 import dev.locus.core.model.NotShownReason
 import dev.locus.core.model.ToolExtra
 import kotlinx.coroutines.runBlocking

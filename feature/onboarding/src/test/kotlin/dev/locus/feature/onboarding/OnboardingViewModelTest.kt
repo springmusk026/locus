@@ -526,7 +526,7 @@ class OnboardingViewModelTest {
     @Test
     fun `quick start leaves out what is already set up`() = runTest {
         val g = TestGraph(backgroundScope, withModel.copy(sshHosts = listOf(dev.locus.core.model.SshHost("h", "box", "10.0.0.2", 22, "me", SshAuth.KEY.id, "SHA256:x"))))
-        g.settingsRepository.setIntegrationKey(dev.locus.core.agent.integrations.Integrations.brave.secret, "BSAx9f2Kq7Lm3Np8Rt4Vw6Yz1Ab5Cd0Ef")
+        g.settingsRepository.setIntegrationKey(dev.locus.core.integrations.Integrations.brave.secret, "BSAx9f2Kq7Lm3Np8Rt4Vw6Yz1Ab5Cd0Ef")
         g.home.writePersona(PersonaFile.IDENTITY, "# Identity\nName: Juniper")
         val vm = vm(g)
         settle { vm.personaLoaded }

@@ -111,7 +111,7 @@ class AndroidImagePreparerTest {
         val bytes = java.util.Base64.getDecoder().decode(url.substringAfter("base64,"))
         assertTrue(url.startsWith("data:image/jpeg;"))
         assertEquals(1568, BitmapFactory.decodeByteArray(bytes, 0, bytes.size).width)
-        assertTrue(dev.locus.core.agent.publish.AiMarks.IPTC_AI in String(bytes, Charsets.ISO_8859_1))
+        assertTrue(dev.locus.core.integrations.publish.AiMarks.IPTC_AI in String(bytes, Charsets.ISO_8859_1))
         // It can't be made smaller: the page names it instead.
         assertEquals(null, PublishViewModel.replyDataUrl(picture, reader, dev.locus.core.agent.tools.ImagePreparer.NONE))
         file.delete()

@@ -261,7 +261,7 @@ class LibraryRepository @Inject constructor(
             },
             agents = home.agentDrafts() + home.agents(),
             linuxInstalled = inputs.status == LinuxStatus.Ready,
-            savedIntegrationKeys = dev.locus.core.agent.integrations.Integrations.all
+            savedIntegrationKeys = dev.locus.core.integrations.Integrations.all
                 .filter { SecretStore.connectorSecret(it.secret) in names }.map { it.id }.toSet(),
         )
     }
@@ -552,7 +552,7 @@ class LibraryRepository @Inject constructor(
     }
 
     /** The integration whose saved key [template] may use at [target], or a refusal saying why not. */
-    private fun savedKeySource(template: McpTemplate, target: String): dev.locus.core.agent.integrations.Integration {
+    private fun savedKeySource(template: McpTemplate, target: String): dev.locus.core.integrations.Integration {
         val source = SavedKeys.source(template) ?: refuse(EngineText.Res(R.string.data_library_no_saved_key, template.name), "${template.name} can't use a saved key.")
         if (!SavedKeys.sameHost(template, target)) {
             refuse(

@@ -1,8 +1,8 @@
 package dev.locus.feature.settings
 
-import dev.locus.core.agent.integrations.Integrations
 import dev.locus.core.data.store.StoreBuild
 import dev.locus.core.datastore.SecretStore
+import dev.locus.core.integrations.Integrations
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.AppSettings
 import dev.locus.core.model.ProviderConfig
@@ -84,7 +84,7 @@ class SettingsViewModelTest {
         val problems = mutableListOf<dev.locus.core.designsystem.UiText?>()
         vm.saveProvider(anthropic, "KEY-A", check = true) { problems += it }.join()
         vm.saveSshHost(dev.locus.core.model.SshHost("h", "box", "10.0.0.5", 22, "me", fingerprint = "SHA256:abc"), "pw", null, null) { problems += it }.join()
-        vm.setIntegrationKey(dev.locus.core.agent.integrations.Integrations.brave, "fake-key") { problems += it }.join()
+        vm.setIntegrationKey(dev.locus.core.integrations.Integrations.brave, "fake-key") { problems += it }.join()
         vm.approveDraft(DraftApproval("gone", anthropic, "KEY-A", emptyMap())) { problems += it }.join()
         assertEquals(4, problems.size)
         assertTrue(problems.all { it is dev.locus.core.designsystem.UiText.Res }, "in the app's language: $problems")

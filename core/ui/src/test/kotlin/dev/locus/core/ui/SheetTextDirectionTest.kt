@@ -16,9 +16,9 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
-import dev.locus.core.agent.integrations.EmailForm
-import dev.locus.core.agent.integrations.Integrations
 import dev.locus.core.designsystem.LocusTheme
+import dev.locus.core.integrations.EmailForm
+import dev.locus.core.integrations.Integrations
 import dev.locus.core.model.SavedPrompt
 import dev.locus.core.model.Workflow
 import dev.locus.core.model.WorkflowParam

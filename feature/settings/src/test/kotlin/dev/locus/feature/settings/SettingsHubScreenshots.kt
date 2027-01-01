@@ -1,7 +1,7 @@
 package dev.locus.feature.settings
 
 import androidx.compose.runtime.Composable
-import dev.locus.core.agent.integrations.Integrations
+import dev.locus.core.integrations.Integrations
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.AppearanceSettings
 import dev.locus.core.model.ProviderConfig

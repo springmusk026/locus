@@ -1,7 +1,7 @@
 package dev.locus.feature.onboarding
 
+import dev.locus.core.integrations.Integrations
 import dev.locus.core.screenshot.PrivateComposable
-import dev.locus.core.agent.integrations.Integrations
 import dev.locus.core.screenshot.Step
 import dev.locus.core.screenshot.screenAfter
 import org.junit.Test

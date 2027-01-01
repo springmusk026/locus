@@ -1,9 +1,9 @@
 package dev.locus.feature.chat
 
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
-import dev.locus.core.agent.publish.PublishPage
 import dev.locus.core.agent.tools.Workspace
 import dev.locus.core.data.repository.AttachmentFiles
+import dev.locus.core.integrations.publish.PublishPage
 import dev.locus.core.model.Branch
 import dev.locus.core.model.Message
 import dev.locus.core.model.NotShownReason

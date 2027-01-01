@@ -2,9 +2,9 @@ package dev.locus.core.data.mcp
 
 import dev.locus.core.agent.ToolDiscovery
 import dev.locus.core.agent.home.Connector
-import dev.locus.core.agent.integrations.Integrations
-import dev.locus.core.agent.integrations.McpFirst
 import dev.locus.core.datastore.SecretStore
+import dev.locus.core.integrations.Integrations
+import dev.locus.core.integrations.McpFirst
 import dev.locus.core.model.AppSettings
 import dev.locus.core.model.DiscoveryTools
 import dev.locus.core.model.Role

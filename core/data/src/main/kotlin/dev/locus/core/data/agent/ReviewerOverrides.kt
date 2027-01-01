@@ -196,7 +196,7 @@ internal class ReviewerOverrides(
     /**
      * The context for a call run on an idle chat, from the chat's history as [AgentRunner.forChannels] reads it: what
      * the chat has read counts for the files it writes, the notes it saves and what it sends to the user's channels
-     * ([dev.locus.core.agent.integrations.OutboundGuard.forCall]), as in a run of that chat. Its changes belong to no turn. A call that starts or waits for helpers
+     * ([dev.locus.core.integrations.OutboundGuard.forCall]), as in a run of that chat. Its changes belong to no turn. A call that starts or waits for helpers
      * gets only the project: those work during a turn, with that turn's limits.
      */
     private suspend fun idle(conversationId: String, block: ReviewerBlock, call: Prepared): CoroutineContext {

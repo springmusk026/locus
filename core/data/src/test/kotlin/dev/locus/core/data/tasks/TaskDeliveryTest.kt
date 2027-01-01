@@ -1,10 +1,10 @@
 package dev.locus.core.data.tasks
 
-import dev.locus.core.agent.integrations.Integrations
-import dev.locus.core.agent.integrations.ReachMe
 import dev.locus.core.data.outbox.DeliveryState
 import dev.locus.core.data.outbox.RetryResult
 import dev.locus.core.datastore.SecretStore
+import dev.locus.core.integrations.Integrations
+import dev.locus.core.integrations.ReachMe
 import dev.locus.core.model.TaskRunOutcome
 import dev.locus.core.testing.TestGraph
 import io.ktor.client.engine.mock.respond

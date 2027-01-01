@@ -10,11 +10,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.locus.core.agent.integrations.Integration
 import dev.locus.core.data.network.NetworkSecretEdits
 import dev.locus.core.designsystem.PredictivePages
 import dev.locus.core.designsystem.rememberPredictivePages
 import dev.locus.core.designsystem.rememberTypedSecret
+import dev.locus.core.integrations.Integration
 import dev.locus.core.model.AppearanceSettings
 import dev.locus.core.model.ProviderConfig
 import dev.locus.core.model.ReviewerMode

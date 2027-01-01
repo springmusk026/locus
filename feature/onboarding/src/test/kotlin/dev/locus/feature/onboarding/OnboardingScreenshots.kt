@@ -3,8 +3,8 @@ package dev.locus.feature.onboarding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.currentComposer
 import androidx.lifecycle.SavedStateHandle
-import dev.locus.core.agent.integrations.Integrations
 import dev.locus.core.designsystem.UiText
+import dev.locus.core.integrations.Integrations
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.AppSettings
 import dev.locus.core.model.ProviderConfig

@@ -13,8 +13,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
-import dev.locus.core.agent.integrations.Integrations
 import dev.locus.core.designsystem.LocusTheme
+import dev.locus.core.integrations.Integrations
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule

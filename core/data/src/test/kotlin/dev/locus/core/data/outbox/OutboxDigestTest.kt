@@ -1,7 +1,7 @@
 package dev.locus.core.data.outbox
 
-import dev.locus.core.agent.integrations.ReachMe
 import dev.locus.core.database.ReachMeOutboxEntity
+import dev.locus.core.integrations.ReachMe
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue

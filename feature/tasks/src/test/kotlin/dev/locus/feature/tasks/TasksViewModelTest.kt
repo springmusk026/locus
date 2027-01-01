@@ -493,7 +493,7 @@ class TasksViewModelTest {
     /** A task whose last result ntfy refused, so it waits in the outbox; [ok] says whether ntfy answers now. */
     private suspend fun TestGraph.undelivered(ok: () -> Boolean): String {
         secrets.put(
-            dev.locus.core.datastore.SecretStore.connectorSecret(dev.locus.core.agent.integrations.Integrations.ntfy.secret),
+            dev.locus.core.datastore.SecretStore.connectorSecret(dev.locus.core.integrations.Integrations.ntfy.secret),
             "https://ntfy.example/results_4f9a",
         )
         val id = tasks.create("Weather", "Will it rain?", 60)

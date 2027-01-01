@@ -101,7 +101,7 @@ class RunNowRetryTest {
     fun `stopped by Android after it recorded its answer, the retry replies done with that answer`() = runTest {
         val f = fixture()
         f.request()
-        f.graph.secrets.put(dev.locus.core.datastore.SecretStore.connectorSecret(dev.locus.core.agent.integrations.Integrations.ntfy.secret), "https://ntfy.example/results_4f9a")
+        f.graph.secrets.put(dev.locus.core.datastore.SecretStore.connectorSecret(dev.locus.core.integrations.Integrations.ntfy.secret), "https://ntfy.example/results_4f9a")
         val sending = CompletableDeferred<Unit>()
         val never = CompletableDeferred<Unit>()
         val llm = f.graph.http

@@ -402,7 +402,7 @@
     <!-- Lists in the catalogues' sentences -->
     <string name="ui_catalog_list_separator">", "</string>
     <string name="ui_catalog_list_last">%1$s and %2$s</string>
-    <!-- Settings → Integrations (core/agent's Integrations): what each one is; the names are products and stay -->
+    <!-- Settings → Integrations (core/integrations' Integrations): what each one is; the names are products and stay -->
     <string name="ui_catalog_integration_email_name">Email</string>
     <string name="ui_catalog_integration_firecrawl_summary">Web search and page reading</string>
     <string name="ui_catalog_integration_firecrawl_description">Web search and clean page reading for the agent. Free plan: 1,000 credits a month (a search of up to 10 results costs 2, reading a page costs 1).</string>
@@ -579,7 +579,7 @@
     <string name="ui_catalog_preset_ollama_note">Replace the address with your computer\'s LAN IP.</string>
     <string name="ui_catalog_preset_lm_studio_note">Any OpenAI-compatible server on your network.</string>
     <string name="ui_catalog_preset_custom_note">Any OpenAI-compatible endpoint.</string>
-    <!-- The email sheet's providers (core/agent's EmailPresets): links, hints and notes; the names are products and stay -->
+    <!-- The email sheet's providers (core/integrations' EmailPresets): links, hints and notes; the names are products and stay -->
     <string name="ui_catalog_email_app_password">App password</string>
     <string name="ui_catalog_email_password">Password</string>
     <string name="ui_catalog_email_create_a_gmail_app_password">Create a Gmail app password</string>
@@ -598,7 +598,7 @@
     <string name="ui_catalog_email_gmx_keeps_imap_off_until_you_turn_it_on_in_its_s">GMX keeps IMAP off until you turn it on in its settings.</string>
     <string name="ui_catalog_email_how_to_make_a_mailbox_org_app_password">How to make a mailbox.org app password</string>
     <string name="ui_catalog_email_your_password_or_an_application_password_if_two">Your password, or an application password if two-factor sign-in is on.</string>
-    <!-- The email sheet's Test connection (core/agent's EmailConnectionTest), by problem -->
+    <!-- The email sheet's Test connection (core/integrations' EmailConnectionTest), by problem -->
     <string name="ui_email_check_sign_in">%1$s turned down the username or password. Most providers need an app password here, not the one you sign in with.</string>
     <string name="ui_email_check_host_not_found">Couldn\'t find %1$s. Check the host name, and that the phone is online.</string>
     <string name="ui_email_check_tls">Couldn\'t make a secure connection to %1$s. Check the security setting; this server may want %2$s.</string>

@@ -365,7 +365,7 @@ class ConversationsViewModelTest {
     fun `a connector key saved anywhere drops the connectors card`() = runTest {
         val f = setupFixture(quickStarted)
         f.vm.ready { SetupItem.Connectors in it.setup }
-        f.graph.settingsRepository.setIntegrationKey(dev.locus.core.agent.integrations.Integrations.brave.secret, "BSAx9f2Kq7Lm3Np8Rt4Vw6Yz1Ab5Cd0Ef")
+        f.graph.settingsRepository.setIntegrationKey(dev.locus.core.integrations.Integrations.brave.secret, "BSAx9f2Kq7Lm3Np8Rt4Vw6Yz1Ab5Cd0Ef")
         f.vm.ready { SetupItem.Connectors !in it.setup }
     }
 

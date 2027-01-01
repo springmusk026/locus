@@ -1,0 +1,307 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:Telegram.kt:Telegram$status == 429 &amp;&amp; retryAfter != null &amp;&amp; retryAfter &lt;= MAX_RETRY_WAIT_S &amp;&amp; retries &lt; 2</ID>
+    <ID>CyclomaticComplexMethod:Cloudflare.kt:CloudflareApi$private suspend fun callOrNull: JsonObject?</ID>
+    <ID>CyclomaticComplexMethod:Cloudflare.kt:CloudflareDnsSet$override suspend fun execute: ToolResult</ID>
+    <ID>CyclomaticComplexMethod:Cloudflare.kt:CloudflarePages$override suspend fun execute: ToolResult</ID>
+    <ID>CyclomaticComplexMethod:CloudflareStatic.kt:CloudflareDeployStatic.Companion$internal fun contentTypeFor: String</ID>
+    <ID>CyclomaticComplexMethod:Email.kt:EmailConfig$private fun server: Parsed</ID>
+    <ID>CyclomaticComplexMethod:Email.kt:MessageText$private fun collect</ID>
+    <ID>CyclomaticComplexMethod:EmailSetup.kt:EmailAutoconfig$fun parse: Found?</ID>
+    <ID>CyclomaticComplexMethod:EmailSetup.kt:EmailConnectionTest$fun explain: ServerCheck.Failed</ID>
+    <ID>CyclomaticComplexMethod:EmailSetup.kt:EmailForm$fun problems: Map&lt;EmailField, String&gt;</ID>
+    <ID>CyclomaticComplexMethod:Matrix.kt:Matrix$private suspend fun call: JsonObject</ID>
+    <ID>CyclomaticComplexMethod:Netlify.kt:NetlifyApi$suspend fun call: JsonElement</ID>
+    <ID>CyclomaticComplexMethod:Netlify.kt:internal suspend fun netlifyDeployFolder: NetlifyDeployed</ID>
+    <ID>CyclomaticComplexMethod:OpenData.kt:internal fun wmo: String</ID>
+    <ID>CyclomaticComplexMethod:Render.kt:RenderApi$suspend fun call: JsonElement</ID>
+    <ID>CyclomaticComplexMethod:SqlCheck.kt:SqlCheck$fun strip: String?</ID>
+    <ID>CyclomaticComplexMethod:Supabase.kt:SupabaseApi$suspend fun call: JsonElement</ID>
+    <ID>CyclomaticComplexMethod:Telegram.kt:Telegram$fun toHtml: String</ID>
+    <ID>CyclomaticComplexMethod:Vercel.kt:VercelDeployments$override suspend fun execute: ToolResult</ID>
+    <ID>LongMethod:SqlCheck.kt:SqlCheck$fun strip: String?</ID>
+    <ID>LoopWithTooManyJumpStatements:SqlCheck.kt:SqlCheck$while</ID>
+    <ID>LoopWithTooManyJumpStatements:Telegram.kt:Telegram$for</ID>
+    <ID>MagicNumber:Cloudflare.kt:80</ID>
+    <ID>MagicNumber:Cloudflare.kt:CloudflareApi$200</ID>
+    <ID>MagicNumber:Cloudflare.kt:CloudflareApi$299</ID>
+    <ID>MagicNumber:Cloudflare.kt:CloudflareApi$401</ID>
+    <ID>MagicNumber:Cloudflare.kt:CloudflareApi$403</ID>
+    <ID>MagicNumber:Cloudflare.kt:CloudflareApi$404</ID>
+    <ID>MagicNumber:Cloudflare.kt:CloudflareApi$413</ID>
+    <ID>MagicNumber:Cloudflare.kt:CloudflareApi$429</ID>
+    <ID>MagicNumber:Cloudflare.kt:CloudflareDnsSet$4_096</ID>
+    <ID>MagicNumber:Cloudflare.kt:CloudflareDnsSet$80</ID>
+    <ID>MagicNumber:Cloudflare.kt:CloudflarePages$16</ID>
+    <ID>MagicNumber:CloudflareStatic.kt:CloudflareDeployStatic.Companion$1024</ID>
+    <ID>MagicNumber:CloudflareStatic.kt:CloudflareDeployStatic.Companion$32</ID>
+    <ID>MagicNumber:Email.kt:EmailConfig$100</ID>
+    <ID>MagicNumber:Email.kt:EmailConfig$143</ID>
+    <ID>MagicNumber:Email.kt:EmailConfig$16</ID>
+    <ID>MagicNumber:Email.kt:EmailConfig$25</ID>
+    <ID>MagicNumber:Email.kt:EmailConfig$3</ID>
+    <ID>MagicNumber:Email.kt:EmailConfig$465</ID>
+    <ID>MagicNumber:Email.kt:EmailConfig$587</ID>
+    <ID>MagicNumber:Email.kt:EmailConfig$80</ID>
+    <ID>MagicNumber:Email.kt:EmailConfig$993</ID>
+    <ID>MagicNumber:Email.kt:EmailFormat$120</ID>
+    <ID>MagicNumber:Email.kt:EmailFormat$20</ID>
+    <ID>MagicNumber:Email.kt:EmailFormat$250</ID>
+    <ID>MagicNumber:Email.kt:EmailList$200</ID>
+    <ID>MagicNumber:Email.kt:MailClient$300</ID>
+    <ID>MagicNumber:Email.kt:MessageText$120</ID>
+    <ID>MagicNumber:Email.kt:MessageText$30</ID>
+    <ID>MagicNumber:Email.kt:MessageText$50</ID>
+    <ID>MagicNumber:EmailSetup.kt:EmailForm$65535</ID>
+    <ID>MagicNumber:EmailSetup.kt:MailKind$143</ID>
+    <ID>MagicNumber:EmailSetup.kt:MailKind$25</ID>
+    <ID>MagicNumber:EmailSetup.kt:MailKind$465</ID>
+    <ID>MagicNumber:EmailSetup.kt:MailKind$587</ID>
+    <ID>MagicNumber:EmailSetup.kt:MailKind$993</ID>
+    <ID>MagicNumber:GitHub.kt:GitHubApi$200</ID>
+    <ID>MagicNumber:GitHub.kt:GitHubApi$299</ID>
+    <ID>MagicNumber:GitHub.kt:GitHubApi$401</ID>
+    <ID>MagicNumber:GitHub.kt:GitHubApi$403</ID>
+    <ID>MagicNumber:GitHub.kt:GitHubApi$404</ID>
+    <ID>MagicNumber:GitHub.kt:GitHubApi$410</ID>
+    <ID>MagicNumber:GitHub.kt:GitHubApi$429</ID>
+    <ID>MagicNumber:GitHub.kt:GitHubIssues$8_000</ID>
+    <ID>MagicNumber:GitHub.kt:GitHubRead$60_000</ID>
+    <ID>MagicNumber:GitHub.kt:GitHubRepos$10</ID>
+    <ID>MagicNumber:GitHub.kt:GitHubRepos$120</ID>
+    <ID>MagicNumber:Gotify.kt:Gotify$10</ID>
+    <ID>MagicNumber:Gotify.kt:Gotify$200</ID>
+    <ID>MagicNumber:Gotify.kt:Gotify$250</ID>
+    <ID>MagicNumber:Gotify.kt:Gotify$256</ID>
+    <ID>MagicNumber:Gotify.kt:Gotify$299</ID>
+    <ID>MagicNumber:Gotify.kt:Gotify$3</ID>
+    <ID>MagicNumber:Gotify.kt:Gotify$300</ID>
+    <ID>MagicNumber:Gotify.kt:Gotify$399</ID>
+    <ID>MagicNumber:Gotify.kt:Gotify$4</ID>
+    <ID>MagicNumber:Gotify.kt:Gotify$401</ID>
+    <ID>MagicNumber:Gotify.kt:Gotify$403</ID>
+    <ID>MagicNumber:Gotify.kt:Gotify$5</ID>
+    <ID>MagicNumber:Gotify.kt:Gotify$8</ID>
+    <ID>MagicNumber:Integrations.kt:200</ID>
+    <ID>MagicNumber:Integrations.kt:299</ID>
+    <ID>MagicNumber:Integrations.kt:401</ID>
+    <ID>MagicNumber:Integrations.kt:402</ID>
+    <ID>MagicNumber:Integrations.kt:403</ID>
+    <ID>MagicNumber:Integrations.kt:429</ID>
+    <ID>MagicNumber:Integrations.kt:WebSearch$200</ID>
+    <ID>MagicNumber:Integrations.kt:WebSearch$299</ID>
+    <ID>MagicNumber:Integrations.kt:WebSearch$300</ID>
+    <ID>MagicNumber:Integrations.kt:WebSearch$401</ID>
+    <ID>MagicNumber:Integrations.kt:WebSearch$402</ID>
+    <ID>MagicNumber:Integrations.kt:WebSearch$403</ID>
+    <ID>MagicNumber:Integrations.kt:WebSearch$429</ID>
+    <ID>MagicNumber:Integrations.kt:WebSearch$432</ID>
+    <ID>MagicNumber:Integrations.kt:WebSearch$433</ID>
+    <ID>MagicNumber:Matrix.kt:Matrix$1000</ID>
+    <ID>MagicNumber:Matrix.kt:Matrix$1024</ID>
+    <ID>MagicNumber:Matrix.kt:Matrix$200</ID>
+    <ID>MagicNumber:Matrix.kt:Matrix$255</ID>
+    <ID>MagicNumber:Matrix.kt:Matrix$299</ID>
+    <ID>MagicNumber:Matrix.kt:Matrix$3</ID>
+    <ID>MagicNumber:Matrix.kt:Matrix$300</ID>
+    <ID>MagicNumber:Matrix.kt:Matrix$399</ID>
+    <ID>MagicNumber:Matrix.kt:Matrix$4</ID>
+    <ID>MagicNumber:Matrix.kt:Matrix$400</ID>
+    <ID>MagicNumber:Matrix.kt:Matrix$401</ID>
+    <ID>MagicNumber:Matrix.kt:Matrix$403</ID>
+    <ID>MagicNumber:Matrix.kt:Matrix$404</ID>
+    <ID>MagicNumber:Matrix.kt:Matrix$413</ID>
+    <ID>MagicNumber:Matrix.kt:Matrix$429</ID>
+    <ID>MagicNumber:Matrix.kt:Matrix$500</ID>
+    <ID>MagicNumber:Matrix.kt:Matrix$6</ID>
+    <ID>MagicNumber:Matrix.kt:Matrix$8</ID>
+    <ID>MagicNumber:Matrix.kt:Matrix$999</ID>
+    <ID>MagicNumber:Netlify.kt:16</ID>
+    <ID>MagicNumber:Netlify.kt:NetlifyApi$100</ID>
+    <ID>MagicNumber:Netlify.kt:NetlifyApi$200</ID>
+    <ID>MagicNumber:Netlify.kt:NetlifyApi$299</ID>
+    <ID>MagicNumber:Netlify.kt:NetlifyApi$401</ID>
+    <ID>MagicNumber:Netlify.kt:NetlifyApi$403</ID>
+    <ID>MagicNumber:Netlify.kt:NetlifyApi$404</ID>
+    <ID>MagicNumber:Netlify.kt:NetlifyApi$429</ID>
+    <ID>MagicNumber:Netlify.kt:NetlifyDeploys$4_000</ID>
+    <ID>MagicNumber:Netlify.kt:NetlifySites$10</ID>
+    <ID>MagicNumber:Ntfy.kt:Ntfy$200</ID>
+    <ID>MagicNumber:Ntfy.kt:Ntfy$299</ID>
+    <ID>MagicNumber:Ntfy.kt:Ntfy$3</ID>
+    <ID>MagicNumber:Ntfy.kt:Ntfy$401</ID>
+    <ID>MagicNumber:Ntfy.kt:Ntfy$403</ID>
+    <ID>MagicNumber:Ntfy.kt:Ntfy$429</ID>
+    <ID>MagicNumber:OpenData.kt:200</ID>
+    <ID>MagicNumber:OpenData.kt:299</ID>
+    <ID>MagicNumber:OpenData.kt:3</ID>
+    <ID>MagicNumber:OpenData.kt:45</ID>
+    <ID>MagicNumber:OpenData.kt:48</ID>
+    <ID>MagicNumber:OpenData.kt:51</ID>
+    <ID>MagicNumber:OpenData.kt:53</ID>
+    <ID>MagicNumber:OpenData.kt:55</ID>
+    <ID>MagicNumber:OpenData.kt:56</ID>
+    <ID>MagicNumber:OpenData.kt:57</ID>
+    <ID>MagicNumber:OpenData.kt:61</ID>
+    <ID>MagicNumber:OpenData.kt:63</ID>
+    <ID>MagicNumber:OpenData.kt:65</ID>
+    <ID>MagicNumber:OpenData.kt:66</ID>
+    <ID>MagicNumber:OpenData.kt:67</ID>
+    <ID>MagicNumber:OpenData.kt:71</ID>
+    <ID>MagicNumber:OpenData.kt:73</ID>
+    <ID>MagicNumber:OpenData.kt:75</ID>
+    <ID>MagicNumber:OpenData.kt:77</ID>
+    <ID>MagicNumber:OpenData.kt:80</ID>
+    <ID>MagicNumber:OpenData.kt:81</ID>
+    <ID>MagicNumber:OpenData.kt:82</ID>
+    <ID>MagicNumber:OpenData.kt:85</ID>
+    <ID>MagicNumber:OpenData.kt:86</ID>
+    <ID>MagicNumber:OpenData.kt:95</ID>
+    <ID>MagicNumber:OpenData.kt:96</ID>
+    <ID>MagicNumber:OpenData.kt:99</ID>
+    <ID>MagicNumber:PublishPage.kt:PublishPage$16</ID>
+    <ID>MagicNumber:ReachMe.kt:NotifyMe$60</ID>
+    <ID>MagicNumber:ReachMe.kt:ReachMe$300</ID>
+    <ID>MagicNumber:ReachMe.kt:ReachMe$6</ID>
+    <ID>MagicNumber:Render.kt:100</ID>
+    <ID>MagicNumber:Render.kt:16</ID>
+    <ID>MagicNumber:Render.kt:200</ID>
+    <ID>MagicNumber:Render.kt:7</ID>
+    <ID>MagicNumber:Render.kt:80</ID>
+    <ID>MagicNumber:Render.kt:RenderApi$200</ID>
+    <ID>MagicNumber:Render.kt:RenderApi$299</ID>
+    <ID>MagicNumber:Render.kt:RenderApi$401</ID>
+    <ID>MagicNumber:Render.kt:RenderApi$403</ID>
+    <ID>MagicNumber:Render.kt:RenderApi$404</ID>
+    <ID>MagicNumber:Render.kt:RenderApi$410</ID>
+    <ID>MagicNumber:Render.kt:RenderApi$429</ID>
+    <ID>MagicNumber:Render.kt:RenderEnv$10</ID>
+    <ID>MagicNumber:Render.kt:RenderEnv$100</ID>
+    <ID>MagicNumber:Render.kt:RenderEnvSet$65_536</ID>
+    <ID>MagicNumber:Render.kt:RenderServices$10</ID>
+    <ID>MagicNumber:Render.kt:RenderServices$200</ID>
+    <ID>MagicNumber:SiteFiles.kt:100L</ID>
+    <ID>MagicNumber:SiteFiles.kt:1024</ID>
+    <ID>MagicNumber:SiteFiles.kt:16</ID>
+    <ID>MagicNumber:SitePublish.kt:SitePublisher.Companion$6</ID>
+    <ID>MagicNumber:Supabase.kt:SupabaseApi$200</ID>
+    <ID>MagicNumber:Supabase.kt:SupabaseApi$256</ID>
+    <ID>MagicNumber:Supabase.kt:SupabaseApi$299</ID>
+    <ID>MagicNumber:Supabase.kt:SupabaseApi$401</ID>
+    <ID>MagicNumber:Supabase.kt:SupabaseApi$402</ID>
+    <ID>MagicNumber:Supabase.kt:SupabaseApi$403</ID>
+    <ID>MagicNumber:Supabase.kt:SupabaseApi$404</ID>
+    <ID>MagicNumber:Supabase.kt:SupabaseApi$429</ID>
+    <ID>MagicNumber:Supabase.kt:SupabaseApiKeys$120</ID>
+    <ID>MagicNumber:Supabase.kt:SupabaseProjects$10</ID>
+    <ID>MagicNumber:Supabase.kt:SupabaseQuery$100</ID>
+    <ID>MagicNumber:Supabase.kt:SupabaseQuery$100_000</ID>
+    <ID>MagicNumber:Supabase.kt:SupabaseQuery$120</ID>
+    <ID>MagicNumber:Supabase.kt:SupabaseQuery$500</ID>
+    <ID>MagicNumber:Supabase.kt:SupabaseSql$100</ID>
+    <ID>MagicNumber:Supabase.kt:SupabaseSql$1_000_000</ID>
+    <ID>MagicNumber:Supabase.kt:SupabaseSql$400</ID>
+    <ID>MagicNumber:Telegram.kt:Telegram$1_000</ID>
+    <ID>MagicNumber:Telegram.kt:Telegram$200</ID>
+    <ID>MagicNumber:Telegram.kt:Telegram$299</ID>
+    <ID>MagicNumber:Telegram.kt:Telegram$40</ID>
+    <ID>MagicNumber:Telegram.kt:Telegram$400</ID>
+    <ID>MagicNumber:Telegram.kt:Telegram$401</ID>
+    <ID>MagicNumber:Telegram.kt:Telegram$403</ID>
+    <ID>MagicNumber:Telegram.kt:Telegram$404</ID>
+    <ID>MagicNumber:Telegram.kt:Telegram$409</ID>
+    <ID>MagicNumber:Telegram.kt:Telegram$429</ID>
+    <ID>MagicNumber:TelegramRemote.kt:TelegramRemote$100</ID>
+    <ID>MagicNumber:TelegramRemote.kt:TelegramRemote$1000</ID>
+    <ID>MagicNumber:TelegramRemote.kt:TelegramRemote$16</ID>
+    <ID>MagicNumber:TelegramRemote.kt:TelegramRemote$200</ID>
+    <ID>MagicNumber:TelegramRemote.kt:TelegramRemote$60_000</ID>
+    <ID>MagicNumber:TelegramRemote.kt:TelegramRemote.Channel$59</ID>
+    <ID>MagicNumber:TelegramRemote.kt:TelegramRemote.Channel$60</ID>
+    <ID>MagicNumber:Vercel.kt:VercelApi$200</ID>
+    <ID>MagicNumber:Vercel.kt:VercelApi$299</ID>
+    <ID>MagicNumber:Vercel.kt:VercelApi$401</ID>
+    <ID>MagicNumber:Vercel.kt:VercelApi$402</ID>
+    <ID>MagicNumber:Vercel.kt:VercelApi$403</ID>
+    <ID>MagicNumber:Vercel.kt:VercelApi$404</ID>
+    <ID>MagicNumber:Vercel.kt:VercelApi$429</ID>
+    <ID>MagicNumber:Vercel.kt:VercelEnvSet$65_536</ID>
+    <ID>MagicNumber:Webhook.kt:Webhook$16</ID>
+    <ID>MagicNumber:Webhook.kt:Webhook$200</ID>
+    <ID>MagicNumber:Webhook.kt:Webhook$256</ID>
+    <ID>MagicNumber:Webhook.kt:Webhook$299</ID>
+    <ID>MagicNumber:Webhook.kt:Webhook$3</ID>
+    <ID>MagicNumber:Webhook.kt:Webhook$300</ID>
+    <ID>MagicNumber:Webhook.kt:Webhook$399</ID>
+    <ID>MagicNumber:Webhook.kt:Webhook$401</ID>
+    <ID>MagicNumber:Webhook.kt:Webhook$403</ID>
+    <ID>MagicNumber:Webhook.kt:Webhook$5</ID>
+    <ID>MatchingDeclarationName:CloudflareStatic.kt:CloudflareDeployStatic : Tool</ID>
+    <ID>NestedBlockDepth:SqlCheck.kt:SqlCheck$fun strip: String?</ID>
+    <ID>ReturnCount:Cloudflare.kt:CloudflarePages$override suspend fun execute: ToolResult</ID>
+    <ID>ReturnCount:EmailSetup.kt:EmailAutoconfig$fun parse: Found?</ID>
+    <ID>ReturnCount:GitHub.kt:GitHubIssues$override suspend fun execute: ToolResult</ID>
+    <ID>ReturnCount:GitHub.kt:GitHubRead$override suspend fun execute: ToolResult</ID>
+    <ID>ReturnCount:Gotify.kt:Gotify$fun parse: Target?</ID>
+    <ID>ReturnCount:Matrix.kt:Matrix$fun parse: Target?</ID>
+    <ID>ReturnCount:Netlify.kt:NetlifyDeploys$override suspend fun execute: ToolResult</ID>
+    <ID>ReturnCount:Ntfy.kt:Ntfy$fun parse: Target?</ID>
+    <ID>ReturnCount:Render.kt:RenderDeploys$override suspend fun execute: ToolResult</ID>
+    <ID>ReturnCount:SqlCheck.kt:SqlCheck$fun readOnlyProblem: String?</ID>
+    <ID>ReturnCount:SqlCheck.kt:SqlCheck$fun strip: String?</ID>
+    <ID>ReturnCount:Supabase.kt:private fun rowsText: String</ID>
+    <ID>ReturnCount:Supabase.kt:private fun sqlParams: JsonArray?</ID>
+    <ID>ReturnCount:Telegram.kt:Telegram$fun parse: Target?</ID>
+    <ID>ReturnCount:TelegramRemote.kt:TelegramRemote$fun inbound: Inbound</ID>
+    <ID>ReturnCount:TelegramRemote.kt:TelegramRemote$fun parseChoice: Choice?</ID>
+    <ID>ReturnCount:TelegramRemote.kt:TelegramRemote.ApprovalDesk$@Synchronized fun press: Outcome</ID>
+    <ID>ReturnCount:Vercel.kt:VercelDeployments$override suspend fun execute: ToolResult</ID>
+    <ID>ReturnCount:Webhook.kt:Webhook$fun check: ServiceAddress.Checked</ID>
+    <ID>ReturnCount:Webhook.kt:Webhook$fun parse: Target?</ID>
+    <ID>SwallowedException:Email.kt:EmailFormat$e: AddressException</ID>
+    <ID>SwallowedException:Email.kt:MailClient$e: AuthenticationFailedException</ID>
+    <ID>SwallowedException:Email.kt:MailClient$e: EmailConfigException</ID>
+    <ID>SwallowedException:Email.kt:MailClient$e: FolderNotFoundException</ID>
+    <ID>SwallowedException:Matrix.kt:Matrix$e: Failure</ID>
+    <ID>ThrowsCount:Cloudflare.kt:CloudflareApi$suspend fun accountId: String</ID>
+    <ID>ThrowsCount:Cloudflare.kt:CloudflareApi$suspend fun zone: Pair&lt;String, String&gt;</ID>
+    <ID>ThrowsCount:Cloudflare.kt:CloudflareDnsSet$override suspend fun execute: ToolResult</ID>
+    <ID>ThrowsCount:Cloudflare.kt:CloudflarePagesDeploy$override suspend fun execute: ToolResult</ID>
+    <ID>ThrowsCount:CloudflareStatic.kt:CloudflareDeployStatic.Companion$internal suspend fun deploy: Deployed</ID>
+    <ID>ThrowsCount:Email.kt:EmailConfig$private fun account: EmailAccount</ID>
+    <ID>ThrowsCount:Email.kt:EmailConfig$private fun parseJson: EmailAccount</ID>
+    <ID>ThrowsCount:Email.kt:EmailConfig$private fun parseLine: EmailAccount</ID>
+    <ID>ThrowsCount:Email.kt:EmailConfig$private fun server: Parsed</ID>
+    <ID>ThrowsCount:Email.kt:EmailFormat$fun recipients: List&lt;InternetAddress&gt;</ID>
+    <ID>ThrowsCount:Email.kt:EmailSend$override suspend fun execute: ToolResult</ID>
+    <ID>ThrowsCount:GitHub.kt:GitHubRead$override suspend fun execute: ToolResult</ID>
+    <ID>ThrowsCount:Matrix.kt:Matrix$private suspend fun call: JsonObject</ID>
+    <ID>ThrowsCount:Matrix.kt:Matrix$suspend fun resolveAlias: String</ID>
+    <ID>ThrowsCount:Netlify.kt:NetlifyApi$suspend fun site: JsonObject</ID>
+    <ID>ThrowsCount:Netlify.kt:NetlifyEnvSet$override suspend fun execute: ToolResult</ID>
+    <ID>ThrowsCount:Netlify.kt:internal suspend fun netlifyDeployFolder: NetlifyDeployed</ID>
+    <ID>ThrowsCount:Render.kt:RenderApi$suspend fun serviceId: String</ID>
+    <ID>ThrowsCount:Render.kt:RenderEnvSet$override suspend fun execute: ToolResult</ID>
+    <ID>ThrowsCount:Render.kt:RenderLogs$override suspend fun execute: ToolResult</ID>
+    <ID>ThrowsCount:SiteFiles.kt:internal fun collectSiteFiles: SiteFolder</ID>
+    <ID>ThrowsCount:SitePublish.kt:SitePublisher$suspend fun unpublish</ID>
+    <ID>ThrowsCount:Supabase.kt:SupabaseApi$suspend fun ref: String</ID>
+    <ID>ThrowsCount:Supabase.kt:SupabaseFunctionDeploy$override suspend fun execute: ToolResult</ID>
+    <ID>ThrowsCount:Telegram.kt:Telegram$internal suspend fun call: JsonElement?</ID>
+    <ID>ThrowsCount:Vercel.kt:VercelDeploy$override suspend fun execute: ToolResult</ID>
+    <ID>ThrowsCount:Vercel.kt:VercelEnvSet$override suspend fun execute: ToolResult</ID>
+    <ID>TooGenericExceptionCaught:EmailSetup.kt:EmailConnectionTest$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ReachMe.kt:ReachMe$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:Telegram.kt:Telegram$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:TelegramRemote.kt:TelegramRemote.Channel$e: Exception</ID>
+    <ID>TooManyFunctions:Email.kt:EmailFormat</ID>
+    <ID>TooManyFunctions:EmailSetup.kt:EmailForm</ID>
+    <ID>TooManyFunctions:Matrix.kt:Matrix</ID>
+    <ID>TooManyFunctions:Telegram.kt:Telegram</ID>
+    <ID>TooManyFunctions:TelegramRemote.kt:TelegramRemote</ID>
+    <ID>TooManyFunctions:TelegramRemote.kt:TelegramRemote$Channel</ID>
+    <ID>UnusedParameter:Matrix.kt:Matrix$http: HttpClient</ID>
+  </CurrentIssues>
+</SmellBaseline>

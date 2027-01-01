@@ -1,6 +1,6 @@
 # Where your data goes: the privacy map
 
-Status: built 2026-12-08. Not yet tried on the phone. Code: `feature/settings/.../PrivacyMap.kt` (the map, a plain function over the settings), `PrivacyViewModel.kt` (reads the stores), `PrivacySettings.kt` (the page); the host each built-in integration calls is `Integration.host` in `core/agent/.../integrations/Integrations.kt`.
+Status: built 2026-12-08. Not yet tried on the phone. Code: `feature/settings/.../PrivacyMap.kt` (the map, a plain function over the settings), `PrivacyViewModel.kt` (reads the stores), `PrivacySettings.kt` (the page); the host each built-in integration calls is `Integration.host` in `core/integrations/.../Integrations.kt`.
 
 Settings → About & privacy → **Where your data goes** lists everything that can leave the phone with the settings as they are now: to whom (a host, where Locus knows it), what, and when. It's built from the app's real configuration, not from fixed copy, so it changes as the user adds a provider, a key or a connector. Every row opens the control that changes it. The pattern is ChatGPT's Privacy Center (release notes, 2026-09-21), which gathers memory, data and connected-app controls on one page (item 7 of the 2026-12-08 feature research).
 

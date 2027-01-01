@@ -3,14 +3,14 @@
 Status: shipped in 0.1.5, *not yet tried against the live Bot API or on the phone*. Roadmap: Phase 2c "Telegram remote channel" and Phase 3 "Inbound Telegram" ([ROADMAP](../ROADMAP.md)). Builds on the outbound channel (#19: `notify_me` and scheduled results to the user's own bot).
 
 Code:
-- `core/agent/.../integrations/TelegramRemote.kt`: updates, callback data and nonces, `ApprovalDesk`, the inbound rules, `RateLimit`, and `Channel` (offer, withdraw, poll), all without Android.
+- `core/integrations/.../TelegramRemote.kt`: updates, callback data and nonces, `ApprovalDesk`, the inbound rules, `RateLimit`, and `Channel` (offer, withdraw, poll), all without Android.
 - `core/agent/.../AgentLoop.kt`: `ApprovalRequest.inAppOnly` and `inAppOnlyReason`, derived from `ApprovalRequest.flags` (the rule voice mode uses too, docs/design/voice-mode.md).
 - `core/data/.../integrations/TelegramRemoteHub.kt` (runs it in the app), `TelegramRemoteService.kt` (remote mode's foreground service), `TelegramSetup.kt` (the settings).
 - `core/data/.../agent/AgentRunner.kt`: `sendRemote`, and the Telegram chat's read-only rules in `run`. `MessageQueue`: a queued message keeps its note.
 - `core/model`: `TelegramRemoteSettings` (sealed with the permissions in `PolicySeal`), `ModeNote.telegram()`.
 - `core/ui/.../TelegramSheet.kt`: the Remote section.
-- `core/agent/.../integrations/TelegramPolling.kt`: the poll loop the hub runs.
-- Tests: `TelegramRemoteTest` and `TelegramPollingTest` (core/agent), `TelegramRemoteSealTest` (core/model), `MessageQueueTest` (core/data).
+- `core/integrations/.../TelegramPolling.kt`: the poll loop the hub runs.
+- Tests: `TelegramRemoteTest` and `TelegramPollingTest` (core/integrations), `TelegramRemoteSealTest` (core/model), `MessageQueueTest` (core/data).
 
 ## Research (read 2026-11-02)
 

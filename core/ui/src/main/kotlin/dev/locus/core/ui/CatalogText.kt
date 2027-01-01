@@ -1,14 +1,14 @@
 package dev.locus.core.ui
 
 import android.content.res.Resources
-import dev.locus.core.agent.integrations.Integration
-import dev.locus.core.agent.integrations.ServerCheck
 import dev.locus.core.agent.home.Connector
 import dev.locus.core.data.connectors.ConnectorTemplate
 import dev.locus.core.data.connectors.ConnectorTemplates
 import dev.locus.core.data.mcp.McpTemplate
 import dev.locus.core.data.mcp.McpTemplates
 import dev.locus.core.data.repository.LibraryRepository
+import dev.locus.core.integrations.Integration
+import dev.locus.core.integrations.ServerCheck
 import dev.locus.core.model.ProviderPreset
 
 /*
@@ -28,7 +28,7 @@ fun Resources.catalogList(items: List<String>): String = when (items.size) {
     else -> getString(R.string.ui_catalog_list_last, items.dropLast(1).joinToString(getString(R.string.ui_catalog_list_separator)), items.last())
 }
 
-// ---- Integrations (core/agent) ---------------------------------------------------------------
+// ---- Integrations (core/integrations) --------------------------------------------------------
 
 /** The name; a product's stays, "Email" is translated. */
 fun Integration.displayName(r: Resources): String = r.textOr(CatalogRes.INTEGRATION_NAME[id], name)
@@ -179,12 +179,12 @@ fun Connector.descriptionText(r: Resources): String {
     }
 }
 
-// ---- Email presets (core/agent) -------------------------------------------------------------
+// ---- Email presets (core/integrations) -------------------------------------------------------
 
 /** An email preset's link label, password hint, field label or note, in the app's language. */
 fun Resources.emailPresetText(english: String): String = textOr(CatalogRes.EMAIL[english], english)
 
-// ---- The email check (core/agent) ------------------------------------------------------------
+// ---- The email check (core/integrations) -----------------------------------------------------
 
 /** What went wrong, in the app's language; the server's own words stay as they are. */
 fun ServerCheck.Failed.messageText(r: Resources): String = when {

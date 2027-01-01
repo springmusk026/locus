@@ -10,7 +10,6 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.locus.core.agent.integrations.Integrations
 import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.DestinationLink
 import dev.locus.core.designsystem.IconTile
@@ -23,6 +22,7 @@ import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.destinationPath
+import dev.locus.core.integrations.Integrations
 import dev.locus.core.ui.displayName
 
 /** Settings → About & privacy → Where your data goes (docs/design/privacy-map.md). */

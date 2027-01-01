@@ -1,17 +1,17 @@
 package dev.locus.core.data.integrations
 
 import dev.locus.core.agent.AgentErrorText
-import dev.locus.core.agent.integrations.EmailAccount
-import dev.locus.core.agent.integrations.EmailAutoconfig
-import dev.locus.core.agent.integrations.EmailCheck
-import dev.locus.core.agent.integrations.EmailConfig
-import dev.locus.core.agent.integrations.EmailConfigException
-import dev.locus.core.agent.integrations.EmailConnectionTest
-import dev.locus.core.agent.integrations.EmailForm
-import dev.locus.core.agent.integrations.EmailPresets
-import dev.locus.core.agent.integrations.Integrations
 import dev.locus.core.data.R
 import dev.locus.core.datastore.SecretStore
+import dev.locus.core.integrations.EmailAccount
+import dev.locus.core.integrations.EmailAutoconfig
+import dev.locus.core.integrations.EmailCheck
+import dev.locus.core.integrations.EmailConfig
+import dev.locus.core.integrations.EmailConfigException
+import dev.locus.core.integrations.EmailConnectionTest
+import dev.locus.core.integrations.EmailForm
+import dev.locus.core.integrations.EmailPresets
+import dev.locus.core.integrations.Integrations
 import dev.locus.core.linux.EngineInputException
 import dev.locus.core.linux.EngineStateException
 import dev.locus.core.linux.EngineText

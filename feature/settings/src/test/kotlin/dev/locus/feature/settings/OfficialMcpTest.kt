@@ -1,8 +1,8 @@
 package dev.locus.feature.settings
 
-import dev.locus.core.agent.integrations.Integrations
 import dev.locus.core.agent.home.Connector
 import dev.locus.core.data.mcp.McpFirstStatus
+import dev.locus.core.integrations.Integrations
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue

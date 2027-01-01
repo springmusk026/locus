@@ -14,6 +14,7 @@ dependencies {
     // implementation, not api: a module that uses these declares them itself, so a change in one of
     // them recompiles only the modules that use it.
     implementation(projects.core.agent)
+    implementation(projects.core.integrations)
     implementation(projects.core.browser)
     implementation(projects.core.linux)
     implementation(projects.core.ondevice)

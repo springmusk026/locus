@@ -1,8 +1,8 @@
 package dev.locus.core.data.outbox
 
-import dev.locus.core.agent.integrations.ReachMe
 import dev.locus.core.data.tasks.TaskTiming
 import dev.locus.core.database.ReachMeOutboxEntity
+import dev.locus.core.integrations.ReachMe
 import dev.locus.core.model.QuietHours
 import java.time.Instant
 import java.time.ZoneId

@@ -1,9 +1,9 @@
 package dev.locus.core.data.mcp
 
-import dev.locus.core.agent.integrations.Integration
-import dev.locus.core.agent.integrations.Integrations
 import dev.locus.core.data.R
 import dev.locus.core.datastore.SecretStore
+import dev.locus.core.integrations.Integration
+import dev.locus.core.integrations.Integrations
 import dev.locus.core.linux.EngineStateException
 import dev.locus.core.linux.EngineText
 import java.net.URI

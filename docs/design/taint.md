@@ -84,7 +84,7 @@ Those are judgement calls: the destination is chosen by the user, not by the tex
 
 ### Notification links
 
-Status: unreleased (#707). Code: `TextLinks`, `Tool.links` and `Tool.withoutLinks` (`NotificationLinks` in `ReachMe.kt`), `Taint.reasonText`, `Taint.disclosureReason`, `Taint.heldLinks`, `Taint.withoutHeldLinks`, `AgentLoop.authorizeWithoutHeldLinks`, `AgentRunner.forChannels`; link-safe text: `OutboundText`, `OutboundNormal`, `OutboundGuard` (core/agent integrations). Tests: `NotificationLinksTest`, `OutboundTextTest`, `OutboundChannelsTest`, `ScheduledRunTest`, `ReachMeOutboxTest`, `TelegramRemoteHubTest`.
+Status: unreleased (#707). Code: `TextLinks`, `Tool.links` and `Tool.withoutLinks` (`NotificationLinks` in `ReachMe.kt`), `Taint.reasonText`, `Taint.disclosureReason`, `Taint.heldLinks`, `Taint.withoutHeldLinks`, `AgentLoop.authorizeWithoutHeldLinks`, `AgentRunner.forChannels`; link-safe text: `OutboundText`, `OutboundNormal`, `OutboundGuard` (core/integrations). Tests: `NotificationLinksTest`, `OutboundTextTest`, `OutboundChannelsTest`, `ScheduledRunTest`, `ReachMeOutboxTest`, `TelegramRemoteHubTest`.
 
 A notification goes only to the user's own channels, but the links in it can point anywhere: ntfy and Gotify open the tap target, Telegram and Matrix show it as a link, and Markdown or HTML in the text becomes links that apps may open or preview. So a link in a notification follows the same outside-content and private-data rules as any other address the agent opens. The addresses checked are the tap target (`click`) and every `http(s)` link in the title and text; each is checked like a URL observation's address, by the same code:
 

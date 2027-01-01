@@ -3,9 +3,6 @@ package dev.locus.core.agent
 import dev.locus.core.agent.home.AgentHome
 import dev.locus.core.agent.home.SecretResolver
 import dev.locus.core.agent.home.homeTools
-import dev.locus.core.agent.integrations.emailTools
-import dev.locus.core.agent.integrations.integrationTools
-import dev.locus.core.agent.integrations.openDataTools
 import dev.locus.core.agent.tools.Workspace
 import dev.locus.core.agent.tools.agentControlTools
 import dev.locus.core.agent.tools.deliveryTools
@@ -54,14 +51,14 @@ class CapabilityModesTest {
 
     @Test
     fun `every tool built in this module has a capability`() {
-        // The Android-backed tools (browser, Linux, SSH, phone, MCP, history) are checked by ToolCatalogCapabilityTest.
+        // IntegrationsTest checks the integrations; ToolCatalogCapabilityTest the Android-backed tools (browser, Linux, SSH, phone, MCP, history).
         val dir = Files.createTempDirectory("caps").toFile()
         val ws = Workspace(File(dir, "workspace"), File(dir, "trash"))
         val home = AgentHome(File(dir, "home"))
         val http = HttpClient(MockEngine { respond("{}") })
         val secrets = SecretResolver { null }
-        val tools = workspaceTools(ws) + webTools(http) + homeTools(home, http, secrets, origins = { emptySet() }) + integrationTools(http, secrets, ws) +
-            emailTools(secrets) + openDataTools(http) + agentControlTools() + deliveryTools(ws) + subagentTools(home) { error("unused") }
+        val tools = workspaceTools(ws) + webTools(http) + homeTools(home, http, secrets, origins = { emptySet() }) +
+            agentControlTools() + deliveryTools(ws) + subagentTools(home) { error("unused") }
         assertEquals(emptyList(), tools.map { it.spec.name }.filterNot { it in ToolCapability.BY_TOOL })
     }
 

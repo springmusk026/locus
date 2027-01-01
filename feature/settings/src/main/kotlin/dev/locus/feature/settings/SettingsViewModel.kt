@@ -8,8 +8,8 @@ import dev.locus.core.data.network.NetworkSecretEdits
 import dev.locus.core.data.network.SavedNetworkSecrets
 import dev.locus.core.data.repository.SettingsRepository
 import dev.locus.core.data.repository.ToolCatalog
+import dev.locus.core.integrations.Integration
 import dev.locus.core.remote.SshService
-import dev.locus.core.agent.integrations.Integration
 import dev.locus.core.ondevice.EngineStatus
 import dev.locus.core.data.integrations.TelegramSetup
 import dev.locus.core.data.mcp.McpFirstStatus

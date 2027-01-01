@@ -1,8 +1,8 @@
 package dev.locus.core.data.integrations
 
 import android.app.Application
-import dev.locus.core.agent.integrations.DisclosureLines
 import dev.locus.core.data.repository.ToolCatalog
+import dev.locus.core.integrations.DisclosureLines
 import dev.locus.core.model.AiDisclosure
 import dev.locus.core.testing.TestGraph
 import kotlinx.coroutines.test.runTest
