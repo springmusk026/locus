@@ -65,6 +65,22 @@ Startup recovery reads in full only the chats that don't end on a finished reply
 
 One step that fails goes to Diagnostics, and those after it still start.
 
+What is left on the main thread, in order, read from the code on 2027-01-01 (#557). Nothing here is measured: each
+needs a start trace on a phone before it's moved.
+
+| Step | What it does there | Could it wait? |
+|---|---|---|
+| `ProcIsolation`, `NoFollowFiles.opener` | One system call, one assignment | No: it has to come before any file is opened |
+| `CrashRecorder.install` | Asks Android for Locus's version, sets the handler | The handler can't. The version could be asked for when a crash is written, though a crashing process may not get an answer |
+| `LocusStartup.beforeProviders` | Checks whether a restore waits (a few file checks); swaps it in if so | No: providers, Room and DataStore open those files next |
+| Hilt's graph, `HiltWorkerFactory` | Builds the component; singletons only as asked for | No |
+| `AppLock.start` | Builds the settings, vault and integrity classes it needs, adds an observer, starts reading the settings | No: the first screen has to know whether Locus is locked |
+| `WorkspaceDocumentsProvider.followLock` | Starts a coroutine | Yes, but it costs next to nothing |
+| `StartTheme.start` | Opens a small preferences file (read on Android's thread) | No: the first frame is drawn with it |
+
+The likely candidate is what `AppLock` pulls in (20 singletons, listed in `AppStartTest`), not the steps themselves. The
+deadlock risk #557 names is about building those from two threads at once, so moving them needs its own change.
+
 What keeps settings safe doesn't depend on this order. Every read of the settings, permissions and connectors checks
 its seal itself (`SealedSettingsStore`, `AgentHome`), whoever reads first; `PolicyIntegrity.checkAtStart` finds and
 reports a change early. The lock is different: its place, first and on the main thread, is what makes it hold.
