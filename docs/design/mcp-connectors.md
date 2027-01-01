@@ -628,6 +628,29 @@ Status: built 2026-12. *Not yet tried on a phone or against a real MCP server.* 
 - Run anyway and an approved proposal pass on the result's text only, so the file and link rows aren't shown there; the text still names them and the files are in the workspace.
 - A `resource_link`'s `description` isn't shown.
 
+## Reading a linked file (#774)
+
+Status: built 2027-01. *Not yet tried on a phone.* Code: `mcp/McpResourceTool.kt` (`McpReadResource`, `McpResourceLinks`, `toolResult`, which `mcp_call` shares). Tests: `McpResourceToolTest`.
+
+A link a server returns often works only through that server: `notes://today` is no web address, and `https://…` may need the server's sign-in. `mcp_read_resource {connector, uri}` asks the server for it with `resources/read`.
+
+- **Only on request.** Locus never follows a link by itself. When a reply has links and the server offers resources, the result's note tells the model the tool is there.
+- **Which addresses.** One the connector itself returned in this chat (`McpResourceLinks`, kept in memory: 100 connector-and-chat pairs, the last 200 links of each) is read without a question: the server gets back only what it said. Any other address asks the user first, always, since it could carry something out and a server may do anything when asked for one. A run where nobody can be asked is refused. So are links from before Locus was restarted, until the user says yes.
+- **The link as the model saw it.** Secrets were taken out of it, so the address the server gave is looked up and sent, to that server only.
+- **What comes back** goes the way of a file in a reply (above): text to the model inside the marked block, a copy in `inbox/connectors/`, pictures shown, the same limits, and the run is tainted ([taint](taint.md)).
+- **Permissions.** It counts as a read that reaches the internet, so Careful asks before it. A connector switched off for the chat, or not allowed in the project, is refused as for `mcp_call` (`ToolGroup.CONNECTOR_TOOLS`); a skill or helper needs the `mcp` capability.
+- **Found, not declared.** It's a deferred tool (`ToolDiscovery.DISCOVERY_ONLY`), so no chat's declared list changes. Chats from before tool discovery don't have it.
+
+### Sending a file to a connector: not built, an open question
+
+Checked 2027-01-01. The protocol itself (2026-07-28) has no way for a tool to say "this argument is a file". An extension is being written, [File Uploads and Downloads](https://github.com/modelcontextprotocol/experimental-ext-file-uploads/blob/main/specification/draft/file-uploads.md) (`io.modelcontextprotocol/files`, arguments marked with `x-mcp-file`). Its status is Draft and it says "Anything here can change before then", so nothing is built on it. Guessing from an argument's name or from `format: byte` would send files to servers that meant something else.
+
+To decide once the extension is final:
+
+1. **What the user approves.** A file leaving the phone should ask every time, naming the file, its size, the connector and, for an upload outside the call, the host it goes to. That host is the server's choice and may not be the connector's.
+2. **What the model passes.** A workspace path, never the bytes; Locus puts the file in. The path has to be checked as `send_file` checks it.
+3. **Which way first.** Small files inside the call need no second host and no `input_required`, which Locus doesn't support yet ([Old and new servers](#old-and-new-servers-978)). That is the smaller first step.
+
 ## Slow calls (#984)
 
 Status: built 2027-01. *Not yet tried on a phone.* Code: `mcp/McpProgress.kt`, `ToolProgress` (core/agent), `RunState.toolProgress`, `serviceProgress` (feature/chat). Tests: `McpResourceToolTest`, `ToolProgressTest`, `ChatScreenTextTest`.

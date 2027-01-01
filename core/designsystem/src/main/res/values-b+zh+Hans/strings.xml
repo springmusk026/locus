@@ -470,6 +470,8 @@
     <string name="designsystem_tool_run_tool_present">运行 %1$s</string>
     <string name="designsystem_tool_list_connector_tools_past">已列出 %1$s 的工具</string>
     <string name="designsystem_tool_list_connector_tools_present">列出 %1$s 的工具</string>
+    <string name="designsystem_tool_read_connector_resource_past">已从 %1$s 获取链接的文件</string>
+    <string name="designsystem_tool_read_connector_resource_present">从 %1$s 获取链接的文件</string>
     <string name="designsystem_tool_ask_helper_past">已请 %1$s 帮忙</string>
     <string name="designsystem_tool_ask_helper_present">请 %1$s 帮忙</string>
     <string name="designsystem_tool_ask_helper_background_past">已请 %1$s 帮忙（在后台）</string>

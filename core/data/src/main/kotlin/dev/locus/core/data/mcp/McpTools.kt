@@ -20,6 +20,7 @@ import dev.locus.core.model.ToolPolicy
 import dev.locus.core.model.ToolReach
 import dev.locus.core.model.ToolRisk
 import dev.locus.core.model.ToolSpec
+import dev.locus.core.model.runCatchingCancellable
 import io.ktor.client.request.header
 import io.modelcontextprotocol.kotlin.sdk.client.Client
 import io.modelcontextprotocol.kotlin.sdk.client.StreamableHttpClientTransport
@@ -307,6 +308,13 @@ class McpClients @Inject constructor(
         }
     }
 
+    /** What each connector linked to in each chat, for [McpReadResource]. */
+    internal val links = McpResourceLinks()
+
+    /** Whether [id]'s server, on the connection it has now, lets a client read its resources. Asks nothing. */
+    internal suspend fun offersResources(id: String): Boolean =
+        runCatchingCancellable { use(id) { it.serverCapabilities?.resources != null } }.getOrDefault(false)
+
     /** How [id]'s last listing in this run stopped early; null when it was complete or there was none. */
     fun partList(id: String): McpListing.Partial? = toolLists[id]?.outcome as? McpListing.Partial
 
@@ -359,7 +367,7 @@ data class RemoteMcpHealth(
     val generation: Int = 0,
 )
 
-fun mcpTools(clients: McpClients): List<Tool> = listOf(McpListTools(clients), McpCall(clients))
+fun mcpTools(clients: McpClients): List<Tool> = listOf(McpListTools(clients), McpCall(clients), McpReadResource(clients))
 
 private class McpListTools(private val clients: McpClients) : Tool {
     override val risk = ToolRisk.READ
@@ -594,28 +602,7 @@ private class McpCall(private val clients: McpClients) : Tool {
         } finally {
             progress.end()
         }
-        // A local server's secrets, and the key a remote one was sent, never reach a saved file, a link, a name or the model, even if it exited after replying.
-        val secrets = McpSecrets(clients.secretsOf(id), clients.local.secretsOf(null))
-        // Pictures are checked and kept, files saved to the workspace and links shown, never fetched (McpPictures,
-        // McpFiles). Text alone reads as before.
-        val reply = try {
-            clients.pictures.read(result.content, currentCoroutineContext()[dev.locus.core.agent.ToolCallContext], args.str("connector").orEmpty(), secrets)
-        } catch (_: OutOfMemoryError) {
-            throw ToolException("The call ran, but Locus ran out of memory reading the pictures or files in its reply. Ask for fewer or smaller ones.")
-        }
-        val text = reply.text
-            .ifBlank { result.structuredContent?.toString().orEmpty() }
-            // Neither reaches the model, even if a server returns them.
-            .let(clients.local::scrub).let(secrets::scrub)
-        // What an MCP server returns is written by the service and the people using it (issues, pages,
-        // messages), so it's marked like web pages (see UntrustedContent).
-        val server = args.str("connector").orEmpty()
-        return ToolResult(
-            UntrustedContent.wrap(text.take(40_000).ifBlank { "(no content)" }, UntrustedContent.note("from the MCP server “$server”") + reply.note),
-            isError = result.isError == true,
-            images = reply.images,
-            extras = reply.extras,
-        )
+        return clients.toolResult(id, result.content, otherwise = result.structuredContent?.toString().orEmpty(), isError = result.isError == true)
     }
 
     private fun JsonObject?.orEmpty() = this ?: JsonObject(emptyMap())

@@ -219,6 +219,7 @@ enum class ToolPhrase(val past: String, val present: String, val pastOne: String
     FIND_TOOLS("Looked for tools: “%1\$s”", "Look for tools: “%1\$s”"),
     RUN_TOOL("Ran %1\$s", "Run %1\$s"),
     LIST_CONNECTOR_TOOLS("Listed tools of %1\$s", "List tools of %1\$s"),
+    READ_CONNECTOR_RESOURCE("Got a linked file from %1\$s", "Get a linked file from %1\$s"),
     ASK_HELPER("Asked a %1\$s", "Ask a %1\$s"),
     ASK_HELPER_BACKGROUND("Asked a %1\$s (in the background)", "Ask a %1\$s (in the background)"),
     ASK_A_HELPER("Asked a helper", "Ask a helper"),

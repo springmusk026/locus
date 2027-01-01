@@ -290,6 +290,7 @@ private val toolLabels: Map<String, ToolCall.() -> ToolLabelText> = buildMap {
     on(DiscoveryTools.FIND_TOOLS) { say(ToolPhrase.FIND_TOOLS, arg("query")) }
     on(DiscoveryTools.CALL_TOOL) { say(ToolPhrase.RUN_TOOL, arg("name")) }
     on("mcp_list_tools") { say(ToolPhrase.LIST_CONNECTOR_TOOLS, arg("connector")) }
+    on(McpResources.TOOL) { say(ToolPhrase.READ_CONNECTOR_RESOURCE, arg("connector")) }
     on("mcp_call") { ToolLabelText.Verbatim("${arg("connector")} · ${arg("tool")}") }
 
     // Helpers.

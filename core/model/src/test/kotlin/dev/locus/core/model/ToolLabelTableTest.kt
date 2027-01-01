@@ -24,7 +24,7 @@ class ToolLabelTableTest {
         "fetch_url", "find_files", "find_tools", "git_commit", "git_inspect", "git_restore_file", "github_comment", "github_create_issue", "github_create_pr",
         "github_issues", "github_pr", "github_read",
         "github_repos", "linux_service_list", "linux_service_log", "linux_service_start", "linux_service_stop", "list_files", "make_directory", "mcp_call",
-        "mcp_list_tools", "memory_forget", "memory_read", "memory_save", "memory_search", "move_path", "multi_edit", "netlify_deploy", "netlify_deploys",
+        "mcp_list_tools", "mcp_read_resource", "memory_forget", "memory_read", "memory_save", "memory_search", "move_path", "multi_edit", "netlify_deploy", "netlify_deploys",
         "netlify_env", "netlify_env_set", "netlify_sites", "notify_me", "photos_pick", "project_info", "project_rule", "provider_draft", "read_file",
         "remind_me", "reminder_cancel", "reminders_list", "render_deploy", "render_deploys", "render_env", "render_env_set", "render_logs",
         "render_services", "render_suspend", "reply_report", "run_command", "search_files", "send_file", "sftp_download", "sftp_upload", "skill_create", "skill_read_file",
