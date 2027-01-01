@@ -98,7 +98,7 @@ internal fun BrowserTopBar(
         onClose = actions.onBack,
         closeLabel = stringResource(if (ui.standalone) R.string.browser_toolbar_close_standalone else R.string.browser_toolbar_close_chat),
         editing = bar.editing,
-        // A thin progress line while loading, in place of the bar's hairline edge.
+        // A thin progress line along the bar's bottom edge while loading.
         progress = if (state.loading && !bar.editing) state.progress / 100f else null,
         actions = { ToolbarActions(ui, actions, bar, sheets, scope, feedback) },
     ) {

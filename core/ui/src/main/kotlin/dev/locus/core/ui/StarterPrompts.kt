@@ -25,13 +25,11 @@ import dev.locus.core.agent.prompt.PromptStore
 import dev.locus.core.agent.prompt.PromptTemplate
 import dev.locus.core.agent.prompt.PromptValues
 import dev.locus.core.designsystem.Banner
-import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.ChipFlow
 import dev.locus.core.designsystem.ChipVariant
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.IconTile
-import dev.locus.core.designsystem.Insets
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusIcons
@@ -135,11 +133,8 @@ fun StarterPromptsSheet(
                 action = if (missing.isNotEmpty()) pluralStringResource(R.plurals.ui_starter_add_all, missing.size, missing.size) else null,
                 onAction = if (missing.isNotEmpty()) ({ onAdd(missing) }) else null,
             )
-            CardGroup {
-                pack.forEachIndexed { i, p ->
-                    if (i > 0) GroupDivider(inset = Insets.iconRow)
-                    StarterRow(p, added = PromptStore.alreadySaved(p, saved), onAdd = { onAdd(listOf(p)) })
-                }
+            JoinedList {
+                pack.forEach { p -> piece { StarterRow(p, added = PromptStore.alreadySaved(p, saved), onAdd = { onAdd(listOf(p)) }) } }
             }
         }
         SupportingText(stringResource(R.string.ui_starter_note))

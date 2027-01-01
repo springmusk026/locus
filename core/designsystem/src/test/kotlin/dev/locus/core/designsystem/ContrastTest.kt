@@ -136,6 +136,7 @@ class ContrastTest {
                 "$theme: onPrimary on primary" to contrast(scheme.onPrimary, scheme.primary),
                 "$theme: offers" to contrast(scheme.onSurface, scheme.secondaryContainer),
                 "$theme: offers' second line" to contrast(scheme.onSurfaceVariant, scheme.secondaryContainer),
+                "$theme: a quiet button that removes" to contrast(status.onCriticalContainer, scheme.secondaryContainer),
             )
         }.filter { it.second < AA }
         assertTrue(failures.isEmpty(), "Below WCAG AA ($AA:1):\n" + failures.joinToString("\n") { "${it.first} is ${"%.2f".format(it.second)}:1" })

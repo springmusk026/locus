@@ -32,8 +32,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.text.input.ImeAction
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.Sizes
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -273,7 +273,7 @@ private fun PasswordPrompt(wrong: Boolean, path: String, modifier: Modifier, onS
                     imeAction = ImeAction.Go,
                     keyboardActions = KeyboardActions(onGo = { if (text.isNotEmpty()) onSubmit(text) }),
                 )
-                Button(onClick = { onSubmit(text) }, enabled = text.isNotEmpty()) { Text(stringResource(R.string.workspace_preview_pdf_open)) }
+                MainButton(stringResource(R.string.workspace_preview_pdf_open), onClick = { onSubmit(text) }, Modifier.widthIn(max = Sizes.readable).fillMaxWidth(), enabled = text.isNotEmpty())
             }
         },
     )

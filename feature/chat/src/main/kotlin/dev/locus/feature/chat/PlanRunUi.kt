@@ -19,8 +19,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.locus.core.designsystem.ConfirmSheet
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconSize
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusChip
@@ -176,10 +176,9 @@ internal fun PlanRunConfirmSheet(confirm: PlanRunConfirm, onRun: () -> Unit, onC
             else -> stringResource(R.string.chat_plan_run_confirm_over)
         },
     ) {
-        LocusCard(contentPadding = PaddingValues(0.dp)) {
-            PlanEstimateRow(confirm.run, stringResource(R.string.chat_plan_run_confirm_run_role), estimateLabel(resources, confirm.estimate.run))
-            GroupDivider(inset = Spacing.lg)
-            PlanEstimateRow(confirm.chat, stringResource(R.string.chat_plan_run_confirm_chat_role), estimateLabel(resources, confirm.estimate.chatWarm))
+        JoinedList {
+            piece { PlanEstimateRow(confirm.run, stringResource(R.string.chat_plan_run_confirm_run_role), estimateLabel(resources, confirm.estimate.run)) }
+            piece { PlanEstimateRow(confirm.chat, stringResource(R.string.chat_plan_run_confirm_chat_role), estimateLabel(resources, confirm.estimate.chatWarm)) }
         }
         SupportingText(stringResource(R.string.chat_plan_run_confirm_covers, dev.locus.core.llm.Fit.tokensLabel(confirm.estimate.promptTokens)))
         SupportingText(stringResource(R.string.chat_plan_run_confirm_back, confirm.chat.label))

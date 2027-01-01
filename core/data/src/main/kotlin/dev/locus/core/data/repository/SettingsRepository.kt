@@ -154,7 +154,7 @@ class SettingsRepository @Inject constructor(
             val same = s.providerDrafts.firstOrNull { it.api == draft.api && it.baseUrl == draft.baseUrl }
             val others = s.providerDrafts.filterNot { it === same }
             check(others.size < dev.locus.core.model.ProviderDrafts.MAX_PENDING) {
-                "${others.size} provider drafts already wait for review in Settings → Models. Ask the user to approve or discard them first."
+                "${others.size} provider drafts already wait for review in Settings → Models and network. Ask the user to approve or discard them first."
             }
             s.copy(providerDrafts = others + draft)
         }
@@ -202,6 +202,12 @@ class SettingsRepository @Inject constructor(
     suspend fun setToolPolicy(toolName: String, policy: ToolPolicy?) = store.updateData {
         it.copy(toolPolicies = if (policy == null) it.toolPolicies - toolName else it.toolPolicies + (toolName to policy))
     }
+
+    /** Sets [tools] to Ask again: undo for [clearAskedTools]. */
+    suspend fun askAgain(tools: Set<String>) = store.updateData { it.copy(toolPolicies = it.toolPolicies + tools.associateWith { ToolPolicy.ASK }) }
+
+    /** Every tool the user set to Ask goes back to its default (Auto's "Let Auto decide"); Allow and Deny stay. */
+    suspend fun clearAskedTools() = store.updateData { it.copy(toolPolicies = it.toolPolicies.filterValues { p -> p != ToolPolicy.ASK }) }
 
     /** Replaces every per-tool override at once, e.g. when the user picks a permission profile. */
     suspend fun setToolPolicies(overrides: Map<String, ToolPolicy>) = store.updateData { it.copy(toolPolicies = overrides) }
@@ -391,7 +397,17 @@ class SettingsRepository @Inject constructor(
     suspend fun setHelperModel(providerId: String?, model: String, automatic: Boolean = false) =
         store.updateData { it.copy(helperProviderId = providerId, helperModel = model.trim(), helperAutomatic = providerId != null || automatic) }
 
-    suspend fun setReviewerMode(mode: dev.locus.core.model.ReviewerMode) = store.updateData { it.copy(reviewerMode = mode) }
+    suspend fun setReviewerMode(mode: dev.locus.core.model.ReviewerMode) = store.updateData { it.copy(reviewerMode = mode, reviewerModeBeforeAuto = dev.locus.core.model.ReviewerMode.OFF) }
+
+    /** Auto on or off (docs/design/auto-mode.md). Off puts the reviewer back to what it was before; every tool set to Ask asks again. */
+    suspend fun setAuto(on: Boolean) = store.updateData {
+        val auto = dev.locus.core.model.ReviewerMode.AUTO
+        when {
+            on == (it.reviewerMode == auto) -> it
+            on -> it.copy(reviewerMode = auto, reviewerModeBeforeAuto = it.reviewerMode)
+            else -> it.copy(reviewerMode = it.reviewerModeBeforeAuto, reviewerModeBeforeAuto = dev.locus.core.model.ReviewerMode.OFF)
+        }
+    }
 
     suspend fun setReviewerApprovesOutward(enabled: Boolean) = store.updateData { it.copy(reviewerApprovesOutward = enabled) }
 

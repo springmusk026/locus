@@ -47,6 +47,16 @@ class RememberedApprovalSealTest {
     }
 
     @Test
+    fun `the reviewer that comes back after Auto is sealed, and earlier seals still match`() {
+        val key = TestKey()
+        val auto = PolicySeal.sealed(AppSettings(reviewerMode = ReviewerMode.AUTO, reviewerModeBeforeAuto = ReviewerMode.REVIEW_ASKS), key)
+        assertEquals(SealCheck.VALID, PolicySeal.check(auto, key))
+        assertEquals(SealCheck.TAMPERED, PolicySeal.check(auto.copy(reviewerModeBeforeAuto = ReviewerMode.OFF), key))
+        assertFalse("BeforeAuto" in PolicySeal.payload(AppSettings(reviewerMode = ReviewerMode.REVIEW_ASKS)).decodeToString())
+        assertEquals(ReviewerMode.OFF, PolicySeal.restricted(auto).reviewerModeBeforeAuto)
+    }
+
+    @Test
     fun `expiry`() {
         assertFalse(rule.expired(999))
         assertTrue(rule.expired(1_000))

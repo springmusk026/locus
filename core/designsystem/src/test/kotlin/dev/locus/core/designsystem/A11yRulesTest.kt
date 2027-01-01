@@ -108,7 +108,7 @@ class A11yRulesTest {
             Column {
                 IconButton(onClick = {}) { Icon(LocusIcons.Close, contentDescription = "Close") }
                 CompactIconButton(LocusIcons.Copy, "Copy reply", {})
-                Segmented(listOf("Day", "Week"), selected = 0, onSelect = {}, modifier = Modifier.width(200.dp))
+                ChoiceRow("Show", listOf("Day", "Week"), selected = 0, onSelect = {}, modifier = Modifier.width(200.dp))
                 ListRow("Open the file", onClick = {})
             }
         }

@@ -199,7 +199,7 @@
     <string name="limits_problem_key">%1$s refused the key</string>
     <string name="limits_problem_unreadable">%1$s answered in a form Locus doesn\'t know</string>
     <string name="limits_problem_no_key">No key saved for %1$s</string>
-    <string name="limits_problem_unconfirmed">Check %1$s\'s address in Settings → Models first</string>
+    <string name="limits_problem_unconfirmed">Check %1$s\'s address in Settings → Models and network first</string>
     <string name="limits_problem_failed">Couldn\'t read %1$s\'s balance</string>
     <string name="limits_as_of">As of %1$s</string>
     <string name="limits_resets">resets %1$s</string>

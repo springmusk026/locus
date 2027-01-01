@@ -3,6 +3,7 @@ package dev.locus.feature.chat
 import dev.locus.core.designsystem.ShapedIcon
 import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.ui.NoteText
+import dev.locus.core.designsystem.Stroke
 import dev.locus.core.designsystem.directedBy
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,7 +53,6 @@ import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.CodeTextStyle
 import dev.locus.core.designsystem.Emphasis
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusChip
@@ -325,13 +326,13 @@ private const val MAX_NOTE_CHARS = 2_000
 @Composable
 private fun ContinuedDivider() {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = Spacing.xs)) {
-        Column(Modifier.weight(1f)) { GroupDivider(inset = 0.dp) }
+        HorizontalDivider(Modifier.weight(1f), thickness = Stroke.hairline, color = Locus.colors.hairline)
         SupportingText(
             stringResource(R.string.chat_helper_continued),
             modifier = Modifier.padding(horizontal = Spacing.sm),
             style = LocusType.chip,
         )
-        Column(Modifier.weight(1f)) { GroupDivider(inset = 0.dp) }
+        HorizontalDivider(Modifier.weight(1f), thickness = Stroke.hairline, color = Locus.colors.hairline)
     }
 }
 
@@ -375,7 +376,6 @@ private fun TranscriptCall(entry: Entry.Call) {
         }
         AnimatedVisibility(expanded) {
             Column(Modifier.padding(top = Spacing.xs)) {
-                GroupDivider()
                 SelectionContainer {
                     Text(
                         (entry.result?.content ?: entry.argumentsJson).take(4_000),

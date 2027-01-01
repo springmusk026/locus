@@ -12,6 +12,7 @@ import dev.locus.core.agent.AgentConfig
 import dev.locus.core.agent.AgentLoop
 import dev.locus.core.agent.ApprovalGate
 import dev.locus.core.agent.ApprovalRequest
+import dev.locus.core.agent.RedirectRule
 import dev.locus.core.agent.ToolCallContext
 import dev.locus.core.agent.ToolRegistry
 import dev.locus.core.agent.TranscriptStore
@@ -367,7 +368,7 @@ class SignInCodeTest {
     fun `a swapped field is noticed when the code is given`() = dropped(CodeEnd.CHANGED) { CodePage.field = CodePage.FIELD.replace("\"e1\"", "\"e7\"") }
 
     @Test
-    fun `another tab ends the offer`() = dropped(CodeEnd.CHANGED) { main.launch(ToolCallContext("c", "x", 0, null)) { browser.open("$site/login", newTab = true) } }
+    fun `another tab ends the offer`() = dropped(CodeEnd.CHANGED) { main.launch(ToolCallContext("c", "x", 0, null)) { browser.open("$site/login", RedirectRule.ofCall(), newTab = true) } }
 
     @Test
     fun `opening the page ends the offer`() = dropped(CodeEnd.OPENED) {

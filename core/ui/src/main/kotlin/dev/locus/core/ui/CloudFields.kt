@@ -14,9 +14,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
+import dev.locus.core.designsystem.ChoiceRow
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.PasswordField
-import dev.locus.core.designsystem.Segmented
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.rememberTypedSecret
 import dev.locus.core.model.CloudForm
@@ -126,14 +126,14 @@ private fun BedrockCredentialFields(key: String, onKey: (String) -> Unit, saved:
     // Both parts, or nothing typed (the saved credential stays).
     val combine = { id: String, s: String, t: String -> onKey(if (id.isBlank() || s.isBlank()) "" else CloudSecrets.awsKeys(id, s, t)) }
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-        Segmented(
+        ChoiceRow(
+            stringResource(R.string.ui_auth_method),
             listOf(stringResource(R.string.ui_cloud_bedrock_api_key), stringResource(R.string.ui_cloud_bedrock_access_keys)),
             selected = if (accessKeys) 1 else 0,
             onSelect = { i ->
                 accessKeys = i == 1
                 if (accessKeys) combine(keyId, secret, token) else onKey("")
             },
-            modifier = Modifier.fillMaxWidth(),
         )
         if (accessKeys) {
             AccessKeyFields(

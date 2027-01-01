@@ -102,7 +102,7 @@ internal fun OtherBackupsNote(state: AutoBackupUiState, actions: AutoBackupActio
     val count = state.otherBackups
     Banner(
         text = pluralStringResource(R.plurals.settings_auto_backup_others, count, count),
-        tone = Tone.Info,
+        tone = Tone.Neutral,
         modifier = NotePadding,
         actions = { TextButton(onClick = actions.onCountOthers, enabled = !state.running) { Text(stringResource(R.string.settings_auto_backup_count_too)) } },
     )

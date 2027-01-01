@@ -20,6 +20,9 @@ enum class PermissionKind {
     /** The safety reviewer, which answers for the user. */
     REVIEWER,
 
+    /** Auto, which works in every chat without asking. */
+    AUTO,
+
     /** Scheduled and event tasks that are on. */
     TASKS,
 
@@ -81,7 +84,8 @@ data class BackupPermissions(
             PermissionKind.TOOLS to s.toolPolicies.count { it.value == ToolPolicy.ALLOW },
             PermissionKind.APPROVALS to s.rememberedApprovals.size,
             PermissionKind.PROJECTS to s.projectPolicies.values.count { p -> p.widened.any { it in p.toolPolicies } },
-            PermissionKind.REVIEWER to one(s.reviewerMode != ReviewerMode.OFF || s.reviewerApprovesOutward),
+            PermissionKind.REVIEWER to one(s.reviewerMode !in setOf(ReviewerMode.OFF, ReviewerMode.AUTO) || s.reviewerApprovesOutward),
+            PermissionKind.AUTO to one(s.reviewerMode == ReviewerMode.AUTO),
             PermissionKind.TASKS to tasks,
             PermissionKind.RULES to s.projectRules.values.sumOf { list -> list.count { it.active && it.trigger.runsCommand } },
             PermissionKind.REMOTES to s.projectRemotes.size,

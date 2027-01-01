@@ -863,6 +863,10 @@
     <string name="designsystem_approval_reason_taint_unreadable_command">قرأت هذه المهمة محتوى خارجيًا (من %1$s) قد يكون هو ما يوجّهها. لا يستطيع Locus قراءة هذا الأمر جيدًا بما يكفي لمعرفة ما إذا كان يصل إلى الشبكة، وقد ينقل ذلك بيانات إلى الخارج.</string>
     <string name="designsystem_approval_reason_network_url">عنوان URL</string>
     <string name="designsystem_approval_reason_network_inline">كود %1$s مضمّن يذكر الشبكة</string>
+    <string name="designsystem_approval_reason_private_opens_chosen">قرأت هذه المهمة بياناتك الخاصة (باستخدام %1$s). يفتح هذا عنوانًا اختاره الوكيل بنفسه.</string>
+    <string name="designsystem_approval_reason_private_opens_host">قرأت هذه المهمة بياناتك الخاصة (باستخدام %1$s). يفتح هذا %2$s، ولم تذكره أنت؛ والعنوان نفسه قد ينقل هذه البيانات إلى الخارج.</string>
+    <string name="designsystem_approval_reason_private_host_name">قرأت هذه المهمة بياناتك الخاصة (باستخدام %1$s). يفتح هذا %2$s، ولم تذكره أنت؛ واسم المضيف نفسه قد ينقل هذه البيانات إلى الخارج.</string>
+    <string name="designsystem_approval_reason_private_headers">قرأت هذه المهمة بياناتك الخاصة (باستخدام %1$s). يفتح هذا %2$s، ولم تذكره أنت؛ وترويسات الطلب نفسها قد تنقل هذه البيانات إلى الخارج.</string>
     <string name="designsystem_approval_reason_typing_private">قرأت هذه المهمة بياناتك الخاصة (باستخدام %1$s). يكتب هذا نصًا اختاره الوكيل في صفحة على %2$s، وقد تنشره الصفحة أو ترسله إلى جهة أخرى.</string>
     <string name="designsystem_approval_reason_connector_destructive">يحذف هذا بيانات في %1$s أو يغيّرها تغييرًا لا رجعة فيه.</string>
     <string name="designsystem_approval_reason_connector_outward">ينشر هذا أو يرسل شيئًا من حسابك على %1$s يمكن لأشخاص آخرين رؤيته.</string>

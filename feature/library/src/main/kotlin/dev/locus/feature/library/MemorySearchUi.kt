@@ -1,8 +1,6 @@
 package dev.locus.feature.library
 
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -14,6 +12,7 @@ import dev.locus.core.data.repository.MemoryMatches
 import dev.locus.core.designsystem.EmptyState
 import dev.locus.core.designsystem.ErrorState
 import dev.locus.core.designsystem.LocusIcons
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
 
@@ -41,7 +40,7 @@ internal fun LazyListScope.memorySearchResults(
                     stringResource(R.string.library_memory_search_none_body, state.query),
                     Modifier.fillParentMaxHeight(MESSAGE_SHARE).announced(),
                     icon = LocusIcons.Search,
-                ) { OutlinedButton(onClick = onClear) { Text(stringResource(R.string.library_memory_search_clear)) } }
+                ) { MainButton(stringResource(R.string.library_memory_search_clear), onClear, tonal = true) }
             }
         } else {
             matches(state.matches, notes)

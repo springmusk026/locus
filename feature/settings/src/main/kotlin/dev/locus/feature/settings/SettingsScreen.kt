@@ -123,6 +123,7 @@ fun SettingsRoute(
         onSetPrompt = { prompt, text -> viewModel.setHelperPrompt(prompt, text) },
         onSetReviewerMode = { viewModel.setReviewerMode(it) },
         onSetReviewerOutward = { viewModel.setReviewerApprovesOutward(it) },
+        auto = AutoActions({ viewModel.setAuto(it) }, { viewModel.letAutoDecide() }, { viewModel.askAgain(it) }),
         onRevokeRemembered = { viewModel.revokeRemembered(it) },
         onRestoreRemembered = { viewModel.restoreRemembered(it) },
         onProbe = viewModel::probeFingerprint,
@@ -194,6 +195,7 @@ internal fun SettingsScreen(
     onSetPrompt: (HelperPrompt, String?) -> Unit = { _, _ -> },
     onSetReviewerMode: (ReviewerMode) -> Unit = {},
     onSetReviewerOutward: (Boolean) -> Unit = {},
+    auto: AutoActions = AutoActions(),
     onRevokeRemembered: (String) -> Unit = {},
     onRestoreRemembered: (dev.locus.core.model.RememberedApproval) -> Unit = {},
     onProbe: (String, Int, (Result<String>) -> Unit) -> Unit,
@@ -301,7 +303,7 @@ internal fun SettingsScreen(
             )
             SettingsPage.Permissions -> PermissionsSettings(
                 state, onBack = back, onSetPolicy = onSetPolicy,
-                onSetReviewerMode = onSetReviewerMode, onSetReviewerOutward = onSetReviewerOutward,
+                onSetReviewerMode = onSetReviewerMode, onSetReviewerOutward = onSetReviewerOutward, auto = auto,
                 onRevoke = onRevokeRemembered,
                 onRestore = onRestoreRemembered,
                 onSwitchRetiring = onSwitchRetiring,

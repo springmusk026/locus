@@ -7,8 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.agent.RunFailure
 import dev.locus.core.data.agent.RunNote
-import dev.locus.core.designsystem.CardGroup
-import dev.locus.core.designsystem.GroupDivider
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.RadioRow
 import dev.locus.core.designsystem.SectionNote
@@ -101,10 +100,9 @@ internal fun BackupUseRows(
     hint: @Composable (BackupUse) -> String = { stringResource(it.hintRes) },
     enabled: (BackupUse) -> Boolean = { true },
 ) {
-    CardGroup {
-        BackupUse.entries.forEachIndexed { i, use ->
-            if (i > 0) GroupDivider()
-            RadioRow(title(use), selected = use == selected, onSelect = { onPick(use) }, subtitle = hint(use), subtitleMaxLines = 4, titleMaxLines = 2, enabled = enabled(use))
+    JoinedList {
+        BackupUse.entries.forEach { use ->
+            piece { RadioRow(title(use), selected = use == selected, onSelect = { onPick(use) }, subtitle = hint(use), subtitleMaxLines = 4, titleMaxLines = 2, enabled = enabled(use)) }
         }
     }
 }

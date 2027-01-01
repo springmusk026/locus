@@ -3,7 +3,6 @@ package dev.locus.feature.chat
 import android.content.res.Resources
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
@@ -18,12 +17,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import dev.locus.core.designsystem.ConfirmSheet
-import dev.locus.core.designsystem.GroupDivider
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.usdAmount
 import dev.locus.core.designsystem.IconSize
-import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
@@ -73,14 +70,16 @@ internal fun ComparingLabel(model: String) {
 internal fun CompareSheetHeader(onClear: (() -> Unit)?) {
     SectionNote(stringResource(R.string.chat_compare_rule), Modifier.padding(bottom = Spacing.sm))
     if (onClear != null) {
-        LocusCard(Modifier.padding(bottom = Spacing.sm), contentPadding = PaddingValues(0.dp)) {
-            dev.locus.core.designsystem.ListRow(
-                title = stringResource(R.string.chat_compare_stop),
-                subtitle = stringResource(R.string.chat_compare_stop_hint),
-                subtitleMaxLines = 3,
-                onClick = onClear,
-                leading = { Icon(LocusIcons.Close, contentDescription = null, modifier = Modifier.size(IconSize.medium)) },
-            )
+        JoinedList(Modifier.padding(bottom = Spacing.sm)) {
+            piece {
+                dev.locus.core.designsystem.ListRow(
+                    title = stringResource(R.string.chat_compare_stop),
+                    subtitle = stringResource(R.string.chat_compare_stop_hint),
+                    subtitleMaxLines = 3,
+                    onClick = onClear,
+                    leading = { Icon(LocusIcons.Close, contentDescription = null, modifier = Modifier.size(IconSize.medium)) },
+                )
+            }
         }
     }
 }
@@ -108,10 +107,9 @@ internal fun CompareConfirmSheet(confirm: CompareConfirm, onSend: () -> Unit, on
         onDismiss = onCancel,
         message = stringResource(if (confirm.first) R.string.chat_compare_confirm_first else R.string.chat_compare_confirm_over),
     ) {
-        LocusCard(contentPadding = PaddingValues(0.dp)) {
-            EstimateRow(confirm.chat, stringResource(R.string.chat_compare_confirm_chat_role), estimateLabel(resources, confirm.estimate.chat))
-            GroupDivider(inset = Spacing.lg)
-            EstimateRow(confirm.other, stringResource(R.string.chat_compare_confirm_other_role), estimateLabel(resources, confirm.estimate.other))
+        JoinedList {
+            piece { EstimateRow(confirm.chat, stringResource(R.string.chat_compare_confirm_chat_role), estimateLabel(resources, confirm.estimate.chat)) }
+            piece { EstimateRow(confirm.other, stringResource(R.string.chat_compare_confirm_other_role), estimateLabel(resources, confirm.estimate.other)) }
         }
         SupportingText(
             stringResource(

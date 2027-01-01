@@ -3,12 +3,12 @@
     <!-- RunTextUi.kt: provider errors, run notices and progress, budget, receipts and speeds from core (LlmErrorText, RunNote, BudgetReached, TaskReceipt) -->
     <string name="chat_error_provider_words">%1$s devolvió HTTP %2$s: %3$s</string>
     <string name="chat_error_bad_request">%1$s no pudo aceptar la solicitud (HTTP 400).</string>
-    <string name="chat_error_key_refused">%1$s no aceptó la clave de API (HTTP 401). Revísala en Ajustes → Modelos.</string>
-    <string name="chat_error_forbidden">%1$s rechazó la solicitud (HTTP 403). Puede que la clave no tenga acceso a este modelo. Revísala en Ajustes → Modelos.</string>
-    <string name="chat_error_not_found">%1$s no encontró el modelo o la dirección (HTTP 404). Revisa la URL base y el modelo en Ajustes → Modelos.</string>
+    <string name="chat_error_key_refused">%1$s no aceptó la clave de API (HTTP 401). Revísala en Ajustes → Modelos y red.</string>
+    <string name="chat_error_forbidden">%1$s rechazó la solicitud (HTTP 403). Puede que la clave no tenga acceso a este modelo. Revísala en Ajustes → Modelos y red.</string>
+    <string name="chat_error_not_found">%1$s no encontró el modelo o la dirección (HTTP 404). Revisa la URL base y el modelo en Ajustes → Modelos y red.</string>
     <string name="chat_error_timed_out">Se agotó el tiempo de la solicitud a %1$s (HTTP 408). Inténtalo de nuevo.</string>
     <string name="chat_error_too_large">La solicitud era demasiado grande para %1$s (HTTP 413). Prueba con un mensaje más corto o menos adjuntos.</string>
-    <string name="chat_error_headers_too_large">La pasarela de %1$s rechazó la solicitud porque sus encabezados eran demasiado grandes (HTTP %2$s). Revisa la clave de API y los encabezados personalizados de este proveedor en Ajustes → Modelos.</string>
+    <string name="chat_error_headers_too_large">La pasarela de %1$s rechazó la solicitud porque sus encabezados eran demasiado grandes (HTTP %2$s). Revisa la clave de API y los encabezados personalizados de este proveedor en Ajustes → Modelos y red.</string>
     <string name="chat_error_rate_limited">%1$s está limitando la frecuencia de las solicitudes (HTTP 429). Espera un momento e inténtalo de nuevo.</string>
     <string name="chat_error_internal">%1$s tuvo un error interno (HTTP 500). Suele ser temporal. Inténtalo de nuevo.</string>
     <string name="chat_error_bad_gateway">La pasarela de %1$s no recibió una respuesta válida del servidor del modelo (HTTP 502). Suele ser temporal. Inténtalo de nuevo.</string>
@@ -35,8 +35,8 @@
     <string name="chat_error_chatgpt_unsupported_param">El plan de ChatGPT no admite parte de esta solicitud (%1$s)</string>
     <string name="chat_error_chatgpt_unsupported_message">El plan de ChatGPT no admite parte de esta solicitud: %1$s</string>
     <string name="chat_error_chatgpt_unsupported_param_message">El plan de ChatGPT no admite parte de esta solicitud (%1$s): %2$s</string>
-    <string name="chat_error_chatgpt_sign_in_refused">ChatGPT no aceptó este inicio de sesión. Vuelve a iniciar sesión en Ajustes → Modelos.</string>
-    <string name="chat_error_chatgpt_sign_in_refused_detail">ChatGPT no aceptó este inicio de sesión. Vuelve a iniciar sesión en Ajustes → Modelos. (%1$s)</string>
+    <string name="chat_error_chatgpt_sign_in_refused">ChatGPT no aceptó este inicio de sesión. Vuelve a iniciar sesión en Ajustes → Modelos y red.</string>
+    <string name="chat_error_chatgpt_sign_in_refused_detail">ChatGPT no aceptó este inicio de sesión. Vuelve a iniciar sesión en Ajustes → Modelos y red. (%1$s)</string>
     <string name="chat_error_chatgpt_route_not_supported">ChatGPT no permite este tipo de solicitud con un inicio de sesión de plan.</string>
     <string name="chat_error_chatgpt_overloaded">ChatGPT está sobrecargado ahora mismo.</string>
     <string name="chat_error_chatgpt_overloaded_message">ChatGPT está sobrecargado ahora mismo: %1$s</string>
@@ -61,18 +61,18 @@
     <string name="chat_error_schema_failed">%1$s no logró escribir una llamada a herramienta que se ajuste al formato de la herramienta, y volver a intentarlo no sirvió. No se ejecutó nada de esa respuesta. Vuelve a intentarlo, reformula la petición o elige otro modelo.</string>
     <string name="chat_error_unknown_stop">%1$s terminó la respuesta de una forma que Locus no conoce (%2$s), así que sus llamadas a herramientas no se ejecutaron. Vuelve a intentarlo o elige otro modelo.</string>
     <string name="chat_error_data_retention">%1$s solo funciona con la retención de datos de 30 días, y está desactivada en la organización o el espacio de trabajo de esta clave de API. Actívala en Claude Console, en Data retention, usa una clave de un espacio de trabajo que la tenga o cambia a Claude Opus 5.5, que no la necesita.</string>
-    <string name="chat_error_bedrock_profile_needed">Amazon Bedrock no puede ejecutar %1$s con su ID sin prefijo en esta región. En Ajustes → Modelos, pon global. (cualquier región) o us. (solo regiones de EE. UU.) delante del ID del modelo.</string>
+    <string name="chat_error_bedrock_profile_needed">Amazon Bedrock no puede ejecutar %1$s con su ID sin prefijo en esta región. En Ajustes → Modelos y red, pon global. (cualquier región) o us. (solo regiones de EE. UU.) delante del ID del modelo.</string>
     <string name="chat_error_bedrock_data_retention">%1$s necesita que el modo de retención de datos de Amazon Bedrock sea aws_review en %2$s. Con él, AWS guarda las peticiones y las respuestas hasta 30 días y puede revisarlas. Claude Opus 5.5 funciona sin él. Para cambiarlo, ejecuta: %3$s</string>
     <string name="chat_error_vertex_data_sharing">%1$s necesita compartir datos con Anthropic, y está desactivado. Eso da a Anthropic acceso a las peticiones y las respuestas de este modelo. Para activarlo, habilita el modelo en Model Garden de Google Cloud y luego envía la petición setPublisherModelConfig de Google para la ubicación %2$s con dataSharingEnabledProvider en ANTHROPIC. Claude Opus 5.5 no lo necesita.</string>
-    <string name="chat_error_field_refused">%1$s rechazó un campo que añadiste a sus peticiones: %2$s. Cámbialo o quítalo en Ajustes → Modelos, en Campos adicionales de la petición. %1$s dijo: %3$s</string>
-    <string name="chat_error_field_no_value">El campo %2$s que añadiste a las peticiones de %1$s no tiene un valor guardado, así que no se envió nada. Vuelve a introducirlo o quítalo en Ajustes → Modelos, en Campos adicionales de la petición.</string>
-    <string name="chat_error_field_owned">El campo %2$s que añadiste a las peticiones de %1$s lo establece Locus, así que no se envió nada. Quítalo en Ajustes → Modelos, en Campos adicionales de la petición.</string>
+    <string name="chat_error_field_refused">%1$s rechazó un campo que añadiste a sus peticiones: %2$s. Cámbialo o quítalo en Ajustes → Modelos y red, en Campos adicionales de la petición. %1$s dijo: %3$s</string>
+    <string name="chat_error_field_no_value">El campo %2$s que añadiste a las peticiones de %1$s no tiene un valor guardado, así que no se envió nada. Vuelve a introducirlo o quítalo en Ajustes → Modelos y red, en Campos adicionales de la petición.</string>
+    <string name="chat_error_field_owned">El campo %2$s que añadiste a las peticiones de %1$s lo establece Locus, así que no se envió nada. Quítalo en Ajustes → Modelos y red, en Campos adicionales de la petición.</string>
     <string name="chat_error_imported_model_deleted">Este modelo importado se eliminó. Elige otro modelo para este chat.</string>
     <string name="chat_error_model_being_deleted">Este modelo se está eliminando. Elige otro modelo para este chat.</string>
     <string name="chat_error_model_too_large">%1$s necesita unos %2$s GB de memoria y este teléfono tiene %3$s GB. Android cerraría Locus al cargarlo. Elige un modelo o una cuantización más pequeños.</string>
     <string name="chat_error_model_out_of_memory">No hay memoria suficiente para cargar %1$s con un contexto de %2$sK. Cierra otras apps, usa una cuantización más pequeña o elige otro modelo.</string>
     <string name="chat_error_model_arch_unsupported">El llama.cpp de Locus no puede ejecutar %1$s (arquitectura “%2$s”). Elige otro modelo para este chat.</string>
-    <string name="chat_error_model_file_damaged">%1$s parece dañado y no se pudo cargar. Elimínalo en Ajustes → Modelos y vuelve a importarlo.</string>
+    <string name="chat_error_model_file_damaged">%1$s parece dañado y no se pudo cargar. Elimínalo en Ajustes → Modelos y red y vuelve a importarlo.</string>
     <string name="chat_error_overflow">Esta tarea ya no cabe en la ventana de contexto de %1$s.</string>
     <string name="chat_error_overflow_after_summary">Esta tarea ya no cabe en la ventana de contexto de %1$s, ni siquiera tras resumir los mensajes anteriores.</string>
     <string name="chat_error_overflow_next">Empieza un chat nuevo para el resto (el agente de allí puede leer este con chat_history_read) o cambia a un modelo con una ventana mayor.</string>
@@ -111,7 +111,7 @@
     <string name="chat_run_busy_not_started">Locus sigue trabajando en este chat, así que no se envió. Vuelve a intentarlo cuando termine.</string>
     <string name="chat_run_cut_off">Esta respuesta se detuvo en el límite de salida del modelo antes de terminar. Envía «continúa» para recibir el resto.</string>
     <string name="chat_run_cut_off_paused">El proveedor pausó esta respuesta varias veces, así que puede estar incompleta. Envía «continúa» para seguir.</string>
-    <string name="chat_run_no_provider">Primero añade un proveedor de modelos en Ajustes → Modelos.</string>
+    <string name="chat_run_no_provider">Primero añade un proveedor de modelos en Ajustes → Modelos y red.</string>
     <string name="chat_budget_paused_reached">En pausa: se alcanzó el presupuesto de %1$s de esta tarea.</string>
     <string name="chat_budget_stopped_reached">Detenida: se alcanzó el presupuesto de %1$s de esta tarea.</string>
     <string name="chat_budget_reached">Se alcanzó el presupuesto de %1$s de esta tarea.</string>
@@ -423,9 +423,11 @@
     <string name="chat_effort_note_keeps_cache">En este modelo, un cambio a mitad del chat conserva la caché del chat, así que no cuesta nada extra. Se aplica desde tu próximo mensaje. En los modelos Claude actuales “Desactivado” significa el esfuerzo mínimo, porque su razonamiento no se puede desactivar.</string>
     <string name="chat_effort_hint">El valor predeterminado de un proveedor se define al editarlo en</string>
     <string name="chat_mode_title">Modo del chat</string>
-    <string name="chat_mode_subtitle">Qué puede cambiar Locus en este chat.</string>
+    <string name="chat_mode_subtitle">Qué puede cambiar Locus en este chat</string>
+    <string name="chat_mode_auto">Automático</string>
+    <string name="chat_mode_auto_description">Trabaja por su cuenta, sin preguntarte. Para todos los chats.</string>
+    <string name="chat_mode_hint_auto">En Automático, los pagos, los inicios de sesión guardados y las herramientas que pusiste en Preguntar siguen preguntando. Los permisos de herramientas están en</string>
     <string name="chat_mode_hint">Un modo solo restringe: el menú de herramientas y tus permisos de herramientas siguen aplicándose, y los pasos de riesgo siguen preguntando. Los ayudantes siguen el modo del chat. Los permisos de herramientas están en</string>
-    <string name="chat_controls_selected">Seleccionado</string>
     <string name="chat_tools_title">Herramientas de este chat</string>
     <string name="chat_tools_none_title">Sin herramientas en este chat</string>
     <string name="chat_tools_none_empty">El modelo de este chat es demasiado pequeño, o no está preparado, para usar herramientas, así que solo conversará. Elige un modelo marcado con Herramientas en la hoja de modelos antes de enviar y el chat tendrá sus herramientas.</string>
@@ -1098,8 +1100,8 @@
     <string name="chat_providerdraft_added">Agregado</string>
     <string name="chat_providerdraft_discarded">Descartado</string>
     <string name="chat_providerdraft_host">Borrador de proveedor · %1$s</string>
-    <string name="chat_providerdraft_waiting_note">Ningún chat lo usa hasta que agregues la clave y lo apruebes en Ajustes → Modelos.</string>
-    <string name="chat_providerdraft_added_note">Lo aprobaste; está en Ajustes → Modelos.</string>
+    <string name="chat_providerdraft_waiting_note">Ningún chat lo usa hasta que agregues la clave y lo apruebes en Ajustes → Modelos y red.</string>
+    <string name="chat_providerdraft_added_note">Lo aprobaste; está en Ajustes → Modelos y red.</string>
     <string name="chat_providerdraft_gone_note">No se envió nada a %1$s.</string>
     <string name="chat_providerdraft_review">Revisar</string>
     <string name="chat_providerdraft_open_models">Abrir Modelos</string>
@@ -1534,7 +1536,7 @@
     <!-- ChatControlsUi, VerificationCard, ChatScreen: lines built in code -->
     <string name="chat_budget_subtitle_own">%1$s en este chat</string>
     <string name="chat_budget_subtitle_default">Predeterminado: %1$s</string>
-    <string name="chat_budget_cost_off">Para calcular el costo se necesitan los precios de los modelos: activa los detalles de modelos (models.dev) en Ajustes → Modelos.</string>
+    <string name="chat_budget_cost_off">Para calcular el costo se necesitan los precios de los modelos: activa los detalles de modelos (models.dev) en Ajustes → Modelos y red.</string>
     <string name="chat_budget_cost_not_loaded">Los precios de los modelos aún no se cargaron; abre la lista de modelos una vez para obtenerlos.</string>
     <string name="chat_budget_cost_no_price">models.dev no tiene precio para %1$s, así que no se puede estimar el costo.</string>
     <plurals name="chat_checklist_progress">
@@ -2029,7 +2031,6 @@
     <string name="chat_publish_title">Publicar como página web</string>
     <string name="chat_publish_subtitle">Una página estática en tu propia cuenta de alojamiento. Nada pasa por un servidor de Locus.</string>
     <string name="chat_publish_where">Dónde</string>
-    <string name="chat_publish_selected">Seleccionado</string>
     <string name="chat_publish_none_title">Aún no hay dónde publicar</string>
     <string name="chat_publish_none_body">Las páginas van a tu propia cuenta de Netlify, Cloudflare o Vercel. Añade un token de una de ellas y vuelve.</string>
     <string name="chat_publish_none_hint">Configura una en</string>
@@ -2330,7 +2331,6 @@
     <string name="chat_speech_more_on_screen">El resto está en la pantalla.</string>
     <string name="chat_speech_nothing_to_read">Listo. La respuesta está en la pantalla.</string>
     <string name="chat_screen_suggestion_web">Busca en la web las noticias de tecnología más importantes de esta semana y resúmelas</string>
-    <string name="chat_screen_suggestion_packing">Haz una lista de equipaje para un viaje de 3 días y guárdala en mi espacio de trabajo</string>
     <string name="chat_screen_suggestion_script">Escribe un script de Python que renombre mis fotos por fecha y luego ejecútalo</string>
     <string name="chat_screen_suggestion_week">Planifica mi semana: pregúntame qué tengo y luego añade los eventos a mi calendario</string>
     <string name="chat_run_backups_skipped">Modelos de respaldo omitidos: %1$s.</string>
@@ -2434,7 +2434,6 @@
     <string name="agents_start_where">Se ejecuta en</string>
     <string name="agents_start_no_phone_build">Sin versión para el teléfono</string>
     <string name="agents_start_computer_note">%1$s trabaja en la carpeta sincronizada del proyecto en %2$s.</string>
-    <string name="agents_selected">Seleccionado</string>
     <string name="agents_custom_add_title">Añadir un agente personalizado</string>
     <string name="agents_custom_edit_title">Editar agente personalizado</string>
     <string name="agents_custom_subtitle">Cualquier programa que hable el Agent Client Protocol por su entrada y su salida.</string>

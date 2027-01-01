@@ -3,12 +3,12 @@
     <!-- RunTextUi.kt: provider errors, run notices and progress, budget, receipts and speeds from core (LlmErrorText, RunNote, BudgetReached, TaskReceipt) -->
     <string name="chat_error_provider_words">%1$s 返回 HTTP %2$s：%3$s</string>
     <string name="chat_error_bad_request">%1$s 无法接受该请求（HTTP 400）。</string>
-    <string name="chat_error_key_refused">%1$s 未接受该 API 密钥（HTTP 401）。请在“设置 → 模型”中检查。</string>
-    <string name="chat_error_forbidden">%1$s 拒绝了该请求（HTTP 403）。该密钥可能无权使用此模型。请在“设置 → 模型”中检查。</string>
-    <string name="chat_error_not_found">%1$s 找不到该模型或地址（HTTP 404）。请在“设置 → 模型”中检查基础 URL 和模型。</string>
+    <string name="chat_error_key_refused">%1$s 未接受该 API 密钥（HTTP 401）。请在“设置 → 模型与网络”中检查。</string>
+    <string name="chat_error_forbidden">%1$s 拒绝了该请求（HTTP 403）。该密钥可能无权使用此模型。请在“设置 → 模型与网络”中检查。</string>
+    <string name="chat_error_not_found">%1$s 找不到该模型或地址（HTTP 404）。请在“设置 → 模型与网络”中检查基础 URL 和模型。</string>
     <string name="chat_error_timed_out">发给 %1$s 的请求超时（HTTP 408）。请重试。</string>
     <string name="chat_error_too_large">该请求对 %1$s 来说太大（HTTP 413）。请尝试更短的消息或更少的附件。</string>
-    <string name="chat_error_headers_too_large">%1$s 的网关拒绝了该请求，因为请求头太大（HTTP %2$s）。请在“设置 → 模型”中检查此提供商的 API 密钥和自定义请求头。</string>
+    <string name="chat_error_headers_too_large">%1$s 的网关拒绝了该请求，因为请求头太大（HTTP %2$s）。请在“设置 → 模型与网络”中检查此提供商的 API 密钥和自定义请求头。</string>
     <string name="chat_error_rate_limited">%1$s 正在限制请求频率（HTTP 429）。请稍等后重试。</string>
     <string name="chat_error_internal">%1$s 出现内部错误（HTTP 500）。这通常是暂时的。请重试。</string>
     <string name="chat_error_bad_gateway">%1$s 的网关没有从模型服务器收到有效响应（HTTP 502）。这通常是暂时的。请重试。</string>
@@ -35,8 +35,8 @@
     <string name="chat_error_chatgpt_unsupported_param">ChatGPT 套餐不支持此请求的部分内容（%1$s）</string>
     <string name="chat_error_chatgpt_unsupported_message">ChatGPT 套餐不支持此请求的部分内容：%1$s</string>
     <string name="chat_error_chatgpt_unsupported_param_message">ChatGPT 套餐不支持此请求的部分内容（%1$s）：%2$s</string>
-    <string name="chat_error_chatgpt_sign_in_refused">ChatGPT 未接受此登录。请在“设置 → 模型”中重新登录。</string>
-    <string name="chat_error_chatgpt_sign_in_refused_detail">ChatGPT 未接受此登录。请在“设置 → 模型”中重新登录。（%1$s）</string>
+    <string name="chat_error_chatgpt_sign_in_refused">ChatGPT 未接受此登录。请在“设置 → 模型与网络”中重新登录。</string>
+    <string name="chat_error_chatgpt_sign_in_refused_detail">ChatGPT 未接受此登录。请在“设置 → 模型与网络”中重新登录。（%1$s）</string>
     <string name="chat_error_chatgpt_route_not_supported">ChatGPT 不允许使用套餐登录发出此类请求。</string>
     <string name="chat_error_chatgpt_overloaded">ChatGPT 目前负载过高。</string>
     <string name="chat_error_chatgpt_overloaded_message">ChatGPT 目前负载过高：%1$s</string>
@@ -61,18 +61,18 @@
     <string name="chat_error_schema_failed">%1$s 没能写出符合该工具格式的工具调用，重试也没有用。那条回复中的内容都没有执行。请重试、换个说法提出请求，或选择其他模型。</string>
     <string name="chat_error_unknown_stop">%1$s 以 Locus 无法识别的方式结束了回复（%2$s），因此其中的工具调用没有执行。请重试，或选择其他模型。</string>
     <string name="chat_error_data_retention">%1$s 需要开启 30 天数据保留才能使用，而此 API 密钥所属的组织或工作区未开启。请在 Claude Console 的 Data retention 中开启，或使用已开启该功能的工作区的密钥，或改用不需要它的 Claude Opus 5.5。</string>
-    <string name="chat_error_bedrock_profile_needed">Amazon Bedrock 在此区域无法用不带前缀的 ID 运行 %1$s。请在“设置 → 模型”中，在模型 ID 前加上 global.（任意区域）或 us.（仅限美国区域）。</string>
+    <string name="chat_error_bedrock_profile_needed">Amazon Bedrock 在此区域无法用不带前缀的 ID 运行 %1$s。请在“设置 → 模型与网络”中，在模型 ID 前加上 global.（任意区域）或 us.（仅限美国区域）。</string>
     <string name="chat_error_bedrock_data_retention">%1$s 需要将 Amazon Bedrock 在 %2$s 的数据保留模式设为 aws_review。设置后，AWS 会将提示和回复保留最多 30 天，并可能进行审查。Claude Opus 5.5 无需此设置。要进行设置，请运行：%3$s</string>
     <string name="chat_error_vertex_data_sharing">%1$s 需要开启与 Anthropic 的数据共享，而它目前未开启。开启后，Anthropic 可以访问此模型的提示和回复。要开启，请先在 Google Cloud 的 Model Garden 中启用此模型，再为位置 %2$s 发送 Google 的 setPublisherModelConfig 请求，并将 dataSharingEnabledProvider 设为 ANTHROPIC。Claude Opus 5.5 不需要它。</string>
-    <string name="chat_error_field_refused">%1$s 拒绝了你添加到请求中的字段：%2$s。请在“设置 → 模型”的“额外请求字段”中修改或移除它。%1$s 的说明：%3$s</string>
-    <string name="chat_error_field_no_value">你添加到 %1$s 请求中的字段 %2$s 没有已保存的值，因此没有发送任何内容。请在“设置 → 模型”的“额外请求字段”中重新输入或移除它。</string>
-    <string name="chat_error_field_owned">你添加到 %1$s 请求中的字段 %2$s 由 Locus 自己设置，因此没有发送任何内容。请在“设置 → 模型”的“额外请求字段”中移除它。</string>
+    <string name="chat_error_field_refused">%1$s 拒绝了你添加到请求中的字段：%2$s。请在“设置 → 模型与网络”的“额外请求字段”中修改或移除它。%1$s 的说明：%3$s</string>
+    <string name="chat_error_field_no_value">你添加到 %1$s 请求中的字段 %2$s 没有已保存的值，因此没有发送任何内容。请在“设置 → 模型与网络”的“额外请求字段”中重新输入或移除它。</string>
+    <string name="chat_error_field_owned">你添加到 %1$s 请求中的字段 %2$s 由 Locus 自己设置，因此没有发送任何内容。请在“设置 → 模型与网络”的“额外请求字段”中移除它。</string>
     <string name="chat_error_imported_model_deleted">这个导入的模型已删除。请为此对话选择其他模型。</string>
     <string name="chat_error_model_being_deleted">这个模型正在删除。请为此对话选择其他模型。</string>
     <string name="chat_error_model_too_large">%1$s 需要约 %2$s GB 内存，而这部手机只有 %3$s GB。加载时 Android 会关闭 Locus。请选择更小的模型或量化版本。</string>
     <string name="chat_error_model_out_of_memory">内存不足，无法以 %2$sK 上下文加载 %1$s。请关闭其他应用、使用更小的量化版本，或选择其他模型。</string>
     <string name="chat_error_model_arch_unsupported">Locus 的 llama.cpp 无法运行 %1$s（架构“%2$s”）。请为此对话选择其他模型。</string>
-    <string name="chat_error_model_file_damaged">%1$s 似乎已损坏，无法加载。请在“设置 → 模型”中删除它，然后重新导入。</string>
+    <string name="chat_error_model_file_damaged">%1$s 似乎已损坏，无法加载。请在“设置 → 模型与网络”中删除它，然后重新导入。</string>
     <string name="chat_error_overflow">此任务已超出 %1$s 的上下文窗口。</string>
     <string name="chat_error_overflow_after_summary">即使总结了之前的消息，此任务仍超出 %1$s 的上下文窗口。</string>
     <string name="chat_error_overflow_next">请开始新对话继续剩下的部分（那里的智能体可以用 chat_history_read 读取此对话），或换用上下文窗口更大的模型。</string>
@@ -111,7 +111,7 @@
     <string name="chat_run_busy_not_started">Locus 仍在处理此对话，因此未发送。请在完成后重试。</string>
     <string name="chat_run_cut_off">此回复在完成前达到了模型的输出上限。发送“继续”获取其余内容。</string>
     <string name="chat_run_cut_off_paused">服务商多次暂停了此回复，因此它可能不完整。发送“继续”以接着进行。</string>
-    <string name="chat_run_no_provider">请先在“设置 → 模型”中添加模型提供商。</string>
+    <string name="chat_run_no_provider">请先在“设置 → 模型与网络”中添加模型提供商。</string>
     <string name="chat_budget_paused_reached">已暂停：已达到此任务 %1$s 的预算。</string>
     <string name="chat_budget_stopped_reached">已停止：已达到此任务 %1$s 的预算。</string>
     <string name="chat_budget_reached">已达到此任务 %1$s 的预算。</string>
@@ -365,9 +365,11 @@
     <string name="chat_effort_note_keeps_cache">在此模型上，对话中途更改此项会保留对话的缓存，不会产生额外费用。更改从你的下一条消息开始生效。对于当前的 Claude 模型，“关闭”表示最低强度，因为它们的思考无法关闭。</string>
     <string name="chat_effort_hint">提供商的默认值在编辑提供商时设置，位置：</string>
     <string name="chat_mode_title">对话模式</string>
-    <string name="chat_mode_subtitle">Locus 在此对话中可以更改的内容。</string>
+    <string name="chat_mode_subtitle">Locus 在此对话中可以更改的内容</string>
+    <string name="chat_mode_auto">自动</string>
+    <string name="chat_mode_auto_description">自行工作，不询问你。适用于所有对话。</string>
+    <string name="chat_mode_hint_auto">在自动模式下，付款、已保存的登录信息以及你设为“询问”的工具仍会询问。工具权限位于</string>
     <string name="chat_mode_hint">模式只会收紧限制：工具菜单和你的工具权限仍然有效，有风险的步骤仍会询问。助手遵循对话的模式。工具权限位于</string>
-    <string name="chat_controls_selected">已选择</string>
     <string name="chat_tools_title">此对话的工具</string>
     <string name="chat_tools_none_title">此对话没有工具</string>
     <string name="chat_tools_none_empty">此对话的模型太小，或不支持使用工具，因此只能聊天。发送前请在模型面板中选择标有“工具”的模型，对话就会有工具。</string>
@@ -976,8 +978,8 @@
     <string name="chat_providerdraft_added">已添加</string>
     <string name="chat_providerdraft_discarded">已放弃</string>
     <string name="chat_providerdraft_host">提供商草稿 · %1$s</string>
-    <string name="chat_providerdraft_waiting_note">在你添加密钥并在“设置 → 模型”中批准之前，没有任何对话会使用它。</string>
-    <string name="chat_providerdraft_added_note">你已批准它；它位于“设置 → 模型”。</string>
+    <string name="chat_providerdraft_waiting_note">在你添加密钥并在“设置 → 模型与网络”中批准之前，没有任何对话会使用它。</string>
+    <string name="chat_providerdraft_added_note">你已批准它；它位于“设置 → 模型与网络”。</string>
     <string name="chat_providerdraft_gone_note">没有向 %1$s 发送任何内容。</string>
     <string name="chat_providerdraft_review">审核</string>
     <string name="chat_providerdraft_open_models">打开模型</string>
@@ -1052,7 +1054,7 @@
     <string name="chat_remote_selected">已选择</string>
     <string name="chat_remote_run_on">在 %1$s 上运行</string>
     <string name="chat_remote_add_ssh">添加 SSH 机器</string>
-    <string name="chat_remote_add_ssh_hint">在“设置 → SSH 机器”中添加；请在那里确认其主机密钥</string>
+    <string name="chat_remote_add_ssh_hint">在“设置 → SSH 主机”中添加；请在那里确认其主机密钥</string>
     <string name="chat_remote_own_machine">添加你自己的机器并确认其主机密钥后，构建就可以在它上面运行。中间没有 Locus 服务器。</string>
     <string name="chat_remote_own_machines_hint">你自己的机器，主机密钥已确认。中间没有 Locus 服务器。添加或更改请前往</string>
     <string name="chat_remote_folder_subtitle">选择此项目要复制到的文件夹。</string>
@@ -1370,7 +1372,7 @@
     <!-- ChatControlsUi, VerificationCard, ChatScreen: lines built in code -->
     <string name="chat_budget_subtitle_own">此对话 %1$s</string>
     <string name="chat_budget_subtitle_default">默认：%1$s</string>
-    <string name="chat_budget_cost_off">估算费用需要模型价格：请在设置 → 模型中开启模型详情（models.dev）。</string>
+    <string name="chat_budget_cost_off">估算费用需要模型价格：请在设置 → 模型与网络中开启模型详情（models.dev）。</string>
     <string name="chat_budget_cost_not_loaded">模型价格尚未加载；打开一次模型列表即可获取。</string>
     <string name="chat_budget_cost_no_price">models.dev 没有列出 %1$s 的价格，因此无法估算费用。</string>
     <plurals name="chat_checklist_progress">
@@ -1807,7 +1809,6 @@
     <string name="chat_publish_title">发布为网页</string>
     <string name="chat_publish_subtitle">一个放在你自己托管账号上的静态网页。不经过任何 Locus 服务器。</string>
     <string name="chat_publish_where">发布到</string>
-    <string name="chat_publish_selected">已选择</string>
     <string name="chat_publish_none_title">还没有可发布的位置</string>
     <string name="chat_publish_none_body">网页会发布到你自己的 Netlify、Cloudflare 或 Vercel 账号。先为其中一个添加令牌，然后再回来。</string>
     <string name="chat_publish_none_hint">前往设置</string>
@@ -2100,7 +2101,6 @@
     <string name="chat_speech_more_on_screen">其余内容在屏幕上。</string>
     <string name="chat_speech_nothing_to_read">完成。答案在屏幕上。</string>
     <string name="chat_screen_suggestion_web">在网上搜索本周最重要的科技新闻并总结</string>
-    <string name="chat_screen_suggestion_packing">为 3 天的旅行列一份行李清单，并保存到我的工作区</string>
     <string name="chat_screen_suggestion_script">写一个按日期重命名我的照片的 Python 脚本，然后运行它</string>
     <string name="chat_screen_suggestion_week">帮我规划这一周：先问我有哪些安排，然后把日程添加到我的日历</string>
     <string name="chat_run_backups_skipped">已跳过的备用模型：%1$s。</string>
@@ -2202,7 +2202,6 @@
     <string name="agents_start_where">运行位置</string>
     <string name="agents_start_no_phone_build">没有手机版本</string>
     <string name="agents_start_computer_note">%1$s 在 %2$s 上该项目的同步文件夹中工作。</string>
-    <string name="agents_selected">已选择</string>
     <string name="agents_custom_add_title">添加自定义智能体</string>
     <string name="agents_custom_edit_title">编辑自定义智能体</string>
     <string name="agents_custom_subtitle">任何通过输入和输出使用 Agent Client Protocol 的程序。</string>
@@ -2515,7 +2514,7 @@
     <string name="agents_place_ask">选择运行位置</string>
     <string name="agents_place_change">更改 %1$s 的运行位置</string>
     <string name="agents_place_use">使用</string>
-    <string name="agents_place_unconfirmed">请先在“设置 → SSH 机器”中确认其主机密钥</string>
+    <string name="agents_place_unconfirmed">请先在“设置 → SSH 主机”中确认其主机密钥</string>
     <string name="agents_place_synced">%1$s · 与项目同步</string>
     <string name="agents_place_browse">浏览文件夹</string>
     <string name="agents_place_pick_folder">选择 %2$s 在 %1$s 上工作的文件夹。</string>

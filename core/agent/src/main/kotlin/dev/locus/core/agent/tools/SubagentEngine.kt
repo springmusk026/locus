@@ -145,6 +145,8 @@ class PreparedChild(
     val userPolicy: suspend (Tool) -> ToolPolicy,
     /** Why [userPolicy] refuses a tool when another tool's setting does it ([dev.locus.core.agent.AgentLoop]'s `denialFor`). */
     val userDenial: suspend (Tool) -> String? = { null },
+    /** In Auto: whether a tool's Ask is the user's own choice ([dev.locus.core.agent.AgentLoop]'s `askedByChoice`). */
+    val userAsked: suspend (Tool) -> Boolean = { true },
     val store: TranscriptStore,
     /**
      * A fork's in-memory copy of the parent's transcript, which [history] starts with; empty for a
@@ -788,6 +790,8 @@ class SubagentEngine(
             ids = ids,
             clock = clock,
             denialFor = prepared.userDenial,
+            // A helper whose profile asks keeps asking: that is the user's choice too.
+            askedByChoice = { tool -> prepared.userAsked(tool) || SubagentPolicy.effective(tool.spec.name, ToolPolicy.ALLOW, profile) == ToolPolicy.ASK },
         )
     }
 

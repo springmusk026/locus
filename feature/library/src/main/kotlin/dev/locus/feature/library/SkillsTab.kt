@@ -1,6 +1,7 @@
 package dev.locus.feature.library
 
 import androidx.compose.runtime.rememberUpdatedState
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.joinedItems
 import dev.locus.core.designsystem.ButtonSpec
 import dev.locus.core.designsystem.ChoiceRow
@@ -21,7 +22,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -174,7 +174,7 @@ private fun ImportSheet(status: SkillImportStatus?, onDismiss: () -> Unit, onGit
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
             modifier = Modifier.fillMaxWidth(),
         )
-        OutlinedButton(onClick = onZip, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.library_skills_import_zip)) }
+        MainButton(stringResource(R.string.library_skills_import_zip), onZip, Modifier.fillMaxWidth(), tonal = true)
     }
 }
 

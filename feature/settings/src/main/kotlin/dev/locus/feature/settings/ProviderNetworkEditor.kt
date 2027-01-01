@@ -1,6 +1,7 @@
 package dev.locus.feature.settings
 
 import androidx.compose.ui.text.input.ImeAction
+import dev.locus.core.designsystem.ChoiceRow
 import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.model.asciiDigits
 import androidx.compose.foundation.layout.Row
@@ -39,7 +40,6 @@ import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.SectionLabel
-import dev.locus.core.designsystem.Segmented
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.StatusPill
 import dev.locus.core.designsystem.SupportingText
@@ -249,7 +249,8 @@ internal fun ProviderNetworkSheet(
         // ---- Proxy
         SectionLabel(stringResource(R.string.settings_pnet_proxy_section))
         val modes = listOf(ProxyMode.DEFAULT, ProxyMode.DIRECT, ProxyMode.CUSTOM)
-        Segmented(
+        ChoiceRow(
+            stringResource(R.string.settings_pnet_proxy_section),
             listOf(
                 stringResource(if (defaults.proxy != null) R.string.settings_pnet_proxy_default else R.string.settings_pnet_proxy_default_none),
                 stringResource(R.string.settings_pnet_proxy_none),
@@ -257,7 +258,6 @@ internal fun ProviderNetworkSheet(
             ),
             selected = modes.indexOf(draft.proxyMode),
             onSelect = { draft.proxyMode = modes[it] },
-            modifier = Modifier.fillMaxWidth(),
         )
         when (draft.proxyMode) {
             // The default lives on the Network page: a link there, not a path to find by hand.
@@ -405,7 +405,7 @@ internal fun ProxyFields(
     passwordNeeded: Boolean = false,
 ) {
     val types = listOf(ProxyType.HTTP, ProxyType.SOCKS5)
-    Segmented(types.map { it.label() }, selected = types.indexOf(type), onSelect = { onType(types[it]) }, modifier = Modifier.fillMaxWidth())
+    ChoiceRow(stringResource(R.string.settings_pnet_proxy_type), types.map { it.label() }, selected = types.indexOf(type), onSelect = { onType(types[it]) })
     val hostField = @Composable { modifier: Modifier ->
         OutlinedTextField(
             host,

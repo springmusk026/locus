@@ -27,6 +27,7 @@
     </plurals>
     <string name="settings_hub_agent_summary">Identidade e instruções</string>
     <string name="settings_hub_agent_custom">Suas instruções estão ativas</string>
+    <string name="settings_hub_permissions_auto">Automático: trabalha sem perguntar a você</string>
     <string name="settings_hub_permissions_reviewer_on">revisor de segurança ativado</string>
     <string name="settings_hub_integrations_none">Nada conectado ainda</string>
     <string name="settings_hub_list_join">%1$s, %2$s</string>
@@ -124,6 +125,7 @@
     <string name="settings_find_helper_reports">subagente, segundo plano, retomar</string>
     <string name="settings_find_helper_time">subagente, tempo máximo, minutos, demorado</string>
     <string name="settings_find_task_steps">agendada, rotina, máximo, automação</string>
+    <string name="settings_find_auto">autônomo, piloto automático, sem supervisão, parar de perguntar, aprovar automaticamente</string>
     <string name="settings_find_reviewer">segurança, segunda opinião, aprovar automaticamente</string>
     <string name="settings_find_reviewer_outward">enviar, publicar, aprovar automaticamente</string>
     <string name="settings_find_tools">permitir, perguntar, bloquear, sempre perguntar, parar de perguntar, segurança</string>
@@ -193,6 +195,23 @@
 
     <!-- Settings → Permissions -->
     <string name="settings_permissions_title">Permissões</string>
+    <string name="settings_permissions_auto_title">Automático</string>
+    <string name="settings_permissions_auto_subtitle">Trabalha por conta própria, sem perguntar a você.</string>
+    <string name="settings_permissions_auto_note">No Automático, um segundo modelo de IA confere os comandos e tudo o que sai do telefone. O trabalho comum é executado; o que poderia causar um dano real é bloqueado, e o agente continua com o resto. Você ainda pode executar uma etapa bloqueada. Pagamentos, logins salvos, as fechaduras e portas da sua casa e as ferramentas ou etapas de fluxos que você definiu para perguntar continuam perguntando; onde outras páginas dizem que o Locus pergunta antes, quem decide é a verificação do Automático. O modelo vê suas mensagens e as ações do agente, nunca as páginas da web, e-mails ou arquivos que ele leu. Em chats com o modelo no dispositivo não há essa verificação, então o que precisaria dela é perguntado a você. Negar sempre prevalece.</string>
+    <string name="settings_permissions_auto_decides">O Automático decide</string>
+    <string name="settings_permissions_auto_let">Deixar o Automático decidir</string>
+    <string name="settings_permissions_auto_let_done">O Automático agora decide por elas</string>
+    <plurals name="settings_permissions_auto_asked">
+        <item quantity="one">%1$d ferramenta que você definiu como Perguntar ainda pergunta a você</item>
+        <item quantity="many">%1$d ferramentas que você definiu como Perguntar ainda perguntam a você</item>
+        <item quantity="other">%1$d ferramentas que você definiu como Perguntar ainda perguntam a você</item>
+    </plurals>
+    <plurals name="settings_permissions_count_auto">
+        <item quantity="one">%1$d decidida pelo Automático</item>
+        <item quantity="many">%1$d decididas pelo Automático</item>
+        <item quantity="other">%1$d decididas pelo Automático</item>
+    </plurals>
+    <string name="settings_permissions_tools_note_auto">O que você não definir aqui é decidido pelo Automático. Permitir executa sem perguntar. Perguntar mostra cada ação antes. Negar bloqueia a ferramenta.</string>
     <string name="settings_permissions_reviewer_section">Revisor de segurança</string>
     <string name="settings_permissions_reviewer_note">Um segundo modelo de IA confere as ações com o que você pediu antes de executá-las. Ele vê suas mensagens recentes e a ação, nunca páginas da web, e-mails ou arquivos que o agente leu. O que ele não tiver certeza vem para você, e Negar sempre prevalece. Chats com o modelo no dispositivo não são enviados para verificação, então nada deles sai do telefone: o que o verificador conferiria ali é perguntado a você.</string>
     <string name="settings_permissions_tools_section">Ferramentas</string>
@@ -779,6 +798,7 @@
     <string name="settings_pnet_override_text">Um cabeçalho chamado Authorization ou x-api-key substitui a chave que o Locus envia para este provedor. Ative somente para um gateway que assine as solicitações por conta própria; caso contrário, sua chave e este valor vão para o mesmo servidor.</string>
     <string name="settings_pnet_override_switch">Substituir a chave por este cabeçalho</string>
     <string name="settings_pnet_proxy_section">Proxy</string>
+    <string name="settings_pnet_proxy_type">Tipo de proxy</string>
     <string name="settings_pnet_proxy_default">Padrão</string>
     <string name="settings_pnet_proxy_default_none">Padrão (nenhum)</string>
     <string name="settings_pnet_proxy_none">Sem proxy</string>
@@ -988,6 +1008,7 @@
     <string name="settings_backup_allows_title">Este backup permite sem perguntar</string>
     <string name="settings_backup_allows_switch">Restaurar também estas permissões</string>
     <string name="settings_backup_allows_switch_text">Quando desativado, as ferramentas perguntam como sempre. As respostas lembradas, os agentes de programação adicionados, os vínculos SSH e os proxies ficam de fora. O revisor de segurança, as tarefas, as tarefas de outros apps, o Telegram e as instruções para agentes de programação ficam desativados até você ativá-los. Regras, ferramentas de conectores e conectores que executam um comando aguardam sua revisão. As pastas conectadas ficam somente leitura, e nenhum provedor usa os certificados até você escolhê-los. O que o backup bloqueia ou pergunta é sempre restaurado. Os proxies e certificados que este telefone já usa continuam em uso.</string>
+    <string name="settings_backup_allows_auto">Automático: trabalha em todos os chats sem perguntar a você</string>
     <string name="settings_backup_allows_reviewer">O revisor de segurança pode responder por você</string>
     <string name="settings_backup_allows_automation">Outros apps podem iniciar tarefas</string>
     <string name="settings_backup_allows_telegram">O Telegram pode aprovar ações ou iniciar tarefas</string>

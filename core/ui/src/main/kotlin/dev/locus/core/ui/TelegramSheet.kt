@@ -1,16 +1,15 @@
 package dev.locus.core.ui
 
+import dev.locus.core.designsystem.JoinedList
+import dev.locus.core.designsystem.MainButton
+import dev.locus.core.designsystem.RadioRow
+import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.model.withAsciiDigits
 import dev.locus.core.designsystem.rememberTypedSecret
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import android.text.format.DateFormat
 import androidx.compose.runtime.collectAsState
@@ -29,7 +28,6 @@ import dev.locus.core.model.TelegramRemoteSettings
 import dev.locus.core.model.runCatchingCancellable
 import kotlinx.coroutines.flow.Flow
 import java.util.Date
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,11 +38,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import dev.locus.core.agent.integrations.Integration
@@ -52,11 +48,7 @@ import dev.locus.core.agent.integrations.Integrations
 import dev.locus.core.agent.integrations.Telegram
 import dev.locus.core.data.integrations.TelegramSetup
 import dev.locus.core.designsystem.Locus
-import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.ChipVariant
-import dev.locus.core.designsystem.GroupDivider
-import dev.locus.core.designsystem.IconSize
-import dev.locus.core.designsystem.InlineSpinner
 import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.SupportingText
@@ -65,8 +57,6 @@ import dev.locus.core.designsystem.rememberBefore
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.Tone
-import dev.locus.core.designsystem.radioChoice
-import dev.locus.core.designsystem.RowRadio
 
 /** What the Telegram sheet can do. A blank token means the one already saved. */
 class TelegramActions(
@@ -142,39 +132,34 @@ fun TelegramSheet(integration: Integration, hasKey: Boolean, actions: TelegramAc
             supportingText = if (hasKey) stringResource(R.string.ui_telegram_token_keep) else null,
             isError = token.isNotBlank() && !Telegram.isToken(token),
         )
-        // Wraps at a large font rather than breaking "@BotFather" mid-name.
-        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            OutlinedButton(
-                enabled = !busy && tokenOk,
-                onClick = {
-                    running = "find"; error = null; note = null
-                    actions.findChats(token) { r ->
-                        r.onSuccess { d ->
-                            running = null
-                            found = d
-                            // Never picked for the user: only they know which chat is theirs.
-                            if (d.chats.isEmpty()) note = UiText.Res(R.string.ui_telegram_no_messages, d.botUsername?.let { UiText.Plain("@$it") } ?: UiText.Res(R.string.ui_telegram_your_bot))
-                        }.onFailure(::failed)
-                    }
-                },
-            ) { BusyLabel(stringResource(R.string.ui_telegram_find_chat), running == "find") }
-            TextButton(onClick = { uriHandler.openUri(found?.botUsername?.let { "https://t.me/$it" } ?: integration.signupUrl) }) {
-                Text(found?.botUsername?.let { stringResource(R.string.ui_telegram_open_bot, it) } ?: integration.linkLabelText(LocalResources.current))
-            }
+        MainButton(
+            stringResource(R.string.ui_telegram_find_chat),
+            onClick = {
+                running = "find"; error = null; note = null
+                actions.findChats(token) { r ->
+                    r.onSuccess { d ->
+                        running = null
+                        found = d
+                        // Never picked for the user: only they know which chat is theirs.
+                        if (d.chats.isEmpty()) note = UiText.Res(R.string.ui_telegram_no_messages, d.botUsername?.let { UiText.Plain("@$it") } ?: UiText.Res(R.string.ui_telegram_your_bot))
+                    }.onFailure(::failed)
+                }
+            },
+            Modifier.fillMaxWidth(), enabled = !busy && tokenOk, busy = running == "find", tonal = true,
+        )
+        TextButton(onClick = { uriHandler.openUri(found?.botUsername?.let { "https://t.me/$it" } ?: integration.signupUrl) }) {
+            Text(found?.botUsername?.let { stringResource(R.string.ui_telegram_open_bot, it) } ?: integration.linkLabelText(LocalResources.current))
         }
         found?.chats?.takeIf { it.isNotEmpty() }?.let { chats ->
             SupportingText(stringResource(R.string.ui_telegram_pick_chat))
-            Column {
+            JoinedList {
                 chats.forEach { chat ->
-                    Row(
-                        Modifier.fillMaxWidth().radioChoice(chatId == chat.id) { chatText = chat.id.toString() }.padding(vertical = Spacing.xs),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RowRadio(chatId == chat.id)
-                        Text(
+                    piece {
+                        RadioRow(
                             stringResource(R.string.ui_telegram_chat_line, chat.name, if (chat.type == "private") stringResource(R.string.ui_telegram_chat_private) else chat.type),
-                            style = LocusType.rowSupporting,
+                            selected = chatId == chat.id,
+                            onSelect = { chatText = chat.id.toString() },
+                            titleMaxLines = 2,
                         )
                     }
                 }
@@ -192,22 +177,19 @@ fun TelegramSheet(integration: Integration, hasKey: Boolean, actions: TelegramAc
                 style = LocusType.supporting, color = Locus.colors.onCautionContainer,
             )
         }
-        // At a large font Remove wraps under Send a test instead of squeezing beside it a letter a line.
-        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
-            OutlinedButton(
-                enabled = !busy && tokenOk && chatId != null,
-                onClick = {
-                    running = "test"; error = null; note = null
-                    actions.test(token, chatId!!) { r -> r.onSuccess { running = null; note = UiText.Res(R.string.ui_telegram_test_sent) }.onFailure(::failed) }
-                },
-            ) { BusyLabel(stringResource(R.string.ui_telegram_send_test), running == "test") }
-            if (hasKey) TextButton(onClick = { confirmRemove = true }, enabled = !busy) { Text(stringResource(DesignR.string.common_remove), color = Locus.colors.critical) }
-        }
+        MainButton(
+            stringResource(R.string.ui_telegram_send_test),
+            onClick = {
+                running = "test"; error = null; note = null
+                actions.test(token, chatId!!) { r -> r.onSuccess { running = null; note = UiText.Res(R.string.ui_telegram_test_sent) }.onFailure(::failed) }
+            },
+            Modifier.fillMaxWidth(), enabled = !busy && tokenOk && chatId != null, busy = running == "test", tonal = true,
+        )
         note?.let { SupportingText(it.asString()) }
         SupportingText(stringResource(R.string.ui_telegram_token_note))
         val remoteFlow = actions.remote
         if (hasKey && remoteFlow != null) TelegramRemoteSection(remoteFlow, chatId, actions)
+        if (hasKey) RemoveButton(onClick = { confirmRemove = true }, enabled = !busy)
     }
 
     SheetWhen(confirmRemove) {
@@ -243,34 +225,37 @@ private fun TelegramRemoteSection(remoteFlow: Flow<TelegramRemoteSettings>, chat
     // Ticks: "On until 14:30" turns back into the off state at 14:30, even if nothing else changes.
     val on by rememberBefore(remote.switchesOffAt)
 
-    GroupDivider(inset = 0.dp)
-    Text(stringResource(R.string.ui_telegram_remote_title), style = LocusType.cardTitle)
+    SectionLabel(stringResource(R.string.ui_telegram_remote_title), large = true)
     if (!private) {
         SupportingText(stringResource(R.string.ui_telegram_remote_private_only))
         return
     }
-    CardGroup {
-        SwitchRow(
-            stringResource(R.string.ui_telegram_approve_title),
-            checked = remote.approvals,
-            onCheckedChange = actions.setApprovals,
-            subtitle = stringResource(R.string.ui_telegram_approve_subtitle),
-        )
-        GroupDivider()
-        SwitchRow(
-            stringResource(R.string.ui_telegram_mode_title),
-            checked = on,
-            onCheckedChange = { actions.setRemoteMode(it, minutes * 60_000) },
-            subtitle = if (on) stringResource(R.string.ui_telegram_mode_on_until, DateFormat.getTimeFormat(context).format(Date(remote.until)))
-            else stringResource(R.string.ui_telegram_mode_off_subtitle),
-        )
-        GroupDivider()
-        SwitchRow(
-            stringResource(R.string.ui_telegram_widened_title),
-            checked = remote.widened,
-            onCheckedChange = actions.setWidened,
-            subtitle = stringResource(if (remote.widened) R.string.ui_telegram_widened_on else R.string.ui_telegram_widened_off),
-        )
+    JoinedList {
+        piece {
+            SwitchRow(
+                stringResource(R.string.ui_telegram_approve_title),
+                checked = remote.approvals,
+                onCheckedChange = actions.setApprovals,
+                subtitle = stringResource(R.string.ui_telegram_approve_subtitle),
+            )
+        }
+        piece {
+            SwitchRow(
+                stringResource(R.string.ui_telegram_mode_title),
+                checked = on,
+                onCheckedChange = { actions.setRemoteMode(it, minutes * 60_000) },
+                subtitle = if (on) stringResource(R.string.ui_telegram_mode_on_until, DateFormat.getTimeFormat(context).format(Date(remote.until)))
+                else stringResource(R.string.ui_telegram_mode_off_subtitle),
+            )
+        }
+        piece {
+            SwitchRow(
+                stringResource(R.string.ui_telegram_widened_title),
+                checked = remote.widened,
+                onCheckedChange = actions.setWidened,
+                subtitle = stringResource(if (remote.widened) R.string.ui_telegram_widened_on else R.string.ui_telegram_widened_off),
+            )
+        }
     }
     if (!on) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
@@ -290,16 +275,6 @@ private fun TelegramRemoteSection(remoteFlow: Flow<TelegramRemoteSettings>, chat
         )
     }
     SupportingText(stringResource(R.string.ui_telegram_untrusted_note))
-}
-
-/** A button label with a small spinner in front while its action runs. */
-@Composable
-private fun BusyLabel(text: String, busy: Boolean) {
-    if (busy) {
-        InlineSpinner(size = IconSize.small)
-        Spacer(Modifier.size(Spacing.sm))
-    }
-    Text(text)
 }
 
 /**

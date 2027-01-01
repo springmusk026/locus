@@ -19,7 +19,10 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
+import dev.locus.core.designsystem.ChoiceRow
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.ProseField
+import dev.locus.core.designsystem.ShapedIcon
 import dev.locus.core.designsystem.directedBy
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.material3.Text
@@ -35,8 +38,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import dev.locus.core.designsystem.Banner
-import dev.locus.core.designsystem.CardGroup
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.InlineSpinner
 import dev.locus.core.designsystem.ListRow
@@ -46,7 +47,6 @@ import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.R as DesignR
 import dev.locus.core.designsystem.SectionNote
-import dev.locus.core.designsystem.Segmented
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.SwitchRow
@@ -145,22 +145,23 @@ fun WorkflowEditorSheet(
                 SectionNote(stringResource(R.string.ui_workflow_tools_none))
             } else {
                 SectionNote(stringResource(R.string.ui_workflow_tools_note))
-                CardGroup {
+                JoinedList {
                     tools.forEachIndexed { i, key ->
-                        if (i > 0) GroupDivider()
-                        Row(Modifier.fillMaxWidth().padding(start = Spacing.lg), verticalAlignment = Alignment.CenterVertically) {
-                            // The plain name, with the tool's id under it for anyone matching it to settings.
-                            Column(Modifier.weight(1f).padding(vertical = Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
-                                Text(workflowToolName(key).replaceFirstChar { it.uppercase() }, style = LocusType.rowSupporting)
-                                SupportingText(key, style = LocusType.code)
-                            }
-                            // "Ask" and its box are one control, so TalkBack names the box.
-                            Row(Modifier.checkChoice(asks[key] == true) { asks[key] = it }, verticalAlignment = Alignment.CenterVertically) {
-                                SupportingText(stringResource(R.string.ui_workflow_ask), style = LocusType.chip)
-                                RowCheckbox(asks[key] == true)
-                            }
-                            IconButton(onClick = { tools.removeAt(i); asks.remove(key) }) {
-                                Icon(LocusIcons.Close, contentDescription = stringResource(R.string.ui_workflow_remove_tool, workflowToolName(key)), Modifier.size(IconSize.small))
+                        piece {
+                            Row(Modifier.fillMaxWidth().padding(start = Spacing.lg), verticalAlignment = Alignment.CenterVertically) {
+                                // The plain name, with the tool's id under it for anyone matching it to settings.
+                                Column(Modifier.weight(1f).padding(vertical = Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
+                                    Text(workflowToolName(key).replaceFirstChar { it.uppercase() }, style = LocusType.rowSupporting)
+                                    SupportingText(key, style = LocusType.code)
+                                }
+                                // "Ask" and its box are one control, so TalkBack names the box.
+                                Row(Modifier.checkChoice(asks[key] == true) { asks[key] = it }, verticalAlignment = Alignment.CenterVertically) {
+                                    SupportingText(stringResource(R.string.ui_workflow_ask), style = LocusType.chip)
+                                    RowCheckbox(asks[key] == true)
+                                }
+                                IconButton(onClick = { tools.removeAt(i); asks.remove(key) }) {
+                                    Icon(LocusIcons.Close, contentDescription = stringResource(R.string.ui_workflow_remove_tool, workflowToolName(key)), Modifier.size(IconSize.small))
+                                }
                             }
                         }
                     }
@@ -182,7 +183,12 @@ fun WorkflowEditorSheet(
 
             if (projectName != null && ready.replacing == null) {
                 Header(stringResource(R.string.ui_workflow_keep_in))
-                Segmented(listOf(stringResource(R.string.ui_workflow_this_project), stringResource(R.string.ui_workflow_all_chats)), selected = if (inProject) 0 else 1, onSelect = { inProject = it == 0 }, modifier = Modifier.fillMaxWidth())
+                ChoiceRow(
+                    stringResource(R.string.ui_workflow_keep_in),
+                    listOf(stringResource(R.string.ui_workflow_this_project), stringResource(R.string.ui_workflow_all_chats)),
+                    selected = if (inProject) 0 else 1,
+                    onSelect = { inProject = it == 0 },
+                )
             }
         }
     }
@@ -355,18 +361,20 @@ fun WorkflowInputFields(
 ) {
     parameters.forEach { p ->
         when (p.type) {
-            WorkflowParamType.BOOLEAN -> CardGroup {
-                SwitchRow(
-                    title = p.title,
-                    subtitle = p.description.ifBlank { null },
-                    checked = values[p.name] == "true",
-                    onCheckedChange = { values[p.name] = it.toString() },
-                )
+            WorkflowParamType.BOOLEAN -> JoinedList {
+                piece {
+                    SwitchRow(
+                        title = p.title,
+                        subtitle = p.description.ifBlank { null },
+                        checked = values[p.name] == "true",
+                        onCheckedChange = { values[p.name] = it.toString() },
+                    )
+                }
             }
             WorkflowParamType.CHOICE -> if (p.options.isNotEmpty()) {
                 Text(p.title, style = LocusType.rowSupporting)
                 if (p.options.size <= SHORT_CHOICE) {
-                    Segmented(p.options.map { optionLabel(p, it) }, selected = p.options.indexOf(values[p.name]).coerceAtLeast(0), onSelect = { values[p.name] = p.options[it] }, modifier = Modifier.fillMaxWidth())
+                    ChoiceRow(p.title, p.options.map { optionLabel(p, it) }, selected = p.options.indexOf(values[p.name]).coerceAtLeast(0), onSelect = { values[p.name] = p.options[it] })
                 } else {
                     var open by remember { mutableStateOf(false) }
                     Box {
@@ -419,21 +427,22 @@ fun WorkflowPickerSheet(workflows: List<SavedWorkflow>, projectName: String?, on
         if (workflows.isEmpty()) {
             SectionNote(stringResource(R.string.ui_workflow_none))
         } else {
-            CardGroup {
-                workflows.forEachIndexed { i, s ->
-                    if (i > 0) GroupDivider()
-                    // A built-in workflow shows its translated name; a saved one, the user's own words.
-                    val shown = shownWorkflow(s)
-                    ListRow(
-                        title = shown.name,
-                        subtitle = listOfNotNull(
-                            shown.description.ifBlank { null },
-                            if (s.builtIn) stringResource(R.string.ui_workflow_built_in) else null,
-                            if (s.projectId != null) projectName ?: stringResource(R.string.ui_workflow_this_project) else null,
-                        ).joinToString(" · ").ifBlank { shown.goal },
-                        onClick = { onPick(s) },
-                        leading = { Icon(if (s.builtIn) LocusIcons.Search else LocusIcons.Play, contentDescription = null) },
-                    )
+            JoinedList {
+                workflows.forEach { s ->
+                    piece {
+                        // A built-in workflow shows its translated name; a saved one, the user's own words.
+                        val shown = shownWorkflow(s)
+                        ListRow(
+                            title = shown.name,
+                            subtitle = listOfNotNull(
+                                shown.description.ifBlank { null },
+                                if (s.builtIn) stringResource(R.string.ui_workflow_built_in) else null,
+                                if (s.projectId != null) projectName ?: stringResource(R.string.ui_workflow_this_project) else null,
+                            ).joinToString(" · ").ifBlank { shown.goal },
+                            onClick = { onPick(s) },
+                            leading = { ShapedIcon(if (s.builtIn) LocusIcons.Search else LocusIcons.Play) },
+                        )
+                    }
                 }
             }
         }

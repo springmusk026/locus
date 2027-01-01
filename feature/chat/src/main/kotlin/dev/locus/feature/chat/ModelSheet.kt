@@ -1,8 +1,6 @@
 package dev.locus.feature.chat
 
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -16,18 +14,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import dev.locus.core.designsystem.AddRow
+import dev.locus.core.designsystem.ChoiceRow
 import dev.locus.core.designsystem.EmptyState
-import dev.locus.core.designsystem.GroupDivider
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.Locus
-import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.SearchField
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
-import dev.locus.core.designsystem.Segmented
 import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.UiText
@@ -157,9 +154,10 @@ internal fun ModelSheet(
         if (tabs) {
             val models = stringResource(R.string.chat_modelsheet_tab_models)
             val coding = stringResource(R.string.agents_title)
-            Segmented(
+            ChoiceRow(
+                label = stringResource(R.string.chat_modelsheet_title),
                 // While searching, each tab says how many matched, so a match in the other tab isn't missed.
-                options = if (searching) {
+                choices = if (searching) {
                     listOf(
                         stringResource(R.string.chat_modelsheet_tab_count, models, modelCount),
                         stringResource(R.string.chat_modelsheet_tab_count, coding, agentRows?.count ?: 0),
@@ -314,10 +312,9 @@ private fun ListSection(section: PickerSection, row: @Composable (PickerRow) -> 
             else -> section.title
         },
     )
-    LocusCard(contentPadding = PaddingValues(0.dp)) {
-        section.rows.forEachIndexed { i, r ->
-            if (i > 0) GroupDivider(inset = Spacing.lg)
-            row(r)
+    JoinedList {
+        section.rows.forEach { r ->
+            piece(pickedFill(r.selected)) { row(r) }
         }
     }
     if (section.key == OTHERS_KEY) SectionNote(stringResource(R.string.chat_modelsheet_others_note))
@@ -333,11 +330,7 @@ private fun NoProviders(onDismiss: () -> Unit) {
         body = stringResource(R.string.chat_modelsheet_none_body),
         icon = LocusIcons.Layers,
         action = links?.let {
-            {
-                Button(onClick = { onDismiss(); it.open(SettingsDestination.Models) }) {
-                    Text(stringResource(R.string.chat_modelsheet_none_action))
-                }
-            }
+            { MainButton(stringResource(R.string.chat_modelsheet_none_action), onClick = { onDismiss(); it.open(SettingsDestination.Models) }) }
         },
     )
 }
@@ -364,10 +357,12 @@ private fun NoMatch(query: String, tabs: Boolean, otherCount: Int, otherIsAgents
 @Composable
 private fun ModelsFooter(other: Boolean, home: Boolean, compare: Boolean, planRun: Boolean, onDismiss: () -> Unit) {
     Locus.settings?.let { links ->
-        LocusCard(Modifier.padding(top = Spacing.sm), contentPadding = PaddingValues(0.dp)) {
-            AddRow(stringResource(R.string.chat_modelsheet_manage), icon = LocusIcons.Settings) {
-                onDismiss()
-                links.open(SettingsDestination.Models)
+        JoinedList(Modifier.padding(top = Spacing.sm)) {
+            piece {
+                AddRow(stringResource(R.string.chat_modelsheet_manage), icon = LocusIcons.Settings) {
+                    onDismiss()
+                    links.open(SettingsDestination.Models)
+                }
             }
         }
     }

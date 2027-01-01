@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.designsystem.JoinedPiece
 import dev.locus.core.designsystem.SupportingText
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.layout.Layout
@@ -7,7 +8,6 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -43,10 +43,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import dev.locus.core.designsystem.ChatSizes
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.Locus
-import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Sizes
@@ -61,37 +59,39 @@ import java.io.File
 
 /**
  * The files a reply hands over or names, as one block (docs/design/unified-agent-chats.md, "Files in a
- * reply"): a header with the count, then a compact row per file ([ChatFileRow]) with hairlines between.
+ * reply"): a heading with the count, then a compact row per file ([ChatFileRow]), joined as one list.
  * A long list shows its first [FILES_SHOWN] and a "Show all" row; whether it's open survives scrolling
  * away and rotation ([groupKey]). A lone picture also shows itself large above its row, and a lone page
  * (`.html`, `.svg`) its live preview below; in a longer list a page's preview is in its row's menu.
+ * In a step's card, pass [onCard]: the rows then take a shade that shows on it, as [ChoiceRow]'s choices do.
  */
 @Composable
-internal fun ChatFilesGroup(files: List<ChatFile>, groupKey: String, modifier: Modifier = Modifier) {
+internal fun ChatFilesGroup(files: List<ChatFile>, groupKey: String, modifier: Modifier = Modifier, onCard: Boolean = false) {
     if (files.isEmpty()) return
+    val color = if (onCard) MaterialTheme.colorScheme.secondaryContainer else Locus.colors.card
     val actions = rememberFileActions()
     var expanded by rememberSaveable(groupKey) { mutableStateOf(false) }
     val single = files.singleOrNull()
     // A still render (preview, screenshot) shows the settled list, not the first frame of its growth.
     val still = LocalInspectionMode.current
-    LocusCard(
-        modifier.fillMaxWidth().widthIn(max = ChatSizes.mediaCard).then(if (still) Modifier else Modifier.animateContentSize()),
-        contentPadding = PaddingValues(0.dp),
-    ) {
+    Column(modifier.fillMaxWidth().widthIn(max = ChatSizes.mediaCard).then(if (still) Modifier else Modifier.animateContentSize())) {
         if (single == null) FilesHeader(files)
         val large = single != null && single.image
-        if (large) single.info?.let { LargePicture(it, onOpen = { actions.open(it) }) }
-        shownFiles(files, expanded).forEachIndexed { i, file ->
+        val shown = shownFiles(files, expanded)
+        val folds = collapsible(files.size)
+        val pieces = shown.size + if (folds) 1 else 0
+        shown.forEachIndexed { i, file ->
             // Keyed by the file: a row's menu and preview stay with it when rows above it come or go.
             key(file.key) {
-                if (i > 0) GroupDivider(inset = Spacing.md + IconSize.tile + Spacing.md)
-                FileWithPreview(file, actions, previewFirst = single != null, thumbnail = !large)
+                JoinedPiece(i, pieces, color = color) {
+                    Column {
+                        if (large) single.info?.let { LargePicture(it, onOpen = { actions.open(it) }) }
+                        FileWithPreview(file, actions, previewFirst = single != null, thumbnail = !large)
+                    }
+                }
             }
         }
-        if (collapsible(files.size)) {
-            GroupDivider(inset = 0.dp)
-            ShowAllRow(expanded, files.size, onToggle = { expanded = !expanded })
-        }
+        if (folds) JoinedPiece(shown.size, pieces, color = color) { ShowAllRow(expanded, files.size, onToggle = { expanded = !expanded }) }
     }
 }
 
@@ -105,7 +105,7 @@ private fun FilesHeader(files: List<ChatFile>) {
     ).joinToString(" · ")
     Text(
         title,
-        Modifier.fillMaxWidth().padding(start = Spacing.md, end = Spacing.md, top = Spacing.md, bottom = Spacing.xxs).semantics { heading() },
+        Modifier.fillMaxWidth().padding(start = Spacing.md, end = Spacing.md, bottom = Spacing.sm).semantics { heading() },
         style = LocusType.cardTitle,
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,

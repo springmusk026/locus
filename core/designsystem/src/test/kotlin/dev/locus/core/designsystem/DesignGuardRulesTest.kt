@@ -38,11 +38,14 @@ class DesignGuardRulesTest {
             CardGroup { ListRow(title) }
             GroupDivider(inset = Insets.iconRow)
             Segmented(choices, selected, onSelect)
+            OutlinedButton(onClick = onEdit) { Text(label) }
+            Row(Modifier.cardSegment(i, count)) { }
             JoinedList { piece { ListRow(title) } }
             ChoiceRow(label, choices, selected, onSelect)
+            MainButton(label, onClick, tonal = true)
             // CardGroup { } in a comment is fine
         """.trimIndent()
-        assertEquals(3, DesignGuard.countText(code)["old-look"])
+        assertEquals(5, DesignGuard.countText(code)["old-look"])
     }
 
     @Test

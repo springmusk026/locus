@@ -82,6 +82,7 @@ private fun listJoin(parts: List<String>): String = parts.reduce { all, part -> 
 /** "Asks before risky steps", unless the user let tools that ask by default run without asking: then how many. */
 @Composable
 internal fun permissionsSummary(tools: List<ToolRow>, mode: ReviewerMode): String {
+    if (mode == ReviewerMode.AUTO) return stringResource(R.string.settings_hub_permissions_auto)
     val loosened = tools.count { it.defaultPolicy == ToolPolicy.ASK && it.policy == ToolPolicy.ALLOW }
     val base = if (loosened == 0) stringResource(R.string.settings_hub_permissions_asks) else pluralStringResource(R.plurals.settings_hub_permissions_loosened, loosened, loosened)
     return if (mode == ReviewerMode.OFF) base else listJoin(base, stringResource(R.string.settings_hub_permissions_reviewer_on))

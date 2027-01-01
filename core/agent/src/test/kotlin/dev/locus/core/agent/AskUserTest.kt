@@ -98,6 +98,14 @@ class AskUserTest {
     }
 
     @Test
+    fun `in Auto the agent goes on after two minutes`() = runTest {
+        val auto = ToolCallContext("chat", "q1", depth = 0, reviewer = ReviewerSetup(NoReviewer(onDevice = false), dev.locus.core.model.ReviewerMode.AUTO))
+        val result = withContext(auto) { AskUser(QuestionDesk()).execute(args("""{"question":"Which?"}""")) }
+        assertEquals(AskUser.AUTO_NO_ANSWER, result.content)
+        assertEquals(AskUser.AUTO_TIMEOUT_MS, testScheduler.currentTime)
+    }
+
+    @Test
     fun `background runs get an immediate not-available`() = runTest {
         var asked = false
         val tool = AskUser(UserAsker { asked = true; null })

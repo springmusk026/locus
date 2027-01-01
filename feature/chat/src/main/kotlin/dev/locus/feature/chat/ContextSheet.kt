@@ -25,15 +25,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.unit.dp
 import dev.locus.core.agent.ContextBreakdown
 import dev.locus.core.agent.ContextBreakdown.Section
 import dev.locus.core.designsystem.Accent
-import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.Emphasis
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.IconTile
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
@@ -94,7 +92,6 @@ internal fun ContextSheet(
             val ready = (breakdown as? BreakdownState.Ready)?.breakdown
             if (tokens.context > 0 || ready != null) {
                 ContextTotal(tokens, ready, actions.onDismiss)
-                GroupDivider(inset = 0.dp)
             }
             // Polite live region, so a screen reader announces the result replacing "Loading".
             Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
@@ -105,17 +102,17 @@ internal fun ContextSheet(
                     BreakdownState.NothingSent -> Unit
                 }
             }
-            GroupDivider(inset = 0.dp)
             ThisChat(tokens)
-            GroupDivider(inset = 0.dp)
-            CardGroup {
-                ListRow(
-                    title = stringResource(R.string.chat_sent_title),
-                    subtitle = stringResource(R.string.chat_tokens_sent_subtitle),
-                    onClick = actions.onShowSent,
-                    leading = { IconTile(LocusIcons.Code) },
-                    trailing = { RowChevron() },
-                )
+            JoinedList {
+                piece {
+                    ListRow(
+                        title = stringResource(R.string.chat_sent_title),
+                        subtitle = stringResource(R.string.chat_tokens_sent_subtitle),
+                        onClick = actions.onShowSent,
+                        leading = { IconTile(LocusIcons.Code) },
+                        trailing = { RowChevron() },
+                    )
+                }
             }
         }
     }

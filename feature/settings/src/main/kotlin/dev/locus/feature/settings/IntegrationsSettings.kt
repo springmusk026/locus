@@ -13,6 +13,7 @@ import dev.locus.core.data.mcp.McpTemplates
 import dev.locus.core.data.mcp.McpFirstStatus
 import dev.locus.core.agent.integrations.McpFirst
 import androidx.compose.runtime.LaunchedEffect
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.PasswordField
 import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.LocusType
@@ -38,7 +39,6 @@ import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.IntegrationIcon
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusChip
-import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.SectionLabel
@@ -65,7 +65,6 @@ import dev.locus.core.designsystem.asString
 import dev.locus.core.ui.linkLabelText
 import dev.locus.core.ui.ntfyProblem
 import dev.locus.core.ui.summaryText
-import androidx.compose.ui.platform.LocalResources
 import android.content.res.Resources
 
 /** Built-in integrations that need a key, plus the way into connectors and MCP servers. */
@@ -312,11 +311,8 @@ private fun IntegrationKeySheet(
             imeAction = ImeAction.Done,
         )
         SupportingText(stringResource(R.string.settings_integrations_key_stored))
-        // Side by side while they fit; at a large font "Remove key" moves to its own line instead of breaking.
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton(onClick = { uriHandler.openUri(integration.signupUrl) }) { Text(integration.linkLabelText(res)) }
-            if (hasKey) TextButton(onClick = { confirmRemove = true }) { Text(stringResource(R.string.settings_integrations_remove_key), color = Locus.colors.critical) }
-        }
+        TextButton(onClick = { uriHandler.openUri(integration.signupUrl) }) { Text(integration.linkLabelText(res)) }
+        if (hasKey) MainButton(stringResource(R.string.settings_integrations_remove_key), onClick = { confirmRemove = true }, Modifier.fillMaxWidth(), tonal = true, tone = Tone.Critical)
     }
     SheetWhen(confirmRemove) {
         ConfirmSheet(

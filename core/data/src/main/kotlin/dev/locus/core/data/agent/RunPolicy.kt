@@ -20,6 +20,9 @@ internal class RunPolicy(
 ) {
     suspend fun policy(tool: Tool): ToolPolicy = ProjectPolicy.stricter(tools.policy(tool, start, projectId), tools.policy(tool, now(), projectId))
 
+    /** In Auto: whether the tool's Ask is the user's own choice, as set now ([ToolCatalog.askedByChoice]). */
+    suspend fun askedByChoice(tool: Tool): Boolean = tools.askedByChoice(tool, now(), projectId)
+
     /** Why [tool] is refused when another tool's setting does it ([ToolCatalog.routedDenial]), from the settings that refuse it. */
     suspend fun denial(tool: Tool): String? {
         val current = now()

@@ -144,7 +144,7 @@ internal object ShellText {
         var bodyEnd = -1
         while (bodyEnd < 0 && i < text.length) {
             val newline = text.indexOf('\n', i).let { if (it < 0) text.length else it }
-            val line = text.substring(i, newline).removeSuffix("\r").let { if (doc.tabs) it.trimStart('\t') else it }
+            val line = text.substring(i, newline).let { if (doc.tabs) it.trimStart('\t') else it }
             if (line == doc.delimiter) bodyEnd = i
             i = (newline + 1).coerceAtMost(text.length)
         }

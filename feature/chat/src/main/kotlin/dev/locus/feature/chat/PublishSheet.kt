@@ -42,11 +42,10 @@ import dev.locus.core.agent.integrations.PublishHost
 import dev.locus.core.data.publish.PublishedPage
 import dev.locus.core.designsystem.ActionRow
 import dev.locus.core.designsystem.Banner
-import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.CodeSurface
 import dev.locus.core.designsystem.ConfirmSheet
-import dev.locus.core.designsystem.GroupDivider
-import dev.locus.core.designsystem.IconSize
+import dev.locus.core.designsystem.IconTile
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.KeyValueRow
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.Locus
@@ -54,6 +53,7 @@ import dev.locus.core.designsystem.LocusFeedback
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.RadioRow
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SettingsActionFor
 import dev.locus.core.designsystem.SheetFor
@@ -156,49 +156,55 @@ private fun Destination(ui: PublishUi, source: PublishSource, pages: List<Publis
         }
         else -> Column {
             SectionLabel(stringResource(R.string.chat_publish_where))
-            CardGroup {
-                hosts.forEachIndexed { i, host ->
-                    if (i > 0) GroupDivider()
-                    ListRow(
-                        title = host.integration.name,
-                        subtitle = stringResource(hostAddress(host)),
-                        onClick = { actions.selectHost(host) },
-                        leading = { Icon(LocusIcons.Globe, contentDescription = null, modifier = Modifier.padding(Spacing.xs)) },
-                        trailing = { if (host == ui.host) Icon(LocusIcons.Check, contentDescription = stringResource(R.string.chat_publish_selected), tint = MaterialTheme.colorScheme.primary) },
-                    )
+            JoinedList {
+                hosts.forEach { host ->
+                    piece {
+                        RadioRow(
+                            title = host.integration.name,
+                            selected = host == ui.host,
+                            onSelect = { actions.selectHost(host) },
+                            subtitle = stringResource(hostAddress(host)),
+                            leading = { IconTile(LocusIcons.Globe) },
+                        )
+                    }
                 }
             }
             val earlier = pages.firstOrNull { it.source == source.source && it.host == ui.host?.id }
             if (earlier != null) {
                 SectionLabel(stringResource(R.string.chat_publish_this_page))
-                CardGroup {
-                    ListRow(
-                        title = stringResource(R.string.chat_publish_update, earlier.url ?: earlier.site),
-                        subtitle = stringResource(earlier.updateNote),
-                        subtitleMaxLines = 2,
-                        titleMaxLines = 2,
-                        onClick = { actions.setUpdate(earlier) },
-                        trailing = { if (ui.update?.id == earlier.id) Icon(LocusIcons.Check, contentDescription = stringResource(R.string.chat_publish_selected), tint = MaterialTheme.colorScheme.primary) },
-                    )
-                    GroupDivider()
-                    ListRow(
-                        title = stringResource(R.string.chat_publish_new),
-                        subtitle = stringResource(R.string.chat_publish_new_note),
-                        subtitleMaxLines = 2,
-                        onClick = { actions.setUpdate(null) },
-                        trailing = { if (ui.update == null) Icon(LocusIcons.Check, contentDescription = stringResource(R.string.chat_publish_selected), tint = MaterialTheme.colorScheme.primary) },
-                    )
+                JoinedList {
+                    piece {
+                        RadioRow(
+                            title = stringResource(R.string.chat_publish_update, earlier.url ?: earlier.site),
+                            selected = ui.update?.id == earlier.id,
+                            onSelect = { actions.setUpdate(earlier) },
+                            subtitle = stringResource(earlier.updateNote),
+                            subtitleMaxLines = 2,
+                            titleMaxLines = 2,
+                        )
+                    }
+                    piece {
+                        RadioRow(
+                            title = stringResource(R.string.chat_publish_new),
+                            selected = ui.update == null,
+                            onSelect = { actions.setUpdate(null) },
+                            subtitle = stringResource(R.string.chat_publish_new_note),
+                            subtitleMaxLines = 2,
+                        )
+                    }
                 }
             }
             if (source is PublishSource.Chat) {
                 SectionLabel(stringResource(R.string.chat_publish_contents))
-                CardGroup {
-                    SwitchRow(
-                        title = stringResource(R.string.chat_publish_tools),
-                        subtitle = stringResource(R.string.chat_publish_tools_note),
-                        checked = ui.includeToolResults,
-                        onCheckedChange = actions.setIncludeToolResults,
-                    )
+                JoinedList {
+                    piece {
+                        SwitchRow(
+                            title = stringResource(R.string.chat_publish_tools),
+                            subtitle = stringResource(R.string.chat_publish_tools_note),
+                            checked = ui.includeToolResults,
+                            onCheckedChange = actions.setIncludeToolResults,
+                        )
+                    }
                 }
                 SupportingText(stringResource(R.string.chat_publish_left_out), Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm))
             }
@@ -206,15 +212,16 @@ private fun Destination(ui: PublishUi, source: PublishSource, pages: List<Publis
     }
     if (pages.isNotEmpty()) {
         SectionLabel(stringResource(R.string.chat_publish_pages))
-        CardGroup {
-            pages.take(MAX_LISTED).forEachIndexed { i, page ->
-                if (i > 0) GroupDivider()
-                ListRow(
-                    title = page.title,
-                    subtitle = pageMeta(page),
-                    onClick = { onManage(page) },
-                    trailing = { Icon(LocusIcons.ChevronRight, contentDescription = null, modifier = Modifier.padding(start = Spacing.xs)) },
-                )
+        JoinedList {
+            pages.take(MAX_LISTED).forEach { page ->
+                piece {
+                    ListRow(
+                        title = page.title,
+                        subtitle = pageMeta(page),
+                        onClick = { onManage(page) },
+                        trailing = { Icon(LocusIcons.ChevronRight, contentDescription = null, modifier = Modifier.padding(start = Spacing.xs)) },
+                    )
+                }
             }
         }
     }
@@ -306,25 +313,26 @@ private fun Confirm(ui: PublishUi, source: PublishSource) {
     val context = LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         Banner(stringResource(R.string.chat_publish_public), Tone.Caution, title = stringResource(R.string.chat_publish_public_title))
-        CardGroup {
-            KeyValueRow(stringResource(R.string.chat_publish_confirm_host), host.integration.name)
-            GroupDivider()
-            KeyValueRow(
-                stringResource(R.string.chat_publish_confirm_address),
-                ui.update?.let { it.url ?: it.site } ?: stringResource(R.string.chat_publish_confirm_new_address, stringResource(hostAddress(host))),
-                mono = true,
-            )
-            GroupDivider()
-            KeyValueRow(
-                stringResource(R.string.chat_publish_confirm_what),
-                when {
-                    source is PublishSource.Page -> source.title
-                    ui.includeToolResults -> stringResource(R.string.chat_publish_what_chat_tools)
-                    else -> stringResource(R.string.chat_publish_what_chat)
-                },
-            )
-            GroupDivider()
-            KeyValueRow(stringResource(R.string.chat_publish_confirm_size), Formatter.formatShortFileSize(context, built.bytes))
+        JoinedList {
+            piece { KeyValueRow(stringResource(R.string.chat_publish_confirm_host), host.integration.name) }
+            piece {
+                KeyValueRow(
+                    stringResource(R.string.chat_publish_confirm_address),
+                    ui.update?.let { it.url ?: it.site } ?: stringResource(R.string.chat_publish_confirm_new_address, stringResource(hostAddress(host))),
+                    mono = true,
+                )
+            }
+            piece {
+                KeyValueRow(
+                    stringResource(R.string.chat_publish_confirm_what),
+                    when {
+                        source is PublishSource.Page -> source.title
+                        ui.includeToolResults -> stringResource(R.string.chat_publish_what_chat_tools)
+                        else -> stringResource(R.string.chat_publish_what_chat)
+                    },
+                )
+            }
+            piece { KeyValueRow(stringResource(R.string.chat_publish_confirm_size), Formatter.formatShortFileSize(context, built.bytes)) }
         }
     }
 }
@@ -340,8 +348,8 @@ private fun Done(ui: PublishUi) {
         if (url == null) {
             Banner(stringResource(R.string.chat_publish_done_no_url, host), Tone.Caution)
         } else {
-            CardGroup {
-                KeyValueRow(stringResource(R.string.chat_publish_confirm_address), url, mono = true)
+            JoinedList {
+                piece { KeyValueRow(stringResource(R.string.chat_publish_confirm_address), url, mono = true) }
             }
             if (page.unfinished) {
                 Banner(stringResource(R.string.chat_publish_processing_note, host), Tone.Caution)
@@ -417,7 +425,7 @@ private fun PublishedPageSheet(page: PublishedPage, actions: PublishActions, onD
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             NotFinishedBanner(page)
             page.url?.let { url ->
-                CardGroup { KeyValueRow(stringResource(R.string.chat_publish_confirm_address), url, mono = true) }
+                JoinedList { piece { KeyValueRow(stringResource(R.string.chat_publish_confirm_address), url, mono = true) } }
                 LinkActions(context, url, page.title, feedback)
             }
             failure?.let { message ->

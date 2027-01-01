@@ -1,6 +1,8 @@
 package dev.locus.feature.settings
 
 import androidx.compose.foundation.layout.Box
+import dev.locus.core.designsystem.ChoiceRow
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.rememberTypedSecret
@@ -34,7 +36,6 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.locus.core.data.network.NetworkSettingsRepository
 import dev.locus.core.data.network.SavedNetworkSecrets
 import dev.locus.core.designsystem.Banner
-import dev.locus.core.designsystem.CriticalOutlinedButton
 import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.ListRow
@@ -42,7 +43,6 @@ import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
-import dev.locus.core.designsystem.Segmented
 import dev.locus.core.designsystem.StatusPill
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.Tone
@@ -284,7 +284,12 @@ private fun DefaultProxySheet(proxy: ProxyConfig?, passwordSaved: (ProxyConfig) 
             onSave(if (enabled) config else null, if (enabled && auth && (user.isNotEmpty() || password.isNotEmpty())) user to password else null) { saveError = it }
         },
     ) {
-        Segmented(listOf(stringResource(R.string.settings_network_no_proxy), stringResource(R.string.settings_network_use_proxy)), selected = if (enabled) 1 else 0, onSelect = { enabled = it == 1 }, modifier = Modifier.fillMaxWidth())
+        ChoiceRow(
+            stringResource(R.string.settings_network_proxy_section),
+            listOf(stringResource(R.string.settings_network_no_proxy), stringResource(R.string.settings_network_use_proxy)),
+            selected = if (enabled) 1 else 0,
+            onSelect = { enabled = it == 1 },
+        )
         if (enabled) {
             ProxyFields(
                 type = type, onType = { type = it },
@@ -340,7 +345,7 @@ private fun CertificateSheet(
                 Tone.Caution,
             )
         }
-        CriticalOutlinedButton(stringResource(R.string.settings_network_cert_remove), onClick = { confirmRemove = true })
+        MainButton(stringResource(R.string.settings_network_cert_remove), onClick = { confirmRemove = true }, Modifier.fillMaxWidth(), tonal = true, tone = Tone.Critical)
     }
 
     SheetWhen(confirmAll) {

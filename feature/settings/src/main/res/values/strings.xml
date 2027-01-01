@@ -26,6 +26,7 @@
     </plurals>
     <string name="settings_hub_agent_summary">Identity and instructions</string>
     <string name="settings_hub_agent_custom">Your instructions are on</string>
+    <string name="settings_hub_permissions_auto">Auto: works without asking you</string>
     <string name="settings_hub_permissions_reviewer_on">safety reviewer on</string>
     <string name="settings_hub_integrations_none">Nothing connected yet</string>
     <string name="settings_hub_list_join">%1$s, %2$s</string>
@@ -117,6 +118,7 @@
     <string name="settings_find_helper_reports">subagent, background, wake up</string>
     <string name="settings_find_helper_time">subagent, timeout, minutes, too long</string>
     <string name="settings_find_task_steps">schedule, routine, maximum, automation</string>
+    <string name="settings_find_auto">autonomous, autopilot, unattended, stop asking, yolo, approve automatically</string>
     <string name="settings_find_reviewer">safety, second opinion, guard, approve automatically</string>
     <string name="settings_find_reviewer_outward">send, post, publish, approve automatically</string>
     <string name="settings_find_tools">allow, ask, block, always ask, stop asking, safety</string>
@@ -186,6 +188,21 @@
 
     <!-- Settings → Permissions -->
     <string name="settings_permissions_title">Permissions</string>
+    <string name="settings_permissions_auto_title">Auto</string>
+    <string name="settings_permissions_auto_subtitle">Works on its own, without asking you.</string>
+    <string name="settings_permissions_auto_note">In Auto, a second AI model checks commands and anything that leaves the phone. Ordinary work runs; what could do real harm is blocked, and the agent carries on with the rest. You can still run a blocked step yourself. Payments, saved logins, your home\'s locks and doors, and tools or workflow steps you set to ask still ask; where other pages say Locus asks first, Auto\'s check decides. The model sees your messages and the agent\'s actions, never the web pages, emails or files it read. In chats on the on-device model there is no such check, so what would need one asks you. Deny always wins.</string>
+    <string name="settings_permissions_auto_decides">Auto decides</string>
+    <string name="settings_permissions_auto_let">Let Auto decide</string>
+    <string name="settings_permissions_auto_let_done">Auto decides for them now</string>
+    <plurals name="settings_permissions_auto_asked">
+        <item quantity="one">%1$d tool you set to Ask still asks you</item>
+        <item quantity="other">%1$d tools you set to Ask still ask you</item>
+    </plurals>
+    <plurals name="settings_permissions_count_auto">
+        <item quantity="one">%1$d decided by Auto</item>
+        <item quantity="other">%1$d decided by Auto</item>
+    </plurals>
+    <string name="settings_permissions_tools_note_auto">Tools you don\'t set here are decided by Auto. Allow runs without asking. Ask shows you each action first. Deny blocks the tool.</string>
     <string name="settings_permissions_reviewer_section">Safety reviewer</string>
     <string name="settings_permissions_reviewer_note">A second AI model checks actions against what you asked before they run. It sees your recent messages and the action, never web pages, emails or files the agent read. Anything it isn\'t sure about comes to you, and Deny below always wins. Chats on the on-device model aren\'t sent for review, so nothing of them leaves the phone: what the reviewer would check there asks you instead.</string>
     <string name="settings_permissions_tools_section">Tools</string>
@@ -763,6 +780,7 @@
     <string name="settings_pnet_override_text">A header named Authorization or x-api-key replaces the key Locus sends for this provider. Only turn this on for a gateway that signs requests itself; otherwise your key and this value both go to the same server.</string>
     <string name="settings_pnet_override_switch">Replace the key with this header</string>
     <string name="settings_pnet_proxy_section">Proxy</string>
+    <string name="settings_pnet_proxy_type">Proxy type</string>
     <string name="settings_pnet_proxy_default">Default</string>
     <string name="settings_pnet_proxy_default_none">Default (none)</string>
     <string name="settings_pnet_proxy_none">No proxy</string>
@@ -975,6 +993,7 @@
     <string name="settings_backup_allows_title">This backup allows without asking</string>
     <string name="settings_backup_allows_switch">Also restore these permissions</string>
     <string name="settings_backup_allows_switch_text">When this is off, tools ask as usual. Remembered answers, added coding agents, SSH links and proxies are left out. The safety reviewer, tasks, tasks from other apps, Telegram and instructions for coding agents stay off until you turn them on. Rules, connector tools and connectors that run a command wait for your review. Connected folders are read-only, and no provider uses the certificates until you choose them. What the backup blocks or asks about is always restored. Proxies and certificates already in use on this phone stay in use.</string>
+    <string name="settings_backup_allows_auto">Auto: works in every chat without asking you</string>
     <string name="settings_backup_allows_reviewer">The safety reviewer may answer for you</string>
     <string name="settings_backup_allows_automation">Other apps may start tasks</string>
     <string name="settings_backup_allows_telegram">Telegram may approve actions or start tasks</string>

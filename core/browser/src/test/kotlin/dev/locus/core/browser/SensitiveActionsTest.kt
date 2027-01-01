@@ -1,5 +1,6 @@
 package dev.locus.core.browser
 
+import dev.locus.core.agent.ReviewerClearance
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -17,6 +18,34 @@ class SensitiveActionsTest {
         listOf("Pay now", "Place order", "Delete repository", "Send", "Transfer funds", "Publish", "Subscribe").forEach {
             assertNotNull(SensitiveActions.click(button(it), host), it)
         }
+    }
+
+    @Test
+    fun `only the user clears a payment, and what leads to one is not one`() {
+        listOf("Pay now", "Pay €8.00", "Buy now", "Place your order", "Complete purchase", "Donate", "Finalizar compra", "Pagar", "提交订单", "إتمام الشراء",
+            "ادفع", "اشتر الآن", "Complete payment", "Start my subscription", "Finalizar el pedido", "支付 ¥8", "Purchase", "Pay USD 8",
+            "Make payment", "Authorize payment", "Top up \$10", "Tip \$2", "Renew subscription", "Rent for \$3.99", "Pay R\$ 20", "Pay US\$20", "Pay Rs. 500", "Pay securely", "Proceed to pay", "Agree and pay", "Submit order", "Buy for \$5", "Pay 20 EUR",
+            "Realizar el pago", "Completar pago", "Pagar S/ 20", "Confirmar y pagar", "Efetuar pagamento", "Concluir pedido", "Confirmar e pagar", "Doar R\$ 5",
+            "立即抢购", "立即开通", "充值", "确认并支付", "支付20元", "دفع الآن", "الدفع الآن", "ادفع بالبطاقة", "أكمل الدفع", "إتمام عملية الشراء", "اشترِ الآن", "اشتري الآن", "اطلب الآن").forEach {
+            assertEquals(ReviewerClearance.USER_ONLY, SensitiveActions.clearance(button(it)), it)
+            // And the click asks at all: what runs unasked reaches nobody.
+            assertNotNull(SensitiveActions.click(button(it), host), it)
+        }
+        listOf("Checkout", "Add to cart", "Payment methods", "Send", "Delete", "Order history", "Book", "Purchase history", "Pay monthly", "支付方式", "支付宝",
+            "How to pay with PayPal", "Buy now, pay later explained", "Complete order history", "Complete payment details", "Order now open", "Purchase 2024 report", "Buy 1 get 1", "Cómo finalizar el pedido").forEach {
+            assertEquals(ReviewerClearance.REVIEWER, SensitiveActions.clearance(button(it)), it)
+        }
+        assertEquals(ReviewerClearance.USER_ONLY, SensitiveActions.clearance(submit("Continue").copy(formHasPayment = true)))
+        assertEquals(ReviewerClearance.USER_ONLY, SensitiveActions.clearance(null))
+        assertEquals(ReviewerClearance.USER_ONLY, SensitiveActions.clearance(button("Next").copy(verified = false)))
+        assertEquals(ReviewerClearance.REVIEWER, SensitiveActions.clearance(button("Pay with card").copy(role = "radio")))
+        for (message in listOf("Pay $49?", "Your total is 49 €. Continue?", "Your card will be charged USD 49.99. Continue?", "Total: Rs. 500. Continue?", "Se cobrarán 20 EUR. ¿Continuar?", "¿Realizar el pago?",
+            "Place this order?", "Do you want to pay?", "将扣除20元，是否继续？", "هل تريد الدفع؟", "سيتم خصم 20 ريال. متابعة؟")) {
+            assertEquals(ReviewerClearance.USER_ONLY, SensitiveActions.dialogClearance(message, accept = true), message)
+            assertEquals(ReviewerClearance.REVIEWER, SensitiveActions.dialogClearance(message, accept = false), message)
+            assertNotNull(SensitiveActions.dialog("confirm", message, accept = true), message)
+        }
+        assertEquals(ReviewerClearance.REVIEWER, SensitiveActions.dialogClearance("Delete this draft?", accept = true))
     }
 
     @Test

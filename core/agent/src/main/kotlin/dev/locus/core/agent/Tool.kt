@@ -178,7 +178,10 @@ enum class ReviewerClearance {
     /** The reviewer may run it only when the user turned on "Let it approve outward-facing actions". */
     REVIEWER_IF_OUTWARD_ALLOWED,
 
-    /** Only the user: using a saved login, deleting from a connected folder. */
+    /** Only the user, except in Auto, where the reviewer may: deleting from a connected folder, which leaves a copy in the trash. */
+    USER_UNLESS_AUTO,
+
+    /** Only the user: using a saved login. */
     USER_ONLY,
 }
 
@@ -249,9 +252,15 @@ interface Tool {
      * Who may clear this call when it asks: whether the AI safety reviewer's "allow" can run it without the
      * user ([ReviewerClearance]). The reviewer is still asked and may block it or add its note to the card.
      * Only an asking call is affected: a call the user set to Allow, or covered by their remembered approval,
-     * runs as before. Runs with the call's [dev.locus.core.agent.ChatScope].
+     * runs as before. Runs with the call's [ToolCallContext] and [dev.locus.core.agent.ChatScope], as [precheck] does.
      */
     suspend fun reviewerClearance(args: JsonObject): ReviewerClearance = ReviewerClearance.REVIEWER
+
+    /**
+     * What the reviewer reads in Auto, where nobody sees a card: what the user would be shown, such as the page's name
+     * for the button behind a ref. Runs with the call's [ToolCallContext].
+     */
+    suspend fun reviewText(args: JsonObject): String = approvalText(args)?.english ?: describe(args)
 
     /**
      * Why this call would fail, when that is known before it runs (an edit to a file the chat hasn't

@@ -132,7 +132,7 @@ The workspace's top level has a **Connected folders** section under the files:
   - An empty folder has its own empty state.
   - A folder that can't be listed shows an error state with Try again and Reconnect, instead of an empty list.
 
-All of it uses existing design-system components: ListRow, IconTile, StatusLine, AddRow, SectionLabel/Note, LocusSheet, SwitchRow, LocusChip (filter), Banner, ConfirmSheet, CriticalOutlinedButton, ErrorState and EmptyState. No new pattern was needed.
+All of it uses existing design-system components: ListRow, IconTile, StatusLine, AddRow, SectionLabel/Note, LocusSheet, SwitchRow, LocusChip (filter), Banner, ConfirmSheet, MainButton (tonal, Critical), ErrorState and EmptyState. No new pattern was needed.
 
 ## States handled
 

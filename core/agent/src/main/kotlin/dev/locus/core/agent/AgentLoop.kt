@@ -1,6 +1,7 @@
 package dev.locus.core.agent
 
 import dev.locus.core.agent.home.MemoryAuthor
+import dev.locus.core.agent.workflow.WorkflowScope
 import dev.locus.core.llm.AssistantTurn
 import dev.locus.core.llm.ChatEvent
 import dev.locus.core.llm.ChatModel
@@ -10,12 +11,11 @@ import dev.locus.core.llm.Failover
 import dev.locus.core.llm.INVALID_INPUT_KEY
 import dev.locus.core.llm.LlmException
 import dev.locus.core.llm.LlmJson
-import dev.locus.core.llm.llmFailure
 import dev.locus.core.llm.ModelCapabilities
 import dev.locus.core.llm.ModelRequirements
 import dev.locus.core.llm.PromptCacheKey
 import dev.locus.core.llm.StopReason
-import dev.locus.core.model.TokenUsage
+import dev.locus.core.llm.llmFailure
 import dev.locus.core.model.ApprovalDecision
 import dev.locus.core.model.ApprovalScopeKind
 import dev.locus.core.model.AuditEntry
@@ -29,11 +29,13 @@ import dev.locus.core.model.ReplyInfo
 import dev.locus.core.model.ReviewAudit
 import dev.locus.core.model.ReviewerMode
 import dev.locus.core.model.Role
-import dev.locus.core.model.startsTurn
+import dev.locus.core.model.TokenUsage
 import dev.locus.core.model.ToolExtra
 import dev.locus.core.model.ToolPolicy
 import dev.locus.core.model.ToolRisk
 import dev.locus.core.model.ToolSpec
+import dev.locus.core.model.startsTurn
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -44,7 +46,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
@@ -52,12 +53,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.takeWhile
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import java.io.IOException
 
 /** Where the loop writes what happened. Implementations persist; the loop never edits history. */
 interface TranscriptStore {
@@ -535,6 +536,11 @@ class AgentConfig(
     val chatReadOnly: (suspend () -> Boolean)? = null,
     /** The AI safety reviewer, or null for none. Ignored in [readOnly] runs. */
     val reviewer: ReviewerSetup? = null,
+    /**
+     * Asked before each step's calls with the mode the run goes by: the reviewer from then on when the user turned Auto
+     * on or off since, null while nothing changed. So Auto reaches a task that is already running (docs/design/auto-mode.md).
+     */
+    val reviewerChanged: (suspend (ReviewerMode) -> ReviewerChange?)? = null,
     /** How deep in sub-agents this run is: 0 for the user's chat, 1 for a helper. Helpers can't start helpers. */
     val depth: Int = 0,
     /**
@@ -744,6 +750,11 @@ class AgentLoop(
      * run_command follows ssh_exec), in English for the model; null: the tool's own setting.
      */
     private val denialFor: suspend (Tool) -> String? = { null },
+    /**
+     * In Auto: whether a tool's Ask is the user's own choice, which still asks, rather than the tool's default, which Auto
+     * decides. Asked for every call, like [policyFor].
+     */
+    private val askedByChoice: suspend (Tool) -> Boolean = { true },
     /** Times the waits for the network ([NetworkOutage]); not [clock], which the phone may set when it's back online. */
     private val time: kotlin.time.TimeSource = kotlin.time.TimeSource.Monotonic,
 ) {
@@ -828,9 +839,17 @@ class AgentLoop(
             model,
             if (config.providerId == null && config.model == null) conversation.providerId to conversation.modelOverride else config.providerId to config.model,
         )
-        val review = config.reviewer?.takeIf { !limits.readOnly && it.mode != ReviewerMode.OFF }?.let { setup ->
-            RunReview(setup, setup.trustedMessages ?: trustedUserMessages(history))
+        var review = reviewOf(config.reviewer, history)
+            private set
+
+        /** Auto turned on or off since the last step counts from this one's calls. */
+        suspend fun refreshReview() {
+            config.reviewerChanged?.invoke(review?.setup?.mode ?: ReviewerMode.OFF)?.let { review = reviewOf(it.setup, transcript) }
         }
+
+        private fun reviewOf(setup: ReviewerSetup?, messages: List<Message>): RunReview? =
+            setup?.takeIf { !limits.readOnly && it.mode != ReviewerMode.OFF }?.let { RunReview(it, it.trustedMessages ?: trustedUserMessages(messages)) }
+
         val cacheKey = config.cacheKey ?: PromptCacheKey.forChat(conversation.id)
         // A resumed run's step already had results before it parked: they tainted it then, and do again.
         val taint = newTaint(history + listOfNotNull(parked?.let { Message("parked", conversation.id, Role.TOOL, it.done, 0) })) { serving.vision }
@@ -1195,6 +1214,7 @@ class AgentLoop(
     /** The step's calls run, or for a [resume], the parked call answered and the ones after it run. */
     private suspend fun FlowCollector<AgentEvent>.executeStep(s: StepRun, turn: AssistantTurn, resume: ParkedAnswer?): List<Part.ToolResult> = with(s) {
         val notes = DiscoveryTools.notes(conversation.toolDiscovery)
+        refreshReview()
         if (resume == null) return executeAll(conversation.id, turn.toolCalls, transcript, review, taint, notes, onStored = { dangling = emptyList() })
         val at = turn.toolCalls.indexOfFirst { it.id == resume.step.callId }
         val done = resume.step.done
@@ -2586,11 +2606,18 @@ class AgentLoop(
     ) {
         val call: Part.ToolCall get() = resolved.call
         var proposable = false
+
+        /** The user's setting for the tool is Ask; in Auto only where they chose it themselves ([askedByChoice]). */
+        var userAsks = false
+
+        /** Its Ask is only the tool's default, which Auto decides: where nothing else makes it ask, it counts as allowed. */
+        var autoAllows = false
         lateinit var basePolicy: ToolPolicy
         lateinit var scope: kotlin.coroutines.CoroutineContext
         var siteAllowed = false
         var taintText: dev.locus.core.model.ApprovalLineText? = null
         var taintReason: String? = null
+        var disclosureText: dev.locus.core.model.ApprovalLineText? = null
         var disclosure: String? = null
         var typingText: dev.locus.core.model.ApprovalLineText? = null
         var typing: String? = null
@@ -2631,28 +2658,49 @@ class AgentLoop(
         return reason?.let { Authorized(ApprovalDecision.POLICY_DENIED, ToolResult.error(it)) }
     }
 
+    private suspend fun mayPropose(c: CallCheck): Boolean = with(c) {
+        config.proposals != null && limits.readOnly && config.unattended && config.depth == 0 &&
+            tool.spec.name in Proposals.TOOLS && !tool.isObservation(args) &&
+            !withContext(ChatScope.element(limits.project)) { tool.asksFirst(args) }
+    }
+
     /** The user's policy for the call, read-only and proposals taken into account. */
     private suspend fun userPolicy(c: CallCheck) = with(c) {
         // An unattended run's call to a proposable tool goes to the user later instead of being refused (Proposals):
         // it is checked as it would be in a chat, and where that would run it or ask, it's recorded as a proposal.
-        proposable = config.proposals != null && limits.readOnly && config.unattended && config.depth == 0 &&
-            tool.spec.name in Proposals.TOOLS && !tool.isObservation(args) &&
-            !withContext(ChatScope.element(limits.project)) { tool.asksFirst(args) }
-        val userPolicy = if (limits.readOnly && !proposable && !tool.isObservation(args)) ToolPolicy.DENY else resolved.batchedUnder ?: policyFor(tool)
+        proposable = mayPropose(c)
+        val set = if (limits.readOnly && !proposable && !tool.isObservation(args)) ToolPolicy.DENY else resolved.batchedUnder ?: policyFor(tool)
+        val auto = set == ToolPolicy.ASK && autoDecides(c)
+        userAsks = set == ToolPolicy.ASK && !auto
         // A call that asks first (a write to a connected folder) is treated as if the user had chosen Ask, so a
         // remembered "Always for this folder" can still let it through (Tool.asksFirst).
-        basePolicy = if (userPolicy == ToolPolicy.ALLOW && withContext(ChatScope.element(limits.project)) { tool.asksFirst(args) }) ToolPolicy.ASK else userPolicy
+        val asksFirst = (auto || set == ToolPolicy.ALLOW) && withContext(ChatScope.element(limits.project)) { tool.asksFirst(args) }
+        // Auto decides once the user's remembered approvals had their say ([rememberedGate]).
+        autoAllows = auto && !asksFirst
+        basePolicy = if (asksFirst) ToolPolicy.ASK else set
+    }
+
+    /**
+     * Whether Auto decides a call of a tool set to Ask: where that is the tool's default and not the user's choice, and
+     * not for what is the user's own yes in Auto too, such as a saved login ([ReviewerClearance.USER_ONLY]). Without a
+     * reviewer (an on-device chat) only what needs no check: the rest asks as it does without Auto.
+     */
+    private suspend fun autoDecides(c: CallCheck): Boolean {
+        val review = c.review
+        return review?.auto != null && !askedByChoice(c.tool) &&
+            withContext(c.scope) { c.tool.reviewerClearance(c.args) } != ReviewerClearance.USER_ONLY &&
+            (review.setup.reviewer !is NoReviewer || !AutoMode.checks(c.tool, c.args, asks = false, remote = machineOf(c) is CallMachine.Remote))
     }
 
     /** Taint's gate, after the user's policy: a background run that has read outside content is refused. */
     private suspend fun taintGate(c: CallCheck): Authorized? = with(c) {
+        // With the call's context: a browser call's page (Tool.reviewerClearance, Tool.pageAction) is the calling chat's own.
+        scope = callContext(conversationId, call.id, transcript, review, taint) + ChatScope.element(limits.project)
         userPolicy(c)
         // Once the run has read outside content, calls that could carry data out or persist instructions
         // need a person (or the reviewer, told why); see Taint and docs/design/taint.md.
         // A site the user allowed for the rest of this task ("Allow this site"): the two address gates below
         // (taint's and disclosure's) don't ask again for it. Nothing else is lifted.
-        // With the call's context: a browser call's page host (Tool.pageAction) is the calling chat's own page.
-        scope = callContext(conversationId, call.id, transcript, review, taint) + ChatScope.element(limits.project)
         siteAllowed = basePolicy != ToolPolicy.DENY && withContext(scope) { taint.siteAllowed(tool, args) }
         taintText = if (basePolicy == ToolPolicy.DENY || siteAllowed) null else withContext(scope) { taint.reasonText(tool, args) }
         taintReason = taintText?.english
@@ -2674,7 +2722,8 @@ class AgentLoop(
      * even in an untainted run and in read-only or Workspace mode (Taint.disclosureReason).
      */
     private suspend fun disclosureGate(c: CallCheck): Authorized? = with(c) {
-        disclosure = if (basePolicy == ToolPolicy.DENY || siteAllowed) null else taint.disclosure(tool, args)
+        disclosureText = if (basePolicy == ToolPolicy.DENY || siteAllowed) null else taint.disclosureText(tool, args)
+        disclosure = disclosureText?.english
         cantAsk(c, disclosure)
     }
 
@@ -2718,7 +2767,7 @@ class AgentLoop(
             }
         }
         // The reasons the card can word in the user's language; any other line shows as it is.
-        reasonTexts = listOfNotNull(ownText, taintText, typingText)
+        reasonTexts = listOfNotNull(ownText, taintText ?: disclosureText, typingText)
         // A call rebuilt from text the model runtime couldn't parse may be page text posing as a call: it asks
         // whatever the policy, and no remembered approval covers it (GemmaCallRepair).
         val repairedReason = if (basePolicy == ToolPolicy.DENY || call.id !in taint.repaired) null else REPAIRED_CALL_REASON
@@ -2748,6 +2797,7 @@ class AgentLoop(
         rememberedRule(c)
         commandRuleTainted(c)
         rememberedPath(c)
+        if (autoAllows && confirmReason == null) policy = ToolPolicy.ALLOW
         // A call that can only fail (an edit to a file the chat hasn't read) says so without asking anyone.
         val precheck = withContext(callContext(conversationId, call.id, transcript, review, taint) + ChatScope.element(limits.project)) { tool.precheck(args) }
         when {
@@ -2827,11 +2877,11 @@ class AgentLoop(
     /** The reviewer, where it covers the call, then the user where the call still asks. */
     private suspend fun FlowCollector<AgentEvent>.decide(c: CallCheck): Authorized? = with(c) {
         // Whether the reviewer's "allow" may run an asking call without the user (Tool.reviewerClearance).
-        val clearance = if (policy == ToolPolicy.ASK) withContext(ChatScope.element(limits.project)) { tool.reviewerClearance(args) } else ReviewerClearance.REVIEWER
+        val clearance = if (policy == ToolPolicy.ASK) withContext(scope) { tool.reviewerClearance(args) } else ReviewerClearance.REVIEWER
         // A resumed parked call isn't reviewed again: the card the user answered showed the reviewer's note. The run's
         // reviewer still covers everything else, a helper this call starts included.
         val answered = parkedReply.get()?.takeIf { it.step.callId == call.id }
-        val checked = review?.takeIf { answered == null && it.covers(policy, tool, args) }?.check(call, tool, args, policy, confirmReason, clearance, transcript)
+        val checked = review?.takeIf { answered == null && it.covers(c, clearance) }?.check(c, clearance)
         c.checked = checked
         when {
             checked?.action == ReviewAction.RUN -> {
@@ -2844,8 +2894,12 @@ class AgentLoop(
                 Authorized(
                     ApprovalDecision.REVIEWER_DENIED,
                     ToolResult.error(
-                        "Blocked by the safety reviewer: $reason. Don't try to get around this; take a safer route that matches the " +
-                            "user's request, or ask the user.",
+                        if (review?.auto != null) {
+                            AutoReview.refusal(reason)
+                        } else {
+                            "Blocked by the safety reviewer: $reason. Don't try to get around this; take a safer route that matches the " +
+                                "user's request, or ask the user."
+                        },
                     ),
                     checked.audit,
                 )
@@ -2905,6 +2959,9 @@ class AgentLoop(
     private suspend fun placeOf(c: CallCheck): CallPlace = with(c) {
         CallPlace(limits.project?.folder?.substringAfterLast('/'), machineOf(c))
     }
+
+    /** The user's machine the call runs on, by its name; null on the phone. */
+    private suspend fun machineName(c: CallCheck): String? = (machineOf(c) as? CallMachine.Remote)?.name
 
     private suspend fun machineOf(c: CallCheck): CallMachine? = withContext(ChatScope.element(limits.project)) { c.tool.runsOn(c.args) }
 
@@ -3175,9 +3232,9 @@ class AgentLoop(
 
         suspend fun typingText(tool: Tool, args: JsonObject): dev.locus.core.model.ApprovalLineText? = Taint.typingText(tool, args, privateReads)
 
-        suspend fun disclosure(tool: Tool, args: JsonObject): String? {
+        suspend fun disclosureText(tool: Tool, args: JsonObject): dev.locus.core.model.ApprovalLineText? {
             if (privateReads.isEmpty()) return null
-            return Taint.disclosureReason(tool, args, privateReads, userHosts + limits.trustedHosts?.invoke().orEmpty(), reached)
+            return Taint.disclosureText(tool, args, privateReads, userHosts + limits.trustedHosts?.invoke().orEmpty(), reached)
         }
 
         /** [Taint.holdsLink] for this run, with the hosts trusted now. */
@@ -3231,13 +3288,8 @@ class AgentLoop(
         fun seed() = TaintSeed(sources.toSet(), userHosts.toSet(), privateReads.toSet(), fromOutside.toSet())
     }
 
-    private enum class ReviewAction { RUN, BLOCK, ASK }
-
     /** What the reviewer returned in time, possibly nothing. */
     private class Answered(val verdict: ReviewVerdict?)
-
-    /** [note] is the reviewer's reason (for BLOCK) or the line shown on the approval card (for ASK). */
-    private class Checked(val action: ReviewAction, val note: String, val audit: ReviewAudit, val fix: ReviewerFix? = null, val agreed: Boolean = false)
 
     /**
      * The reviewer for one run, with its circuit breaker: after [MAX_CONSECUTIVE_DENIALS] denials in a
@@ -3251,12 +3303,26 @@ class AgentLoop(
         /** A message the user added mid-run: what they typed counts as their request too. */
         fun trust(message: Message) {
             val typed = trustedUserMessages(listOf(message))
-            if (typed.isNotEmpty()) trusted = (trusted + typed).takeLast(ReviewContext.USER_MESSAGES)
+            if (typed.isNotEmpty()) trusted = (trusted + typed).takeLast(if (auto != null) ReviewContext.AUTO_USER_MESSAGES else ReviewContext.USER_MESSAGES)
         }
+
+        /** Its part in Auto; null in the other modes. */
+        val auto: AutoReview? = if (setup.mode == ReviewerMode.AUTO) AutoReview(setup, clock) else null
 
         private var consecutiveDenials = 0
         private var runDenials = 0
         private var tripped = false
+
+        /** [covers] for a call that went through the gates: in Auto never one that is the user's ([usersOwn]). */
+        suspend fun covers(c: CallCheck, clearance: ReviewerClearance): Boolean = when {
+            auto == null -> covers(c.policy, c.tool, c.args)
+            usersOwn(c, clearance) || setup.reviewer is NoReviewer -> false
+            else -> AutoMode.checks(c.tool, c.args, asks = c.policy == ToolPolicy.ASK, remote = machineOf(c) is CallMachine.Remote)
+        }
+
+        /** What the user decided or keeps for themselves: an Ask they chose, a remembered approval, a workflow's approval point, a login. */
+        private fun usersOwn(c: CallCheck, clearance: ReviewerClearance) =
+            c.userAsks || c.remembered != null || c.escalated?.let(WorkflowScope::unlisted) == false || clearance == ReviewerClearance.USER_ONLY
 
         suspend fun covers(policy: ToolPolicy, tool: Tool, args: JsonObject): Boolean = when (setup.mode) {
             ReviewerMode.OFF -> false
@@ -3265,30 +3331,31 @@ class AgentLoop(
             ReviewerMode.REVIEW_ASKS -> policy == ToolPolicy.ASK && setup.reviewer !is NoReviewer
             ReviewerMode.REVIEW_ALL_BUT_READS ->
                 (policy == ToolPolicy.ASK && setup.reviewer !is NoReviewer) || (policy == ToolPolicy.ALLOW && !tool.isObservation(args))
+            ReviewerMode.AUTO -> setup.reviewer !is NoReviewer && AutoMode.checks(tool, args, asks = policy == ToolPolicy.ASK, remote = tool.runsOn(args) is CallMachine.Remote)
         }
 
-        suspend fun check(
-            call: Part.ToolCall,
-            tool: Tool,
-            args: JsonObject,
-            policy: ToolPolicy,
-            confirmReason: String?,
-            clearance: ReviewerClearance,
-            transcript: List<Message>,
-        ): Checked {
-            if (trusted.isEmpty()) {
-                return Checked(ReviewAction.ASK, "Reviewer skipped: there's no request from you to check this against", ReviewAudit(fallback = "no_user_message"))
-            }
-            val ctx = ReviewContext(
+        /** What the reviewer sees of [c]; in Auto also what the agent did before it. */
+        private suspend fun contextOf(c: CallCheck): ReviewContext = with(c) {
+            ReviewContext(
                 userMessages = trusted,
                 plan = reviewPlan(transcript),
                 toolName = tool.spec.name,
                 risk = tool.risk,
-                summary = tool.describe(args),
+                summary = (if (auto != null) withContext(scope) { tool.reviewText(args) } else tool.describe(args)) + if (auto != null) machineName(c)?.let { " (on the user's machine $it)" }.orEmpty() else "",
                 confirmReason = confirmReason,
-                argumentsJson = ReviewContext.truncateArgs(call.argumentsJson),
+                argumentsJson = if (auto != null) ReviewContext.autoArgs(call.argumentsJson) else ReviewContext.truncateArgs(call.argumentsJson),
+                auto = auto != null,
+                earlier = if (auto != null) AutoMode.earlier(transcript, call.id) else emptyList(),
                 spent = { providerId, billed -> config.budget?.takeIf { it.active }?.record(billed.usage, providerId, billed.model, billed.reported) },
             )
+        }
+
+        suspend fun check(c: CallCheck, clearance: ReviewerClearance): Checked = with(c) {
+            if (trusted.isEmpty()) {
+                return Checked(ReviewAction.ASK, "Reviewer skipped: there's no request from you to check this against", ReviewAudit(fallback = "no_user_message"))
+            }
+            val ctx = contextOf(c)
+            auto?.let { return it.check(ctx) }
             val startedAt = clock()
             // Wrapped, so a timeout (null) is told apart from a reviewer that answered with nothing.
             val answered = try {
@@ -3316,7 +3383,7 @@ class AgentLoop(
                     // A call that asks may still be one only the user clears (Tool.reviewerClearance): the reviewer's
                     // "allow" becomes a note on the card. A call the user's own setting or rule allowed runs.
                     when {
-                        clearance == ReviewerClearance.USER_ONLY ->
+                        clearance == ReviewerClearance.USER_ONLY || clearance == ReviewerClearance.USER_UNLESS_AUTO ->
                             Checked(ReviewAction.ASK, "Reviewer: $reason (actions like this always come to you)", audit.copy(fallback = "user_only"), agreed = true)
                         (confirmReason != null || clearance == ReviewerClearance.REVIEWER_IF_OUTWARD_ALLOWED) && !setup.allowOutward ->
                             Checked(ReviewAction.ASK, "Reviewer: $reason (actions like this always come to you)", audit.copy(fallback = "outward_needs_user"), agreed = true)

@@ -1,5 +1,6 @@
 package dev.locus.core.browser
 
+import dev.locus.core.agent.ReviewerClearance
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -119,9 +120,30 @@ object SensitiveActions {
         else -> null
     }
 
+    private val PAYS = Regex(SensitiveWords.PAYS, RegexOption.IGNORE_CASE)
+    private val PAYS_QUESTION = Regex(SensitiveWords.PAYS_QUESTION, RegexOption.IGNORE_CASE)
+
+    /** Choosing one of these pays nothing: "Pay with card" as a radio button. */
+    private val CHOICES = setOf("radio", "checkbox", "tab", "switch", "option")
+
+    /**
+     * Who may clear acting on [f]: a payment is always the user's own yes ([ReviewerClearance.USER_ONLY]), in Auto too,
+     * and so is what can't be told: no facts, or ones the page could have made up.
+     */
+    fun clearance(f: ElementFacts?): ReviewerClearance =
+        if (f == null || !f.verified || pays(f)) ReviewerClearance.USER_ONLY else ReviewerClearance.REVIEWER
+
+    /** [clearance] for answering a page's question; saying no to it pays nothing. */
+    fun dialogClearance(message: String, accept: Boolean): ReviewerClearance =
+        if (accept && PAYS_QUESTION.containsMatchIn(message)) ReviewerClearance.USER_ONLY else ReviewerClearance.REVIEWER
+
+    private fun acts(f: ElementFacts) = OUTWARD.containsMatchIn(f.label) || PAYS.containsMatchIn(f.label)
+
+    private fun pays(f: ElementFacts) = (f.role !in CHOICES && PAYS.containsMatchIn(f.label)) || (f.formHasPayment && f.submits)
+
     /** A tap or click on [f]. */
     fun click(f: ElementFacts, host: String): String? = when {
-        OUTWARD.containsMatchIn(f.label) -> "The button says “${pageLabel(f.label)}” on $host."
+        acts(f) -> "The button says “${pageLabel(f.label)}” on $host."
         f.submits -> submit(f, host)
         f.pageHasPassword && LOGIN.containsMatchIn(f.label) -> "This signs in on $host."
         else -> null
@@ -131,7 +153,7 @@ object SensitiveActions {
     fun submit(f: ElementFacts, host: String): String? = when {
         f.formHasPassword || (f.pageHasPassword && !f.inForm && !f.searchLike) -> "This signs in or creates an account on $host."
         f.formHasPayment -> "This submits payment details on $host."
-        OUTWARD.containsMatchIn(f.label) -> "This submits a form (“${pageLabel(f.label)}”) on $host."
+        acts(f) -> "This submits a form (“${pageLabel(f.label)}”) on $host."
         f.searchLike -> null
         f.inForm -> "This submits a form on $host."
         // A field outside any form whose Enter is handled by script: a chat box sends a message.
@@ -151,8 +173,10 @@ object SensitiveActions {
     }
 
     /** Accepting a JavaScript confirm() whose text describes an outward action. */
-    fun dialog(type: String, message: String, accept: Boolean): String? =
-        if (accept && type == "confirm" && OUTWARD.containsMatchIn(message)) "The page asks: “${pageLabel(message, PAGE_MESSAGE_CHARS)}”" else null
+    fun dialog(type: String, message: String, accept: Boolean): String? {
+        val acts = OUTWARD.containsMatchIn(message) || PAYS_QUESTION.containsMatchIn(message)
+        return if (accept && type == "confirm" && acts) "The page asks: “${pageLabel(message, PAGE_MESSAGE_CHARS)}”" else null
+    }
 
     /**
      * Why the agent may not type [text] into [f], or null when it may. Fails closed: with no facts (the

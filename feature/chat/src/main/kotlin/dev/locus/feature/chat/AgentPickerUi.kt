@@ -1,7 +1,5 @@
 package dev.locus.feature.chat
 
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -16,21 +14,17 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.unit.dp
 import dev.locus.core.data.acp.AgentPhoneStatus
 import dev.locus.core.data.acp.AgentPlace
 import dev.locus.core.data.acp.MachineAgent
 import dev.locus.core.designsystem.AddRow
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconSize
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.ListRow
-import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
-import dev.locus.core.designsystem.Spacing
-import dev.locus.core.designsystem.Stroke
 import dev.locus.core.designsystem.Tone
 import dev.locus.feature.chat.agents.AgentLogo
 import dev.locus.feature.chat.agents.AgentWhere
@@ -63,7 +57,7 @@ internal fun AgentsTab(
     }
     if (caption != null) SectionNote(stringResource(caption))
     if (setUp) {
-        LocusCard(contentPadding = PaddingValues(0.dp)) { AgentsSetUpRows(temporary, actions) }
+        AgentsSetUp(temporary, actions)
         return
     }
     val row: @Composable (AgentPickRow) -> Unit = { r ->
@@ -76,23 +70,21 @@ internal fun AgentsTab(
         AgentCard(tab.unavailable, row)
     }
     if (!temporary && !searching) {
-        LocusCard(contentPadding = PaddingValues(0.dp)) {
+        JoinedList {
             // One link for every agent that waits on Linux: a link inside a row that can't be picked would read as part of it.
             if (tab.unavailable.any { it.access == AgentAccess.NEEDS_LINUX }) {
-                AddRow(stringResource(R.string.agents_set_up_linux), icon = LocusIcons.Terminal, onClick = actions.openLinux)
-                GroupDivider(inset = 0.dp)
+                piece { AddRow(stringResource(R.string.agents_set_up_linux), icon = LocusIcons.Terminal, onClick = actions.openLinux) }
             }
-            AddRow(stringResource(R.string.agents_pick_manage), icon = LocusIcons.Settings, onClick = actions.openAgents)
+            piece { AddRow(stringResource(R.string.agents_pick_manage), icon = LocusIcons.Settings, onClick = actions.openAgents) }
         }
     }
 }
 
 @Composable
 private fun AgentCard(rows: List<AgentPickRow>, row: @Composable (AgentPickRow) -> Unit) {
-    LocusCard(contentPadding = PaddingValues(0.dp)) {
-        rows.forEachIndexed { i, r ->
-            if (i > 0) GroupDivider(inset = Spacing.lg)
-            row(r)
+    JoinedList {
+        rows.forEach { r ->
+            piece(pickedFill(r.chosen)) { row(r) }
         }
     }
 }
@@ -104,31 +96,28 @@ private fun MoreAgents(rows: List<AgentPickRow>, open: Boolean, row: @Composable
     val shown = open || expanded
     val names = rows.joinToString(", ") { it.row.spec.name }
     val stateLabel = stringResource(if (shown) R.string.chat_modelsheet_expanded else R.string.chat_modelsheet_collapsed)
-    LocusCard(contentPadding = PaddingValues(0.dp)) {
-        ListRow(
-            title = stringResource(R.string.agents_pick_more),
-            subtitle = names,
-            subtitleMaxLines = if (shown) 3 else 1,
-            onClick = if (open) null else ({ expanded = !expanded }),
-            modifier = Modifier.semantics { stateDescription = stateLabel },
-            leading = { dev.locus.core.designsystem.IconTile(LocusIcons.Import, size = IconSize.tileSmall) },
-            trailing = {
-                if (!open) {
-                    Icon(
-                        LocusIcons.Disclosure,
-                        contentDescription = null,
-                        modifier = Modifier.rotate(if (shown) CHEVRON_UP else CHEVRON_DOWN),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            },
-        )
-        if (shown) {
-            rows.forEach { r ->
-                GroupDivider(inset = 0.dp)
-                row(r)
-            }
+    JoinedList {
+        piece {
+            ListRow(
+                title = stringResource(R.string.agents_pick_more),
+                subtitle = names,
+                subtitleMaxLines = if (shown) 3 else 1,
+                onClick = if (open) null else ({ expanded = !expanded }),
+                modifier = Modifier.semantics { stateDescription = stateLabel },
+                leading = { dev.locus.core.designsystem.IconTile(LocusIcons.Import, size = IconSize.tileSmall) },
+                trailing = {
+                    if (!open) {
+                        Icon(
+                            LocusIcons.Disclosure,
+                            contentDescription = null,
+                            modifier = Modifier.rotate(if (shown) CHEVRON_UP else CHEVRON_DOWN),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                },
+            )
         }
+        if (shown) rows.forEach { r -> piece { row(r) } }
     }
 }
 
@@ -141,39 +130,40 @@ private fun agentPickNote(data: AgentPickerData): Int = when {
 
 /** Nowhere for an agent to run yet: what they are, and setting one up. */
 @Composable
-private fun AgentsSetUpRows(temporary: Boolean, actions: AgentPickActions) {
-    ListRow(
-        title = stringResource(R.string.agents_pick_setup_title),
-        subtitle = stringResource(R.string.agents_pick_setup_body),
-        subtitleMaxLines = 4,
-        titleMaxLines = 2,
-        onClick = actions.openAgents,
-        enabled = !temporary,
-        leading = { dev.locus.core.designsystem.IconTile(LocusIcons.Terminal) },
-    )
-    if (!temporary) {
-        GroupDivider(inset = 0.dp)
-        AddRow(stringResource(R.string.agents_pick_manage), icon = LocusIcons.Settings, onClick = actions.openAgents)
+private fun AgentsSetUp(temporary: Boolean, actions: AgentPickActions) = JoinedList {
+    piece {
+        ListRow(
+            title = stringResource(R.string.agents_pick_setup_title),
+            subtitle = stringResource(R.string.agents_pick_setup_body),
+            subtitleMaxLines = 4,
+            titleMaxLines = 2,
+            onClick = actions.openAgents,
+            enabled = !temporary,
+            leading = { dev.locus.core.designsystem.IconTile(LocusIcons.Terminal) },
+        )
     }
+    if (!temporary) piece { AddRow(stringResource(R.string.agents_pick_manage), icon = LocusIcons.Settings, onClick = actions.openAgents) }
 }
 
 /** The agent picked on home, pinned on top of the sheet: its logo, its name, and where it runs. */
 @Composable
 internal fun CurrentAgentCard(r: AgentPickRow, where: AgentWhere) {
-    LocusCard(contentPadding = PaddingValues(0.dp)) {
-        ListRow(
-            title = r.row.spec.name,
-            subtitle = stringResource(R.string.agents_pick_current, pickWhere(r, where)),
-            titleMaxLines = 2,
-            subtitleMaxLines = 2,
-            leading = { AgentLogo(r.row.spec, size = IconSize.tileSmall) },
-        )
+    JoinedList {
+        piece {
+            ListRow(
+                title = r.row.spec.name,
+                subtitle = stringResource(R.string.agents_pick_current, pickWhere(r, where)),
+                titleMaxLines = 2,
+                subtitleMaxLines = 2,
+                leading = { AgentLogo(r.row.spec, size = IconSize.tileSmall) },
+            )
+        }
     }
 }
 
 /**
  * One agent on one line: logo, name, where it runs (or why it can't, at full contrast), and its state or Install at
- * the end. The picked one (home) has the check and the accent outline. One that can't run here isn't a button.
+ * the end. The picked one (home) has the check, on a piece in the accent's wash ([pickedFill]). One that can't run here isn't a button.
  * With machines, where it runs is a chip of its own that changes it ([onPlace]; null where the phone is the only place).
  * Without a place yet the row itself asks.
  */
@@ -191,17 +181,15 @@ private fun AgentPickListRow(r: AgentPickRow, where: AgentWhere, enabled: Boolea
         titleMaxLines = 2,
         onClick = onPick.takeIf { usable },
         enabled = enabled,
-        modifier = Modifier
-            .then(if (r.chosen) Modifier.border(Stroke.regular, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.medium) else Modifier)
-            .semantics {
-                selected = r.chosen
-                if (r.chosen) stateDescription = inUse
-            },
+        modifier = Modifier.semantics {
+            selected = r.chosen
+            if (r.chosen) stateDescription = inUse
+        },
         leading = { AgentLogo(r.row.spec, size = IconSize.tileSmall) },
         meta = if (changeable == null && !free) null else {
             {
                 if (free) FreeModelsLine()
-                if (changeable != null) PlaceChip(r.row.spec.name, changeable, where, enabled) { onPlace?.invoke() }
+                if (changeable != null) PlaceChip(r.row.spec.name, changeable, where, enabled, picked = r.chosen) { onPlace?.invoke() }
             }
         },
         trailing = {
@@ -218,11 +206,13 @@ private fun AgentPickListRow(r: AgentPickRow, where: AgentWhere, enabled: Boolea
 
 /** Where [agent] runs, by the machine's and the folder's names; TalkBack hears the whole path and what a tap does. */
 @Composable
-private fun PlaceChip(agent: String, place: AgentPlace, where: AgentWhere, enabled: Boolean, onClick: () -> Unit) {
+private fun PlaceChip(agent: String, place: AgentPlace, where: AgentWhere, enabled: Boolean, picked: Boolean, onClick: () -> Unit) {
     val machine = place.hostId != null
     LocusChip(
         text = placeLine(place, where, short = true),
         icon = if (machine) LocusIcons.Server else LocusIcons.Phone,
+        // Grey on the picked row's wash is too faint to read.
+        tone = if (picked) Tone.Brand else Tone.Neutral,
         enabled = enabled,
         onClick = onClick,
         contentDescription = placeLine(place, where) + ". " + stringResource(R.string.agents_place_change, agent),
@@ -236,7 +226,7 @@ private fun agentChip(r: AgentPickRow, where: AgentWhere): Pair<String, Tone> {
     val seen = host?.let { where.states[MachineAgent(r.id, it)] }?.takeIf { it.status != null }
     return when {
         seen != null -> machineChip(seen)
-        host != null || r.access == AgentAccess.MACHINE -> stringResource(R.string.agents_pick_over_ssh) to Tone.Info
+        host != null || r.access == AgentAccess.MACHINE -> stringResource(R.string.agents_pick_over_ssh) to Tone.Neutral
         else -> statusChip(r.row.status)
     }
 }

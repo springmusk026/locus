@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -232,24 +233,30 @@ private fun AsidePill(flags: ComposerFlags, onAsideChange: ((Boolean) -> Unit)?)
     }
 }
 
+/** Auto, or the chat's mode while it isn't Full: opens the sheet where both are set. */
+@Composable
+private fun ModePill(label: String, icon: ImageVector, enabled: Boolean, onClick: () -> Unit) {
+    BarPill(
+        label = label,
+        icon = icon,
+        active = true,
+        enabled = enabled,
+        description = stringResource(R.string.chat_composer_mode),
+        state = label,
+        onClickLabel = stringResource(R.string.chat_composer_mode_change),
+        onClick = onClick,
+    )
+}
+
 /** The chat mode, temporary, plan and compare pills, each while it differs from the default. */
 @Composable
 private fun ComposerStatePills(controls: ChatControls, temporaryOffered: Boolean, flags: ComposerFlags, onSheet: (ControlSheet?) -> Unit) {
     val controlsEnabled = flags.controlsEnabled
     // Chat mode and plan mode are set in the + sheet; first in the bar, so they stay in view on
     // narrow phones, while they differ from the default. Each opens where it's changed.
-    if (controls.mode != ChatMode.FULL) {
-        BarPill(
-            label = stringResource(controls.mode.labelRes),
-            icon = LocusIcons.Shield,
-            active = true,
-            enabled = controlsEnabled,
-            description = stringResource(R.string.chat_composer_mode),
-            state = stringResource(controls.mode.labelRes),
-            onClickLabel = stringResource(R.string.chat_composer_mode_change),
-            onClick = { onSheet(ControlSheet.Mode) },
-        )
-    }
+    val onMode = { onSheet(ControlSheet.Mode) }
+    if (controls.auto) ModePill(stringResource(R.string.chat_mode_auto), LocusIcons.Play, controlsEnabled, onMode)
+    if (controls.mode != ChatMode.FULL) ModePill(stringResource(controls.mode.labelRes), LocusIcons.Shield, controlsEnabled, onMode)
     // Home: the chat the ask bar starts will be temporary. In a chat, the header says so instead.
     if (controls.temporary && temporaryOffered) {
         BarPill(

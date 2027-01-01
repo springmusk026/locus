@@ -3,12 +3,12 @@
     <!-- RunTextUi.kt: provider errors, run notices and progress, budget, receipts and speeds from core (LlmErrorText, RunNote, BudgetReached, TaskReceipt) -->
     <string name="chat_error_provider_words">أعاد %1$s الحالة HTTP %2$s: %3$s</string>
     <string name="chat_error_bad_request">لم يتمكن %1$s من قبول الطلب (HTTP 400).</string>
-    <string name="chat_error_key_refused">لم يقبل %1$s مفتاح API (HTTP 401). تحقق منه في الإعدادات ← النماذج.</string>
-    <string name="chat_error_forbidden">رفض %1$s الطلب (HTTP 403). ربما لا يملك المفتاح حق الوصول إلى هذا النموذج. تحقق منه في الإعدادات ← النماذج.</string>
-    <string name="chat_error_not_found">لم يعثر %1$s على النموذج أو العنوان (HTTP 404). تحقق من عنوان URL الأساسي والنموذج في الإعدادات ← النماذج.</string>
+    <string name="chat_error_key_refused">لم يقبل %1$s مفتاح API (HTTP 401). تحقق منه في الإعدادات ← النماذج والشبكة.</string>
+    <string name="chat_error_forbidden">رفض %1$s الطلب (HTTP 403). ربما لا يملك المفتاح حق الوصول إلى هذا النموذج. تحقق منه في الإعدادات ← النماذج والشبكة.</string>
+    <string name="chat_error_not_found">لم يعثر %1$s على النموذج أو العنوان (HTTP 404). تحقق من عنوان URL الأساسي والنموذج في الإعدادات ← النماذج والشبكة.</string>
     <string name="chat_error_timed_out">انتهت مهلة الطلب إلى %1$s (HTTP 408). حاول مرة أخرى.</string>
     <string name="chat_error_too_large">كان الطلب أكبر مما يقبله %1$s (HTTP 413). جرّب رسالة أقصر أو مرفقات أقل.</string>
-    <string name="chat_error_headers_too_large">رفضت بوابة %1$s الطلب لأن ترويساته كبيرة جدًا (HTTP %2$s). تحقق من مفتاح API والترويسات المخصّصة لهذا المزوّد في الإعدادات ← النماذج.</string>
+    <string name="chat_error_headers_too_large">رفضت بوابة %1$s الطلب لأن ترويساته كبيرة جدًا (HTTP %2$s). تحقق من مفتاح API والترويسات المخصّصة لهذا المزوّد في الإعدادات ← النماذج والشبكة.</string>
     <string name="chat_error_rate_limited">يحدّ %1$s من عدد الطلبات المسموح بها (HTTP 429). انتظر لحظة ثم حاول مرة أخرى.</string>
     <string name="chat_error_internal">حدث خطأ داخلي لدى %1$s (HTTP 500). يكون هذا مؤقتًا عادةً. حاول مرة أخرى.</string>
     <string name="chat_error_bad_gateway">لم تتلقَّ بوابة %1$s ردًا صالحًا من خادم النموذج (HTTP 502). يكون هذا مؤقتًا عادةً. حاول مرة أخرى.</string>
@@ -35,8 +35,8 @@
     <string name="chat_error_chatgpt_unsupported_param">لا يدعم اشتراك ChatGPT جزءًا من هذا الطلب (%1$s)</string>
     <string name="chat_error_chatgpt_unsupported_message">لا يدعم اشتراك ChatGPT جزءًا من هذا الطلب: %1$s</string>
     <string name="chat_error_chatgpt_unsupported_param_message">لا يدعم اشتراك ChatGPT جزءًا من هذا الطلب (%1$s): %2$s</string>
-    <string name="chat_error_chatgpt_sign_in_refused">لم يقبل ChatGPT تسجيل الدخول هذا. سجّل الدخول مرة أخرى من الإعدادات ← النماذج.</string>
-    <string name="chat_error_chatgpt_sign_in_refused_detail">لم يقبل ChatGPT تسجيل الدخول هذا. سجّل الدخول مرة أخرى من الإعدادات ← النماذج. (%1$s)</string>
+    <string name="chat_error_chatgpt_sign_in_refused">لم يقبل ChatGPT تسجيل الدخول هذا. سجّل الدخول مرة أخرى من الإعدادات ← النماذج والشبكة.</string>
+    <string name="chat_error_chatgpt_sign_in_refused_detail">لم يقبل ChatGPT تسجيل الدخول هذا. سجّل الدخول مرة أخرى من الإعدادات ← النماذج والشبكة. (%1$s)</string>
     <string name="chat_error_chatgpt_route_not_supported">لا يسمح ChatGPT بهذا النوع من الطلبات عند تسجيل الدخول بالاشتراك.</string>
     <string name="chat_error_chatgpt_overloaded">خدمة ChatGPT مثقلة بالطلبات حاليًا.</string>
     <string name="chat_error_chatgpt_overloaded_message">خدمة ChatGPT مثقلة بالطلبات حاليًا: %1$s</string>
@@ -61,18 +61,18 @@
     <string name="chat_error_schema_failed">لم يتمكن %1$s من كتابة استدعاء أداة يطابق تنسيق الأداة، ولم تفد إعادة المحاولة. لم يُشغَّل أي شيء من ذلك الرد. حاول مرة أخرى، أو أعد صياغة الطلب، أو اختر نموذجًا آخر.</string>
     <string name="chat_error_unknown_stop">أنهى %1$s الرد بطريقة لا يعرفها Locus (%2$s)، لذا لم تُشغَّل استدعاءات الأدوات فيه. حاول مرة أخرى، أو اختر نموذجًا آخر.</string>
     <string name="chat_error_data_retention">لا يعمل %1$s إلا مع الاحتفاظ بالبيانات لمدة 30 يومًا، وهذا متوقف للمؤسسة أو مساحة العمل التابع لها مفتاح API هذا. فعّله في Claude Console ضمن Data retention، أو استخدم مفتاحًا من مساحة عمل مفعّل فيها، أو بدّل إلى Claude Opus 5.5 الذي لا يحتاج إليه.</string>
-    <string name="chat_error_bedrock_profile_needed">لا يستطيع Amazon Bedrock تشغيل %1$s بمعرّفه المجرّد في هذه المنطقة. في الإعدادات ← النماذج، ضع global. (أي منطقة) أو us. (مناطق الولايات المتحدة فقط) قبل معرّف النموذج.</string>
+    <string name="chat_error_bedrock_profile_needed">لا يستطيع Amazon Bedrock تشغيل %1$s بمعرّفه المجرّد في هذه المنطقة. في الإعدادات ← النماذج والشبكة، ضع global. (أي منطقة) أو us. (مناطق الولايات المتحدة فقط) قبل معرّف النموذج.</string>
     <string name="chat_error_bedrock_data_retention">يحتاج %1$s إلى ضبط وضع الاحتفاظ بالبيانات في Amazon Bedrock على aws_review في %2$s. عندها تحتفظ AWS بالموجّهات والردود لمدة تصل إلى 30 يومًا وقد تراجعها. يعمل Claude Opus 5.5 من دونه. لضبطه، شغّل: %3$s</string>
     <string name="chat_error_vertex_data_sharing">يحتاج %1$s إلى مشاركة البيانات مع Anthropic، وهي متوقفة. تمنح هذه المشاركة Anthropic حق الوصول إلى الموجّهات والردود لهذا النموذج. لتفعيلها، فعّل النموذج في Model Garden على Google Cloud، ثم أرسل طلب setPublisherModelConfig من Google للموقع %2$s مع ضبط dataSharingEnabledProvider على ANTHROPIC. لا يحتاج Claude Opus 5.5 إلى ذلك.</string>
-    <string name="chat_error_field_refused">رفض %1$s حقلًا أضفته إلى طلباته: %2$s. غيّره أو أزله من الإعدادات ← النماذج، ضمن «حقول إضافية في الطلب». قال %1$s: %3$s</string>
-    <string name="chat_error_field_no_value">ليست للحقل %2$s الذي أضفته إلى طلبات %1$s قيمة محفوظة، لذا لم يُرسَل أي شيء. أدخله مرة أخرى أو أزله من الإعدادات ← النماذج، ضمن «حقول إضافية في الطلب».</string>
-    <string name="chat_error_field_owned">الحقل %2$s الذي أضفته إلى طلبات %1$s يضبطه Locus بنفسه، لذا لم يُرسَل أي شيء. أزله من الإعدادات ← النماذج، ضمن «حقول إضافية في الطلب».</string>
+    <string name="chat_error_field_refused">رفض %1$s حقلًا أضفته إلى طلباته: %2$s. غيّره أو أزله من الإعدادات ← النماذج والشبكة، ضمن «حقول إضافية في الطلب». قال %1$s: %3$s</string>
+    <string name="chat_error_field_no_value">ليست للحقل %2$s الذي أضفته إلى طلبات %1$s قيمة محفوظة، لذا لم يُرسَل أي شيء. أدخله مرة أخرى أو أزله من الإعدادات ← النماذج والشبكة، ضمن «حقول إضافية في الطلب».</string>
+    <string name="chat_error_field_owned">الحقل %2$s الذي أضفته إلى طلبات %1$s يضبطه Locus بنفسه، لذا لم يُرسَل أي شيء. أزله من الإعدادات ← النماذج والشبكة، ضمن «حقول إضافية في الطلب».</string>
     <string name="chat_error_imported_model_deleted">حُذف هذا النموذج المستورد. اختر نموذجًا آخر لهذه المحادثة.</string>
     <string name="chat_error_model_being_deleted">يجري حذف هذا النموذج. اختر نموذجًا آخر لهذه المحادثة.</string>
     <string name="chat_error_model_too_large">يحتاج %1$s إلى نحو %2$s GB من الذاكرة وفي هذا الهاتف %3$s GB. سيوقف Android تطبيق Locus أثناء تحميله. اختر نموذجًا أصغر أو تكميمًا أصغر.</string>
     <string name="chat_error_model_out_of_memory">لا تكفي الذاكرة لتحميل %1$s بسياق حجمه %2$sK. أغلق التطبيقات الأخرى، أو استخدم تكميمًا أصغر، أو اختر نموذجًا آخر.</string>
     <string name="chat_error_model_arch_unsupported">لا يستطيع llama.cpp في Locus تشغيل %1$s (البنية «%2$s»). اختر نموذجًا آخر لهذه المحادثة.</string>
-    <string name="chat_error_model_file_damaged">يبدو أن %1$s تالف وتعذّر تحميله. احذفه من الإعدادات ← النماذج ثم استورده مرة أخرى.</string>
+    <string name="chat_error_model_file_damaged">يبدو أن %1$s تالف وتعذّر تحميله. احذفه من الإعدادات ← النماذج والشبكة ثم استورده مرة أخرى.</string>
     <string name="chat_error_overflow">لم تعد هذه المهمة تتسع في نافذة سياق %1$s.</string>
     <string name="chat_error_overflow_after_summary">لم تعد هذه المهمة تتسع في نافذة سياق %1$s، حتى بعد تلخيص الرسائل السابقة.</string>
     <string name="chat_error_overflow_next">ابدأ محادثة جديدة لما تبقّى (يمكن للوكيل هناك قراءة هذه المحادثة باستخدام chat_history_read)، أو بدّل إلى نموذج بنافذة أكبر.</string>
@@ -110,7 +110,7 @@
     <string name="chat_run_busy_not_started">لا يزال Locus يعمل في هذه المحادثة، لذا لم يُرسَل ذلك. حاول مرة أخرى عندما ينتهي.</string>
     <string name="chat_run_cut_off">توقف هذا الرد عند حد مخرجات النموذج قبل أن يكتمل. أرسل «متابعة» للحصول على البقية.</string>
     <string name="chat_run_cut_off_paused">ظل المزوّد يوقف هذا الرد مؤقتًا، لذا قد يكون غير مكتمل. أرسل «متابعة» للاستمرار.</string>
-    <string name="chat_run_no_provider">أضف مزوّد نماذج من الإعدادات ← النماذج أولًا.</string>
+    <string name="chat_run_no_provider">أضف مزوّد نماذج من الإعدادات ← النماذج والشبكة أولًا.</string>
     <string name="chat_budget_paused_reached">توقف مؤقت: تم بلوغ ميزانية هذه المهمة (%1$s).</string>
     <string name="chat_budget_stopped_reached">توقف: تم بلوغ ميزانية هذه المهمة (%1$s).</string>
     <string name="chat_budget_reached">تم بلوغ ميزانية هذه المهمة (%1$s).</string>
@@ -486,9 +486,11 @@
     <string name="chat_effort_note_keeps_cache">في هذا النموذج، يحافظ التغيير في منتصف المحادثة على ذاكرتها المؤقتة، لذا لا يكلّف شيئًا إضافيًا. يسري بدءًا من رسالتك التالية. في نماذج Claude الحالية، يعني «متوقف» أدنى مستوى جهد، إذ لا يمكن إيقاف تفكيرها.</string>
     <string name="chat_effort_hint">يُحدَّد الإعداد الافتراضي للمزوّد عند تعديله في</string>
     <string name="chat_mode_title">وضع المحادثة</string>
-    <string name="chat_mode_subtitle">ما يمكن لتطبيق Locus تغييره في هذه المحادثة.</string>
+    <string name="chat_mode_subtitle">ما يمكن لتطبيق Locus تغييره في هذه المحادثة</string>
+    <string name="chat_mode_auto">تلقائي</string>
+    <string name="chat_mode_auto_description">يعمل من تلقاء نفسه دون أن يسألك. لكل المحادثات.</string>
+    <string name="chat_mode_hint_auto">في الوضع التلقائي تظل المدفوعات وبيانات الدخول المحفوظة والأدوات التي ضبطتها على «سؤال» تسألك. توجد أذونات الأدوات في</string>
     <string name="chat_mode_hint">الوضع يضيّق فقط: تظل قائمة الأدوات وأذونات أدواتك سارية، وتظل الخطوات الخطرة تطلب موافقتك. يتبع المساعدون الفرعيون وضع المحادثة. تجد أذونات الأدوات في</string>
-    <string name="chat_controls_selected">محدد</string>
     <string name="chat_tools_title">أدوات هذه المحادثة</string>
     <string name="chat_tools_none_title">لا أدوات في هذه المحادثة</string>
     <string name="chat_tools_none_empty">نموذج هذه المحادثة أصغر من أن يستخدم الأدوات، أو غير مصمَّم لذلك، لذا سيكتفي بالدردشة. اختر نموذجًا عليه علامة «أدوات» من قائمة النماذج قبل الإرسال، فتحصل المحادثة على أدواتها.</string>
@@ -1257,8 +1259,8 @@
     <string name="chat_providerdraft_added">تمت الإضافة</string>
     <string name="chat_providerdraft_discarded">تم التجاهل</string>
     <string name="chat_providerdraft_host">مسودّة مزوّد · %1$s</string>
-    <string name="chat_providerdraft_waiting_note">لا تستخدمه أي محادثة حتى تضيف المفتاح وتوافق عليه في الإعدادات ← النماذج.</string>
-    <string name="chat_providerdraft_added_note">وافقت عليه؛ تجده في الإعدادات ← النماذج.</string>
+    <string name="chat_providerdraft_waiting_note">لا تستخدمه أي محادثة حتى تضيف المفتاح وتوافق عليه في الإعدادات ← النماذج والشبكة.</string>
+    <string name="chat_providerdraft_added_note">وافقت عليه؛ تجده في الإعدادات ← النماذج والشبكة.</string>
     <string name="chat_providerdraft_gone_note">لم يُرسَل أي شيء إلى %1$s.</string>
     <string name="chat_providerdraft_review">مراجعة</string>
     <string name="chat_providerdraft_open_models">فتح النماذج</string>
@@ -1757,7 +1759,7 @@
     <!-- ChatControlsUi, VerificationCard, ChatScreen: lines built in code -->
     <string name="chat_budget_subtitle_own">%1$s لهذه المحادثة</string>
     <string name="chat_budget_subtitle_default">الافتراضي: %1$s</string>
-    <string name="chat_budget_cost_off">تحتاج التكلفة إلى أسعار النماذج: فعّل تفاصيل النماذج (models.dev) في الإعدادات ← النماذج.</string>
+    <string name="chat_budget_cost_off">تحتاج التكلفة إلى أسعار النماذج: فعّل تفاصيل النماذج (models.dev) في الإعدادات ← النماذج والشبكة.</string>
     <string name="chat_budget_cost_not_loaded">لم تُحمَّل أسعار النماذج بعد؛ افتح قائمة النماذج مرة واحدة لجلبها.</string>
     <string name="chat_budget_cost_no_price">لا يدرج models.dev سعرًا لـ %1$s، لذا لا يمكن تقدير التكلفة.</string>
     <plurals name="chat_checklist_progress">
@@ -2338,7 +2340,6 @@
     <string name="chat_publish_title">نشر كصفحة ويب</string>
     <string name="chat_publish_subtitle">صفحة ثابتة على حساب الاستضافة الخاص بك. لا يمر أي شيء عبر خادم تابع لتطبيق Locus.</string>
     <string name="chat_publish_where">مكان النشر</string>
-    <string name="chat_publish_selected">محدّد</string>
     <string name="chat_publish_none_title">لا يوجد مكان للنشر بعد</string>
     <string name="chat_publish_none_body">تُنشر الصفحات على حسابك الخاص في Netlify أو Cloudflare أو Vercel. أضف رمز دخول لأحدها، ثم ارجع إلى هنا.</string>
     <string name="chat_publish_none_hint">أعدّ واحدًا في</string>
@@ -2651,7 +2652,6 @@
     <string name="chat_speech_more_on_screen">البقية على الشاشة.</string>
     <string name="chat_speech_nothing_to_read">تم. الإجابة على الشاشة.</string>
     <string name="chat_screen_suggestion_web">ابحث في الويب عن أهم أخبار التقنية هذا الأسبوع ولخّصها</string>
-    <string name="chat_screen_suggestion_packing">أعدّ قائمة أمتعة لرحلة مدتها 3 أيام واحفظها في مساحة العمل</string>
     <string name="chat_screen_suggestion_script">اكتب برنامج Python يعيد تسمية صوري حسب التاريخ، ثم شغّله</string>
     <string name="chat_screen_suggestion_week">خطّط لأسبوعي: اسألني عما لديّ، ثم أضف الأحداث إلى تقويمي</string>
     <string name="chat_run_backups_skipped">النماذج البديلة التي تم تخطيها: %1$s.</string>
@@ -2758,7 +2758,6 @@
     <string name="agents_start_where">يعمل على</string>
     <string name="agents_start_no_phone_build">لا توجد نسخة للهاتف</string>
     <string name="agents_start_computer_note">يعمل %1$s في مجلد المشروع المتزامن على %2$s.</string>
-    <string name="agents_selected">محدّد</string>
     <string name="agents_custom_add_title">إضافة وكيل مخصّص</string>
     <string name="agents_custom_edit_title">تعديل الوكيل المخصّص</string>
     <string name="agents_custom_subtitle">أي برنامج يدعم بروتوكول Agent Client Protocol عبر مدخلاته ومخرجاته.</string>

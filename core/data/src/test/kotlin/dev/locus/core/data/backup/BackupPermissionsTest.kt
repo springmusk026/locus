@@ -42,7 +42,7 @@ class BackupPermissionsTest {
         projectPolicies = mapOf(
             "p" to ProjectPolicy(mapOf("web_fetch" to ToolPolicy.ALLOW, "run_command" to ToolPolicy.DENY), widened = setOf("web_fetch"), allowedConnectors = setOf("github")),
         ),
-        reviewerMode = ReviewerMode.REVIEW_ALL_BUT_READS,
+        reviewerMode = ReviewerMode.AUTO,
         reviewerApprovesOutward = true,
         projectRules = mapOf("p" to listOf(edit, block)),
         projectRemotes = mapOf("p" to ProjectRemote("h", "/srv/app")),

@@ -19,14 +19,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import dev.locus.core.agent.RunFailure
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.designsystem.asString
 import dev.locus.core.llm.LlmFailure
-import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.CodeSurface
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.KeyValueRow
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
@@ -70,13 +68,14 @@ internal fun FailureDetailsSheet(failure: RunFailure, message: String, onDismiss
         // A limit: what's left and when it starts again is on Usage & limits, at this provider.
         usage?.let { UsageLink(it, beforeOpen = onDismiss) }
         SelectionContainer {
-            CardGroup {
-                Column(Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.xs)) {
-                    rows.forEach { (label, value) -> KeyValueRow(label, value, dense = true, mono = true) }
+            JoinedList {
+                piece {
+                    Column(Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.xs)) {
+                        rows.forEach { (label, value) -> KeyValueRow(label, value, dense = true, mono = true) }
+                    }
                 }
             }
         }
-        GroupDivider(inset = 0.dp)
         SupportingText(stringResource(R.string.chat_failure_response), style = LocusType.label)
         val body = failure.rawBody
         if (body.isNullOrBlank()) {

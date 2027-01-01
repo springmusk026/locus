@@ -241,9 +241,18 @@ object WorkflowScope {
         if (key in plan.tools) return null
         // A connector tool named in the list without a connector covers every connector.
         if (key != toolName && toolName in plan.tools) return null
-        if (plan.tools.isEmpty()) return "The workflow “${plan.name}” has no tools listed, so $key needs your approval."
-        return "$key isn't one of the workflow “${plan.name}”'s tools, so it needs your approval."
+        if (plan.tools.isEmpty()) return "The workflow “${plan.name}” has no tools listed, so $key$FENCE"
+        return "$key isn't one of the workflow “${plan.name}”'s tools, so it$FENCE"
     }
+
+
+    /**
+     * Whether [why] only says the workflow didn't list the tool, which Auto may decide. An approval point is the user's
+     * own; so is a reason this doesn't know, and one joined with such a reason.
+     */
+    fun unlisted(why: String): Boolean = why.lines().all { it.endsWith(FENCE) }
+
+    private const val FENCE = " needs your approval."
 
     suspend fun escalation(plan: WorkflowPlan, tool: Tool, args: JsonObject): String? =
         escalation(plan, tool.spec.name, args, tool.isObservation(args))

@@ -31,7 +31,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import dev.locus.core.agent.home.MemoryReads
 import dev.locus.core.agent.home.MemoryRef
 import dev.locus.core.designsystem.ConfirmSheet
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType

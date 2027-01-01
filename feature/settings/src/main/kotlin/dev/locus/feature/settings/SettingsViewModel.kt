@@ -100,7 +100,10 @@ class PickerModelsActions(
     }
 }
 
-data class ToolRow(val name: String, val description: String, val risk: ToolRisk, val policy: ToolPolicy, val isDefault: Boolean, val defaultPolicy: ToolPolicy)
+data class ToolRow(val name: String, val description: String, val risk: ToolRisk, val policy: ToolPolicy, val isDefault: Boolean, val defaultPolicy: ToolPolicy) {
+    /** In Auto, a tool that asks only by its default: Auto decides its calls (docs/design/auto-mode.md). */
+    val autoDecides: Boolean get() = isDefault && policy == ToolPolicy.ASK
+}
 
 data class SettingsUiState(
     val providers: List<ProviderRow> = emptyList(),
@@ -456,7 +459,9 @@ class SettingsViewModel @Inject constructor(
     fun setDefault(id: String) = viewModelScope.launch { settings.setDefaultProvider(id) }
 
     fun setPolicy(tool: ToolRow, policy: ToolPolicy) = viewModelScope.launch {
-        settings.setToolPolicy(tool.name, policy.takeUnless { it == tool.defaultPolicy })
+        // In Auto a tool's default Ask is Auto's to decide, so choosing Ask is kept as a choice of its own.
+        val choice = policy == ToolPolicy.ASK && settings.current().reviewerMode == ReviewerMode.AUTO
+        settings.setToolPolicy(tool.name, policy.takeUnless { it == tool.defaultPolicy && !choice })
     }
 
     fun saveInstructions(text: String) = viewModelScope.launch { settings.setCustomInstructions(text) }
@@ -477,6 +482,14 @@ class SettingsViewModel @Inject constructor(
 
     fun setModelCatalog(enabled: Boolean) = viewModelScope.launch { settings.setModelCatalog(enabled) }
     fun setReviewerMode(mode: ReviewerMode) = viewModelScope.launch { settings.setReviewerMode(mode) }
+
+    fun setAuto(on: Boolean) = viewModelScope.launch { settings.setAuto(on) }
+
+    /** Undo for [letAutoDecide]: [tools] ask again. */
+    fun askAgain(tools: Set<String>) = viewModelScope.launch { settings.askAgain(tools) }
+
+    /** "Let Auto decide": the tools the user set to Ask go back to their defaults. */
+    fun letAutoDecide() = viewModelScope.launch { settings.clearAskedTools() }
 
     /** Revokes a remembered approval: that tool asks again for that scope. */
     fun revokeRemembered(id: String) = viewModelScope.launch { settings.revokeRememberedApproval(id) }

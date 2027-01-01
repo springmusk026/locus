@@ -37,9 +37,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import dev.locus.core.designsystem.ProseField
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -202,6 +200,7 @@ fun ConversationsRoute(
             setToolEnabled = viewModel::setToolEnabled,
             setBudget = viewModel::setBudget,
             setMode = viewModel::setMode,
+            setAuto = viewModel::setAuto,
             onAttach = { viewModel.attach(it) },
             onRemoveAttachment = viewModel::removeAttachment,
             setTemporary = viewModel::setTemporary,
@@ -1062,7 +1061,7 @@ private fun AllChats(
                         Modifier.fillParentMaxHeight(0.6f),
                         icon = LocusIcons.Search,
                     ) {
-                        OutlinedButton(onClick = { onSearch("") }) { Text(stringResource(R.string.chat_home_clear_search)) }
+                        MainButton(stringResource(R.string.chat_home_clear_search), onClick = { onSearch("") }, tonal = true)
                     }
                 }
             }

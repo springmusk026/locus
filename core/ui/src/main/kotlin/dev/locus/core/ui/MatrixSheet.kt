@@ -1,16 +1,14 @@
 package dev.locus.core.ui
 
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.rememberTypedSecret
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -157,30 +155,23 @@ internal fun MatrixSheet(
         if (encrypted) {
             Banner(stringResource(DataR.string.data_reachme_matrix_encrypted), Tone.Critical, title = stringResource(R.string.ui_reachme_matrix_encrypted_title))
         } else {
-            Banner(stringResource(R.string.ui_reachme_matrix_e2ee_text), Tone.Info, title = stringResource(R.string.ui_reachme_matrix_e2ee_title))
+            Banner(stringResource(R.string.ui_reachme_matrix_e2ee_text), Tone.Neutral, title = stringResource(R.string.ui_reachme_matrix_e2ee_title))
         }
 
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            OutlinedButton(
-                enabled = ready,
-                onClick = {
-                    val target = checked.url ?: return@OutlinedButton
+        MainButton(
+            stringResource(R.string.ui_reachme_send_test),
+            onClick = {
+                checked.url?.let { target ->
                     localNetwork.run(target) {
                         running = "test"; edited()
                         actions.matrixTest(url, token.trim(), room.trim()) { r ->
                             r.onSuccess { user -> running = null; note = UiText.Res(R.string.ui_reachme_matrix_test_sent, user) }.onFailure(::failed)
                         }
                     }
-                },
-            ) {
-                if (running == "test") {
-                    InlineSpinner(size = IconSize.small)
-                    Spacer(Modifier.size(Spacing.sm))
                 }
-                Text(stringResource(R.string.ui_reachme_send_test))
-            }
-            if (hasKey) TextButton(onClick = { confirmRemove = true }, enabled = !busy) { Text(stringResource(DesignR.string.common_remove), color = Locus.colors.critical) }
-        }
+            },
+            Modifier.fillMaxWidth(), enabled = ready, busy = running == "test", tonal = true,
+        )
         if (busy && running != "remove") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (running == "save") {
@@ -193,6 +184,7 @@ internal fun MatrixSheet(
         note?.let { SupportingText(it.asString()) }
         SupportingText(stringResource(R.string.ui_reachme_matrix_stored))
         TextButton(onClick = { uriHandler.openUri(integration.signupUrl) }) { Text(integration.linkLabelText(res)) }
+        if (hasKey) RemoveButton(onClick = { confirmRemove = true }, enabled = !busy)
     }
 
     SheetWhen(confirmRemove) {

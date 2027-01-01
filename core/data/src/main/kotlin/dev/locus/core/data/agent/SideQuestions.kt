@@ -117,7 +117,7 @@ class SideQuestions @Inject constructor(
 
     private suspend fun answer(conversationId: String, id: String, question: String, earlier: List<SideExchange>) {
         val conversation = conversations.get(conversationId) ?: error("This chat is gone.")
-        val base = settings.current().provider(conversation.providerId) ?: error("Add a model provider in Settings → Models first.")
+        val base = settings.current().provider(conversation.providerId) ?: error("Add a model provider in Settings → Models and network first.")
         val provider = chatProvider(base, conversation)
         // An on-device chat keeps everything on the phone (#573), and the phone's model is busy with the task.
         if (provider.format == ApiFormat.ON_DEVICE) {

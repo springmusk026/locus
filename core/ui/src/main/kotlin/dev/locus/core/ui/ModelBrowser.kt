@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Text
@@ -28,12 +27,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import dev.locus.core.data.repository.ModelList
-import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.ChipFlow
 import dev.locus.core.designsystem.ChipVariant
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.InlineSpinner
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
@@ -44,7 +42,7 @@ import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.SwitchRow
-import dev.locus.core.designsystem.cardSegment
+import dev.locus.core.designsystem.joinedItems
 import dev.locus.core.llm.Fit
 import dev.locus.core.llm.ModelCapabilityResolver
 import dev.locus.core.llm.ModelCatalogIndex
@@ -116,18 +114,14 @@ fun ModelBrowserSheet(
             )
             listState(list, onRetry)
             if (rows.isNotEmpty() && shown.isEmpty()) spaced("nomatch") { SectionNote(stringResource(R.string.ui_models_browser_no_match)) }
-            itemsIndexed(shown, key = { _, r -> "m-${r.id}" }) { i, r ->
-                // One card of rows, as in the model sheet: segments with a divider between them.
-                Column(Modifier.cardSegment(i, shown.size)) {
-                    if (i > 0) GroupDivider()
-                    BrowserModelRow(r, onToggle = { on -> onChange(if (on) PickerChange.Add(r.id) else PickerChange.Remove(r.id)) })
-                }
+            joinedItems(shown, key = { "m-${it.id}" }) { r ->
+                BrowserModelRow(r, onToggle = { on -> onChange(if (on) PickerChange.Add(r.id) else PickerChange.Remove(r.id)) })
             }
         }
     }
 }
 
-/** An item with the browser's gap under it; the model rows that follow sit together as one card. */
+/** An item with the browser's gap under it; the model rows that follow are one joined list. */
 private fun LazyListScope.spaced(key: String, content: @Composable () -> Unit) =
     item(key = key) { Column(Modifier.padding(bottom = Spacing.sm)) { content() } }
 
@@ -143,13 +137,15 @@ private fun LazyListScope.browserHeader(
     onChange: (PickerChange) -> Unit,
 ) {
     spaced("all") {
-        CardGroup {
-            SwitchRow(
-                title = stringResource(R.string.ui_models_browser_all_title),
-                subtitle = stringResource(R.string.ui_models_browser_all_subtitle),
-                checked = all,
-                onCheckedChange = { onChange(PickerChange.ShowAll(it)) },
-            )
+        JoinedList {
+            piece {
+                SwitchRow(
+                    title = stringResource(R.string.ui_models_browser_all_title),
+                    subtitle = stringResource(R.string.ui_models_browser_all_subtitle),
+                    checked = all,
+                    onCheckedChange = { onChange(PickerChange.ShowAll(it)) },
+                )
+            }
         }
     }
     spaced("count") { SupportingText(count(), Modifier.padding(horizontal = Spacing.xs)) }

@@ -99,7 +99,7 @@ fun ChipFlow(modifier: Modifier = Modifier, content: @Composable FlowRowScope.()
 /**
  * A card's actions, end-aligned like [Banner]'s, that wrap onto a second line at large font sizes
  * instead of clipping. Text buttons only; the default padding lines their text up under a
- * [ListRow]'s inside a [CardGroup].
+ * [ListRow]'s inside a [JoinedList].
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -113,7 +113,7 @@ fun ActionRow(modifier: Modifier = Modifier, contentPadding: PaddingValues = Pad
 }
 
 /**
- * A download or copy in progress, under the [ListRow] that names it in a [CardGroup]: a [Meter]
+ * A download or copy in progress, under the [ListRow] that names it, in the same piece of a [JoinedList]: a [Meter]
  * ([fraction] null for an unknown size), the [status] in mono ("0.8 / 1.9 GB" over "4.2 MB/s · 3 min
  * left", a line each, figures kept whole with no-break spaces), and [actions] (Pause, Resume, Cancel) in an [ActionRow].
  *
@@ -158,19 +158,24 @@ internal fun ArrangementsPreview() {
                     LocusChip("LiteRT", variant = ChipVariant.Filter, onClick = {})
                     LocusChip("llama.cpp", variant = ChipVariant.Filter, onClick = {})
                 }
-                CardGroup {
-                    ListRow(
-                        title = "Qwen3.5 2B",
-                        subtitle = "1.3 GB · Q4_K_M · Apache 2.0",
-                        leading = { IconTile(LocusIcons.Layers) },
-                        meta = { ChipFlow { LocusChip("llama.cpp"); LocusChip("Tools", tone = Tone.Brand); LocusChip("Tight fit", tone = Tone.Caution) } },
-                        trailing = { TextButton(onClick = {}) { Text("Get") } },
-                    )
-                    GroupDivider()
-                    ListRow(title = "SmolLM3 3B", leading = { IconTile(LocusIcons.Layers) })
-                    TransferProgress(0.42f, "0.8\u00A0/\u00A01.9\u00A0GB\n5.0\u00A0MB/s · 4\u00A0min left", "SmolLM3 3B downloading, 40 percent", start = Insets.iconRow) {
-                        TextButton(onClick = {}) { Text("Pause") }
-                        TextButton(onClick = {}) { Text("Cancel") }
+                JoinedList {
+                    piece {
+                        ListRow(
+                            title = "Qwen3.5 2B",
+                            subtitle = "1.3 GB · Q4_K_M · Apache 2.0",
+                            leading = { IconTile(LocusIcons.Layers) },
+                            meta = { ChipFlow { LocusChip("llama.cpp"); LocusChip("Tools", tone = Tone.Brand); LocusChip("Tight fit", tone = Tone.Caution) } },
+                            trailing = { TextButton(onClick = {}) { Text("Get") } },
+                        )
+                    }
+                    piece {
+                        Column {
+                            ListRow(title = "SmolLM3 3B", leading = { IconTile(LocusIcons.Layers) })
+                            TransferProgress(0.42f, "0.8\u00A0/\u00A01.9\u00A0GB\n5.0\u00A0MB/s · 4\u00A0min left", "SmolLM3 3B downloading, 40 percent", start = Insets.iconRow) {
+                                TextButton(onClick = {}) { Text("Pause") }
+                                TextButton(onClick = {}) { Text("Cancel") }
+                            }
+                        }
                     }
                 }
             }

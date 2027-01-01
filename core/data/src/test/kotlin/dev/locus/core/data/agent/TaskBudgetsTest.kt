@@ -175,7 +175,7 @@ class TaskBudgetsTest {
         val id = assertNotNull(f.runner.sendFromApp(f.chat, "go", "[note]"))
         val running = f.state { it.budget != null }
         val meter = assertNotNull(running.budget)
-        assertEquals("Cost needs model prices: turn on model details (models.dev) in Settings → Models. Until then the cost limit is off.", meter.costUnavailable)
+        assertEquals("Cost needs model prices: turn on model details (models.dev) in Settings → Models and network. Until then the cost limit is off.", meter.costUnavailable)
         assertNull(meter.costLimit)
         assertNull(meter.tokenLimit)
         assertNull(f.runner.taskBudgetTokens(f.chat))

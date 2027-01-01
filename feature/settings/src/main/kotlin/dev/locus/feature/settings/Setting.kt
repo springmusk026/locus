@@ -79,6 +79,7 @@ internal enum class Setting(
     HelperTimeLimit(SettingsPage.Agent, R.string.settings_agent_time_limit_section, R.string.settings_find_helper_time, R.string.settings_agent_time_limit_note),
     TaskSteps(SettingsPage.Agent, R.string.settings_agent_task_steps_section, R.string.settings_find_task_steps),
 
+    Auto(SettingsPage.Permissions, R.string.settings_permissions_auto_title, R.string.settings_find_auto, R.string.settings_permissions_auto_note),
     Reviewer(SettingsPage.Permissions, R.string.settings_permissions_reviewer_section, R.string.settings_find_reviewer, R.string.settings_permissions_reviewer_note),
     ReviewerOutward(SettingsPage.Permissions, R.string.settings_permissions_outward_title, R.string.settings_find_reviewer_outward, R.string.settings_permissions_outward_subtitle, Reviewer),
     Tools(SettingsPage.Permissions, R.string.settings_permissions_tools_section, R.string.settings_find_tools, R.string.settings_permissions_tools_note),

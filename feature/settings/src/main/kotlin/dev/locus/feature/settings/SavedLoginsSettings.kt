@@ -1,6 +1,7 @@
 package dev.locus.feature.settings
 
 import androidx.compose.foundation.layout.Box
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.rememberTypedSecret
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,14 +33,12 @@ import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.R as DesignR
-import dev.locus.core.designsystem.CriticalOutlinedButton
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LoadingState
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
-import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.PasswordField
 import dev.locus.core.designsystem.RowChevron
 import dev.locus.core.designsystem.SectionLabel
@@ -287,10 +286,10 @@ private fun LoginEditor(
             if (confirmDelete) {
                 Banner(stringResource(R.string.settings_logins_delete_message, initial.title), Tone.Critical, title = stringResource(R.string.settings_logins_delete_title)) {
                     TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.settings_logins_delete_cancel)) }
-                    TextButton(enabled = !saving, onClick = { saving = true; error = null; onDelete(finish) }) { Text(stringResource(R.string.settings_logins_delete_confirm), color = Locus.colors.critical) }
+                    TextButton(enabled = !saving, onClick = { saving = true; error = null; onDelete(finish) }) { Text(stringResource(R.string.settings_logins_delete_confirm), color = Locus.colors.onCriticalContainer) }
                 }
             } else {
-                CriticalOutlinedButton(stringResource(R.string.settings_logins_delete_title), onClick = { confirmDelete = true })
+                MainButton(stringResource(R.string.settings_logins_delete_title), onClick = { confirmDelete = true }, Modifier.fillMaxWidth(), tonal = true, tone = Tone.Critical)
             }
         }
     }

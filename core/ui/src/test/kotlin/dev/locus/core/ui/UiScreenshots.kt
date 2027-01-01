@@ -23,7 +23,6 @@ import dev.locus.core.data.integrations.SavedEmail
 import jakarta.mail.AuthenticationFailedException
 import jakarta.mail.MessagingException
 import javax.net.ssl.SSLHandshakeException
-import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.agent.prompt.PromptField
 import dev.locus.core.model.SavedPrompt
@@ -407,20 +406,14 @@ class UiScreenshots : ScreenshotTest() {
             Modifier.padding(Spacing.lg),
             verticalArrangement = Arrangement.spacedBy(Spacing.lg),
         ) {
-            LocusCard {
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                    SshAuthFields(SshAuth.KEY, {}, "", {}, "", {}, "", {}, needsSecret = true)
-                }
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                SshAuthFields(SshAuth.KEY, {}, "", {}, "", {}, "", {}, needsSecret = true)
             }
-            LocusCard {
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                    SshAuthFields(SshAuth.PASSWORD, {}, "", {}, "correct-horse-battery", {}, "", {}, needsSecret = false, secretNote = "Saved encrypted on this phone.")
-                }
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                SshAuthFields(SshAuth.PASSWORD, {}, "", {}, "correct-horse-battery", {}, "", {}, needsSecret = false, secretNote = "Saved encrypted on this phone.")
             }
-            LocusCard {
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                    SshAuthFields(SshAuth.NONE, {}, "", {}, "", {}, "", {}, needsSecret = false)
-                }
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                SshAuthFields(SshAuth.NONE, {}, "", {}, "", {}, "", {}, needsSecret = false)
             }
         } }
     }

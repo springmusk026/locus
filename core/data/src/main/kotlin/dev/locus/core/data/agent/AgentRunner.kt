@@ -17,6 +17,7 @@ import dev.locus.core.agent.BudgetGate
 import dev.locus.core.agent.BudgetLimit
 import dev.locus.core.agent.BudgetMeter
 import dev.locus.core.agent.Outcome
+import dev.locus.core.agent.ReviewContext
 import dev.locus.core.agent.recoverTranscript
 import dev.locus.core.agent.tools.QuestionAnswer
 import dev.locus.core.agent.tools.UserQuestion
@@ -2626,9 +2627,9 @@ class AgentRunner @Inject constructor(
         folders[conversationId] = chatScope?.folder.orEmpty()
         // A new turn: the per-turn helper limits start over.
         subagents.engine.beginTurn(conversationId)
-        val reviewer = turnReviewer(conversationId, turn, history)
         val model = if (provider.format == ApiFormat.ON_DEVICE) onDevice.chatModel(provider.model) else access.chatModel(provider, conversationId = conversationId)
         val served = Served(model, provider)
+        val reviewer = if (turn.readOnly) null else turnReviewer(conversationId, served, turn.current, history)
         val fallbacks = turnFallbacks(turn, served)
         // The global policy with the chat's project's overlay (docs/design/projects.md).
         val permissions = RunPolicy(tools, turn.current, conversation.projectId, settings::current)
@@ -2642,24 +2643,48 @@ class AgentRunner @Inject constructor(
             config = turnConfig(conversationId, turn, LoopInputs(chatScope, workflowPlan, reviewer, fallbacks, served)),
             ids = { UUID.randomUUID().toString() },
             denialFor = permissions::denial,
+            askedByChoice = permissions::askedByChoice,
         )
     }
 
-    /**
-     * The safety reviewer: never for read-only background runs. Without a model it may use (an on-device chat, or none
-     * set up), what it would check comes to the user ([ReviewerModel.reviewerOrAsk]), never runs unchecked.
-     */
-    private suspend fun turnReviewer(conversationId: String, turn: Turn, history: List<Message>): dev.locus.core.agent.ReviewerSetup? =
-        if (turn.readOnly || turn.current.reviewerMode == dev.locus.core.model.ReviewerMode.OFF) {
+    /** The reviewer from now on, when the user turned Auto on or off since the run took up mode [was]; null: no change. */
+    private suspend fun autoChanged(
+        conversationId: String,
+        served: Served,
+        was: dev.locus.core.model.ReviewerMode,
+    ): dev.locus.core.agent.ReviewerChange? {
+        val auto = dev.locus.core.model.ReviewerMode.AUTO
+        val current = settings.current()
+        return if ((was == auto) == (current.reviewerMode == auto)) {
             null
         } else {
-            reviewerModel.reviewerOrAsk(turn.provider, conversationId).let {
+            dev.locus.core.agent.ReviewerChange(turnReviewer(conversationId, served, current, conversations.history(conversationId)))
+        }
+    }
+
+    /**
+     * The safety reviewer by [current]: never for read-only background runs. Without a model it may use (an on-device chat, or none
+     * set up), what it would check comes to the user ([ReviewerModel.reviewerOrAsk]), never runs unchecked.
+     */
+    private suspend fun turnReviewer(
+        conversationId: String,
+        served: Served,
+        current: dev.locus.core.model.AppSettings,
+        history: List<Message>,
+    ): dev.locus.core.agent.ReviewerSetup? =
+        if (current.reviewerMode == dev.locus.core.model.ReviewerMode.OFF) {
+            null
+        } else {
+            val auto = current.reviewerMode == dev.locus.core.model.ReviewerMode.AUTO
+            reviewerModel.reviewerOrAsk(conversationId) { served.provider }.let {
                 dev.locus.core.agent.ReviewerSetup(
                     reviewer = it,
-                    mode = turn.current.reviewerMode,
-                    allowOutward = turn.current.reviewerApprovesOutward,
+                    mode = current.reviewerMode,
+                    allowOutward = current.reviewerApprovesOutward,
                     // From the full history: what the user typed before a compaction still counts, the summary never does.
-                    trustedMessages = dev.locus.core.agent.trustedUserMessages(history),
+                    trustedMessages = dev.locus.core.agent.trustedUserMessages(history, if (auto) ReviewContext.AUTO_USER_MESSAGES else ReviewContext.USER_MESSAGES),
+                    // Nobody is asked instead, so a slow model gets longer.
+                    timeoutMs = if (auto) AUTO_REVIEW_TIMEOUT_MS else REVIEW_TIMEOUT_MS,
                 )
             }
         }
@@ -2728,6 +2753,7 @@ class AgentRunner @Inject constructor(
             chatReadOnly = turnReadOnly(conversationId, compare),
             escalate = workflowPlan?.let { plan -> { tool, args -> dev.locus.core.agent.workflow.WorkflowScope.escalation(plan, tool, args) } },
             reviewer = inputs.reviewer,
+            reviewerChanged = { was -> if (readOnly) null else autoChanged(conversationId, inputs.served, was) },
             onStopped = { recordAttempt(conversationId, it) },
             // "What was sent": keeps a reference to the request (no copy, no serialising), in memory only.
             onRequest = { request, replyId -> sent.record(conversationId, inputs.served.model, inputs.served.provider, request, replyId) },
@@ -3035,6 +3061,10 @@ class AgentRunner @Inject constructor(
     fun runDeferredNow(conversationId: String) = deferred.runAnyway(conversationId)
 
     private companion object {
+        /** How long a review may take before the user decides instead, and in Auto, before it is asked again or the step left out. */
+        const val REVIEW_TIMEOUT_MS = 8_000L
+        const val AUTO_REVIEW_TIMEOUT_MS = 20_000L
+
         /** Why an approved plan can't start on the model picked for it: the English the notice keeps, and its words. */
         val PLAN_PROVIDER_GONE = dev.locus.core.data.auth.ProviderProblem("its provider is no longer set up", EngineText.Res(R.string.data_plan_run_provider_gone))
         val PLAN_NO_TOOLS = dev.locus.core.data.auth.ProviderProblem("it can't call tools, and this chat uses them", EngineText.Res(R.string.data_plan_run_no_tools))

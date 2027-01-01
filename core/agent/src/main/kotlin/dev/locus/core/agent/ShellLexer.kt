@@ -88,7 +88,8 @@ internal class ShellLexer(
         var ok = true
         when {
             c in SEPARATORS -> ok = separator(c)
-            c.isWhitespace() -> { out.endWord(); i++ }
+            // Only these two, as in a shell: a no-break space, say, is part of a word, so `a\u00A0#` starts no comment.
+            c == ' ' || c == '\t' -> { out.endWord(); i++ }
             c == '#' && !out.inWord -> while (i < text.length && text[i] != '\n') i++
             // The `{` of `${x}` belongs to the variable.
             else -> { out.bare(c, expansion = c == '{' && i > 0 && text[i - 1] == '$' && out.word.endsWith("${ShellText.VAR}$")); i++ }
@@ -156,8 +157,11 @@ internal class ShellLexer(
     private fun arithmeticCommand(): Boolean {
         val matched = matchedParens ?: ShellWords.Parens(text).also { matchedParens = it }
         val end = ShellWords.arithmeticCommandEnd(text, i, matched)
-        val read = if (end >= 0) ShellLexer(text.substring(i + 2, end - 2), depth + 1, hereDocs = false).commands() else null
+        val inside = if (end >= 0) text.substring(i + 2, end - 2) else ""
+        val read = if (end >= 0) ShellLexer(inside, depth + 1, hereDocs = false).commands() else null
         return when {
+            // A comment to the subshells, which hides the `))` from them, and not to bash.
+            COMMENT.containsMatchIn(inside) -> false
             read != null -> true.also { out.endCommand(); inner += read; i = end }
             end >= 0 || shifts.later(i) -> false
             else -> plain(text[i])
@@ -199,18 +203,24 @@ internal class ShellLexer(
             out.hereTabs = text.getOrNull(i) == '-'
             if (out.hereTabs == true) i++
         } else {
-            while (i < text.length && text[i] in "<>&|-") i++
-            out.redirectNext = true
+            while (i < text.length && text[i] in "<>&|") i++
+            // `>&-` closes and has no target; what follows is the command's next word. Elsewhere a `-` is a file's name.
+            val closes = text[i - 1] == '&' && text.getOrNull(i) == '-'
+            if (closes) i++
+            out.redirectNext = !closes
         }
         return true
     }
 
     private companion object {
-        const val SEPARATORS = ";&|\n\r()"
+        const val SEPARATORS = ";&|\n()"
         val PARENS = mapOf('(' to 1, ')' to -1)
 
         /** What follows a `;` that ends a `case` branch (`;;`, `;&`). */
         val CASE_ENDS = setOf(';', '&')
+
+        /** A `#` where a shell would start a comment. */
+        val COMMENT = Regex("(?:^|[ \t\n;&|()])#")
 
         /** How deeply substitutions may nest. */
         const val MAX_DEPTH = 8

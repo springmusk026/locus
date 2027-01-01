@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.designsystem.JoinedPiece
 import dev.locus.core.designsystem.disclosureTurn
 import dev.locus.core.ui.providerName
 import androidx.compose.animation.AnimatedVisibility
@@ -50,7 +51,6 @@ import dev.locus.core.designsystem.SettingsLink
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
-import dev.locus.core.designsystem.cardSegment
 import dev.locus.core.designsystem.compactCount
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.ChargedPart
@@ -124,14 +124,9 @@ private fun SentContent(view: SentView, onDismiss: () -> Unit) {
             item(key = "request-label") { Label(stringResource(R.string.chat_sent_request), view.reportedInputTokens?.let { stringResource(R.string.chat_sent_tokens_reported, compactCount(it.toLong())) }) }
             itemsIndexed(request, key = { i, _ -> "request-$i" }) { i, (label, value) ->
                 // Long keys ("output_config.effort") go over their value rather than break mid-word.
-                KeyValueRow(
-                    label,
-                    value,
-                    Modifier.cardSegment(i, request.size).padding(horizontal = Spacing.lg, vertical = Spacing.xs),
-                    mono = true,
-                    dense = true,
-                    valueMaxLines = 8,
-                )
+                JoinedPiece(i, request.size) {
+                    KeyValueRow(label, value, Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.xs), mono = true, dense = true, valueMaxLines = 8)
+                }
             }
 
             // Only the cost is missing: say where its prices are switched on.
@@ -144,12 +139,8 @@ private fun SentContent(view: SentView, onDismiss: () -> Unit) {
                 item(key = "system-empty") { Quiet(stringResource(R.string.chat_sent_none)) }
             } else {
                 itemsIndexed(systemChunks, key = { i, _ -> "system-$i" }) { i, chunk ->
-                    SelectionContainer {
-                        Text(
-                            chunk.trimEnd('\n'),
-                            Modifier.cardSegment(i, systemChunks.size).padding(horizontal = Spacing.lg, vertical = Spacing.sm),
-                            style = LocusType.supporting,
-                        )
+                    JoinedPiece(i, systemChunks.size) {
+                        SelectionContainer { Text(chunk.trimEnd('\n'), Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm), style = LocusType.supporting) }
                     }
                 }
             }
@@ -157,12 +148,12 @@ private fun SentContent(view: SentView, onDismiss: () -> Unit) {
             item(key = "tools-label") { Label(stringResource(R.string.chat_sent_tools, view.tools.size), estimate(view.estimate.tools)) }
             if (view.tools.isEmpty()) item(key = "tools-empty") { Quiet(stringResource(R.string.chat_sent_none)) }
             itemsIndexed(view.tools, key = { i, t -> "tool-$i-${t.name}" }) { i, tool ->
-                ToolRow(tool, Modifier.cardSegment(i, view.tools.size))
+                JoinedPiece(i, view.tools.size) { ToolRow(tool) }
             }
 
             item(key = "messages-label") { Label(stringResource(R.string.chat_sent_messages, view.messages.size), estimate(view.estimate.messages)) }
             itemsIndexed(view.messages, key = { i, _ -> "message-$i" }) { i, message ->
-                MessageRow(message, Modifier.cardSegment(i, view.messages.size))
+                JoinedPiece(i, view.messages.size) { MessageRow(message) }
             }
         }
     }
@@ -179,9 +170,9 @@ private fun Quiet(text: String) {
 }
 
 @Composable
-private fun ToolRow(tool: SentTool, modifier: Modifier) {
+private fun ToolRow(tool: SentTool) {
     var open by rememberSaveable(tool.name) { mutableStateOf(false) }
-    Column(modifier.clickable(onClickLabel = stringResource(if (open) R.string.chat_sent_hide_schema else R.string.chat_sent_show_schema)) { open = !open }.padding(horizontal = Spacing.lg, vertical = Spacing.sm)) {
+    Column(Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(if (open) R.string.chat_sent_hide_schema else R.string.chat_sent_show_schema)) { open = !open }.padding(horizontal = Spacing.lg, vertical = Spacing.sm)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(tool.name, Modifier.weight(1f), style = MonoCaption.copy(fontSize = LocusType.rowSupporting.fontSize), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Chevron(open)
@@ -192,8 +183,8 @@ private fun ToolRow(tool: SentTool, modifier: Modifier) {
 }
 
 @Composable
-private fun MessageRow(message: SentMessage, modifier: Modifier) {
-    Column(modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+private fun MessageRow(message: SentMessage) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         Text(message.role, style = MonoCaption, color = MaterialTheme.colorScheme.primary)
         message.blocks.forEachIndexed { i, block ->
             when (block) {

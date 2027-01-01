@@ -91,7 +91,7 @@ class TaskListScreenshots : ScreenshotTest() {
     private suspend fun threeFailures(): Int {
         comingUp()
         failed()
-        task("Issue triage", 720, now + 9 * 60 * MINUTE, Run(200, "Failed: OpenAI has no API key. Add it in Settings → Models.", TaskRunOutcome.FAILED))
+        task("Issue triage", 720, now + 9 * 60 * MINUTE, Run(200, "Failed: OpenAI has no API key. Add it in Settings → Models and network.", TaskRunOutcome.FAILED))
         val mail = g.tasks.create("Invoices", "Summarise the invoice.", 60, trigger = TaskTrigger(TriggerSource.MAIL))
         g.tasks.setTriggerState(mail, TriggerState(health = TriggerHealth.ERROR, message = "The mail server ended the connection.", checkedAt = now - 5 * MINUTE))
         return 5

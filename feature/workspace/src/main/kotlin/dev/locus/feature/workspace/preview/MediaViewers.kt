@@ -17,16 +17,13 @@ import android.widget.VideoView
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -49,6 +46,7 @@ import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusFeedback
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
@@ -152,16 +150,12 @@ internal fun FileInfoCard(file: OpenFile, onExport: () -> Unit, modifier: Modifi
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = Spacing.md).widthIn(max = Sizes.readable),
         )
+        MainButton(stringResource(R.string.workspace_preview_open_with), onClick = { openWith(context, file, feedback) }, Modifier.padding(top = Spacing.xl).widthIn(max = Sizes.readable).fillMaxWidth())
         // Wraps instead of breaking a label mid-word on a narrow phone or at a large font.
         @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-        androidx.compose.foundation.layout.FlowRow(
-            Modifier.padding(top = Spacing.xl),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.CenterHorizontally),
-            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-        ) {
-            FilledTonalButton(onClick = { openWith(context, file, feedback) }) { Text(stringResource(R.string.workspace_preview_open_with)) }
-            OutlinedButton(onClick = { share(context, file, feedback) }) { Text(stringResource(R.string.workspace_preview_share)) }
-            OutlinedButton(onClick = onExport) { Text(stringResource(R.string.workspace_preview_export)) }
+        androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = Spacing.xs), horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.CenterHorizontally)) {
+            TextButton(onClick = { share(context, file, feedback) }) { Text(stringResource(R.string.workspace_preview_share)) }
+            TextButton(onClick = onExport) { Text(stringResource(R.string.workspace_preview_export)) }
         }
     }
 }
@@ -357,13 +351,10 @@ internal fun AudioPlayer(file: File, modifier: Modifier = Modifier) {
             stringResource(R.string.workspace_preview_progress, DateUtils.formatElapsedTime(position.toLong() / 1000), DateUtils.formatElapsedTime(duration.toLong() / 1000)),
             style = LocusType.mono,
         )
-        FilledTonalButton(
+        MainButton(
+            stringResource(if (playing) R.string.workspace_preview_pause else R.string.workspace_preview_play),
             onClick = { if (playing) sound.stop() else sound.play() },
-            enabled = prepared,
-            modifier = Modifier.padding(top = Spacing.lg),
-        ) {
-            if (!playing) Icon(LocusIcons.Play, contentDescription = null, modifier = Modifier.padding(end = Spacing.xs))
-            Text(stringResource(if (playing) R.string.workspace_preview_pause else R.string.workspace_preview_play))
-        }
+            Modifier.padding(top = Spacing.lg), icon = if (playing) LocusIcons.Pause else LocusIcons.Play, enabled = prepared,
+        )
     }
 }

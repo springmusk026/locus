@@ -320,6 +320,8 @@ data class ChatControls(
      * created; on home, the switch for the chat the ask bar starts next.
      */
     val temporary: Boolean = false,
+    /** Auto is on, for every chat ([dev.locus.core.model.ReviewerMode.AUTO]): the agent works without calling the user. */
+    val auto: Boolean = false,
     /**
      * Compare models (docs/design/compare-models.md): the second model the next message is also sent to, or
      * null for a normal send. Picked in the composer's options; one send uses it up.
@@ -1329,6 +1331,7 @@ class ChatViewModel @AssistedInject constructor(
                 chatOnly = conversation?.chatOnly == true,
                 empty = items.isEmpty(),
                 temporary = conversation?.temporary == true,
+                auto = s.reviewerMode == dev.locus.core.model.ReviewerMode.AUTO,
                 compare = extras.compare?.let { CompareChoice(it, compareTitle(it, extras.models)) },
                 planRun = extras.planRun?.let { CompareChoice(it, compareTitle(it, extras.models)) },
             ),
@@ -1672,6 +1675,9 @@ class ChatViewModel @AssistedInject constructor(
         val current = conversations.get(conversationId)?.disabledTools.orEmpty()
         conversations.setDisabledTools(conversationId, if (enabled) current - key else current + key)
     }
+
+    /** Auto on or off, for every chat; a running task goes by it from its next step. */
+    fun setAuto(on: Boolean) = viewModelScope.launch { settings.setAuto(on) }
 
     /** Read-only, Workspace or Full for this chat; applies from the next tool call, even mid-run. */
     fun setMode(mode: dev.locus.core.model.ChatMode) = viewModelScope.launch {

@@ -9,10 +9,13 @@ import dev.locus.core.agent.UntrustedContent
 import dev.locus.core.agent.bool
 import dev.locus.core.agent.str
 import dev.locus.core.model.AgentControlTools
+import dev.locus.core.model.ReviewerMode
 import dev.locus.core.model.ToolPolicy
 import dev.locus.core.model.ToolRisk
 import dev.locus.core.model.ToolSpec
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,8 +30,6 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
-import java.util.concurrent.ConcurrentHashMap
-import kotlinx.coroutines.currentCoroutineContext
 
 /**
  * A question the agent put to the user mid-run, waiting for an answer: options to pick from (one, or
@@ -176,8 +177,11 @@ class AskUser(private val asker: UserAsker) : Tool {
         val ctx = currentCoroutineContext()[ToolCallContext]
         // Background and scheduled runs: nobody is there to answer, so say so at once rather than hang.
         if (ctx == null || ctx.readOnly) return ToolResult.error(UNAVAILABLE)
-        val answer = asker.ask(parsed.copy(chatId = ctx.conversationId, callId = ctx.callId))
-            ?: return ToolResult.error(NO_ANSWER)
+        val question = parsed.copy(chatId = ctx.conversationId, callId = ctx.callId)
+        // In Auto the user may not be looking: the question still shows, but the work goes on without them soon.
+        val auto = ctx.reviewer?.mode == ReviewerMode.AUTO
+        val answer = (if (auto) withTimeoutOrNull(AUTO_TIMEOUT_MS) { asker.ask(question) } else asker.ask(question))
+            ?: return ToolResult.error(if (auto) AUTO_NO_ANSWER else NO_ANSWER)
         return ToolResult(formatAnswer(answer))
     }
 
@@ -194,6 +198,10 @@ class AskUser(private val asker: UserAsker) : Tool {
             "continue with what's safe without it, or say in your reply what you need from them."
         const val NO_ANSWER = "No answer: the user didn't reply within 30 minutes. Don't assume an answer for anything with " +
             "consequences; continue only with what's safe, or end your turn and say what you need."
+        /** In Auto ([ReviewerMode.AUTO]): time to answer for someone who is looking, and no long wait for someone who isn't. */
+        const val AUTO_TIMEOUT_MS = 2L * 60 * 1000
+        const val AUTO_NO_ANSWER = "No answer within 2 minutes: the user turned on Auto and isn't watching. Go on with the choice that is easiest to " +
+            "change later, and say in your final reply what you assumed. Leave out only what can't be undone. Don't ask again in this task."
         const val RESTARTED = "The user didn't answer: Locus was restarted while the question was open. Ask again if you still need it."
 
         private const val CHOSE = "The user chose: "

@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.joinSentences
 import android.content.res.Resources
 import androidx.compose.foundation.layout.Arrangement
@@ -21,9 +22,7 @@ import androidx.compose.ui.res.stringResource
 import dev.locus.core.data.remote.LinkPreview
 import dev.locus.core.data.remote.RemoteActivity
 import dev.locus.core.designsystem.Banner
-import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.ConfirmSheet
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusIcons
@@ -126,16 +125,18 @@ data class RemoteHostRow(val id: String, val alias: String, val address: String)
 /** The editor's row: where the project's commands run now. [busy] while the project is saved first (a new one). */
 @Composable
 internal fun RemoteBackendRow(alias: UiText?, folder: String?, onClick: () -> Unit, busy: Boolean = false) {
-    CardGroup {
-        ListRow(
-            title = if (alias == null) stringResource(R.string.chat_remote_this_phone) else stringResource(R.string.chat_remote_on_alias, alias.asString()),
-            subtitle = folder ?: stringResource(R.string.chat_remote_row_default),
-            subtitleMaxLines = 3,
-            leading = { Icon(if (alias == null) LocusIcons.Phone else LocusIcons.Server, null) },
-            trailing = { if (busy) InlineSpinner(contentDescription = stringResource(R.string.chat_remote_saving)) else RowChevron() },
-            onClick = onClick,
-            enabled = !busy,
-        )
+    JoinedList {
+        piece {
+            ListRow(
+                title = if (alias == null) stringResource(R.string.chat_remote_this_phone) else stringResource(R.string.chat_remote_on_alias, alias.asString()),
+                subtitle = folder ?: stringResource(R.string.chat_remote_row_default),
+                subtitleMaxLines = 3,
+                leading = { Icon(if (alias == null) LocusIcons.Phone else LocusIcons.Server, null) },
+                trailing = { if (busy) InlineSpinner(contentDescription = stringResource(R.string.chat_remote_saving)) else RowChevron() },
+                onClick = onClick,
+                enabled = !busy,
+            )
+        }
     }
 }
 
@@ -159,39 +160,43 @@ internal fun RemoteBackendSheet(
 ) {
     when (step) {
         RemoteSheetStep.Choose -> LocusSheet(title = stringResource(R.string.chat_remote_choose_title), subtitle = stringResource(R.string.chat_remote_choose_subtitle), onDismiss = onDismiss) {
+            val settings = Locus.settings
             Column {
-                CardGroup {
-                    ListRow(
-                        title = stringResource(R.string.chat_remote_this_phone),
-                        subtitle = stringResource(R.string.chat_remote_nothing_leaves),
-                        leading = { Icon(LocusIcons.Phone, null) },
-                        trailing = { if (currentAlias == null) Icon(LocusIcons.Check, contentDescription = stringResource(R.string.chat_remote_selected)) },
-                        onClick = onChoosePhone,
-                    )
-                    hosts.forEach { h ->
-                        GroupDivider()
+                JoinedList {
+                    piece {
                         ListRow(
-                            title = stringResource(R.string.chat_remote_run_on, h.alias),
-                            titleMaxLines = 2,
-                            subtitle = h.address,
-                            leading = { Icon(LocusIcons.Server, null) },
-                            trailing = { if (currentAlias == UiText.Plain(h.alias)) Icon(LocusIcons.Check, contentDescription = stringResource(R.string.chat_remote_selected)) },
-                            onClick = { onChooseHost(h) },
+                            title = stringResource(R.string.chat_remote_this_phone),
+                            subtitle = stringResource(R.string.chat_remote_nothing_leaves),
+                            leading = { Icon(LocusIcons.Phone, null) },
+                            trailing = { if (currentAlias == null) Icon(LocusIcons.Check, contentDescription = stringResource(R.string.chat_remote_selected)) },
+                            onClick = onChoosePhone,
                         )
+                    }
+                    hosts.forEach { h ->
+                        piece {
+                            ListRow(
+                                title = stringResource(R.string.chat_remote_run_on, h.alias),
+                                titleMaxLines = 2,
+                                subtitle = h.address,
+                                leading = { Icon(LocusIcons.Server, null) },
+                                trailing = { if (currentAlias == UiText.Plain(h.alias)) Icon(LocusIcons.Check, contentDescription = stringResource(R.string.chat_remote_selected)) },
+                                onClick = { onChooseHost(h) },
+                            )
+                        }
                     }
                     if (hosts.isEmpty()) {
                         // No machine yet: the way to add one, instead of a sentence about where that is. The sheet
                         // stays open, so the new machine is here on the way back.
-                        val settings = Locus.settings
-                        GroupDivider()
-                        ListRow(
-                            title = stringResource(R.string.chat_remote_add_ssh),
-                            subtitle = stringResource(R.string.chat_remote_add_ssh_hint),
-                            leading = { Icon(LocusIcons.Add, null) },
-                            trailing = { RowChevron() },
-                            onClick = { settings?.open(SettingsDestination.Ssh) },
-                            enabled = settings != null,
-                        )
+                        piece {
+                            ListRow(
+                                title = stringResource(R.string.chat_remote_add_ssh),
+                                subtitle = stringResource(R.string.chat_remote_add_ssh_hint),
+                                leading = { Icon(LocusIcons.Add, null) },
+                                trailing = { RowChevron() },
+                                onClick = { settings?.open(SettingsDestination.Ssh) },
+                                enabled = settings != null,
+                            )
+                        }
                     }
                 }
                 if (hosts.isEmpty()) {
@@ -246,17 +251,14 @@ internal fun RemoteBackendSheet(
                 onAction = onLink,
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    CardGroup {
-                        PreviewRow(stringResource(R.string.chat_remote_copied_to, p.alias), stringResource(R.string.chat_remote_files_size, files(p.upload.size), sizeLabel(LocalResources.current, p.uploadBytes)), p.upload)
+                    JoinedList {
+                        piece { PreviewRow(stringResource(R.string.chat_remote_copied_to, p.alias), stringResource(R.string.chat_remote_files_size, files(p.upload.size), sizeLabel(LocalResources.current, p.uploadBytes)), p.upload) }
                         if (p.download.isNotEmpty()) {
-                            GroupDivider()
-                            PreviewRow(stringResource(R.string.chat_remote_copied_phone), stringResource(R.string.chat_remote_already_there, files(p.download.size)), p.download)
+                            piece { PreviewRow(stringResource(R.string.chat_remote_copied_phone), stringResource(R.string.chat_remote_already_there, files(p.download.size)), p.download) }
                         }
-                        GroupDivider()
-                        PreviewRow(stringResource(R.string.chat_remote_secrets), if (p.secrets.isEmpty()) stringResource(R.string.chat_remote_none_found) else files(p.secrets.size), p.secrets)
+                        piece { PreviewRow(stringResource(R.string.chat_remote_secrets), if (p.secrets.isEmpty()) stringResource(R.string.chat_remote_none_found) else files(p.secrets.size), p.secrets) }
                         if (p.stays.isNotEmpty() || p.tooLarge.isNotEmpty()) {
-                            GroupDivider()
-                            PreviewRow(stringResource(R.string.chat_remote_stays), stringResource(R.string.chat_remote_stays_what), p.stays + p.tooLarge)
+                            piece { PreviewRow(stringResource(R.string.chat_remote_stays), stringResource(R.string.chat_remote_stays_what), p.stays + p.tooLarge) }
                         }
                     }
                     SectionNote(stringResource(R.string.chat_remote_after, p.alias), Modifier.padding(top = Spacing.xs))

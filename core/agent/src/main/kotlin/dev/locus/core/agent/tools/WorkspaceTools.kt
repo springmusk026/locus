@@ -99,11 +99,11 @@ private abstract class WorkspaceTool(protected val ws: Workspace) : Tool {
     /**
      * A change to a connected folder is to the user's own files outside Locus: the safety reviewer may clear it
      * only when the user let it approve outward-facing actions. Deleting there (delete_path, or move_path out of
-     * the folder or over a file in it: their [mustConfirm] says "always asks") is the user's alone.
+     * the folder or over a file in it: their [mustConfirm] says "always asks") is the user's alone, except in Auto.
      */
     override suspend fun reviewerClearance(args: JsonObject): ReviewerClearance = when {
         withContext(Dispatchers.IO) { changedTargets(args).isEmpty() } -> ReviewerClearance.REVIEWER
-        mustConfirm(args) != null -> ReviewerClearance.USER_ONLY
+        mustConfirm(args) != null -> ReviewerClearance.USER_UNLESS_AUTO
         else -> ReviewerClearance.REVIEWER_IF_OUTWARD_ALLOWED
     }
 

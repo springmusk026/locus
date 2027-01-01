@@ -41,7 +41,7 @@ internal object DraftFields {
             problem is FieldProblem.Duplicate -> "The field “${problem.name}” is there twice."
             problem != null || fields.size > ProviderDrafts.MAX_FIELDS || fields.toString().length > RequestFields.MAX_LENGTH ->
                 "Too many fields: at most ${ProviderDrafts.MAX_FIELDS}, ${RequestFields.MAX_LENGTH} characters and ${RequestFields.MAX_DEPTH} levels."
-            credential != null -> "“$credential” looks like a credential, so it can't be drafted: the user adds keys in Settings → Models when reviewing."
+            credential != null -> "“$credential” looks like a credential, so it can't be drafted: the user adds keys in Settings → Models and network when reviewing."
             else -> null
         }
     }

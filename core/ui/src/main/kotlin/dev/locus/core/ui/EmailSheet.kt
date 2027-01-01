@@ -1,18 +1,18 @@
 package dev.locus.core.ui
 
+import dev.locus.core.designsystem.ChoiceRow
+import dev.locus.core.designsystem.JoinedList
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.model.withAsciiDigits
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import dev.locus.core.designsystem.ProseField
 import androidx.compose.material3.Text
@@ -24,7 +24,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
@@ -45,13 +44,10 @@ import dev.locus.core.agent.integrations.ServerFields
 import dev.locus.core.data.integrations.EmailSetup
 import dev.locus.core.data.integrations.SavedEmail
 import dev.locus.core.designsystem.Banner
-import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.ConfirmSheet
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.InlineSpinner
-import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusIcons
@@ -60,7 +56,6 @@ import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.PasswordField
 import dev.locus.core.designsystem.R as DesignR
 import dev.locus.core.designsystem.SectionLabel
-import dev.locus.core.designsystem.Segmented
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.StatusPill
 import dev.locus.core.designsystem.SupportingText
@@ -213,22 +208,19 @@ fun EmailSheet(
 
         ServerSettings(state, problems, domain, actions)
 
-        // At a large font Remove wraps under Test connection instead of squeezing beside it a letter a line.
-        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
-            OutlinedButton(
-                enabled = ready,
-                onClick = {
-                    state.running = EmailRun.TEST
-                    state.error = null
-                    state.check = null
-                    actions.test(form) { r -> r.onSuccess { state.running = null; state.check = it }.onFailure(::failed) }
-                },
-            ) { BusyLabel(stringResource(R.string.ui_email_test), state.running == EmailRun.TEST) }
-            if (hasKey) TextButton(onClick = { confirmRemove = true }, enabled = !busy) { Text(stringResource(DesignR.string.common_remove), color = Locus.colors.critical) }
-        }
+        MainButton(
+            stringResource(R.string.ui_email_test),
+            onClick = {
+                state.running = EmailRun.TEST
+                state.error = null
+                state.check = null
+                actions.test(form) { r -> r.onSuccess { state.running = null; state.check = it }.onFailure(::failed) }
+            },
+            Modifier.fillMaxWidth(), enabled = ready, busy = state.running == EmailRun.TEST, tonal = true,
+        )
         if (state.running == EmailRun.TEST || state.check != null) TestResults(form, state.check)
         SupportingText(stringResource(R.string.ui_email_stored_note))
+        if (hasKey) RemoveButton(onClick = { confirmRemove = true }, enabled = !busy)
     }
 
     SheetWhen(confirmRemove) {
@@ -278,8 +270,8 @@ private fun ServerSettings(state: EmailSheetState, problems: Map<EmailField, Str
         return
     }
     if (domain != null && form.preset == null) {
-        OutlinedButton(
-            enabled = state.running == null,
+        MainButton(
+            stringResource(R.string.ui_email_lookup),
             onClick = {
                 state.running = EmailRun.LOOKUP
                 state.error = null
@@ -296,7 +288,8 @@ private fun ServerSettings(state: EmailSheetState, problems: Map<EmailField, Str
                     }.onFailure { state.error = it.userText(UiText.Res(R.string.ui_email_lookup_failed)) }
                 }
             },
-        ) { BusyLabel(stringResource(R.string.ui_email_lookup), state.running == EmailRun.LOOKUP) }
+            Modifier.fillMaxWidth(), enabled = state.running == null, busy = state.running == EmailRun.LOOKUP, tonal = true,
+        )
         SupportingText(state.note?.asString() ?: stringResource(R.string.ui_email_lookup_hint, domain))
     }
     ServerEditor(MailKind.IMAP, form.imap, problems, state)
@@ -388,11 +381,11 @@ private fun ServerEditor(kind: MailKind, fields: ServerFields, problems: Map<Ema
             // Plaintext is only for a server on this phone (a local bridge), as the tools enforce.
             if (fields.security == MailSecurity.NONE || fields.host.trim().let { it == "localhost" || it.startsWith("127.") || it == "::1" }) add(MailSecurity.NONE)
         }
-        Segmented(
-            options = choices.map { securityName(it) },
+        ChoiceRow(
+            stringResource(R.string.ui_email_security),
+            choices.map { securityName(it) },
             selected = choices.indexOf(fields.security).coerceAtLeast(0),
             onSelect = { i -> state.edit { it.withSecurity(kind, choices[i]) } },
-            modifier = Modifier.fillMaxWidth(),
         )
         problems[securityField]?.let { Text(it, style = LocusType.supporting, color = Locus.colors.critical) }
     }
@@ -400,54 +393,47 @@ private fun ServerEditor(kind: MailKind, fields: ServerFields, problems: Map<Ema
 
 @Composable
 private fun TestResults(form: EmailForm, check: EmailCheck?) {
-    CardGroup {
-        var first = true
+    JoinedList {
         for (kind in MailKind.entries) {
             val server = form.server(kind)
             if (kind == MailKind.IMAP && server.host.isBlank()) continue
-            if (!first) GroupDivider(inset = Insets.iconRow)
-            first = false
-            val result = check?.let { if (kind == MailKind.IMAP) it.imap else it.smtp }
-            val title = stringResource(if (kind == MailKind.IMAP) R.string.ui_email_reading else R.string.ui_email_sending)
-            val pill = @Composable {
-                when (result) {
-                    null -> InlineSpinner(size = IconSize.small, contentDescription = stringResource(R.string.ui_email_testing))
-                    ServerCheck.Passed -> StatusPill(stringResource(R.string.ui_email_works), Tone.Live)
-                    is ServerCheck.Failed -> StatusPill(stringResource(R.string.ui_email_failed), Tone.Critical)
-                }
-            }
-            // At a large font the result goes under the text, so the message keeps the row's width.
-            val large = LocalDensity.current.fontScale >= LARGE_FONT
-            ListRow(
-                title = title,
-                subtitle = when (result) {
-                    null -> stringResource(R.string.ui_email_signing_in, server.host.trim())
-                    ServerCheck.Passed -> stringResource(R.string.ui_email_signed_in, server.host.trim())
-                    is ServerCheck.Failed -> result.messageText(LocalResources.current)
-                },
-                subtitleMaxLines = Int.MAX_VALUE,
-                titleMaxLines = 2,
-                meta = if (large) ({ Box(Modifier.padding(top = Spacing.xs)) { pill() } }) else null,
-                leading = {
-                    when (result) {
-                        null -> IconTile(LocusIcons.Server)
-                        ServerCheck.Passed -> IconTile(LocusIcons.Check, tint = Tone.Live.color())
-                        is ServerCheck.Failed -> IconTile(LocusIcons.Error, tint = Tone.Critical.color())
-                    }
-                },
-                trailing = if (large) null else ({ pill() }),
-            )
+            piece { TestResult(kind, server, check) }
         }
     }
 }
 
 @Composable
-private fun BusyLabel(text: String, busy: Boolean) {
-    if (busy) {
-        InlineSpinner(size = IconSize.small)
-        Spacer(Modifier.size(Spacing.sm))
-    }
-    Text(text)
+private fun TestResult(kind: MailKind, server: ServerFields, check: EmailCheck?) {
+    val result = check?.let { if (kind == MailKind.IMAP) it.imap else it.smtp }
+    val title = stringResource(if (kind == MailKind.IMAP) R.string.ui_email_reading else R.string.ui_email_sending)
+    // At a large font the result goes under the text, so the message keeps the row's width.
+    val large = LocalDensity.current.fontScale >= LARGE_FONT
+    ListRow(
+        title = title,
+        subtitle = when (result) {
+            null -> stringResource(R.string.ui_email_signing_in, server.host.trim())
+            ServerCheck.Passed -> stringResource(R.string.ui_email_signed_in, server.host.trim())
+            is ServerCheck.Failed -> result.messageText(LocalResources.current)
+        },
+        subtitleMaxLines = Int.MAX_VALUE,
+        titleMaxLines = 2,
+        meta = if (large) ({ Box(Modifier.padding(top = Spacing.xs)) { ResultPill(result) } }) else null,
+        leading = {
+            when (result) {
+                null -> IconTile(LocusIcons.Server)
+                ServerCheck.Passed -> IconTile(LocusIcons.Check, tint = Tone.Live.color())
+                is ServerCheck.Failed -> IconTile(LocusIcons.Error, tint = Tone.Critical.color())
+            }
+        },
+        trailing = if (large) null else ({ ResultPill(result) }),
+    )
+}
+
+@Composable
+private fun ResultPill(result: ServerCheck?) = when (result) {
+    null -> InlineSpinner(size = IconSize.small, contentDescription = stringResource(R.string.ui_email_testing))
+    ServerCheck.Passed -> StatusPill(stringResource(R.string.ui_email_works), Tone.Live)
+    is ServerCheck.Failed -> StatusPill(stringResource(R.string.ui_email_failed), Tone.Critical)
 }
 
 /** From this font scale the port moves under the host. */

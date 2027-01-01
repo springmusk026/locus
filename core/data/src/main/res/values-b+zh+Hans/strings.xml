@@ -120,8 +120,8 @@
         <item quantity="other">使用其密钥可以连接：列出了 %1$d 个模型。</item>
     </plurals>
     <string name="data_selftest_provider_answered">使用其密钥可以连接：模型回应了一次测试请求。</string>
-    <string name="data_selftest_provider_request_refused">服务器已响应，但拒绝了请求（HTTP %1$d）。请在 设置 → 模型 中检查模型及其访问权限。</string>
-    <string name="data_selftest_provider_request_refused_message">服务器已响应，但拒绝了请求（HTTP %1$d）。请在 设置 → 模型 中检查模型及其访问权限。%2$s</string>
+    <string name="data_selftest_provider_request_refused">服务器已响应，但拒绝了请求（HTTP %1$d）。请在 设置 → 模型与网络 中检查模型及其访问权限。</string>
+    <string name="data_selftest_provider_request_refused_message">服务器已响应，但拒绝了请求（HTTP %1$d）。请在 设置 → 模型与网络 中检查模型及其访问权限。%2$s</string>
     <string name="data_selftest_provider_refused">密钥被拒绝（HTTP %1$d）。</string>
     <string name="data_selftest_provider_refused_message">密钥被拒绝（HTTP %1$d）。%2$s</string>
     <string name="data_selftest_provider_no_list">它有响应，但不列出模型（HTTP %1$d）；对话可能仍然可用。</string>
@@ -132,7 +132,7 @@
     </plurals>
 
     <string name="data_integrity_tool_permissions">你的工具权限在 Locus 之外被更改，因此已重置为安全设置：会改动内容的操作会先询问你，AI 审查器已关闭。拒绝设置已保留。请查看 设置 → 权限。</string>
-    <string name="data_integrity_endpoints">模型提供商地址、代理或 SSH 主机在 Locus 之外被更改。在你检查提供商地址并重新保存之前（设置 → 模型），Locus 不会向它发送密钥；代理和导入的证书已移除，每台 SSH 主机的主机密钥都需要重新确认。</string>
+    <string name="data_integrity_endpoints">模型提供商地址、代理或 SSH 主机在 Locus 之外被更改。在你检查提供商地址并重新保存之前（设置 → 模型与网络），Locus 不会向它发送密钥；代理和导入的证书已移除，每台 SSH 主机的主机密钥都需要重新确认。</string>
     <plurals name="data_integrity_connectors">
         <item quantity="other">有连接器在 Locus 之外被添加或更改（%1$s），因此已退回草稿。请在资料库中检查后再批准。</item>
     </plurals>
@@ -304,9 +304,9 @@
     <string name="data_notif_update_text">在 设置 → 关于与隐私 中查看新内容</string>
 
     <!-- Why a provider can't answer yet (ProviderAccess.problem); the model and the run's state read the English in the code -->
-    <string name="data_provider_not_signed_in">%1$s 尚未登录。请在 设置 → 模型 中选择“使用 ChatGPT 继续”。</string>
-    <string name="data_provider_no_key">%1$s 没有 API 密钥。请在 设置 → 模型 中添加。</string>
-    <string name="data_provider_unconfirmed">%1$s 的设置来自备份，或在 Locus 之外被更改，因此在你检查其地址（%2$s）并在 设置 → 模型 中保存之前，不会发送它的密钥。</string>
+    <string name="data_provider_not_signed_in">%1$s 尚未登录。请在 设置 → 模型与网络 中选择“使用 ChatGPT 继续”。</string>
+    <string name="data_provider_no_key">%1$s 没有 API 密钥。请在 设置 → 模型与网络 中添加。</string>
+    <string name="data_provider_unconfirmed">%1$s 的设置来自备份，或在 Locus 之外被更改，因此在你检查其地址（%2$s）并在 设置 → 模型与网络 中保存之前，不会发送它的密钥。</string>
     <string name="data_vault_needs_reset">Locus 无法打开你保存的密钥。请打开 Locus 重置它们，或查看 设置 → 关于与隐私 → 诊断。</string>
     <string name="data_vault_unavailable">Locus 暂时无法打开你保存的密钥。请稍后再试；详情见 设置 → 关于与隐私 → 诊断。</string>
 

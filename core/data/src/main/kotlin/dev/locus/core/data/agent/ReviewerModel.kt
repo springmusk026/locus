@@ -49,7 +49,7 @@ class ReviewerModel @Inject constructor(
             val startedAt = System.currentTimeMillis()
             val message = Message(UUID.randomUUID().toString(), "reviewer", Role.USER, listOf(Part.Text(ctx.render())), startedAt)
             // The fixed reviewer prompt stays cached where caching is opt-in; on Gemini 4 a one-off writes nothing (GeminiCacheWrites).
-            val request = ChatRequest(ReviewerPrompt.SYSTEM, listOf(message), tools = emptyList(), oneOff = true)
+            val request = ChatRequest(ReviewerPrompt.system(ctx), listOf(message), tools = emptyList(), oneOff = true)
             val lost = mutableListOf<Billed>()
             fun spent(bill: Billed) = ctx.spent(provider.id, bill.copy(model = bill.model ?: provider.model))
             val turn = try {
@@ -81,6 +81,20 @@ class ReviewerModel @Inject constructor(
             val onDevice = chatProvider?.format == dev.locus.core.model.ApiFormat.ON_DEVICE
             dev.locus.core.agent.NoReviewer(onDevice)
         }
+
+    /** [reviewerOrAsk] for the model that [serves] the chat: once a backup took over, it reviews too, the chat's own being out of reach. */
+    suspend fun reviewerOrAsk(conversationId: String, serves: () -> ProviderConfig): ToolReviewer {
+        val first = serves()
+        val own = reviewerOrAsk(first, conversationId)
+        return if (own is dev.locus.core.agent.NoReviewer) {
+            own
+        } else {
+            ToolReviewer { ctx ->
+                val now = serves()
+                (if (now.id == first.id && now.model == first.model) own else reviewerFor(now, conversationId) ?: own).review(ctx)
+            }
+        }
+    }
 
     private companion object {
         const val MAX_OUTPUT_TOKENS = 1_024

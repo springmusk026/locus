@@ -117,7 +117,7 @@ class TaskGroupsTest {
         assertEquals(listOf(true, true, true, true), listOf("408", "409", "429", "502").map(::words))
         assertEquals(listOf(false, false, false), listOf("400", "404", "422").map(::words))
         assertTrue(newTryCanHelp(failedWith("Skyscanner blocked the request.")))
-        assertFalse(newTryCanHelp(failedWith("OpenAI has no API key. Add it in Settings → Models.")))
+        assertFalse(newTryCanHelp(failedWith("OpenAI has no API key. Add it in Settings → Models and network.")))
         assertFalse(newTryCanHelp(failedWith("The model declined this request.")))
         assertTrue(newTryCanHelp(task("t", TaskRunOutcome.STOPPED, "Stopped: HTTP 400", ranAt = 10)))
     }

@@ -3,29 +3,30 @@ package dev.locus.core.browser
 import dev.locus.core.agent.ApprovalPreview
 import dev.locus.core.agent.ObjectSchema
 import dev.locus.core.agent.PageAction
+import dev.locus.core.agent.ReviewerClearance
 import dev.locus.core.agent.Tool
+import dev.locus.core.agent.ToolCallContext
 import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.ToolResult
 import dev.locus.core.agent.bool
 import dev.locus.core.agent.int
 import dev.locus.core.agent.str
-import dev.locus.core.agent.ToolCallContext
 import dev.locus.core.agent.tools.SendFile
 import dev.locus.core.agent.tools.Workspace
 import dev.locus.core.agent.tools.htmlToText
 import dev.locus.core.model.ApprovalLineText
 import dev.locus.core.model.ApprovalPhrase
-import kotlinx.coroutines.currentCoroutineContext
 import dev.locus.core.model.ToolPolicy
+import dev.locus.core.model.ToolReach
 import dev.locus.core.model.ToolRisk
 import dev.locus.core.model.ToolSpec
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
-import dev.locus.core.model.ToolReach
 
 /**
  * Tools that drive the agent's in-app browser. Page content is wrapped as untrusted: text on a web
@@ -127,6 +128,10 @@ private abstract class BrowserTool(protected val browser: AgentBrowser) : Tool {
     // Refs from a snapshot of another tab (or none yet) can only fail: say so before anyone is asked.
     override suspend fun precheck(args: JsonObject): String? = if (usesRefs(args)) browser.refsProblem() else null
 
+    /** Why [ref] can't be acted on: nobody is asked about an element that is gone. Null when it is there. */
+    protected suspend fun missing(ref: String): String? =
+        if (browser.inspect(ref) == null) "$ref isn't there now, or the page didn't answer (an open dialog?). Take a new snapshot." else null
+
     // The page a click or keystroke acts on, by the browser's own record, for taint's named-site rule. Only
     // within a tool call, whose chat says which page that is; otherwise none, and taint asks as for any outward call.
     override suspend fun pageAction(args: JsonObject): PageAction? {
@@ -172,7 +177,7 @@ private class Open(browser: AgentBrowser) : BrowserTool(browser) {
         ) {
             browser.vouch(origin)
         }
-        browser.open(url, newTab = args.bool("new_tab") == true)
+        browser.open(url, dev.locus.core.agent.RedirectRule.ofCall(), newTab = args.bool("new_tab") == true)
         return browser.view()
     }
 }
@@ -250,6 +255,10 @@ private class Click(browser: AgentBrowser) : BrowserTool(browser) {
         return SensitiveActions.clickGate(browser.inspect(ref(args)), browser.host())
     }
 
+    override suspend fun reviewerClearance(args: JsonObject) = SensitiveActions.clearance(browser.inspect(ref(args)))
+
+    override suspend fun precheck(args: JsonObject) = super.precheck(args) ?: missing(ref(args))
+
     override suspend fun run(args: JsonObject): ToolResult {
         browser.click(ref(args))?.let { return ToolResult.error(it) }
         return browser.view("Clicked ${ref(args)}.")
@@ -298,6 +307,11 @@ private class Type(browser: AgentBrowser) : BrowserTool(browser) {
         return SensitiveActions.submitGate(facts, browser.host())
     }
 
+    override suspend fun reviewerClearance(args: JsonObject) =
+        if (args.bool("submit") == true) SensitiveActions.clearance(browser.inspect(ref(args))?.copy(submits = true)) else ReviewerClearance.REVIEWER
+
+    override suspend fun precheck(args: JsonObject) = super.precheck(args) ?: if (args.bool("submit") == true) missing(ref(args)) else null
+
     override suspend fun run(args: JsonObject): ToolResult {
         val text = args.str("text").orEmpty()
         // Fails closed (no facts, no typing), and the page refuses if it changed since this check.
@@ -344,6 +358,12 @@ private class Select(browser: AgentBrowser) : BrowserTool(browser) {
         return SensitiveActions.clickGate(facts, host)
             ?: SensitiveActions.click(ElementFacts(label = args.str("value").orEmpty(), verified = true), host)
     }
+
+    override suspend fun reviewerClearance(args: JsonObject) =
+        listOf(browser.inspect(ref(args)), ElementFacts(label = args.str("value").orEmpty(), verified = true))
+            .map(SensitiveActions::clearance).firstOrNull { it == ReviewerClearance.USER_ONLY } ?: ReviewerClearance.REVIEWER
+
+    override suspend fun precheck(args: JsonObject) = super.precheck(args) ?: missing(ref(args))
 
     override suspend fun run(args: JsonObject): ToolResult {
         val value = args.str("value").orEmpty()
@@ -439,9 +459,15 @@ private class PressKey(browser: AgentBrowser) : BrowserTool(browser) {
     private fun key(args: JsonObject) = BrowserArgs.key(args.str("key").orEmpty())
         ?: throw ToolException("Unsupported key '${args.str("key")}'. Use ${BrowserArgs.SUPPORTED_KEYS}.")
 
+    override suspend fun precheck(args: JsonObject) =
+        super.precheck(args) ?: if (browser.current().dialog != null) "The page's dialog is open and takes no keys. Answer it with browser_dialog." else null
+
     override suspend fun mustConfirm(args: JsonObject): String? {
         return SensitiveActions.keyGate(key(args), browser.inspectFocused(), browser.host())
     }
+
+    override suspend fun reviewerClearance(args: JsonObject) =
+        if (key(args) !in setOf("Enter", "Space")) ReviewerClearance.REVIEWER else SensitiveActions.clearance(browser.inspectFocused()?.let { it.copy(submits = it.submits || it.editable) })
 
     override suspend fun run(args: JsonObject): ToolResult {
         val key = key(args)
@@ -572,6 +598,12 @@ private class Dialog(browser: AgentBrowser) : BrowserTool(browser) {
         val d = browser.current().dialog ?: return null
         return SensitiveActions.dialog(d.type, message(d.message), args.bool("accept") == true)
     }
+
+    override suspend fun reviewerClearance(args: JsonObject) =
+        browser.current().dialog?.let { SensitiveActions.dialogClearance(it.message, args.bool("accept") == true) } ?: ReviewerClearance.REVIEWER
+
+    override suspend fun reviewText(args: JsonObject) =
+        describe(args) + browser.current().dialog?.let { " The page asks: “${pageLabel(message(it.message), PAGE_MESSAGE_CHARS)}”" }.orEmpty()
 
     /** What the page asks, where the reason doesn't quote all of it. */
     override suspend fun preview(args: JsonObject): ApprovalPreview {

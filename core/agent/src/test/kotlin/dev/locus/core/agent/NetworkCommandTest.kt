@@ -67,6 +67,19 @@ class NetworkCommandTest {
     }
 
     @Test
+    fun `a command is found where a shell finds it, also behind unusual writing`() {
+        // To a shell the carriage return is part of the word, so `#` starts no comment and `E` ends no text.
+        assertNotNull(NetworkCommand.reach("echo a\r#b; curl https://a.example"))
+        assertNotNull(NetworkCommand.reach("cat <<'E'\nx\nE\r\nE\ncurl https://a.example"))
+        // `-` is the file it writes to, or the word of `>&-`; what follows is the command.
+        assertNotNull(NetworkCommand.reach(">- curl https://a.example"))
+        assertNotNull(NetworkCommand.reach(">&- curl https://a.example"))
+        assertNotNull(NetworkCommand.reach("<&-curl https://a.example"))
+        assertNotNull(NetworkCommand.reach("((ls # )) ; cat <<E\ncurl https://a.example\nE\n))"))
+        local("((x = 16#ff)); ls 2>&-")
+    }
+
+    @Test
     fun `network clients`() {
         listOf("curl", "wget", "nc", "ncat", "netcat", "socat", "telnet", "ssh", "scp", "sftp", "ftp", "tftp", "aria2c", "dig", "nslookup", "host", "ping", "w3m")
             .forEach { network("$it example", it) }

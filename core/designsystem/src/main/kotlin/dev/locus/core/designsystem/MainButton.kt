@@ -31,10 +31,21 @@ import androidx.compose.ui.text.style.TextAlign
 /**
  * The main action of a screen or a [StateSurface], [Sizes.mainButton] tall. One per screen is filled; [tonal] is for one that
  * is always there and not what the screen is about (New task under a list). Stretch it with `Modifier.fillMaxWidth()`.
+ *
+ * The one thing that removes at the end of a sheet or page ("Remove provider") is [tonal] with [tone] Critical: a quiet
+ * button with a red label, which opens a [ConfirmSheet]; the red button is there.
  */
 @Composable
-fun MainButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true, busy: Boolean = false, tonal: Boolean = false) =
-    TallButton(ButtonSpec(label, onClick, modifier, icon, enabled, busy), tonal)
+fun MainButton(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    enabled: Boolean = true,
+    busy: Boolean = false,
+    tonal: Boolean = false,
+    tone: Tone = Tone.Brand,
+) = TallButton(ButtonSpec(label, onClick, modifier, icon, enabled, busy, tone = tone), tonal)
 
 /**
  * Two answers to one question as one control: the [quiet] one, tonal, and the [main] one, filled and a little wider
@@ -65,6 +76,7 @@ fun JoinedButtons(quiet: ButtonSpec, main: ButtonSpec, modifier: Modifier = Modi
 @Composable
 private fun TallButton(spec: ButtonSpec, tonal: Boolean, modifier: Modifier = Modifier, shape: Shape = TallShape) {
     val colors: ButtonColors = when {
+        tonal && spec.tone == Tone.Critical -> ButtonDefaults.filledTonalButtonColors(contentColor = Locus.colors.onCriticalContainer)
         tonal -> ButtonDefaults.filledTonalButtonColors()
         // Red for what deletes or can't be undone.
         spec.tone == Tone.Critical -> ButtonDefaults.buttonColors(containerColor = Tone.Critical.color(), contentColor = MaterialTheme.colorScheme.surface)

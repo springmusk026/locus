@@ -18,9 +18,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.data.acp.AcpSessionInfo
 import dev.locus.core.data.acp.AcpSessionPage
-import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.ConfirmSheet
-import dev.locus.core.designsystem.GroupDivider
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.RowChevron
@@ -123,23 +122,24 @@ internal fun SessionRows(
     var asking by rememberSaveable { mutableStateOf(initiallyAsking) }
     // The delete state as the sheet was opened: an error from an earlier ask isn't this ask's.
     var before by remember { mutableStateOf<SessionsUi.Deletion?>(null) }
-    CardGroup {
-        state.sessions.forEachIndexed { i, s ->
-            if (i > 0) GroupDivider()
-            val title = if (s.locked) stringResource(R.string.chat_lock_hidden_title) else s.title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.external_sessions_untitled)
-            ListRow(
-                title = title,
-                subtitle = listOfNotNull(s.updatedAt?.let(::sessionTime), s.cwd).joinToString(" · "),
-                onClick = { onOpen(s) },
-                trailing = {
-                    if (onDelete != null) {
-                        IconButton(onClick = { before = state.deletion; asking = s.sessionId }) {
-                            Icon(LocusIcons.Trash, contentDescription = stringResource(R.string.external_sessions_delete_named, title))
+    JoinedList {
+        state.sessions.forEach { s ->
+            piece {
+                val title = if (s.locked) stringResource(R.string.chat_lock_hidden_title) else s.title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.external_sessions_untitled)
+                ListRow(
+                    title = title,
+                    subtitle = listOfNotNull(s.updatedAt?.let(::sessionTime), s.cwd).joinToString(" · "),
+                    onClick = { onOpen(s) },
+                    trailing = {
+                        if (onDelete != null) {
+                            IconButton(onClick = { before = state.deletion; asking = s.sessionId }) {
+                                Icon(LocusIcons.Trash, contentDescription = stringResource(R.string.external_sessions_delete_named, title))
+                            }
                         }
-                    }
-                    RowChevron()
-                },
-            )
+                        RowChevron()
+                    },
+                )
+            }
         }
     }
     val target = state.sessions.firstOrNull { it.sessionId == asking }

@@ -166,7 +166,7 @@
     <string name="limits_problem_key">%1$s 拒绝了该密钥</string>
     <string name="limits_problem_unreadable">%1$s 的回复格式 Locus 无法识别</string>
     <string name="limits_problem_no_key">未保存 %1$s 的密钥</string>
-    <string name="limits_problem_unconfirmed">请先在“设置 → 模型”中检查 %1$s 的地址</string>
+    <string name="limits_problem_unconfirmed">请先在“设置 → 模型与网络”中检查 %1$s 的地址</string>
     <string name="limits_problem_failed">无法读取 %1$s 的余额</string>
     <string name="limits_as_of">截至 %1$s</string>
     <string name="limits_resets">%1$s 重置</string>

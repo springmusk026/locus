@@ -61,11 +61,11 @@ class RunTurnTest {
         runner.send(chat, "hi")
         val done = runner.states.first { it[chat]?.running == false }.getValue(chat)
 
-        assertEquals("Keyed has no API key. Add it in Settings → Models.", done.error)
+        assertEquals("Keyed has no API key. Add it in Settings → Models and network.", done.error)
         assertEquals(RunNote.ProviderNotReady::class, done.errorNote?.let { it::class })
         assertEquals(0, g.chatRequests())
         assertEquals("failed", g.database.taskRunRows.single().outcome)
-        assertEquals("Keyed has no API key. Add it in Settings → Models.", g.database.taskRunRows.single().detail)
+        assertEquals("Keyed has no API key. Add it in Settings → Models and network.", g.database.taskRunRows.single().detail)
     }
 
     @Test

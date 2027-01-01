@@ -3,12 +3,12 @@
     <!-- RunTextUi.kt: provider errors, run notices and progress, budget, receipts and speeds from core (LlmErrorText, RunNote, BudgetReached, TaskReceipt) -->
     <string name="chat_error_provider_words">%1$s returned HTTP %2$s: %3$s</string>
     <string name="chat_error_bad_request">%1$s couldn\'t accept the request (HTTP 400).</string>
-    <string name="chat_error_key_refused">%1$s didn\'t accept the API key (HTTP 401). Check it in Settings → Models.</string>
-    <string name="chat_error_forbidden">%1$s refused the request (HTTP 403). The key may not have access to this model. Check it in Settings → Models.</string>
-    <string name="chat_error_not_found">%1$s couldn\'t find the model or the address (HTTP 404). Check the base URL and model in Settings → Models.</string>
+    <string name="chat_error_key_refused">%1$s didn\'t accept the API key (HTTP 401). Check it in Settings → Models and network.</string>
+    <string name="chat_error_forbidden">%1$s refused the request (HTTP 403). The key may not have access to this model. Check it in Settings → Models and network.</string>
+    <string name="chat_error_not_found">%1$s couldn\'t find the model or the address (HTTP 404). Check the base URL and model in Settings → Models and network.</string>
     <string name="chat_error_timed_out">The request to %1$s timed out (HTTP 408). Try again.</string>
     <string name="chat_error_too_large">The request was too large for %1$s (HTTP 413). Try a shorter message or fewer attachments.</string>
-    <string name="chat_error_headers_too_large">%1$s\'s gateway refused the request because its headers were too large (HTTP %2$s). Check this provider\'s API key and custom headers in Settings → Models.</string>
+    <string name="chat_error_headers_too_large">%1$s\'s gateway refused the request because its headers were too large (HTTP %2$s). Check this provider\'s API key and custom headers in Settings → Models and network.</string>
     <string name="chat_error_rate_limited">%1$s is limiting how often requests can be made (HTTP 429). Wait a moment and try again.</string>
     <string name="chat_error_internal">%1$s had an internal error (HTTP 500). This is usually temporary. Try again.</string>
     <string name="chat_error_bad_gateway">%1$s\'s gateway got no valid answer from the model server (HTTP 502). This is usually temporary. Try again.</string>
@@ -35,8 +35,8 @@
     <string name="chat_error_chatgpt_unsupported_param">ChatGPT\'s plan doesn\'t support part of this request (%1$s)</string>
     <string name="chat_error_chatgpt_unsupported_message">ChatGPT\'s plan doesn\'t support part of this request: %1$s</string>
     <string name="chat_error_chatgpt_unsupported_param_message">ChatGPT\'s plan doesn\'t support part of this request (%1$s): %2$s</string>
-    <string name="chat_error_chatgpt_sign_in_refused">ChatGPT didn\'t accept this sign-in. Sign in again in Settings → Models.</string>
-    <string name="chat_error_chatgpt_sign_in_refused_detail">ChatGPT didn\'t accept this sign-in. Sign in again in Settings → Models. (%1$s)</string>
+    <string name="chat_error_chatgpt_sign_in_refused">ChatGPT didn\'t accept this sign-in. Sign in again in Settings → Models and network.</string>
+    <string name="chat_error_chatgpt_sign_in_refused_detail">ChatGPT didn\'t accept this sign-in. Sign in again in Settings → Models and network. (%1$s)</string>
     <string name="chat_error_chatgpt_route_not_supported">ChatGPT doesn\'t allow this request type with a plan sign-in.</string>
     <string name="chat_error_chatgpt_overloaded">ChatGPT is overloaded right now.</string>
     <string name="chat_error_chatgpt_overloaded_message">ChatGPT is overloaded right now: %1$s</string>
@@ -61,18 +61,18 @@
     <string name="chat_error_schema_failed">%1$s couldn\'t write a tool call that fits the tool\'s format, and trying again didn\'t help. Nothing from that reply was run. Try again, reword the request, or pick another model.</string>
     <string name="chat_error_unknown_stop">%1$s ended the reply in a way Locus doesn\'t know (%2$s), so its tool calls weren\'t run. Try again, or pick another model.</string>
     <string name="chat_error_data_retention">%1$s only works with 30-day data retention, and it\'s off for this API key\'s organization or workspace. Turn it on in the Claude Console under Data retention, use a key from a workspace that has it, or switch to Claude Opus 5.5, which doesn\'t need it.</string>
-    <string name="chat_error_bedrock_profile_needed">Amazon Bedrock can\'t run %1$s by its bare ID in this region. In Settings → Models, put global. (any region) or us. (US regions only) in front of the model ID.</string>
+    <string name="chat_error_bedrock_profile_needed">Amazon Bedrock can\'t run %1$s by its bare ID in this region. In Settings → Models and network, put global. (any region) or us. (US regions only) in front of the model ID.</string>
     <string name="chat_error_bedrock_data_retention">%1$s needs Amazon Bedrock\'s data retention mode set to aws_review in %2$s. AWS then keeps prompts and replies for up to 30 days and may review them. Claude Opus 5.5 works without it. To set it, run: %3$s</string>
     <string name="chat_error_vertex_data_sharing">%1$s needs data sharing with Anthropic, and it\'s off. It gives Anthropic access to the prompts and replies for this model. To turn it on, enable the model in Google Cloud\'s Model Garden, then send Google\'s setPublisherModelConfig request for the location %2$s with dataSharingEnabledProvider set to ANTHROPIC. Claude Opus 5.5 doesn\'t need it.</string>
-    <string name="chat_error_field_refused">%1$s refused a field you added to its requests: %2$s. Change or remove it in Settings → Models, under Extra request fields. %1$s said: %3$s</string>
-    <string name="chat_error_field_no_value">The field %2$s you added to %1$s\'s requests has no saved value, so nothing was sent. Enter it again or remove it in Settings → Models, under Extra request fields.</string>
-    <string name="chat_error_field_owned">The field %2$s you added to %1$s\'s requests is one Locus sets itself, so nothing was sent. Remove it in Settings → Models, under Extra request fields.</string>
+    <string name="chat_error_field_refused">%1$s refused a field you added to its requests: %2$s. Change or remove it in Settings → Models and network, under Extra request fields. %1$s said: %3$s</string>
+    <string name="chat_error_field_no_value">The field %2$s you added to %1$s\'s requests has no saved value, so nothing was sent. Enter it again or remove it in Settings → Models and network, under Extra request fields.</string>
+    <string name="chat_error_field_owned">The field %2$s you added to %1$s\'s requests is one Locus sets itself, so nothing was sent. Remove it in Settings → Models and network, under Extra request fields.</string>
     <string name="chat_error_imported_model_deleted">This imported model was deleted. Pick another model for this chat.</string>
     <string name="chat_error_model_being_deleted">This model is being deleted. Pick another model for this chat.</string>
     <string name="chat_error_model_too_large">%1$s needs about %2$s GB of memory and this phone has %3$s GB. Android would stop Locus while loading it. Pick a smaller model or quantisation.</string>
     <string name="chat_error_model_out_of_memory">Not enough memory to load %1$s with %2$sK of context. Close other apps, use a smaller quantisation, or pick another model.</string>
     <string name="chat_error_model_arch_unsupported">Locus\'s llama.cpp can\'t run %1$s (architecture “%2$s”). Pick another model for this chat.</string>
-    <string name="chat_error_model_file_damaged">%1$s looks damaged and couldn\'t be loaded. Delete it in Settings → Models and import it again.</string>
+    <string name="chat_error_model_file_damaged">%1$s looks damaged and couldn\'t be loaded. Delete it in Settings → Models and network and import it again.</string>
     <string name="chat_error_overflow">This task no longer fits in %1$s\'s context window.</string>
     <string name="chat_error_overflow_after_summary">This task no longer fits in %1$s\'s context window, even after summarising the earlier messages.</string>
     <string name="chat_error_overflow_next">Start a new chat for the rest (the agent there can read this one with chat_history_read), or switch to a model with a larger window.</string>
@@ -111,7 +111,7 @@
     <string name="chat_run_busy_not_started">Locus is still working in this chat, so that wasn\'t sent. Try again when it\'s done.</string>
     <string name="chat_run_cut_off">This reply stopped at the model\'s output limit before it was finished. Send “continue” for the rest.</string>
     <string name="chat_run_cut_off_paused">The provider kept pausing this reply, so it may be incomplete. Send “continue” to go on.</string>
-    <string name="chat_run_no_provider">Add a model provider in Settings → Models first.</string>
+    <string name="chat_run_no_provider">Add a model provider in Settings → Models and network first.</string>
     <string name="chat_budget_paused_reached">Paused: reached the %1$s budget for this task.</string>
     <string name="chat_budget_stopped_reached">Stopped: reached the %1$s budget for this task.</string>
     <string name="chat_budget_reached">Reached the %1$s budget for this task.</string>
@@ -399,9 +399,11 @@
     <string name="chat_effort_note_keeps_cache">On this model a change mid-chat keeps the chat\'s cache, so it costs nothing extra. It applies from your next message. On current Claude models “Off” means the lowest effort, since their thinking can\'t be switched off.</string>
     <string name="chat_effort_hint">A provider\'s default is set when you edit it in</string>
     <string name="chat_mode_title">Chat mode</string>
-    <string name="chat_mode_subtitle">What Locus may change in this chat.</string>
+    <string name="chat_mode_subtitle">What Locus may change in this chat</string>
+    <string name="chat_mode_auto">Auto</string>
+    <string name="chat_mode_auto_description">Works on its own, without asking you. For all chats.</string>
+    <string name="chat_mode_hint_auto">In Auto, payments, saved logins and tools you set to Ask still ask. Tool permissions are in</string>
     <string name="chat_mode_hint">A mode only narrows: the tools menu and your tool permissions still apply, and risky steps still ask. Helpers follow the chat\'s mode. Tool permissions are in</string>
-    <string name="chat_controls_selected">Selected</string>
     <string name="chat_tools_title">Tools for this chat</string>
     <string name="chat_tools_none_title">No tools in this chat</string>
     <string name="chat_tools_none_empty">This chat\'s model is too small, or not built, to use tools, so it will only chat. Pick a model marked Tools in the model sheet before you send, and the chat gets its tools.</string>
@@ -1058,8 +1060,8 @@
     <string name="chat_providerdraft_added">Added</string>
     <string name="chat_providerdraft_discarded">Discarded</string>
     <string name="chat_providerdraft_host">Provider draft · %1$s</string>
-    <string name="chat_providerdraft_waiting_note">Not used by any chat until you add the key and approve it in Settings → Models.</string>
-    <string name="chat_providerdraft_added_note">You approved it; it\'s in Settings → Models.</string>
+    <string name="chat_providerdraft_waiting_note">Not used by any chat until you add the key and approve it in Settings → Models and network.</string>
+    <string name="chat_providerdraft_added_note">You approved it; it\'s in Settings → Models and network.</string>
     <string name="chat_providerdraft_gone_note">Nothing was sent to %1$s.</string>
     <string name="chat_providerdraft_review">Review</string>
     <string name="chat_providerdraft_open_models">Open Models</string>
@@ -1491,7 +1493,7 @@
     <!-- ChatControlsUi, VerificationCard, ChatScreen: lines built in code -->
     <string name="chat_budget_subtitle_own">%1$s for this chat</string>
     <string name="chat_budget_subtitle_default">Default: %1$s</string>
-    <string name="chat_budget_cost_off">Cost needs model prices: turn on model details (models.dev) in Settings → Models.</string>
+    <string name="chat_budget_cost_off">Cost needs model prices: turn on model details (models.dev) in Settings → Models and network.</string>
     <string name="chat_budget_cost_not_loaded">Model prices haven\'t loaded yet; open the model list once to fetch them.</string>
     <string name="chat_budget_cost_no_price">models.dev lists no price for %1$s, so cost can\'t be estimated.</string>
     <plurals name="chat_checklist_progress">
@@ -1967,7 +1969,6 @@
     <string name="chat_publish_title">Publish as a web page</string>
     <string name="chat_publish_subtitle">A static page on your own hosting account. Nothing goes through a Locus server.</string>
     <string name="chat_publish_where">Where</string>
-    <string name="chat_publish_selected">Selected</string>
     <string name="chat_publish_none_title">Nowhere to publish yet</string>
     <string name="chat_publish_none_body">Pages go to your own Netlify, Cloudflare or Vercel account. Add a token for one of them, then come back.</string>
     <string name="chat_publish_none_hint">Set one up in</string>
@@ -2277,7 +2278,6 @@
     <string name="chat_speech_nothing_to_read">Done. The answer is on the screen.</string>
     <!-- A new chat's suggestions: tapping one sends it as the user's own message. -->
     <string name="chat_screen_suggestion_web">Search the web for this week\'s top tech news and summarise it</string>
-    <string name="chat_screen_suggestion_packing">Make a packing list for a 3-day trip and save it to my workspace</string>
     <string name="chat_screen_suggestion_script">Write a Python script that renames my photos by date, then run it</string>
     <string name="chat_screen_suggestion_week">Plan my week: ask me what\'s on, then add the events to my calendar</string>
     <!-- After a failed run's error: the backup models passed over, each with why (Need lacks in chat_fit_lacks_*). -->
@@ -2383,7 +2383,6 @@
     <string name="agents_start_where">Runs on</string>
     <string name="agents_start_no_phone_build">No build for the phone</string>
     <string name="agents_start_computer_note">%1$s works in the project\'s synced folder on %2$s.</string>
-    <string name="agents_selected">Selected</string>
     <string name="agents_custom_add_title">Add a custom agent</string>
     <string name="agents_custom_edit_title">Edit custom agent</string>
     <string name="agents_custom_subtitle">Any program that speaks the Agent Client Protocol on its input and output.</string>

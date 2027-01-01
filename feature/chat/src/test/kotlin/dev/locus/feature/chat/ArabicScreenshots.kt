@@ -25,7 +25,7 @@ import dev.locus.core.ui.MemoryChangeRows
 import dev.locus.core.ui.QuestionCard
 import dev.locus.feature.chat.agents.ExternalQuestionActions
 import dev.locus.feature.chat.agents.ExternalQuestionCard
-import dev.locus.core.designsystem.CardGroup
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Spacing
@@ -72,9 +72,9 @@ class ArabicScreenshots : ScreenshotTest() {
                 UserBubble("شغّل npm test من فضلك، ثم أخبرني بالنتيجة.", emptyList(), onEdit = {})
                 UserBubble("Run the tests, please.", emptyList(), onEdit = {})
                 AssistantMarkdown(reply)
-                CardGroup {
-                    ListRow("Fix the build (v2).", subtitle = "منذ 3 دقائق", trailing = { Text("12") })
-                    ListRow("إصلاح البناء", subtitle = "claude-haiku-4-5 · 12k")
+                JoinedList {
+                    piece { ListRow("Fix the build (v2).", subtitle = "منذ 3 دقائق", trailing = { Text("12") }) }
+                    piece { ListRow("إصلاح البناء", subtitle = "claude-haiku-4-5 · 12k") }
                 }
                 SupportingText("مشروع/src/main.kt", style = LocusType.path)
             } }

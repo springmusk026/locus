@@ -51,8 +51,11 @@ object Taint {
         SubagentTools.CREATE,
     )
 
+    /** The URL observation that can also send headers the model wrote ([RequestHeaders]). */
+    private const val FETCH = "fetch_url"
+
     /** Observations that open an address the model chose, which carries data out in its path and query. */
-    private val URL_OBSERVATIONS = setOf("browser_open", "fetch_url", "web_read")
+    private val URL_OBSERVATIONS = setOf("browser_open", FETCH, "web_read")
 
     /**
      * The addresses an observation carries to somewhere outside: a URL observation's `url` (null when it has
@@ -371,7 +374,8 @@ object Taint {
      * A URL observation asks when its host is new (not [trusted], not a [SAFE_DESTINATIONS] host, and
      * not one this run already opened, [reached]) and the address carries data: any path beyond `/`,
      * any query, any fragment (the browser's page scripts can read it). Its length doesn't matter: a
-     * short value such as a PIN or one line of a file fits in a few characters. Each link a call hands
+     * short value such as a PIN or one line of a file fits in a few characters. The host name and a request's
+     * headers count the same way ([HostName], [RequestHeaders]). Each link a call hands
      * the user ([Tool.links], a notification's) is checked the same way.
      */
     suspend fun disclosureReason(
@@ -380,19 +384,40 @@ object Taint {
         privateReads: Set<String>,
         trustedHosts: Set<String>,
         reached: Set<String>,
-    ): String? {
-        val addresses = (if (privateReads.isEmpty()) null else addressesOf(tool, args)) ?: return null
-        val from = privateReads.sorted().let { s -> s.take(3).joinToString() + if (s.size > 3) " and ${s.size - 3} more" else "" }
-        val prefix = "This task has read your private data (with $from)."
-        return addresses.firstNotNullOfOrNull { addressDisclosure(it, trustedHosts, reached) }?.let { "$prefix $it" }
+    ): String? = disclosureText(tool, args, privateReads, trustedHosts, reached)?.english
+
+    /** [disclosureReason] as data, for the approval card to word in the user's language. It names the part that could carry the data. */
+    suspend fun disclosureText(
+        tool: Tool,
+        args: JsonObject,
+        privateReads: Set<String>,
+        trustedHosts: Set<String>,
+        reached: Set<String>,
+    ): ApprovalLineText? {
+        val addresses = if (privateReads.isEmpty()) null else addressesOf(tool, args)
+        val headers = tool.spec.name == FETCH && RequestHeaders.carryData(args)
+        return addresses?.firstNotNullOfOrNull { addressDisclosure(it, sourcesText(privateReads), trustedHosts, reached, headers) }
     }
 
-    /** [disclosureReason]'s rule for one address, without its first sentence, or null when it may go. */
-    private fun addressDisclosure(address: String?, trustedHosts: Set<String>, reached: Set<String>): String? {
+    /** [disclosureText] for one address, or null when it may go. [headers]: the request's headers could carry data too. */
+    private fun addressDisclosure(address: String?, from: Any, trustedHosts: Set<String>, reached: Set<String>, headers: Boolean = false): ApprovalLineText? {
         val url = address?.trim().orEmpty()
-        val host = LocalNetwork.plainHostOf(url)?.let(::normal) ?: return "This opens an address it chose."
-        val fine = trusted(host, trustedHosts) || safeDestination(host, url) || host in reached || !carriesData(url)
-        return if (fine) null else "This opens $host, which you haven't named, and the address itself could carry that data out."
+        val host = LocalNetwork.plainHostOf(url)?.let(::normal) ?: return ApprovalLineText(ApprovalPhrase.REASON_PRIVATE_OPENS_CHOSEN, from)
+        val fine = trusted(host, trustedHosts) || safeDestination(host, url) || host in reached
+        return when (if (fine) null else carryingPart(url, host, headers)) {
+            null -> null
+            RequestPart.ADDRESS -> ApprovalLineText(ApprovalPhrase.REASON_PRIVATE_OPENS_HOST, from, host)
+            RequestPart.HOST_NAME -> ApprovalLineText(ApprovalPhrase.REASON_PRIVATE_HOST_NAME, from, host)
+            RequestPart.HEADERS -> ApprovalLineText(ApprovalPhrase.REASON_PRIVATE_HEADERS, from, host)
+        }
+    }
+
+    /** The first part of a request to [url] on [host] that could carry data, or null for an ordinary name opened bare. */
+    private fun carryingPart(url: String, host: String, headers: Boolean): RequestPart? = when {
+        carriesData(url) || HostName.carriesDataInPort(url, host) -> RequestPart.ADDRESS
+        HostName.carriesData(host) -> RequestPart.HOST_NAME
+        headers -> RequestPart.HEADERS
+        else -> null
     }
 
     /**
@@ -429,7 +454,7 @@ object Taint {
     fun holdsLink(link: String, sources: Set<String>, privateReads: Set<String>, trustedHosts: Set<String>, reached: Set<String>): Boolean {
         val address = webLink(link)
         return (sources.isNotEmpty() && urlReason(address, "", trustedHosts) != null) ||
-            (privateReads.isNotEmpty() && addressDisclosure(address, trustedHosts, reached) != null)
+            (privateReads.isNotEmpty() && addressDisclosure(address, "", trustedHosts, reached) != null)
     }
 
     /** What the result of a call sent without [removed] ([heldLinks]) tells the model. */
@@ -473,7 +498,8 @@ object Taint {
     /** Letters and digits of any script, and `.-_:`: no character a renderer could end an address at. */
     private fun plainHost(host: String) = host.isNotEmpty() && host.all { it.isLetterOrDigit() || it in HOST_PUNCTUATION }
 
-    private fun normal(host: String) = host.lowercase().trimEnd('.').removePrefix("www.")
+    /** [host] as the rules compare it: lower-case, without `www.` or a final dot. */
+    internal fun normal(host: String) = host.lowercase().trimEnd('.').removePrefix("www.")
 
     /** A web link in text, up to a space or one of `<>"'()[]`; [TextLinks] ends bare links the same way. */
     internal val URL = Regex("https?://[^\\s<>\"'()\\[\\]]+", RegexOption.IGNORE_CASE)

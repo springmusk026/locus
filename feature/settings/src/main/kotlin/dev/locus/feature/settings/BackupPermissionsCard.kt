@@ -62,6 +62,7 @@ internal fun allowedText(res: Resources, items: Map<PermissionKind, Int>): Strin
 private fun kindText(res: Resources, kind: PermissionKind, n: Int): String = when (kind) {
     PermissionKind.PROXY -> res.getString(R.string.settings_backup_allows_proxy)
     PermissionKind.REVIEWER -> res.getString(R.string.settings_backup_allows_reviewer)
+    PermissionKind.AUTO -> res.getString(R.string.settings_backup_allows_auto)
     PermissionKind.AUTOMATION -> res.getString(R.string.settings_backup_allows_automation)
     PermissionKind.TELEGRAM -> res.getString(R.string.settings_backup_allows_telegram)
     else -> res.getQuantityString(COUNTED.getValue(kind), n, n)

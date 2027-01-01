@@ -7,7 +7,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 /**
  * What a button says and does, for [MainButton] and [JoinedButtons]. [busy] shows a spinner in place of [icon] and takes no
  * taps. [onLongClick] is a second way in ("Deny with a reason"), which TalkBack offers as [longClickLabel]. [tone] is
- * Critical on a main button that deletes or can't be undone. [modifier] is for what only this button needs (a focus
+ * Critical on a button that deletes or can't be undone. [modifier] is for what only this button needs (a focus
  * requester, custom actions).
  */
 @Immutable

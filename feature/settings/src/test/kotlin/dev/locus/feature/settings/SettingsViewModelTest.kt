@@ -333,6 +333,27 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun `in Auto, choosing Ask is kept as a choice, and Let Auto decide takes only those back`() = runTest {
+        val f = fixture()
+        suspend fun stored() = f.graph.settingsRepository.current().toolPolicies
+        f.vm.setReviewerMode(ReviewerMode.AUTO)
+        val write = f.vm.state { it.reviewerMode == ReviewerMode.AUTO && it.tools.isNotEmpty() }.tools.first { it.name == "write_file" }
+        assertTrue(write.autoDecides)
+
+        f.vm.setPolicy(write, ToolPolicy.ASK).join()
+        assertEquals(ToolPolicy.ASK, stored()["write_file"])
+        val chosen = f.vm.state { st -> st.tools.any { it.name == "write_file" && !it.isDefault } }.tools
+        assertFalse(chosen.first { it.name == "write_file" }.autoDecides)
+
+        f.vm.setPolicy(chosen.first { it.name == "run_command" }, ToolPolicy.DENY).join()
+        f.vm.letAutoDecide().join()
+        assertEquals(mapOf("run_command" to ToolPolicy.DENY), stored())
+
+        f.vm.askAgain(setOf("write_file")).join()
+        assertEquals(ToolPolicy.ASK, stored()["write_file"])
+    }
+
+    @Test
     fun `reviewer and assistant options are saved`() = runTest {
         val f = fixture()
         f.vm.setReviewerMode(ReviewerMode.REVIEW_ALL_BUT_READS)

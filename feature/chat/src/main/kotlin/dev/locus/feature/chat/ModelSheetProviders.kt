@@ -3,7 +3,6 @@ package dev.locus.feature.chat
 import android.content.res.Resources
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -24,11 +23,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import dev.locus.core.data.repository.ModelList
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconSize
-import dev.locus.core.designsystem.LocusCard
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.ProviderBadge
@@ -52,56 +49,59 @@ internal fun ProviderCard(
     searching: Boolean = false,
     onRetry: () -> Unit = {},
 ) {
+    Column(Modifier.padding(bottom = Spacing.sm)) {
+        JoinedList {
+            piece { ProviderHeader(section, provider, open, onToggle.takeIf { canCollapse }) }
+            if (open) section.rows.forEach { r -> piece(pickedFill(r.selected)) { row(r) } }
+        }
+        if (open) ProviderCardFooter(section, searching, onRetry)
+    }
+}
+
+/** An open or folded provider's own row: badge, name, how many models it lists, and the chevron when it folds ([onToggle]). */
+@Composable
+private fun ProviderHeader(section: PickerSection, provider: ChatProvider, open: Boolean, onToggle: (() -> Unit)?) {
     val hideShowLabel = stringResource(if (open) R.string.chat_modelsheet_hide else R.string.chat_modelsheet_show)
     val expandedLabel = stringResource(if (open) R.string.chat_modelsheet_expanded else R.string.chat_modelsheet_collapsed)
     val count = providerCount(LocalResources.current, section)
-    LocusCard(Modifier.padding(bottom = Spacing.sm), contentPadding = PaddingValues(0.dp)) {
-        Row(
-            Modifier.fillMaxWidth()
-                .then(
-                    if (canCollapse) {
-                        Modifier
-                            .clickable(onClickLabel = hideShowLabel, onClick = onToggle)
-                            .semantics { stateDescription = expandedLabel }
-                    } else {
-                        Modifier
-                    },
-                )
-                .padding(horizontal = Spacing.lg, vertical = Spacing.md),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ProviderBadge(provider.name, provider.baseUrl, provider.onDevice, size = IconSize.tileSmall, model = provider.model)
-            Text(
-                providerName(provider.name),
-                Modifier.weight(1f).padding(start = Spacing.md),
-                style = LocusType.rowTitle,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+    Row(
+        Modifier.fillMaxWidth()
+            .then(
+                if (onToggle != null) {
+                    Modifier
+                        .clickable(onClickLabel = hideShowLabel, onClick = onToggle)
+                        .semantics { stateDescription = expandedLabel }
+                } else {
+                    Modifier
+                },
             )
-            if (count != null) {
-                SupportingText(
-                    count.first.toString(),
-                    Modifier.padding(start = Spacing.sm).clearAndSetSemantics { contentDescription = count.second },
-                    style = LocusType.mono,
-                    maxLines = 1,
-                )
-            }
-            // The row says Show or Hide models to TalkBack (onClickLabel); the chevron shows which way it goes.
-            if (canCollapse) {
-                Icon(
-                    LocusIcons.Disclosure,
-                    contentDescription = null,
-                    modifier = Modifier.padding(start = Spacing.sm).rotate(if (open) CHEVRON_UP else CHEVRON_DOWN),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            .padding(horizontal = Spacing.lg, vertical = Spacing.md),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ProviderBadge(provider.name, provider.baseUrl, provider.onDevice, size = IconSize.tileSmall, model = provider.model)
+        Text(
+            providerName(provider.name),
+            Modifier.weight(1f).padding(start = Spacing.md),
+            style = LocusType.rowTitle,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (count != null) {
+            SupportingText(
+                count.first.toString(),
+                Modifier.padding(start = Spacing.sm).clearAndSetSemantics { contentDescription = count.second },
+                style = LocusType.mono,
+                maxLines = 1,
+            )
         }
-        if (open) {
-            section.rows.forEach { r ->
-                GroupDivider(inset = 0.dp)
-                row(r)
-            }
-            ProviderCardFooter(section, searching, onRetry)
+        // The row says Show or Hide models to TalkBack (onClickLabel); the chevron shows which way it goes.
+        if (onToggle != null) {
+            Icon(
+                LocusIcons.Disclosure,
+                contentDescription = null,
+                modifier = Modifier.padding(start = Spacing.sm).rotate(if (open) CHEVRON_UP else CHEVRON_DOWN),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -109,17 +109,16 @@ internal fun ProviderCard(
 /** Under an open provider's models: the "only the default" hint, and the list's state (loading, failed with Try again, how many more). */
 @Composable
 private fun ProviderCardFooter(section: PickerSection, searching: Boolean, onRetry: () -> Unit) {
-    // Inside the card: the notes take the rows' inset rather than the card's edge.
-    val note = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm)
+    val note = Modifier.padding(top = Spacing.sm)
     Column(Modifier.fillMaxWidth()) {
         if (section.onlyDefault && !searching) SectionNote(stringResource(R.string.chat_modelsheet_only_default), note)
         when (val list = section.list) {
             is ModelList.Failed -> {
                 SectionNote(
                     stringResource(if (section.choosing) R.string.chat_modelsheet_load_failed_yours else R.string.chat_modelsheet_load_failed, list.message),
-                    Modifier.padding(start = Spacing.lg, end = Spacing.lg, top = Spacing.sm),
+                    note,
                 )
-                TextButton(onClick = onRetry, modifier = Modifier.padding(start = Spacing.sm)) {
+                TextButton(onClick = onRetry) {
                     Text(stringResource(dev.locus.core.designsystem.R.string.common_try_again))
                 }
             }
