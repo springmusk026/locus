@@ -358,7 +358,7 @@ A match is said as the app's word for "a secret" (`agent_voice_secret`, also in 
 
 - On-device recognition is preferred: the on-device recognizer when the phone has one, otherwise the system recognizer asked to stay offline. The screen always names the engine. "On-device recognition" says speech becomes text on the phone. For the system recognizer it gives the recognizer app's name and says it may use its own service.
 - A speech app the user chose hears them instead, and no other when it can't ([The app that listens](#the-app-that-listens)).
-- No audio is stored. Locus never records. The recognizer holds the microphone and Locus receives only text, which goes into the chat like typed text.
+- No audio from the microphone is stored. Locus never records. The recognizer holds the microphone and Locus receives only text, which goes into the chat like typed text.
 - The microphone is on only in the Listening phase, shown by "Microphone on" (and by Android's own privacy indicator). Nothing listens in the background.
 - `RECORD_AUDIO` is asked for the first time voice mode opens.
 

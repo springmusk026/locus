@@ -476,9 +476,9 @@
     <string name="settings_voice_status_subtitle">工具运行时用语音简短播报状态，例如“正在处理。正在运行命令。”</string>
     <string name="settings_voice_interrupt_title">说话即可打断</string>
     <string name="settings_voice_interrupt_subtitle">直接说话即可打断 Locus 并让它听到你。若它总是听到自己从扬声器发出的声音，请关闭此项；点按始终有效。</string>
-    <string name="settings_voice_note_on_device">语音识别：在这部手机上完成（Android 设备端识别器）。Locus 不保存任何音频，只有在 Locus 显示“麦克风已开启”时麦克风才会工作。只有设为“询问”的操作才能用语音批准；付款、Locus 读取外部内容之后的任何操作，以及安全审查器标记的操作，都需要点按确认。</string>
-    <string name="settings_voice_note_service">语音识别：使用手机自带的语音识别器，并要求其保持离线；无法离线时，它可能会使用自己的服务。Locus 不保存任何音频，只有在 Locus 显示“麦克风已开启”时麦克风才会工作。只有设为“询问”的操作才能用语音批准；付款、Locus 读取外部内容之后的任何操作，以及安全审查器标记的操作，都需要点按确认。</string>
-    <string name="settings_voice_note_none">Locus 不保存任何音频，只有在 Locus 显示“麦克风已开启”时麦克风才会工作。只有设为“询问”的操作才能用语音批准；付款、Locus 读取外部内容之后的任何操作，以及安全审查器标记的操作，都需要点按确认。</string>
+    <string name="settings_voice_note_on_device">语音识别：在这部手机上完成（Android 设备端识别器）。Locus 不保存麦克风的任何音频，只有在 Locus 显示“麦克风已开启”时麦克风才会工作。只有设为“询问”的操作才能用语音批准；付款、Locus 读取外部内容之后的任何操作，以及安全审查器标记的操作，都需要点按确认。</string>
+    <string name="settings_voice_note_service">语音识别：使用手机自带的语音识别器，并要求其保持离线；无法离线时，它可能会使用自己的服务。Locus 不保存麦克风的任何音频，只有在 Locus 显示“麦克风已开启”时麦克风才会工作。只有设为“询问”的操作才能用语音批准；付款、Locus 读取外部内容之后的任何操作，以及安全审查器标记的操作，都需要点按确认。</string>
+    <string name="settings_voice_note_none">Locus 不保存麦克风的任何音频，只有在 Locus 显示“麦克风已开启”时麦克风才会工作。只有设为“询问”的操作才能用语音批准；付款、Locus 读取外部内容之后的任何操作，以及安全审查器标记的操作，都需要点按确认。</string>
 
     <!-- Settings → Automation -->
     <string name="settings_automation_title">自动化</string>
