@@ -63,6 +63,24 @@ class FollowUpPlansTest {
     }
 
     @Test
+    fun `a yes that took a while still sets it, and one whose time just passed runs at once`() {
+        assertEquals(now + 60_000, add("a", now + 60_000).at, "asked for ten minutes ahead, answered nine minutes later")
+        val late = add("b", now - 20 * 60_000)
+        assertEquals(now, late.at)
+        assertEquals(0L, work.waiting[late.id])
+        assertFailsWith<ToolException> { add("c", now - 2 * HOUR) }
+    }
+
+    @Test
+    fun `whether deleted chats have one is known without reading the file, once it was read`() {
+        assertTrue(plans.mayHave(listOf("a")), "not read yet")
+        add("a")
+        assertTrue(plans.mayHave(listOf("b", "a")))
+        assertFalse(plans.mayHave(listOf("b")))
+        assertFalse(FollowUpPlans(null, work, { now }, { ZoneOffset.UTC }).mayHave(listOf("a")), "there is no file")
+    }
+
+    @Test
     fun `one due in the quiet hours waits until they end`() {
         assertEquals(at(11, 7), add("a", at(10, 23, 30)).at)
         assertEquals(at(12, 7), add("b", at(12, 3)).at)

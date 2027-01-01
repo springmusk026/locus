@@ -17,7 +17,7 @@ class FollowUpCardScreenshots : ScreenshotTest() {
     private fun card(id: String?, reason: String) = ChatItem.FollowUpSet("a:$id", id, reason)
 
     @Test
-    fun cards() = snap("follow-up-chat-card", heightDp = 1900, variants = listOf(Variant.Light360, Variant.Dark411, Variant.Font200)) {
+    fun cards() = snap("follow-up-chat-card", heightDp = 2100, variants = listOf(Variant.Light360, Variant.Dark411, Variant.Font200)) {
         CompositionLocalProvider(LocalFollowUps provides FollowUpActions(FollowUpState.entries.map(::plan).associateBy { it.id }, cancel = {})) {
             OnScreen {
                 FollowUpCard(card("WAITING", "See if the parcel from Lisbon has arrived"))
@@ -27,6 +27,7 @@ class FollowUpCardScreenshots : ScreenshotTest() {
                 FollowUpCard(card("FAILED", "Check the flight price"))
                 FollowUpCard(card("CANCELLED", "See if the repair is done"))
                 FollowUpCard(card("MISSED", "Read the morning's results"))
+                FollowUpCard(card("SKIPPED", "See if the other flat is free"))
                 FollowUpCard(card(null, "See if the paper is out"))
             }
         }

@@ -79,7 +79,7 @@ internal object ChatExport {
                 is ChatItem.Assistant -> {
                     val pictures = item.pictures.shownPictures()
                     if (item.text.isNotBlank() || pictures.isNotEmpty()) speak(words.locus)
-                    if (item.text.isNotBlank()) paragraph(item.text)
+                    if (item.text.isNotBlank()) paragraph(if (item.nothingNew) words.nothingNew else item.text)
                     if (pictures.isNotEmpty()) paragraph(words.attached.format(pictures.joinToString(", ") { code(it.name) }))
                 }
                 is ChatItem.ToolCall -> {
@@ -261,6 +261,7 @@ internal class ExportWords(
     val modelsPage: String = "Settings → Models and network",
     /** The proposed task's name. */
     val followUp: String = "Follow-up: %1\$s",
+    val nothingNew: String = "Locus looked again and found nothing new.",
     val followUpSet: String = "Set a follow-up: %1\$s",
     val taskDraft: String = "Drafted the task %1\$s for review in Tasks",
     /** The file and its change ("+12 −3"). */

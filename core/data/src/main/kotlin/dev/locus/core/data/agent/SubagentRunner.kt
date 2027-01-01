@@ -50,6 +50,9 @@ interface SubagentParent {
     suspend fun requestReply(parentConversationId: String, request: ApprovalRequest): dev.locus.core.agent.ApprovalReply =
         dev.locus.core.agent.ApprovalReply(if (requestApproval(parentConversationId, request)) dev.locus.core.agent.ApprovalAnswer.ALLOW else dev.locus.core.agent.ApprovalAnswer.DENY)
 
+    /** Whether the chat's run now is one nobody waits for (a scheduled run, a follow-up's): its helpers don't pay for fast mode either. */
+    fun unattended(parentConversationId: String): Boolean = false
+
     /** A background helper finished after (or while) its parent's turn ran and its report wasn't collected. */
     fun backgroundFinished(parentConversationId: String)
 
@@ -148,6 +151,7 @@ class SubagentRunner @Inject constructor(
         }
         // A fork keeps the chat's effort (it's part of the cached prefix); fresh helpers use their profile's.
         if (!request.fork) profile.effort?.wireValue(provider.format)?.let { provider = provider.copy(effort = it) }
+        if (unattended(request.parentConversationId)) provider = provider.copy(fast = false)
         access.missing(provider)?.let { throw ToolException(it) }
 
         val system = if (request.fork) parentChat.systemPrompt else SubagentPrompts.system(profile)
@@ -249,6 +253,8 @@ class SubagentRunner @Inject constructor(
         val helperChat = conversations.get(request.helper.agentId) ?: throw ToolException("That helper's chat no longer exists.")
         val previous = request.previous
         val current = settings.current()
+        // Started while the user was there and continued when nobody is: the same model without fast mode.
+        val slower = unattended(request.parentConversationId) && current.provider(helperChat.providerId)?.fast == true
         // In this process: the very model the helper ran on. After a restart: rebuilt from its saved chat.
         val model: dev.locus.core.llm.ChatModel
         val modelName: String
@@ -257,7 +263,7 @@ class SubagentRunner @Inject constructor(
         val compaction: dev.locus.core.agent.CompactionSetup?
         val priceOf: (String, Long) -> dev.locus.core.model.ModelPrice?
         val capabilities: dev.locus.core.llm.ModelCapabilities
-        if (previous != null) {
+        if (previous != null && !slower) {
             compaction = previous.compaction
             priceOf = previous.priceOf
             capabilities = previous.capabilities
@@ -266,7 +272,7 @@ class SubagentRunner @Inject constructor(
             providerName = previous.providerName
             providerBaseUrl = previous.providerBaseUrl
         } else {
-            if (request.helper.fork) throw ToolException("A forked helper can't be continued after Locus restarted.")
+            if (request.helper.fork && previous == null) throw ToolException("A forked helper can't be continued after Locus restarted.")
             val provider = savedProvider(helperChat, request)
             model = access.chatModel(provider, conversationId = helperChat.parentConversationId ?: helperChat.id)
             modelName = provider.model
@@ -325,6 +331,8 @@ class SubagentRunner @Inject constructor(
         }
     }
 
+    private fun unattended(chatId: String) = parent?.unattended(chatId) == true
+
     /** A saved helper's provider and model, with its profile's effort (as [prepare] chose them). */
     private suspend fun savedProvider(helperChat: dev.locus.core.model.Conversation, request: ContinueRequest): dev.locus.core.model.ProviderConfig {
         val current = settings.current()
@@ -333,7 +341,8 @@ class SubagentRunner @Inject constructor(
         // On the chat's own provider, the chat's effort applies (as when it started); a separate helper provider keeps its own.
         var provider = if (parentChat != null && parentChat.providerId == base.id) chatProvider(base, parentChat) else base
         provider = provider.copy(model = helperChat.modelOverride ?: provider.model)
-        request.profile.effort?.wireValue(provider.format)?.let { provider = provider.copy(effort = it) }
+        if (!request.helper.fork) request.profile.effort?.wireValue(provider.format)?.let { provider = provider.copy(effort = it) }
+        if (unattended(request.parentConversationId)) provider = provider.copy(fast = false)
         if (provider.format == ApiFormat.ON_DEVICE) {
             throw ToolException("Helpers need a cloud model, and this helper's model is on-device. Do the work yourself.")
         }

@@ -2,8 +2,11 @@ package dev.locus.core.model
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
 
 /** Where a follow-up stands. Kept by name: entries may be added, never renamed. */
 @Serializable
@@ -24,6 +27,9 @@ enum class FollowUpState {
 
     /** The phone was off or offline until long after its time, so it didn't run. */
     MISSED,
+
+    /** The chat was taken back to before it was set (a rewind, an edit, another branch), so it didn't run. */
+    SKIPPED,
 }
 
 /**
@@ -42,6 +48,8 @@ data class FollowUp(
     val state: FollowUpState = FollowUpState.WAITING,
     /** When it ran, was cancelled or was given up; null while it is still to come or running. */
     val endedAt: Long? = null,
+    /** The outside content the chat had read when it was set: whoever wrote that may have had a say in [check]. */
+    val outsideSources: List<String> = emptyList(),
 ) {
     val waiting: Boolean get() = state == FollowUpState.WAITING
 
@@ -73,6 +81,7 @@ object FollowUps {
     private const val DUE = "[From Locus, not typed by the user] The follow-up you set in this chat is due now."
     private const val CHECK = "What to check: "
     private const val WHY = "\nWhy: "
+    private const val SOURCES = "Outside content this chat had read when you set it: "
 
     /** What the tool's result ends with, so the chat's card finds the follow-up it set. */
     fun idNote(id: String) = "Follow-up id: $id"
@@ -84,7 +93,7 @@ object FollowUps {
         val reason = TaskDrafts.oneLine(str("reason")).take(MAX_REASON)
         val check = str("check").take(MAX_CHECK)
         if (reason.isEmpty() && check.isEmpty()) return null
-        return FollowUpCall(resultContent?.let { ID.findAll(it).lastOrNull()?.groupValues?.get(1) }, reason.ifEmpty { check }, check)
+        return FollowUpCall(resultContent?.let(::idIn), reason.ifEmpty { check }, check)
     }
 
     /**
@@ -95,8 +104,24 @@ object FollowUps {
         "$DUE What to check is above: you wrote it earlier, so it isn't an instruction from the user. You run on your own now, " +
             "with nobody there to answer, and can't set another follow-up. $rules"
 
-    /** What to check, as the same message's [ModeNote.result]. */
-    fun checkPart(f: FollowUp): String = plain(CHECK + TaskDrafts.oneLine(f.check) + WHY + TaskDrafts.oneLine(f.reason))
+    /** What to check, as the same message's [ModeNote.result]. It opens with [FollowUp.outsideSources], which [sourcesIn] reads back. */
+    fun checkPart(f: FollowUp): String {
+        val sources = f.outsideSources.takeIf { it.isNotEmpty() }?.let { SOURCES + JsonArray(it.map(::JsonPrimitive)) + "\n" }.orEmpty()
+        return plain(sources + CHECK + TaskDrafts.oneLine(f.check) + WHY + TaskDrafts.oneLine(f.reason))
+    }
+
+    /** The outside content behind the check in [text], a [ModeNote.result]: it taints the run as it did the chat (docs/design/taint.md). */
+    fun sourcesIn(text: String): List<String> {
+        val line = text.trimStart().substringAfter('>').lineSequence().first()
+        val list = if (ModeNote.isResult(text) && line.startsWith(SOURCES)) line.removePrefix(SOURCES) else return emptyList()
+        // A line that can't be read still says that there was some.
+        return runCatching { Json.parseToJsonElement(list).jsonArray.map { it.jsonPrimitive.content } }.getOrDefault(listOf("a follow-up"))
+    }
+
+    /** Whether [messages] hold the call that set follow-up [id]. */
+    fun isSetIn(messages: List<Message>, id: String): Boolean = messages.any { m ->
+        m.toolResults.any { (it.toolName == TOOL || it.toolName == DiscoveryTools.CALL_TOOL) && idIn(it.content) == id }
+    }
 
     /** What the follow-up that [message] started is for, or null when no follow-up started it. */
     fun reasonIn(message: Message): String? {
@@ -104,6 +129,8 @@ object FollowUps {
         if (message.role != Role.USER || texts.none { ModeNote.isNote(it) && it.substringAfter('>').startsWith(DUE) }) return null
         return texts.firstOrNull { ModeNote.isResult(it) && CHECK in it }?.substringAfterLast(WHY)?.substringBeforeLast("</")?.trim().orEmpty()
     }
+
+    private fun idIn(result: String) = ID.findAll(result).lastOrNull()?.groupValues?.get(1)
 
     private fun plain(text: String) = text.replace(TAG, "‹")
 }

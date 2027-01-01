@@ -1810,7 +1810,7 @@
     <!-- A chat's menu and the sheet it opens: memory notes, tasks, skills… the chat made outside itself. -->
     <string name="chat_left_title">What this chat left behind</string>
     <string name="chat_left_subtitle">What it saved or started outside the chat and is still there. Files it changed aren\'t listed here.</string>
-    <string name="chat_left_empty">Nothing. No memory note, task, skill, connector, helper or service from this chat is left.</string>
+    <string name="chat_left_empty">Nothing. No memory note, task, follow-up, skill, connector, helper or service from this chat is left.</string>
     <string name="chat_left_loading">Looking…</string>
     <string name="chat_left_failed">Couldn\'t read what this chat left behind.</string>
     <string name="chat_left_note">Memory note</string>
@@ -2996,6 +2996,8 @@
     <string name="chat_follow_up_cancelled_note">It won\'t run.</string>
     <string name="chat_follow_up_missed">Missed</string>
     <string name="chat_follow_up_missed_note">The phone was off or offline for more than a day after its time, so it didn\'t run.</string>
+    <string name="chat_follow_up_skipped">Skipped</string>
+    <string name="chat_follow_up_skipped_note">The chat went on from an earlier point, without this follow-up, so it didn\'t run.</string>
     <string name="chat_follow_up_unknown">Not planned</string>
     <string name="chat_follow_up_unknown_note">This phone has no follow-up planned for it.</string>
     <!-- The open chat's status line, read by TalkBack (#664). -->

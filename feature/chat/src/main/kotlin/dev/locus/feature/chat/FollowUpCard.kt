@@ -83,6 +83,10 @@ private fun timeOf(plan: FollowUp): String {
     return formatDateTime(plan.at, DateSkeleton.WEEKDAY_DAY_MONTH_TIME, LocalResources.current.configuration.locales[0], ZoneId.systemDefault(), is24)
 }
 
+/** A reply as the screen shows it: a follow-up's that only said there's nothing new wrote a marker for Locus, which says it in the app's language. */
+@Composable
+internal fun ChatItem.Assistant.shown(): ChatItem.Assistant = if (nothingNew) copy(text = stringResource(R.string.chat_follow_up_no_news_note)) else this
+
 private class FollowUpWords(val pill: Int, val note: Int, val tone: Tone)
 
 private fun wordsFor(state: FollowUpState?) = when (state) {
@@ -93,6 +97,7 @@ private fun wordsFor(state: FollowUpState?) = when (state) {
     FollowUpState.FAILED -> FollowUpWords(R.string.chat_follow_up_failed, R.string.chat_follow_up_failed_note, Tone.Critical)
     FollowUpState.CANCELLED -> FollowUpWords(R.string.chat_follow_up_cancelled, R.string.chat_follow_up_cancelled_note, Tone.Neutral)
     FollowUpState.MISSED -> FollowUpWords(R.string.chat_follow_up_missed, R.string.chat_follow_up_missed_note, Tone.Caution)
+    FollowUpState.SKIPPED -> FollowUpWords(R.string.chat_follow_up_skipped, R.string.chat_follow_up_skipped_note, Tone.Neutral)
     null -> FollowUpWords(R.string.chat_follow_up_unknown, R.string.chat_follow_up_unknown_note, Tone.Neutral)
 }
 

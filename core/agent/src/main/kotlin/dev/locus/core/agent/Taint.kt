@@ -4,6 +4,7 @@ import dev.locus.core.model.ApprovalPhrase
 import dev.locus.core.model.ApprovalLineText
 import dev.locus.core.llm.LlmJson
 import dev.locus.core.model.DiscoveryTools
+import dev.locus.core.model.FollowUps
 import dev.locus.core.model.LocalNetwork
 import dev.locus.core.model.Message
 import dev.locus.core.model.ModeNote
@@ -178,6 +179,8 @@ object Taint {
                             // An element the user picked in the browser: the page's words came with it (docs/design/browser.md, "Element picker").
                             else if (ModeNote.PICKED_ELEMENT_OPEN in p.text) add("a page element you picked")
                             else if (UntrustedContent.isMarked(p.text)) add("a call you ran")
+                            // A follow-up's check, written after the chat had read these (docs/design/scheduled-runs.md, "Follow-ups").
+                            else addAll(FollowUps.sourcesIn(p.text).filterNot { skipLocal && FileOrigin.isOwn(it) })
                         }
                     }
                 }

@@ -31,7 +31,8 @@ internal class ResultNotifications(private val context: Context, private val app
         runCatching { appLock.storedSettings() }.getOrElse { AppLockSettings(enabled = true, lockedChats = chats.toSet()) }
     }
 
-    fun post(link: TaskResultLink, title: EngineText, text: String, lock: AppLockSettings) {
+    /** [quiet]: the chat is muted, so it comes without a sound. */
+    fun post(link: TaskResultLink, title: EngineText, text: String, lock: AppLockSettings, quiet: Boolean = false) {
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return
         context.getSystemService(NotificationManager::class.java)
@@ -55,6 +56,7 @@ internal class ResultNotifications(private val context: Context, private val app
                 .setStyle(NotificationCompat.BigTextStyle().bigText(shown))
                 .setContentIntent(open)
                 .setAutoCancel(true)
+                .setSilent(quiet)
                 .addExtras(bundleOf(AndroidTaskResultNotices.EXTRA_CHAT to link.chatId))
                 .privateWhenLocked(context, lock, CHANNEL)
                 .build(),

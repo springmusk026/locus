@@ -2166,7 +2166,7 @@
     <string name="chat_mute_label">مكتومة</string>
     <string name="chat_left_title">ما تركته هذه المحادثة</string>
     <string name="chat_left_subtitle">ما حفظته أو شغّلته خارج المحادثة ولا يزال موجودًا. لا تُدرج هنا الملفات التي غيّرتها.</string>
-    <string name="chat_left_empty">لا شيء. لم يتبقَّ من هذه المحادثة أي ملاحظة في الذاكرة أو مهمة أو مهارة أو موصل أو مساعد فرعي أو خدمة.</string>
+    <string name="chat_left_empty">لا شيء. لم يتبقَّ من هذه المحادثة أي ملاحظة في الذاكرة أو مهمة أو متابعة أو مهارة أو موصل أو مساعد فرعي أو خدمة.</string>
     <string name="chat_left_loading">جارٍ البحث…</string>
     <string name="chat_left_failed">تعذّرت قراءة ما تركته هذه المحادثة.</string>
     <string name="chat_left_note">ملاحظة في الذاكرة</string>
@@ -3424,6 +3424,8 @@
     <string name="chat_follow_up_cancelled_note">لن تعمل.</string>
     <string name="chat_follow_up_missed">فاتت</string>
     <string name="chat_follow_up_missed_note">ظل الهاتف مغلقًا أو غير متصل لأكثر من يوم بعد موعدها، لذا لم تعمل.</string>
+    <string name="chat_follow_up_skipped">تم تخطيها</string>
+    <string name="chat_follow_up_skipped_note">استمرت المحادثة من نقطة أسبق لا تتضمن هذه المتابعة، لذا لم تعمل.</string>
     <string name="chat_follow_up_unknown">غير مجدولة</string>
     <string name="chat_follow_up_unknown_note">لا توجد متابعة مجدولة لهذا على هذا الهاتف.</string>
     <!-- The open chat's status line, read by TalkBack (#664). -->

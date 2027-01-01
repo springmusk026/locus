@@ -1665,7 +1665,7 @@
     <string name="chat_mute_label">已静音</string>
     <string name="chat_left_title">此对话留下的内容</string>
     <string name="chat_left_subtitle">它在对话之外保存或启动、目前仍存在的内容。它更改过的文件不在此列出。</string>
-    <string name="chat_left_empty">没有。此对话没有留下任何记忆笔记、任务、技能、连接器、助手或服务。</string>
+    <string name="chat_left_empty">没有。此对话没有留下任何记忆笔记、任务、回访、技能、连接器、助手或服务。</string>
     <string name="chat_left_loading">正在查找…</string>
     <string name="chat_left_failed">无法读取此对话留下的内容。</string>
     <string name="chat_left_note">记忆笔记</string>
@@ -2792,6 +2792,8 @@
     <string name="chat_follow_up_cancelled_note">它不会运行。</string>
     <string name="chat_follow_up_missed">已错过</string>
     <string name="chat_follow_up_missed_note">手机在预定时间之后关机或离线超过一天，所以它没有运行。</string>
+    <string name="chat_follow_up_skipped">已跳过</string>
+    <string name="chat_follow_up_skipped_note">对话已从更早的位置继续，其中没有这次回访，所以它没有运行。</string>
     <string name="chat_follow_up_unknown">未计划</string>
     <string name="chat_follow_up_unknown_note">此手机上没有为它计划回访。</string>
     <!-- The open chat's status line, read by TalkBack (#664). -->

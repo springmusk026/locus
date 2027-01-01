@@ -9,6 +9,7 @@ import dev.locus.core.agent.home.UndoOutcome
 import dev.locus.core.agent.home.draftSkillName
 import dev.locus.core.agent.str
 import dev.locus.core.data.di.IoDispatcher
+import dev.locus.core.data.tasks.FollowUpPlans
 import dev.locus.core.data.tasks.TaskDraftMark
 import dev.locus.core.data.tasks.TaskDraftMarks
 import dev.locus.core.data.tasks.TaskRepository
@@ -42,13 +43,13 @@ data class Leftover(
     /** For a [Kind.NOTE] in a project's own memory: the project. */
     val projectId: String? = null,
 ) {
-    enum class Kind { NOTE, ABOUT_YOU, LESSON, TASK, SKILL, CONNECTOR, HELPER, SERVICE }
+    enum class Kind { NOTE, ABOUT_YOU, LESSON, TASK, FOLLOW_UP, SKILL, CONNECTOR, HELPER, SERVICE }
 
     val key: String get() = "$kind/${projectId.orEmpty()}/$id"
 }
 
 /**
- * What a chat and its helpers left behind (docs/design/leftovers.md): memory notes, lines about the user, tasks, skills,
+ * What a chat and its helpers left behind (docs/design/leftovers.md): memory notes, lines about the user, tasks, a follow-up, skills,
  * connectors, helper types and services. Nothing is recorded for it. Notes and lines name their chat; the rest comes from
  * the chat's own calls, compared with what is there now, so a thing someone else made or changed since isn't claimed.
  * [remove] goes through the same deletes as Library, Tasks and Linux.
@@ -62,12 +63,13 @@ class ChatLeftovers @Inject constructor(
     private val conversations: ConversationRepository,
     private val projects: ProjectRepository,
     private val chats: ConversationDao,
+    private val followUps: FollowUpPlans,
     @param:IoDispatcher private val io: CoroutineDispatcher,
 ) {
     suspend fun of(conversationId: String): List<Leftover> = withContext(io) {
         val made = made(conversationId)
         val now = library.library.first()
-        notes(made, now) + aboutYou(made) + tasks(made) + drafts(made, now) + services(made)
+        notes(made, now) + aboutYou(made) + tasks(made) + followUps.leftBy(made.chats) + drafts(made, now) + services(made)
     }
 
     /** Removes [item] of [conversationId]'s; false when it was already gone. A note goes back to what it said before the chat, where that's kept. */
@@ -78,6 +80,7 @@ class ChatLeftovers @Inject constructor(
             Leftover.Kind.LESSON -> learning.dismissLesson(item.id)
             Leftover.Kind.SERVICE -> linux.stopService(item.id)
             Leftover.Kind.TASK -> true.also { tasks.delete(item.id) }
+            Leftover.Kind.FOLLOW_UP -> followUps.cancel(item.id) != null
             else -> true.also { if (item.waiting) library.reject(item) else library.removeApproved(item) }
         }
     }
@@ -189,6 +192,10 @@ class ChatLeftovers @Inject constructor(
         val MAKERS = setOf(MemoryReads.SAVE, TaskDrafts.TOOL, SKILL, CONNECTOR, SubagentTools.CREATE, SERVICE)
     }
 }
+
+/** The follow-ups of [chats] that haven't run yet. */
+private fun FollowUpPlans.leftBy(chats: Set<String>): List<Leftover> = now.list.filter { it.waiting && it.conversationId in chats }
+    .map { Leftover(Leftover.Kind.FOLLOW_UP, it.id, it.reason, it.check, readOutside = it.outsideSources.isNotEmpty()) }
 
 /** What a connector is, apart from its name and key, which the user may set. */
 private fun Connector.reach() = listOf(id, kind, baseUrl, local?.copy(env = emptyList()), operations, script)

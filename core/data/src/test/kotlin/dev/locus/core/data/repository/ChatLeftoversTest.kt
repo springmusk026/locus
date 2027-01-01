@@ -35,7 +35,7 @@ class ChatLeftoversTest {
     )
     private val marks = TaskDraftMarks(null)
     private val learning = with(g) { LearningRepository(home, settingsRepository, library, secrets, database.conversationDao, database.projectDao, io) }
-    private val leftovers = with(g) { ChatLeftovers(library, learning, tasks, marks, linux, conversations, projects, database.conversationDao, io) }
+    private val leftovers = with(g) { ChatLeftovers(library, learning, tasks, marks, linux, conversations, projects, database.conversationDao, followUps, io) }
     private var calls = 0
 
     @After
@@ -98,6 +98,18 @@ class ChatLeftoversTest {
         assertEquals(emptyList(), g.library.library.first().skills)
         assertTrue(g.linux.serviceStatuses().isEmpty())
         assertEquals(listOf("coffee"), g.library.library.first().memory.map { it.name })
+    }
+
+    @Test
+    fun `a follow-up still to come is listed and taken back`() = runBlocking<Unit> {
+        val (chat, other) = newChat() to newChat()
+        val set = g.followUps.add(chat, g.followUpClock() + 86_400_000, "See if the parcel has arrived", "Look it up.", listOf("web_read"))
+        val item = left(chat).single()
+        assertEquals(Leftover(Leftover.Kind.FOLLOW_UP, set.id, set.reason, set.check, readOutside = true), item)
+        assertEquals(emptyList(), left(other))
+        assertTrue(leftovers.remove(chat, item))
+        assertEquals(emptyList(), left(chat), "one that ended isn't listed")
+        assertFalse(leftovers.remove(chat, item), "already gone")
     }
 
     @Test

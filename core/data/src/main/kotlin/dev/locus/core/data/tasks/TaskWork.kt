@@ -126,10 +126,10 @@ fun interface TaskResultNotices {
     fun seen(taskIds: Collection<String>)
 
     /**
-     * Chat [conversationId] was locked: every result notification with its words goes, whichever task it is from. The task's
+     * Chat [conversationId] was locked or opened: every result notification with its words goes, whichever task it is from. The task's
      * row doesn't know them all: a newer run may be its latest by now, or the task may be deleted.
      */
-    fun chatLocked(conversationId: String) = Unit
+    fun clearChat(conversationId: String) = Unit
 }
 
 /** [TaskResultNotices] on Android's notifications. */
@@ -139,7 +139,7 @@ internal class AndroidTaskResultNotices(private val context: Context) : TaskResu
         taskIds.forEach { manager.cancel(TaskResultLink(it, "").notificationId) }
     }
 
-    override fun chatLocked(conversationId: String) {
+    override fun clearChat(conversationId: String) {
         val manager = context.getSystemService(android.app.NotificationManager::class.java)
         runCatching { manager.activeNotifications }.getOrNull().orEmpty()
             .filter { it.notification.extras.getString(EXTRA_CHAT) == conversationId }

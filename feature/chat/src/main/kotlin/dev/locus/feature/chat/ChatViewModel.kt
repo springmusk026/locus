@@ -121,6 +121,8 @@ sealed interface ChatItem {
         val sources: List<dev.locus.core.model.WebSource> = emptyList(),
         /** The pictures the reply came with, or why they aren't shown ([ReplyPicturesView]); [text] may then be blank. */
         val pictures: List<dev.locus.core.model.ToolExtra> = emptyList(),
+        /** A follow-up's reply that holds only the marker for "nothing new": [text] is English, [shown] is what the screen says. */
+        val nothingNew: Boolean = false,
     ) : ChatItem
 
     /** The end of a turn that has no reply text) (it stopped, failed or ended on a step): its branch controls. */
@@ -2155,9 +2157,10 @@ internal fun turnItems(turn: List<Message>, results: Map<String, Part.ToolResult
             }
             message.reasoning?.let { r -> add(ChatItem.Thought("${message.id}:thought", r.content, r.durationMs, inSteps = message.toolCalls.isNotEmpty())) }
             // The marker a follow-up ends with when it found nothing is for Locus, not for the reader.
-            val text = if (ownRun) dev.locus.core.data.tasks.NoNews.parse(message.text).text else message.text
+            val quiet = if (ownRun) dev.locus.core.data.tasks.NoNews.parse(message.text).takeIf { it.noNews } else null
+            val text = quiet?.text ?: message.text
             if (text.isNotBlank() || message.replyPictures.isNotEmpty()) {
-                add(ChatItem.Assistant(message.id, text, fallbackNote = fallbackNote(message), replyModel = message.reply?.model?.ifBlank { null }, pictures = message.replyPictures))
+                add(ChatItem.Assistant(message.id, text, fallbackNote = fallbackNote(message), replyModel = message.reply?.model?.ifBlank { null }, pictures = message.replyPictures, nothingNew = text == dev.locus.core.data.tasks.NoNews.NO_NEWS_TEXT && quiet != null))
             }
             message.toolCalls.forEach { made ->
                 // A tool run through call_tool shows as that tool (docs/design/tool-discovery.md).

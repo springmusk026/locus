@@ -78,8 +78,11 @@ class FollowUpTool(
     override suspend fun execute(args: JsonObject): ToolResult {
         val (reason, check) = texts(args)
         val asked = timeOf(args)
-        val set = plans.add(chat(), asked, reason, check)
-        val moved = if (set.at == asked) "" else " (moved out of the quiet hours, ${FollowUps.QUIET.label})"
+        // What the run had read travels with the check, which may say what a page told it to (docs/design/taint.md).
+        val read = currentCoroutineContext()[ToolCallContext]?.taint?.sources.orEmpty().sorted()
+        val set = plans.add(chat(), asked, reason, check, read)
+        // Past by now: the approval waited that long, and it runs as soon as it can.
+        val moved = if (set.at != asked && set.at == plans.timeFor(asked)) " (moved out of the quiet hours, ${FollowUps.QUIET.label})" else ""
         return ToolResult(
             "Follow-up set for about ${whenText(set.at)}$moved. The user sees it in this chat and in Tasks, where they can cancel it. " +
                 "Tell them in a few words when you'll look again. ${FollowUps.idNote(set.id)}",
