@@ -186,7 +186,7 @@
     <string name="limits_problem_key">%1$s rechazó la clave</string>
     <string name="limits_problem_unreadable">%1$s respondió en un formato que Locus no conoce</string>
     <string name="limits_problem_no_key">No hay ninguna clave guardada para %1$s</string>
-    <string name="limits_problem_unconfirmed">Primero revisa la dirección de %1$s en Ajustes → Modelos</string>
+    <string name="limits_problem_unconfirmed">Primero revisa la dirección de %1$s en Ajustes → Modelos y red</string>
     <string name="limits_problem_failed">No se pudo leer el saldo de %1$s</string>
     <string name="limits_as_of">A las %1$s</string>
     <string name="limits_resets">se restablece %1$s</string>

@@ -69,7 +69,7 @@ internal object AnthropicCloudAuth {
         val platform = if (cloud is AnthropicCloud.Bedrock) "Amazon Bedrock" else "Vertex AI"
         throw LlmException(
             "The saved $platform credential has a character that can't be sent (such as an accented letter or an invisible space). " +
-                "Paste it again in Settings → Models (on one line, with nothing around it).",
+                "Paste it again in Settings → Models and network (on one line, with nothing around it).",
             kind = LlmFailure.AUTH,
         )
     }
@@ -93,7 +93,7 @@ internal object AnthropicCloudAuth {
         val o = runCatching { LlmJson.parseToJsonElement(secret) as JsonObject }.getOrNull()
         val id = o?.string(ACCESS_KEY_ID)?.let(CloudSecrets::cleanCredential).orEmpty()
         val key = o?.string(SECRET_ACCESS_KEY)?.let(CloudSecrets::cleanCredential).orEmpty()
-        if (id.isEmpty() || key.isEmpty()) throw LlmException("The saved AWS access keys are incomplete. Enter the access key ID and secret access key again in Settings → Models.")
+        if (id.isEmpty() || key.isEmpty()) throw LlmException("The saved AWS access keys are incomplete. Enter the access key ID and secret access key again in Settings → Models and network.")
         return AwsCredentials(id, key, o?.string(SESSION_TOKEN)?.let(CloudSecrets::cleanCredential)?.takeIf { it.isNotEmpty() })
     }
 

@@ -86,11 +86,11 @@ class ProviderAccess @Inject constructor(
             provider.addressUnconfirmed -> ProviderProblem.unconfirmed(provider)
             locked != null -> ProviderProblem(locked, VaultTexts.text(locked))
             provider.signsIn -> if (provider.id in chatGpt.signedIn.first()) null else ProviderProblem(
-                "${provider.name} isn't signed in. Continue with ChatGPT in Settings → Models.",
+                "${provider.name} isn't signed in. Continue with ChatGPT in Settings → Models and network.",
                 EngineText.Res(R.string.data_provider_not_signed_in, provider.name),
             )
             provider.requiresKey && apiKey(provider.id).isNullOrBlank() -> ProviderProblem(
-                "${provider.name} has no API key. Add it in Settings → Models.",
+                "${provider.name} has no API key. Add it in Settings → Models and network.",
                 EngineText.Res(R.string.data_provider_no_key, provider.name),
             )
             else -> null
@@ -196,7 +196,7 @@ private fun errorsOf(secrets: SecretStore, config: ProviderConfig, client: Provi
 data class ProviderProblem(val english: String, val text: EngineText) {
     companion object {
         fun unconfirmed(provider: ProviderConfig) = ProviderProblem(
-            "${provider.name}'s settings came from a backup or were changed outside Locus, so its key isn't sent until you check its address (${provider.baseUrl}) and save it in Settings → Models.",
+            "${provider.name}'s settings came from a backup or were changed outside Locus, so its key isn't sent until you check its address (${provider.baseUrl}) and save it in Settings → Models and network.",
             EngineText.Res(R.string.data_provider_unconfirmed, provider.name, provider.baseUrl),
         )
     }

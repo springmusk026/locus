@@ -52,7 +52,7 @@ class ProviderErrorTextTest {
         assertEquals("OpenRouter's gateway timed out waiting for the model (HTTP 524). This is usually temporary. Try again.", httpError("OpenRouter", 524, cloudflare).message)
         assertTrue(httpError("OpenRouter", 524, cloudflare).retryable)
         assertTrue(httpError("X", 503, "<html>Service Unavailable</html>").message!!.startsWith("X is unavailable or overloaded right now (HTTP 503)."))
-        assertTrue(httpError("X", 401, "<html>401</html>").message!!.contains("Settings → Models"))
+        assertTrue(httpError("X", 401, "<html>401</html>").message!!.contains("Settings → Models and network"))
     }
 
     @Test
@@ -91,7 +91,7 @@ class ProviderErrorTextTest {
 
     @Test
     fun `a gateway refusing oversized headers says to check the key or custom headers`() {
-        val expected = "OpenRouter's gateway refused the request because its headers were too large (HTTP 494). Check this provider's API key and custom headers in Settings → Models."
+        val expected = "OpenRouter's gateway refused the request because its headers were too large (HTTP 494). Check this provider's API key and custom headers in Settings → Models and network."
         // nginx's own 494 page, and one with JSON words: the status says more than the page.
         assertEquals(expected, httpError("OpenRouter", 494, "<html><head><title>494 Request Header Too Large</title></head></html>").message)
         assertEquals(expected, httpError("OpenRouter", 494, "").message)

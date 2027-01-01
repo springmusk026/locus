@@ -258,7 +258,7 @@ class OnDeviceEngines @Inject constructor(
     }
 
     private fun loadLlama(model: GgufModel): LoadedLlama {
-        if (!gguf.isReady(model.id)) throw LlmException("${model.name}'s file is missing. Delete it in Settings → Models and import it again.")
+        if (!gguf.isReady(model.id)) throw LlmException("${model.name}'s file is missing. Delete it in Settings → Models and network and import it again.")
         // A model bigger than the phone's memory would only get Locus killed mid-load.
         if (gguf.tooLarge(model)) throw gguf.tooLargeError(model)
         closeLoaded()
@@ -309,7 +309,7 @@ class OnDeviceEngines @Inject constructor(
 
     private fun load(modelId: String, threads: Int?): LoadedEngine {
         val model = models.model(modelId) ?: throw LlmException("Unknown on-device model $modelId.")
-        if (!models.isReady(modelId)) throw LlmException("${model.name} isn't downloaded yet. Download it in Settings → Models.")
+        if (!models.isReady(modelId)) throw LlmException("${model.name} isn't downloaded yet. Download it in Settings → Models and network.")
         closeLoaded()
         val ramWarning = models.ramCheck(modelId)?.let { MemoryGate.warning(model.name, it) }
         if (ramWarning != null) android.util.Log.w(TAG, "loading $modelId: $ramWarning")

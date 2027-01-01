@@ -51,7 +51,7 @@ class EngineEnglishTest {
         )
         assertEquals(
             "Model provider addresses, proxies or SSH machines were changed outside Locus. Locus won't send a provider its key until you check its " +
-                "address and save it again (Settings → Models), proxies and imported certificates were removed, and each SSH machine's host key must be confirmed again.",
+                "address and save it again (Settings → Models and network), proxies and imported certificates were removed, and each SSH machine's host key must be confirmed again.",
             en(IntegrityAlert.Endpoints),
         )
         assertEquals(

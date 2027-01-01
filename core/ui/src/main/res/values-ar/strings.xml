@@ -935,9 +935,9 @@
     <string name="ui_agent_error_chatgpt_no_id_token">لم تُرجع OpenAI رمز المعرّف (ID token).</string>
     <string name="ui_agent_error_chatgpt_no_account">لا يذكر رمز المعرّف (ID token) أي حساب.</string>
     <string name="ui_agent_error_chatgpt_other_account">هذا حساب ChatGPT مختلف عن الحساب الذي يستخدمه هذا المزوّد. أضف مزوّد ChatGPT آخر له.</string>
-    <string name="ui_agent_error_chatgpt_expired">انتهت صلاحية تسجيل الدخول إلى ChatGPT. تابع باستخدام ChatGPT مرة أخرى من الإعدادات ← النماذج.</string>
-    <string name="ui_agent_error_chatgpt_client_invalid">لم تعد OpenAI تعرف تسجيل Locus هذا. تابع باستخدام ChatGPT مرة أخرى من الإعدادات ← النماذج.</string>
-    <string name="ui_agent_error_chatgpt_expired_or_disconnected">انتهت صلاحية تسجيل الدخول إلى ChatGPT أو قُطع اتصاله. تابع باستخدام ChatGPT مرة أخرى من الإعدادات ← النماذج.</string>
+    <string name="ui_agent_error_chatgpt_expired">انتهت صلاحية تسجيل الدخول إلى ChatGPT. تابع باستخدام ChatGPT مرة أخرى من الإعدادات ← النماذج والشبكة.</string>
+    <string name="ui_agent_error_chatgpt_client_invalid">لم تعد OpenAI تعرف تسجيل Locus هذا. تابع باستخدام ChatGPT مرة أخرى من الإعدادات ← النماذج والشبكة.</string>
+    <string name="ui_agent_error_chatgpt_expired_or_disconnected">انتهت صلاحية تسجيل الدخول إلى ChatGPT أو قُطع اتصاله. تابع باستخدام ChatGPT مرة أخرى من الإعدادات ← النماذج والشبكة.</string>
     <string name="ui_agent_error_chatgpt_no_access_token">لم تُرجع OpenAI رمز دخول (access token).</string>
     <string name="ui_agent_error_chatgpt_no_signing_keys">تعذّر تحميل مفاتيح التوقيع لدى OpenAI للتحقق من تسجيل الدخول.</string>
     <string name="ui_agent_error_chatgpt_token_malformed">بنية رمز المعرّف (ID token) غير صحيحة.</string>
@@ -953,7 +953,7 @@
     <string name="ui_agent_error_chatgpt_sign_in_failed">فشل تسجيل الدخول (%1$s): %2$s</string>
     <string name="ui_agent_error_chatgpt_refresh_code_used">فشل تجديد تسجيل الدخول إلى ChatGPT: استُخدم الرمز من قبل أو انتهت صلاحيته. أعد المحاولة.</string>
     <string name="ui_agent_error_chatgpt_refresh_failed">فشل تجديد تسجيل الدخول إلى ChatGPT (%1$s): %2$s</string>
-    <string name="ui_agent_error_chatgpt_not_signed_in">لم يتم تسجيل الدخول إلى ChatGPT. تابع باستخدام ChatGPT من الإعدادات ← النماذج.</string>
+    <string name="ui_agent_error_chatgpt_not_signed_in">لم يتم تسجيل الدخول إلى ChatGPT. تابع باستخدام ChatGPT من الإعدادات ← النماذج والشبكة.</string>
     <string name="ui_agent_error_chatgpt_plan_not_allowed">لا يسمح تسجيل الدخول هذا لتطبيق Locus باستخدام اشتراكك في ChatGPT. تابع باستخدام ChatGPT مرة أخرى واسمح بذلك.</string>
     <string name="ui_agent_error_chatgpt_couldnt_refresh">تعذّر تجديد تسجيل الدخول إلى ChatGPT: %1$s</string>
     <string name="ui_agent_error_chatgpt_no_port">تعذّر فتح منفذ لتسجيل الدخول. أعد المحاولة.</string>

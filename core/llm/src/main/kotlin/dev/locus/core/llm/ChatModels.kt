@@ -28,7 +28,7 @@ object ChatModels {
             ApiFormat.ANTHROPIC_MESSAGES -> AnthropicChatModel(
                 http,
                 config,
-                required(apiKey, "${config.name} needs an API key. Add one in Settings → Models."),
+                required(apiKey, "${config.name} needs an API key. Add one in Settings → Models and network."),
                 observer,
                 attachments,
                 added,
@@ -40,7 +40,7 @@ object ChatModels {
                 http,
                 config,
                 apiKey = null,
-                bearer = required(bearer, "${config.name} isn't signed in. Continue with ChatGPT in Settings → Models."),
+                bearer = required(bearer, "${config.name} isn't signed in. Continue with ChatGPT in Settings → Models and network."),
                 observer = observer,
                 attachments = attachments,
             )
