@@ -33,4 +33,19 @@ class ExternalRunsTest {
         runs.clear("install:kiro")
         assertEquals(setOf("chat"), runs.active.value)
     }
+
+    @Test
+    fun `a chat that only waits for the user is active but doesn't work`() {
+        val runs = ExternalRuns(TestContext(tmp.root))
+        runs.busy("a", true)
+        runs.waiting(setOf("a"))
+        assertEquals(setOf("a"), runs.active.value)
+        assertEquals(emptySet(), runs.working.value)
+        runs.busy("b", true)
+        assertEquals(setOf("b"), runs.working.value)
+        runs.waiting(emptySet())
+        assertEquals(setOf("a", "b"), runs.working.value)
+        runs.busy("a", false)
+        assertEquals(setOf("b"), runs.working.value)
+    }
 }

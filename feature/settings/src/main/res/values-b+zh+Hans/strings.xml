@@ -118,6 +118,7 @@
     <string name="settings_find_tools">允许，询问，禁止，总是询问，不再询问，安全</string>
     <string name="settings_find_remembered">始终允许，撤销，取消权限，批准</string>
     <string name="settings_find_battery_optimisation">后台被杀，后台停止，不受限制，熄屏，省电</string>
+    <string name="settings_find_long_runs">息屏，锁屏，整晚，停滞，变慢，90 分钟，时限</string>
     <string name="settings_find_pause">发烫，过热，省电模式，暂停</string>
     <string name="settings_find_ask_on_device">本地模型，发烫，热，提醒</string>
     <string name="settings_find_tasks_battery">低电量，定时，计划</string>
@@ -1824,9 +1825,12 @@
     <string name="settings_battery_optimisation_optimised">已优化</string>
     <string name="settings_battery_optimisation_unrestricted">无限制</string>
     <string name="settings_battery_optimisation_optimised_subtitle">屏幕关闭时，Android 可能会暂停较长的任务。若要让任务跑完，请把 Locus 设为“无限制”（或“不优化”）。</string>
-    <string name="settings_battery_optimisation_unrestricted_subtitle">屏幕关闭后，较长的任务也会继续运行。</string>
+    <string name="settings_battery_optimisation_unrestricted_subtitle">手机休眠时，Android 不会暂停 Locus。</string>
     <string name="settings_battery_optimisation_unknown_subtitle">打开 Android 中 Locus 的电池优化设置。</string>
     <string name="settings_battery_optimisation_note">任务运行期间，Locus 会让处理器保持唤醒并显示通知；任务结束或等待你操作时就会释放。手机进入深度休眠时，Android 的电池优化仍可能暂停任务。Locus 从不替你更改这项设置。</string>
+    <string name="settings_battery_long_title">让长任务继续运行</string>
+    <string name="settings_battery_long_subtitle">使用电池且息屏时，任务每天最多可运行 6 小时。关闭此项时，每天 90 分钟，每次最多 1 小时。会更耗电。</string>
+    <string name="settings_battery_long_note">充电时或亮屏时的时间不计入。充电时，一次运行最多可持续 12 小时。手机过热时，或使用电池且电量不足或处于省电模式时，只有平常的时间。</string>
     <string name="settings_engine_stop_title">Locus 意外关闭</string>
     <string name="settings_engine_stop_phase_load">在 %2$s 上加载 %1$s 时</string>
     <string name="settings_engine_stop_phase_generate">在 %1$s 于 %2$s 上回复时</string>

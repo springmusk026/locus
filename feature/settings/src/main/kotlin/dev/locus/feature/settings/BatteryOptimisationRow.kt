@@ -19,6 +19,7 @@ import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.Spacing
+import dev.locus.core.designsystem.SwitchRow
 import dev.locus.core.designsystem.Tone
 import javax.inject.Inject
 
@@ -52,9 +53,10 @@ internal object BatteryOptimisationPage {
 /**
  * Settings → Battery & heat → "Battery optimisation": the current state as a chip, what it means for long
  * runs, and a tap to Android's page. [unrestricted] null (not read yet, or Android can't say) shows no chip.
+ * Under it the one thing Locus itself decides about long runs: [longRuns] (docs/design/stay-awake.md).
  */
 @Composable
-internal fun BatteryOptimisationRow(unrestricted: Boolean?, onOpen: (() -> Unit)? = null) {
+internal fun BackgroundRows(unrestricted: Boolean?, longRuns: Boolean, onLongRuns: (Boolean) -> Unit) {
     val context = LocalContext.current
     JoinedList {
         piece {
@@ -69,7 +71,7 @@ internal fun BatteryOptimisationRow(unrestricted: Boolean?, onOpen: (() -> Unit)
                     },
                 ),
                 subtitleMaxLines = Int.MAX_VALUE,
-                onClick = onOpen ?: { BatteryOptimisationPage.open(context) },
+                onClick = { BatteryOptimisationPage.open(context) },
                 leading = { IconTile(LocusIcons.Settings) },
                 meta = unrestricted?.let { free ->
                     {
@@ -81,6 +83,16 @@ internal fun BatteryOptimisationRow(unrestricted: Boolean?, onOpen: (() -> Unit)
                     }
                 },
                 trailing = { Icon(LocusIcons.OpenExternal, contentDescription = null) },
+            )
+        }
+        piece {
+            SwitchRow(
+                title = stringResource(R.string.settings_battery_long_title),
+                modifier = Modifier.setting(Setting.LongRuns),
+                checked = longRuns,
+                onCheckedChange = onLongRuns,
+                subtitle = stringResource(R.string.settings_battery_long_subtitle),
+                icon = LocusIcons.Clock,
             )
         }
     }

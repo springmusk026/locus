@@ -4,7 +4,9 @@ Locus's pitch is long runs that keep going when the user puts the phone down. Tw
 they do: whether the CPU stays awake with the screen off, and whether Android's battery optimisation lets
 Locus work in the background.
 
-Code: `core/data/.../agent/RunWakeLock.kt` (the lock and `runNeedsCpu`), its use in `AgentService`;
+Code: `core/data/.../agent/RunWakeLock.kt` (the lock, `WakeTerms`, `WakeStop` and `runNeedsCpu`), its use in
+`AgentService`; `PowerPolicy.awakeTime` in `core/model/.../DeviceState.kt` (how long); `WakeNotices.kt` and
+`ScreenOffNotice.kt` (what the user is told);
 `core/data/.../agent/WakeLockBudget.kt` (the day's budget); `feature/settings/.../BatteryOptimisationRow.kt`
 and `BatterySettings.kt` (the Settings row); `DiagnosticsSettings.kt` (the last 24 hours' total).
 
@@ -20,45 +22,109 @@ A run cut off mid-step does, so:
   foreground service", .../awake/wakelock/best-practices): the user sees the notification the whole time.
 - **Only while a run needs the CPU** (`runNeedsCpu`): a chat's own turn runs and doesn't wait on the user,
   or more of a chat's helpers run than wait on the user (a helper's approval or question carries its
-  origin; background helpers of a chat whose turn ended count too), or a coding agent's turn is running
-  (Locus can't see inside it, so it always counts, even while the agent waits on its own permission
-  question). Work that shows in no chat (a summary starting) counts too. When everything waits on the user
+  origin; background helpers of a chat whose turn ended count too), or a coding agent's turn works
+  (`ExternalRuns.working`). An agent that only waits for the user doesn't count (`ExternalChatState.waits`): it has a
+  permission request or a question open, Auto isn't checking one, and no other step of the turn runs. A step that was only
+  announced ("pending") may run already: Claude Code's adapter says "in progress" with a step's first progress, not at its
+  start. So it counts as running until nothing has changed for ten minutes. A helper of the agent that asks from inside a
+  step the agent reports as running still counts, since Locus can't tell them apart. Work that shows in no chat (a summary
+  starting) counts too. When everything waits on the user
   (an approval, a question, a budget pause), the lock is let go: nothing happens until the user answers,
   and answering wakes the phone anyway.
 - **Always with a timeout, and a cap.** It is a `PARTIAL_WAKE_LOCK`, not reference-counted, tagged
   `Locus:AgentRun` (fixed, as the naming advice asks). Each `acquire` arms a 10-minute timeout. Every
   4 minutes the need is worked out again from the runner's current state (not the flow's last value: the
   runner's active count isn't a flow, and the flow may go quiet), and the lock is re-armed, let go, or
-  taken again accordingly. One stretch of need stops being re-armed once another arm would pass an hour,
-  so a run that never says "done" can't keep the phone awake for hours. Android vitals counts partial wake
-  locks held for two hours or more in a day as excessive, foreground service or not
-  (developer.android.com/google/play/vitals/excessive-wakelock), and Play acts on it when more than 5 % of
-  sessions cross that over 28 days. A run longer than an hour with the screen off may slow down after the
-  cap, as it would without the lock; the stretch starts again the next time the run waits on the user and
-  resumes.
+  taken again accordingly. One stretch of need ends at its limit, a minute under an hour
+  by default ("How long", below), so a run that never says "done" can't keep the phone awake for good.
 - **Always released:** when the run stops needing it, in a `finally` when the service's scope is cancelled
   (the service stops when the last run ends: with `stopSelfResult` and the newest start id, so a run that started that moment keeps it, and only once background helpers, counted as `SubagentEngine.active`, and coding-agent turns, counted per chat in `ExternalRuns`, are done too; #534), and when the state flow fails. A process that dies takes its
   wake locks with it. A `release` that throws is swallowed so it can't crash the service.
 - **Scheduled and event-triggered runs** run inside a WorkManager job, which holds its own wake lock for the
   whole job. They take a quiet slot, so they don't count in the runner's active count and don't start this
-  lock; `TaskWorker` records each run's wall-clock time in the day's budget instead (below). Their chats
+  lock; `TaskWorker` records each run's time in the day's budget instead (below). Their chats
   (`RunState.scheduled`) and their helpers don't keep it held either (#748): while the user's chat waits on an
   approval, a scheduled run working at the same time lets the phone sleep as far as this lock goes.
-  Coding-agent turns count through `ExternalRuns.active`.
-- Heat and battery saver don't drop the lock: the user started the run and the notification is up. Heat is
+  Coding-agent turns count through `ExternalRuns.working`.
+- Within the day's usual limit, heat and battery saver don't drop the lock: the user started the run and the notification is up. Heat is
   handled where it was (runs pause when hot, on-device decoding stops at critical heat;
   docs/design/battery-thermal.md).
 
+## How long (#1055)
+
+Sources read on 2027-01-01.
+
+What Android vitals counts, and what follows from it:
+
+| Question | What the sources say |
+|---|---|
+| What is excessive | All partial wake locks added together, 2 or more hours in 24, held in the background or from a foreground service ([vitals](https://developer.android.com/google/play/vitals/excessive-wakelock)) |
+| Screen on | Not counted: the metric is for locks "acquired while the screen is off" ([Android blog](https://developer.android.com/blog/posts/optimize-your-app-battery-using-android-vitals-wake-lock-metric)) |
+| Charging | Not counted: "Data about excessive partial wake locks is collected when the device is not charging and the screen is off" ([Play Console Help](https://support.google.com/googleplay/android-developer/answer/7385505)). The developer pages don't mention charging |
+| A single long lock | "Stuck" when it "lasts at least one hour in the background within a 24-hour period", where background means "no part of your app is visible to the user". A foreground service isn't named as an exception ([stuck wake locks](https://developer.android.com/google/play/vitals/stuck-wakelock)) |
+| Exempt kinds | Audio, location, and user-initiated JobScheduler jobs |
+| When Play acts | More than 5 % of sessions over 28 days; a session is a user's day of use, from midnight Pacific time ([vitals overview](https://developer.android.com/google/play/vitals)) |
+| What Play does | Since 1 March 2026 the app may be left out of recommendations and its listing may carry a battery warning ([blog](https://android-developers.googleblog.com/2026/03/battery-technical-quality-enforcement.html)) |
+| Which installs | Only installs from Google Play on certified devices, of users who share their data ([vitals overview](https://developer.android.com/google/play/vitals)) |
+
+The Help page still calls the metric a beta with 3 hours; the developer pages and both blog posts say 2 hours and no beta, so
+Locus keeps to 2. What it says about charging also stands there for the older wake-lock, wake-up and network metrics.
+
+So a run's time is one of these (`AwakeTime`, decided by `PowerPolicy.awakeTime`):
+
+| | When | The day's limit | One stretch |
+|---|---|---|---|
+| `DAILY` | by default | 90 minutes | 59 minutes |
+| `LONG` | the user allowed more, on battery | 6 hours, the 90 minutes included | 6 hours |
+| `CHARGING` | plugged in | none, and not counted | 12 hours |
+
+- **The screen on** counts for nothing, and the lock is held then whatever is left, so it's there when the screen goes off.
+  A change of the screen, the charger, heat or the setting is taken over at once, and without letting go in between.
+- **Why 59 minutes at a time by default.** So that no stretch counts as stuck. An unattended run therefore stands still after
+  about an hour, not after the day's 90 minutes; the other half hour is there once someone has turned the screen on and off,
+  or the run has waited for the user. The setting says so. `LONG` passes that line, as it passes the 2 hours.
+- **A limit is used up to within seconds.** The last arm is clamped to what is left of the day and the stretch, and looked at
+  again five seconds before it runs out, so the user is told while the CPU is still awake. Less than 30 seconds counts as none.
+- **A stretch** ends when the run waits or ends, when the screen goes off again (someone was there), and when the kind of
+  time changes.
+- **`LONG` and `CHARGING` are for a phone that can spare it.** Neither while the phone is hot (SEVERE), and `LONG` not in
+  battery saver or at 20 % or less (Android's own low-battery level, `config_lowBatteryWarningLevel`). The run then falls
+  back to what is left of the 90 minutes and goes on once the phone is fine again. Android doesn't wake a sleeping phone for
+  that: it may take until something else does. Hot on the charger, the usual limits apply but the time isn't taken from the day
+  (`WakeTerms.counts`, `DeviceState.usesScreenOffTime`).
+- **Why 6 hours.** Past 2 hours the day is excessive for vitals however long it gets, so this limit is for the battery and
+  for a run that never ends. Android gives an app's long background work the same: `dataSync` and `mediaProcessing`
+  foreground services run "for a total of 6 hours in a 24-hour period"
+  ([timeouts](https://developer.android.com/develop/background-work/services/fgs/timeout)).
+- **Why 12 hours on the charger.** It costs no battery, so it only has to stop a run that never ends, not one that works
+  through the night.
+
+**Who allows more.** Settings → Battery & heat → In the background → **Keep long runs going** (`PowerSettings.longRuns`, off
+by default, in backups like the other settings), or **Keep going** on the notice, for what runs now
+(`WakeNotices.keepGoing`): it ends when the service does, once nothing runs any more, so the next run is under the usual limit
+again. It's kept in memory: a process that dies takes its runs with it.
+
+**One behaviour for Play and GitHub.** Vitals sees only Play installs, but a phone's battery is the same wherever the app came
+from. Whoever changes nothing stays under 2 hours on battery with the screen off. On the charger they may pass it, which rests
+on the one sentence in Play Console Help; what vitals does with a phone that is plugged in but full isn't said anywhere we
+found. Whoever turns it on and uses it counts as an excessive session on Play, so
+the share is to be watched in the Play Console: near 5 %, the limit has to come down for Play.
+
+**Not a user-initiated data transfer job**, though vitals exempts those: they are "intended for longer-duration data transfers
+that are initiated by the device user, such as downloading a file"
+([UIDT](https://developer.android.com/develop/background-work/background-tasks/uidt)), and the system stops one that "has run
+for longer than necessary to complete the data transfer task". A run thinks, runs commands and edits files; calling that a
+transfer would only dodge the metric. It would also need a permission (`RUN_USER_INITIATED_JOBS`).
+
+**What others do.** Termux has a wake-lock button in its notification, held with no timeout until the user lets go
+([source](https://github.com/termux/termux-app/blob/master/app/src/main/java/com/termux/app/TermuxService.java)). Syncthing has
+"Keep the CPU awake while Syncthing is running", with "This will result in increased battery consumption"
+([source](https://github.com/syncthing/syncthing-android/blob/main/app/src/main/res/values/strings.xml)), and conditions such as
+running only on the charger. Locus offers both ways, with limits.
+
 ## The daily budget
 
-The hour cap limits one stretch, and the lock restarts after every wait for the user, so on its own it
-doesn't limit the day. Android vitals "reports partial wake lock use as excessive when all of the partial
-wake locks, added together, run for 2 or more hours in a 24-hour period. Android vitals tracks wake lock
-duration only if the wake lock is held when the app is in the background or is running a foreground
-service. Currently, Android vitals exempts wake locks created by audio, location, and JobScheduler
-user-initiated APIs" (developer.android.com/google/play/vitals/excessive-wakelock). The behaviour is bad
-when it happens in more than 5 % of sessions over 28 days. The metric is a core vital, with an effect on
-Play visibility from 1 March 2026 (developer.android.com/blog/posts/raising-the-bar-on-battery-performance-excessive-partial-wake-locks-metric-is-now-out-of-beta).
+The limit of one stretch starts again after every wait for the user, so on its own it doesn't limit the day.
 
 `WakeLockBudget` is a rolling 24-hour ledger of the wake-lock time Locus records, kept in preferences
 (`wake_lock_budget`) so a process that dies doesn't forget it. Entries count for 24 hours (see "A wrong wall
@@ -73,34 +139,46 @@ app that created the workers". They show as `*job*/<package>/androidx.work.impl.
 (Android 15 and lower) or `*job*r/#<trace_tag>#/...` (regular) and `*job*e/...` (expedited) on Android 16
 QPR2+. Only user-initiated jobs (`*job*u/...`) are exempt. So:
 
-- **`Locus:AgentRun`**: `RunWakeLock` arms only while the budget has time left, with a timeout of
-  `min(10 minutes, remaining)`, so it can't run past the budget. The time it was actually held (measured on
-  a monotonic clock from each arm to the next re-arm, release or end) is recorded. The one-hour cap per
-  stretch stays.
-- **`TaskWorker`**: every scheduled, event-triggered and "Run now" run records its wall-clock time in a
-  `finally`, so failed and stopped runs count too.
-- **`TriggerWorker`**: each check records its time.
+- **`Locus:AgentRun`**: with the screen off on battery, `RunWakeLock` arms only while the budget has time left
+  (`remainingMs`, with `longer` where the user allowed more), with a timeout of `min(10 minutes, remaining)`, so it
+  can't run past the budget. The time it was actually held (measured on a monotonic clock from each arm to the next re-arm,
+  release or end) is recorded. With the screen on or on the charger it is neither recorded nor noted.
+- **`TaskWorker`**, **`FollowUpWorker`** and **`TriggerWorker`**: every scheduled, event-triggered, follow-up and "Run now" run
+  and each check records its time (`WakeLockBudget.counted`), failed and stopped ones too. Like the run lock, only the parts
+  with the screen off on battery: a stretch ends when the phone is plugged in or the screen goes on, and a new one starts when
+  that is over. So a night of tasks on the charger leaves the morning its time.
 - **A process that is killed** (low memory, force stop, a crash) never reaches that re-arm or `finally`; see
   "Pending stretches" below.
 - Not counted (the headroom): downloads, backups, update checks, and anything else WorkManager runs.
 - A run that the service holds a lock for while a `TaskWorker` job runs at the same time overlaps it in time;
   when the job is recorded the part that overlaps the last entry counts once (#748, below).
 
-**When it is spent.** `RunWakeLock` stops arming; the run goes on in the foreground service without the lock,
-exactly as after the one-hour cap, so it may slow down while the screen is off. A scheduled run's
-WorkManager lock isn't Locus's to drop, so those runs always finish; they just leave less for the next
-ones. While a run needs the CPU and the budget has none left:
+**When no time is left**, of the day or of the stretch, `RunWakeLock` stops arming with the screen off; the run goes on in
+the foreground service without the lock, so it may hardly move until the screen is on. A scheduled run's WorkManager lock
+isn't Locus's to drop, so those runs always finish; they just leave less for the next ones. While a run needs the CPU,
+`RunWakeLock.onStop` says why (`WakeStop`), also while the screen is on, since that is when someone reads it:
 
-- each running chat that has no notice of its own gets `RunNote.WakeBudgetSpent`: "Locus used today's
-  screen-off time. This run keeps going but may slow down while the screen is off." (shown in the chat like
-  any other run notice);
-- the status notification adds "Screen-off time used up today" to its text (also in the Live Update's expanded text);
-- a chat that starts running while the budget is spent gets the notice when it starts, and the notice is taken
-  off (only that one) when the budget has time again;
-- once the user closes it, it stays closed in that chat, in its next turns too, until the budget has time again
-  (`AgentRunner.wakeNoticeClosed`). "Time again" is a full ten-minute arm (`RunWakeLock.onBudgetRoom`), not the
-  `onBudgetSpent(false)` that also comes when a run waits for an approval or ends, nor the few minutes that trickle back
-  as entries age. Other chats still say it once. It is kept in memory, so after a restart a run may say it once more.
+| `WakeStop` | Means | Offers |
+|---|---|---|
+| `LIMIT` | the usual limit, and allowing more gives more now | Keep going |
+| `LONG_LIMIT` | 6 hours on battery, or 12 on the charger | nothing more |
+| `PHONE` | the phone is hot, or on battery low or in battery saver, so allowing more gives nothing now | nothing now |
+
+- **In the chat**, each of Locus's own chats with a run or background helpers working and no notice of its own gets
+  `RunNote.WakeBudgetSpent` (`ScreenOffBanner`), when it runs out or when it starts running later, and loses it when there is
+  time again. A coding agent's chat shows the same banner while its agent works, from `WakeNotices.shownIn`.
+- **One notification** (`ScreenOffNotice`, on the "Waiting to continue" channel) while Locus isn't on screen, with the same
+  words and Keep going. It names no chat. Each reason alerts once, not once per run: `WakeNotices` keeps what was told. Taken down by
+  Locus while still up (the run waited or ended), it comes back without a sound; closed or tapped, it doesn't come back. One
+  that a killed process left is taken down at app start (`ScreenOffNotice.cancelLeftOver`).
+  Keep going costs battery and allows nothing else, so it works from the lock screen (`AskButton.KEEP_GOING`), except with Lock
+  Locus on, as every button.
+- **The status notification** adds "Screen-off time used up" to its text (also in the Live Update's expanded text).
+- **Closed in a chat**, that reason stays closed there, in its next turns too, and takes the notification down, until the day
+  has time again. "Time again" is a full ten-minute arm (`RunWakeLock.onBudgetRoom`), not a run that waits or ends, the charger,
+  or the few minutes that trickle back as entries age. Within the usual limit it makes every reason news again; within the
+  longer one only, just the end of that one, so a phone that is hot on and off doesn't say it each time. Other chats still say
+  it once. It is kept in memory, so after a restart a run may say it once more.
 
 Time frees up as entries pass 24 hours, a millisecond at a time for one that began before the window. Less than
 `MIN_ARM_MS` (30 seconds) left counts as spent, so the lock isn't armed and recorded every few milliseconds;
@@ -165,7 +243,8 @@ its start plus that time.
 A note that doesn't read is dropped.
 
 **Diagnostics.** Settings → Diagnostics → Battery shows "Screen-off time, last 24 hours: 42 min of 90 min", the
-ledger's total for the last 24 hours (worked out off the main thread when the page opens, and updated as time is
+ledger's total for the last 24 hours ("of 360 min" where the longer limit applies: Keep long runs going is on, or more than
+90 minutes were used; worked out off the main thread when the page opens, and updated as time is
 recorded). Reading the total never touches storage (#748): until the ledger is loaded it shows 0, which on a cold
 start straight into Settings lasts only until that first read finishes.
 
@@ -174,8 +253,9 @@ start straight into Settings lasts only until that first read finishes.
 ## Battery optimisation: a row, never a prompt
 
 In Doze, Android ignores the wake locks of apps that aren't exempt from battery optimisation, and cuts their
-network (developer.android.com/training/monitoring-device-state/doze-standby, "Doze restrictions"). So the
-user may want to exempt Locus. Locus never asks for it in-app:
+network (developer.android.com/training/monitoring-device-state/doze-standby, "Doze restrictions"). Android's own source
+is milder: `PowerManagerService.setWakeLockDisabledStateLocked` leaves the locks of a process with a foreground service alone,
+which Locus has while a run works. Phone makers change this part, so the user may still want to exempt Locus. Locus never asks for it in-app:
 
 - It does **not** declare `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` or fire
   `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`. Android's page says "Google Play policies prohibit apps from
@@ -185,8 +265,8 @@ user may want to exempt Locus. Locus never asks for it in-app:
   prompt is the kind of thing review flags.
 - Settings → Battery & heat → **In the background → Battery optimisation** shows the state
   (`PowerManager.isIgnoringBatteryOptimizations`): an "Optimised" caution chip with what it means ("Android
-  may pause a long run while the screen is off…"), or "Unrestricted" ("Long runs keep going with the screen
-  off"), or no chip before it is read. It is read again every time the page comes back to the front, so a
+  may pause a long run while the screen is off…"), or "Unrestricted" ("Android doesn't pause Locus while the
+  phone sleeps"; how long a run may work is the row below, "How long" above), or no chip before it is read. It is read again every time the page comes back to the front, so a
   change made in Android's page shows at once.
 - A tap opens Android's own list, `Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS` ("Most apps can
   invoke an intent that contains ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS"), or Locus's App info where a

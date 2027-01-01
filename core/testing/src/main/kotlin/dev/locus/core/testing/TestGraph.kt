@@ -369,9 +369,12 @@ class TestGraph(
     /** The full text of agent-chat items shortened for storage, under [root]. */
     val fullTexts = dev.locus.core.data.acp.ExternalFullTexts(File(root, "agent-full-texts"), io)
 
+    /** The coding agents' running turns, as [externalAgents] reports them. */
+    val externalRuns = dev.locus.core.data.agent.ExternalRuns(context)
+
     /** External coding agents (docs/design/external-agents.md); nothing runs until a chat opens. */
     val externalAgents: dev.locus.core.data.acp.ExternalAgents by lazy {
-        val runs = dev.locus.core.data.agent.ExternalRuns(context)
+        val runs = externalRuns
         dev.locus.core.data.acp.ExternalAgents(
             linux, ssh, settingsRepository, projects, daos.conversationDao, daos.externalAgentChatDao, workspace, changes, runs,
             dev.locus.core.data.acp.AgentSignIns(linux, runs, scope), dev.locus.core.data.acp.AgentQuotas(linux, context, scope), scope, conversations,

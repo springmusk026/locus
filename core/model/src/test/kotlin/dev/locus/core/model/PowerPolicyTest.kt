@@ -116,6 +116,32 @@ class PowerPolicyTest {
         assertEquals(PowerPolicy.idleUnloadAt(hidden, 0, 2 * min), PowerPolicy.idleUnloadAt(hidden, idleSince = 0, hiddenSince = 2 * min, inUse = false, usedUntil = null))
     }
 
+    @Test fun `a run keeps to the day's usual limit unless the user allowed more, or the phone is plugged in`() {
+        val onBattery = DeviceState(batteryPercent = 64)
+        assertEquals(AwakeTime.DAILY, PowerPolicy.awakeTime(onBattery, allowed = PowerSettings().longRuns), "off by default")
+        assertEquals(AwakeTime.LONG, PowerPolicy.awakeTime(onBattery, allowed = true))
+        assertEquals(AwakeTime.CHARGING, PowerPolicy.awakeTime(onBattery.copy(charging = true), allowed = false))
+        assertEquals(AwakeTime.LONG, PowerPolicy.awakeTime(DeviceState(), allowed = true), "a level that isn't known doesn't count as low")
+    }
+
+    @Test fun `more than the usual limit is never for a hot phone, nor on battery for a low one or in battery saver`() {
+        val fine = DeviceState(batteryPercent = 64)
+        listOf(
+            fine.copy(thermal = ThermalLevel.SEVERE), fine.copy(thermal = ThermalLevel.SEVERE, charging = true),
+            fine.copy(powerSave = true), fine.copy(batteryPercent = PowerPolicy.LOW_BATTERY_PERCENT),
+        ).forEach { assertEquals(AwakeTime.DAILY, PowerPolicy.awakeTime(it, allowed = true), "$it") }
+        assertEquals(AwakeTime.LONG, PowerPolicy.awakeTime(fine.copy(batteryPercent = PowerPolicy.LOW_BATTERY_PERCENT + 1, thermal = ThermalLevel.MODERATE), allowed = true))
+        // On the charger a low battery is filling up again.
+        assertEquals(AwakeTime.CHARGING, PowerPolicy.awakeTime(fine.copy(batteryPercent = 5, powerSave = true, charging = true), allowed = false))
+    }
+
+    @Test fun `only the screen off on battery uses the day's time, whatever the heat`() {
+        val off = DeviceState(screenOn = false)
+        assertTrue(off.usesScreenOffTime)
+        assertFalse(off.copy(charging = true, thermal = ThermalLevel.SEVERE).usesScreenOffTime)
+        assertFalse(DeviceState().usesScreenOffTime)
+    }
+
     @Test fun `services are suggested for stopping only at critical with some running`() {
         assertFalse(PowerPolicy.suggestStoppingServices(hot, 2))
         assertFalse(PowerPolicy.suggestStoppingServices(critical, 0))

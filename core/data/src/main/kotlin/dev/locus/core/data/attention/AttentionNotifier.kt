@@ -16,6 +16,7 @@ import dev.locus.core.data.agent.NotificationPhrases
 import dev.locus.core.data.agent.approvalTitle
 import dev.locus.core.data.agent.questionBody
 import dev.locus.core.data.agent.questionTitle
+import dev.locus.core.data.agent.ScreenOffNotice
 import dev.locus.core.data.di.ApplicationScope
 import dev.locus.core.data.lock.AppLock
 import dev.locus.core.data.lock.LockedNotifications
@@ -187,6 +188,7 @@ class AttentionNotifier @Inject constructor(
             runCatching {
                 context.getSystemService(NotificationManager::class.java).activeNotifications.filter { it.tag == TAG }.forEach { manager.cancel(TAG, it.id) }
             }
+            ScreenOffNotice.cancelLeftOver(context)
             manager.cancel(LEGACY_APPROVAL_ID)
             manager.cancel(LEGACY_QUESTION_ID)
         }

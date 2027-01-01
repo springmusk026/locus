@@ -13,6 +13,7 @@ import dev.locus.core.agent.RunBudget
 import dev.locus.core.agent.RunFailure
 import dev.locus.core.agent.TaskReceipts
 import dev.locus.core.data.agent.RunNote
+import dev.locus.core.data.agent.WakeStop
 import dev.locus.core.data.agent.RunState
 import dev.locus.core.data.agent.withNotice
 import dev.locus.core.llm.ChatGptErrors
@@ -208,7 +209,7 @@ class RunTextUiTest {
             RunNote.WaitingForNetwork, RunNote.FellBack("a", "b", emptyList(), null), RunNote.FellBack("a", "b", listOf("c: no vision", "d: no tools"), "vision"),
             RunNote.Refused(null), RunNote.Refused("safety"), RunNote.StepLimit(1), RunNote.StepLimit(40), RunNote.BudgetStopped(reached),
             RunNote.BranchUnfinished, RunNote.ClosedMidTask, RunNote.BackgroundRefused(true), RunNote.BackgroundRefused(false),
-            RunNote.ToolGone, RunNote.WakeBudgetSpent, RunNote.NoProvider, RunNote.LessonsSaved(1), RunNote.LessonsSaved(3),
+            RunNote.ToolGone, *WakeStop.entries.map(RunNote::WakeBudgetSpent).toTypedArray(), RunNote.NoProvider, RunNote.LessonsSaved(1), RunNote.LessonsSaved(3),
             RunNote.SummarisingFrom, RunNote.SummariseFailed("timeout\nmore"), RunNote.SummariseFailed(null), RunNote.SummaryStale, RunNote.SummarySaved,
             RunNote.Rewound(0, 0), RunNote.Rewound(1, 0), RunNote.Rewound(3, 1), RunNote.Rewound(0, 2), RunNote.Rewound(1, 0, 1), RunNote.Rewound(0, 0, 2),
             RunNote.CutOff(paused = false), RunNote.CutOff(paused = true),

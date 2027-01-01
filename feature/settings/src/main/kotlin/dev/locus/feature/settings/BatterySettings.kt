@@ -125,7 +125,8 @@ internal fun BatterySettings(state: BatteryUiState, onBack: () -> Unit, onChange
         }
         // Right under "now": the one setting outside Locus that decides whether long runs survive the screen going off.
         item { SectionLabel(stringResource(R.string.settings_battery_background_section), large = true) }
-        item { BatteryOptimisationRow(state.unrestricted) }
+        item { BackgroundRows(state.unrestricted, power.longRuns, onLongRuns = { on -> onChange { it.copy(longRuns = on) } }) }
+        item { SectionNote(stringResource(R.string.settings_battery_long_note), NotePadding) }
         item { SectionNote(stringResource(R.string.settings_battery_optimisation_note), NotePadding) }
         item { SectionLabel(stringResource(R.string.settings_battery_hot_section), large = true) }
         item {

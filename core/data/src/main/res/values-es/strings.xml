@@ -241,7 +241,12 @@
         <item quantity="other">y %1$d más</item>
     </plurals>
     <string name="data_integrity_rules">Las reglas de proyecto se cambiaron fuera de Locus. Todas las reglas quedan suspendidas hasta que las revises en Reglas de su proyecto y las reanudes.</string>
-    <string name="data_notif_wake_budget_spent">Tiempo con pantalla apagada agotado hoy</string>
+    <string name="data_notif_wake_budget_spent">Tiempo con pantalla apagada agotado</string>
+    <string name="data_notif_screen_off_limit">Con la pantalla apagada, es posible que esta ejecución apenas avance.</string>
+    <string name="data_notif_screen_off_keep_going">Con la pantalla apagada, es posible que esta ejecución apenas avance. Seguir adelante le da más tiempo y gasta más batería.</string>
+    <string name="data_notif_screen_off_long_limit">Por ahora no hay más. Con la pantalla apagada, es posible que esta ejecución apenas avance.</string>
+    <string name="data_notif_screen_off_phone">El teléfono está caliente, con poca batería o en ahorro de batería, así que ahora no hay tiempo adicional. Con la pantalla apagada, es posible que esta ejecución apenas avance.</string>
+    <string name="data_notif_action_keep_going">Seguir adelante</string>
     <string name="data_notif_channel_status">Actividad del agente</string>
     <string name="data_notif_channel_approvals">Solicitudes de aprobación</string>
     <string name="data_notif_channel_approvals_description">Pregunta antes de que el agente cambie archivos, ejecute comandos o contacte con otros servicios.</string>

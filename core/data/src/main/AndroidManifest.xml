@@ -84,6 +84,11 @@
             android:name=".agent.BudgetReceiver"
             android:exported="false" />
 
+        <!-- "Keep going" on the screen-off time notice (docs/design/stay-awake.md). -->
+        <receiver
+            android:name=".agent.KeepGoingReceiver"
+            android:exported="false" />
+
         <!-- A coding agent's permission request or question answered from its notification (docs/design/needs-you.md). -->
         <receiver
             android:name=".attention.AgentAskReceiver"

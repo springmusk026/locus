@@ -5,6 +5,7 @@ import dev.locus.core.designsystem.joinSentences
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
@@ -13,6 +14,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import dev.locus.core.data.agent.RunNote
+import dev.locus.core.data.agent.RunState
+import dev.locus.core.data.agent.WakeStop
+import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
@@ -24,6 +29,7 @@ import dev.locus.core.model.LocalWarning
 import dev.locus.core.model.PauseReason
 import dev.locus.core.ondevice.LIGHT_CPU_THREADS
 import dev.locus.core.ondevice.LIGHT_MAX_OUTPUT_TOKENS
+import dev.locus.core.data.R as DataR
 
 /** What the heat sheet and the paused chip can do. */
 internal class HeatActions(
@@ -33,7 +39,18 @@ internal class HeatActions(
     val runDeferred: () -> Unit = {},
     val stopServices: () -> Unit = {},
     val dismissServices: () -> Unit = {},
+    val keepGoing: () -> Unit = {},
 )
+
+/** Why this run, or the helpers it left working, gets no more screen-off time, where that is what the chat's banner says. */
+internal val RunState.screenOffStop: WakeStop? get() = (noticeNote as? RunNote.WakeBudgetSpent)?.why?.takeIf { (running || helpers > 0) && error == null }
+
+/** The screen-off time is used up (docs/design/stay-awake.md): what that does to this run, and Keep going where more can be allowed. */
+@Composable
+internal fun ScreenOffBanner(why: WakeStop, onKeepGoing: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    val more: (@Composable RowScope.() -> Unit)? = if (why == WakeStop.LIMIT) ({ TextButton(onClick = onKeepGoing) { Text(stringResource(DataR.string.data_notif_action_keep_going)) } }) else null
+    Banner(stringResource(why.text), Tone.Caution, modifier, title = stringResource(DataR.string.data_notif_wake_budget_spent), actionsBelow = true, onDismiss = onDismiss, actions = more)
+}
 
 /** A message held before an on-device reply because the phone is hot or in battery saver; [text] goes back on Not now, [spoken] in voice mode. */
 internal data class HeatHold(val warning: LocalWarning, val text: String, val spoken: Boolean = false) {

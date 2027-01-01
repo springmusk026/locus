@@ -14,6 +14,12 @@ class WakeBudgetRowTest {
     }
 
     @Test
+    fun `the longer limit shows where the user allowed it`() {
+        assertEquals(42 to 360, wakeBudgetMinutes(42 * 60_000L, longRuns = true))
+        assertEquals(91 to 360, wakeBudgetMinutes(91 * 60_000L), "Keep going, for one run")
+    }
+
+    @Test
     fun `a negative total reads as nothing used`() {
         assertEquals(0 to 90, wakeBudgetMinutes(-5))
     }

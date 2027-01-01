@@ -25,6 +25,19 @@ class ExternalRuns @Inject constructor(@param:ApplicationContext private val con
     private val _active = MutableStateFlow<Set<String>>(emptySet())
     val active: StateFlow<Set<String>> = _active.asStateFlow()
 
+    private var waiting: Set<String> = emptySet()
+
+    private val _working = MutableStateFlow<Set<String>>(emptySet())
+
+    /** [active] without the chats whose agent only waits for the user: what needs the phone awake ([runNeedsCpu]). */
+    val working: StateFlow<Set<String>> = _working.asStateFlow()
+
+    /** The chats whose agent goes no further until the user answers ([dev.locus.core.data.acp.waits]), as they are now. */
+    fun waiting(chatIds: Set<String>) = synchronized(counts) {
+        waiting = chatIds
+        _working.value = counts.value.keys - chatIds
+    }
+
     /** One more ([on]) or one fewer turn running for [chatId]; every `true` is matched by one `false`. */
     fun busy(chatId: String, on: Boolean) {
         change { all ->
@@ -43,5 +56,6 @@ class ExternalRuns @Inject constructor(@param:ApplicationContext private val con
     private fun change(transform: (Map<String, Int>) -> Map<String, Int>) = synchronized(counts) {
         counts.value = transform(counts.value)
         _active.value = counts.value.keys
+        _working.value = counts.value.keys - waiting
     }
 }

@@ -7,9 +7,15 @@ import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.locus.core.llm.DeviceConditions
+import dev.locus.core.model.DeviceState
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -18,8 +24,11 @@ import javax.inject.Singleton
  * stretch can be noted when it begins ([begin]), so that it still counts if the process dies before [end].
  */
 interface WakeTimeAllowance {
-    /** Milliseconds of wake-lock time left in today's budget; 0 when it is spent. */
-    fun remainingMs(): Long
+    /**
+     * Milliseconds of wake-lock time left in today's budget; 0 when it is spent. [longer] where the user let runs go past
+     * it ([WakeLockBudget.LONG_BUDGET_MS]).
+     */
+    fun remainingMs(longer: Boolean = false): Long
 
     /** Records [durationMs] of wake-lock time that ended just now. */
     fun record(durationMs: Long)
@@ -103,12 +112,15 @@ class WakeLockBudget(
      * later; empty before). Read only when a dead process left pending stretches.
      */
     private val exitTimes: () -> List<Long> = { emptyList() },
+    /** Whether a job's time counts now ([DeviceState.usesScreenOffTime]), for [counted]; always, unless given. */
+    internal val device: StateFlow<DeviceState> = MutableStateFlow(DeviceState(screenOn = false)),
     private val clock: () -> Long = System::currentTimeMillis,
 ) : WakeTimeAllowance {
-    @Inject constructor(@ApplicationContext context: Context) : this(
+    @Inject constructor(@ApplicationContext context: Context, conditions: DeviceConditions) : this(
         PrefsLedgerStore { context.applicationContext.getSharedPreferences("wake_lock_budget", Context.MODE_PRIVATE) },
         bootCount = { Settings.Global.getInt(context.applicationContext.contentResolver, Settings.Global.BOOT_COUNT) },
         exitTimes = { processExitTimes(context.applicationContext) },
+        device = conditions.state,
     )
 
     private val lock = Any()
@@ -223,7 +235,8 @@ class WakeLockBudget(
     /** What is left of [DAILY_BUDGET_MS] at [now]. */
     fun remainingMs(now: Long): Long = (DAILY_BUDGET_MS - usedMs(now)).coerceAtLeast(0)
 
-    override fun remainingMs(): Long = remainingMs(clock())
+    override fun remainingMs(longer: Boolean): Long =
+        if (longer) (LONG_BUDGET_MS - usedMs(clock())).coerceAtLeast(0) else remainingMs(clock())
 
     override fun record(durationMs: Long) = record(durationMs, clock())
 
@@ -259,6 +272,15 @@ class WakeLockBudget(
         const val DAILY_BUDGET_MS = 90 * 60 * 1000L
 
         /**
+         * The most in 24 hours where the user let runs go on past [DAILY_BUDGET_MS]: six hours, those 90 minutes
+         * included. Past two hours Android vitals counts the day as excessive however long it gets, so this limit is for
+         * the battery, and for a run that never ends. Six hours in 24 is what Android itself gives an app's long
+         * background work: "The system permits dataSync and mediaProcessing foreground services to run for a total of 6
+         * hours in a 24-hour period" (https://developer.android.com/develop/background-work/services/fgs/timeout).
+         */
+        const val LONG_BUDGET_MS = 6 * 60 * 60 * 1000L
+
+        /**
          * The longest a [dev.locus.core.data.tasks.TaskWorker] run or a trigger check can hold its job's wake lock:
          * ten minutes. "A ListenableWorker is given a maximum of ten minutes to finish its execution", after which it
          * is stopped (developer.android.com/reference/kotlin/androidx/work/ListenableWorker); JobScheduler, which
@@ -292,14 +314,33 @@ private fun processExitTimes(context: Context): List<Long> {
 /** Exit records read: Android keeps a few per app, and a dead process's notes match the newest ones. */
 private const val EXITS_READ = 16
 
-/** Runs a job's [block] with its wall-clock time in the day's budget, also when it fails or is stopped. */
-internal suspend fun <T> WakeLockBudget.counted(block: suspend () -> T): T {
+/**
+ * Runs a job's [block] with its time in the day's budget, also when it fails or is stopped: the time with the screen off on
+ * battery, as for the run lock, so a night of tasks on the charger leaves the day as it was.
+ */
+internal suspend fun <T> WakeLockBudget.counted(block: suspend () -> T): T = coroutineScope {
+    // Undispatched, so the first stretch is noted before the block starts.
+    val meter = launch(start = CoroutineStart.UNDISPATCHED) {
+        while (true) {
+            device.first { it.usesScreenOffTime }
+            countWhileItLasts()
+        }
+    }
+    try {
+        block()
+    } finally {
+        meter.cancel()
+    }
+}
+
+/** One stretch of a job's time that counts, until the screen goes on, the phone is plugged in or the job ends. */
+private suspend fun WakeLockBudget.countWhileItLasts() {
     // Noted as pending first, so a job whose process is killed still counts, for up to WakeLockBudget.JOB_CAP_MS.
     val pending = runCatching { begin(WakeLockBudget.JOB_CAP_MS) }.getOrNull()
     // The duration comes from a clock that can't jump; only the end is wall-clock, for the ledger's window.
     val startedAt = SystemClock.elapsedRealtime()
     try {
-        return block()
+        device.first { !it.usesScreenOffTime }
     } finally {
         runCatching { end(pending, SystemClock.elapsedRealtime() - startedAt) }
     }

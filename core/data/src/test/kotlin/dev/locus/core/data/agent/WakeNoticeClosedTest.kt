@@ -72,10 +72,10 @@ class WakeNoticeClosedTest {
             launch { runner.states.collect { if (spent) runner.noteWakeBudgetSpent() } }
             RunWakeLock(
                 NoLock, budget = budget, elapsedMs = { test.testScheduler.currentTime },
-                onBudgetRoom = runner::offerWakeNoticeAgain,
-                onBudgetSpent = {
-                    spent = it
-                    if (it) runner.noteWakeBudgetSpent() else runner.clearWakeBudgetNotice()
+                onBudgetRoom = runner.wakeNotices::offerAgain,
+                onStop = {
+                    spent = it != null
+                    if (spent) runner.noteWakeBudgetSpent() else runner.clearWakeBudgetNotice()
                 },
             ).holdWhile(runner.states.map { all -> all.values.any { it.running } })
         }
@@ -104,7 +104,7 @@ class WakeNoticeClosedTest {
         f.service()
         val chat = f.chat()
         f.send(chat)
-        assertEquals(RunNote.WakeBudgetSpent, f.note(chat))
+        assertEquals(RunNote.WakeBudgetSpent(), f.note(chat))
 
         f.runner.dismissMessages(chat)
         runCurrent()
@@ -134,7 +134,7 @@ class WakeNoticeClosedTest {
         f.runner.dismissMessages(a)
         f.send(b)
         assertNull(f.note(a))
-        assertEquals(RunNote.WakeBudgetSpent, f.note(b))
+        assertEquals(RunNote.WakeBudgetSpent(), f.note(b))
         f.finish()
     }
 
@@ -158,7 +158,7 @@ class WakeNoticeClosedTest {
         advanceTimeBy(5.minutes)
         runCurrent()
         assertEquals(true, f.state(chat).running)
-        assertEquals(RunNote.WakeBudgetSpent, f.note(chat))
+        assertEquals(RunNote.WakeBudgetSpent(), f.note(chat))
         f.finish()
     }
 
@@ -195,7 +195,7 @@ class WakeNoticeClosedTest {
         f.runner.dismissMessages(chat)
         f.service()
         runCurrent()
-        assertEquals(RunNote.WakeBudgetSpent, f.note(chat))
+        assertEquals(RunNote.WakeBudgetSpent(), f.note(chat))
         f.finish()
     }
 

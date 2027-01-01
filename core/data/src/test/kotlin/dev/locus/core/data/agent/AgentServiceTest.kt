@@ -3,6 +3,7 @@ package dev.locus.core.data.agent
 import android.app.Application
 import android.app.Notification
 import android.app.NotificationManager
+import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.content.res.Resources
 import android.os.Looper
@@ -12,6 +13,9 @@ import dev.locus.core.data.attention.AttentionList
 import dev.locus.core.data.attention.AttentionNotifier
 import dev.locus.core.data.lock.AppLock
 import dev.locus.core.data.lock.DeviceSecurity
+import dev.locus.core.llm.FixedDeviceConditions
+import dev.locus.core.model.AppLockSettings
+import dev.locus.core.model.DeviceState
 import dev.locus.core.testing.TestGraph
 import dev.locus.core.data.tasks.MemoryLedger
 import kotlinx.coroutines.Dispatchers
@@ -54,11 +58,12 @@ class AgentServiceTest {
         override fun budgetReached(resources: Resources, reached: BudgetReached) = "Paused"
     }
 
-    private class Fixture(test: TestScope, context: Application) {
+    private class Fixture(test: TestScope, context: Application, state: DeviceState = DeviceState(batteryPercent = 80, screenOn = false)) {
         val graph = TestGraph(test.backgroundScope)
         val external = ExternalRuns(context)
         val ledger = MemoryLedger()
         val budget = WakeLockBudget(ledger)
+        val conditions = FixedDeviceConditions(state)
         val lock = AppLock.forTest(graph.settingsRepository, DeviceSecurity { true }, test.backgroundScope)
         val controller: ServiceController<AgentService> = Robolectric.buildService(AgentService::class.java)
         val service: AgentService = controller.get()
@@ -73,6 +78,8 @@ class AgentServiceTest {
             service.phrases = Phrases
             service.attention = AttentionNotifier(context, AttentionList(flowOf(emptyList()), test.backgroundScope) { 0L }, lock, Phrases, test.backgroundScope)
             service.wakeBudget = budget
+            service.conditions = conditions
+            service.settings = graph.settingsRepository
         }
     }
 
@@ -159,6 +166,139 @@ class AgentServiceTest {
         assertTrue(f.ledger.pending.isNotEmpty(), "the lock is held")
         assertEquals("Working…", statusLine())
         f.controller.destroy()
+    }
+
+    private val notice get() = Shadows.shadowOf(context.getSystemService(NotificationManager::class.java)).getNotification(ScreenOffNotice.ID)
+
+    @Test
+    fun `with the screen-off time used up, one notification says so and its Keep going lets this run go on`() = runTest {
+        val f = Fixture(this, context)
+        f.budget.record(WakeLockBudget.DAILY_BUDGET_MS)
+        f.external.busy("chat-1", on = true)
+        f.controller.create()
+        until { notice != null }
+        val posted = assertNotNull(notice)
+        assertEquals(context.getString(R.string.data_notif_wake_budget_spent), posted.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
+        assertEquals(context.getString(R.string.data_notif_screen_off_keep_going), posted.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
+        assertEquals(listOf("Keep going"), posted.actions.map { it.title.toString() })
+        assertEquals(KeepGoingReceiver::class.java.name, Shadows.shadowOf(posted.actions.single().actionIntent).savedIntent.component?.className)
+        assertTrue(f.ledger.pending.isEmpty(), "the lock isn't held")
+
+        tapKeepGoing(f)
+        until { f.ledger.pending.isNotEmpty() }
+        assertTrue(f.ledger.pending.isNotEmpty(), "held again")
+        assertNull(notice)
+        until { statusLine() == "Working…" }
+        assertEquals("Working…", statusLine())
+
+        // The work is done: the next run is under the usual limit again.
+        f.controller.destroy()
+        assertFalse(f.graph.runner.wakeNotices.keepGoing.value)
+    }
+
+    @Test
+    fun `with Keep long runs going on, a run goes on past the day's usual limit without asking`() = runTest {
+        val f = Fixture(this, context)
+        f.graph.settingsRepository.setPower { it.copy(longRuns = true) }
+        f.budget.record(WakeLockBudget.DAILY_BUDGET_MS)
+        f.external.busy("chat-1", on = true)
+        f.controller.create()
+        until { f.ledger.pending.isNotEmpty() && notice == null }
+        assertTrue(f.ledger.pending.isNotEmpty())
+        assertNull(notice)
+        assertEquals(true, f.graph.runner.wakeNotices.tell(WakeStop.LIMIT), "not even for a moment")
+        f.controller.destroy()
+    }
+
+    @Test
+    fun `closed in a chat, the notification goes as well and stays away`() = runTest {
+        val f = Fixture(this, context)
+        f.budget.record(WakeLockBudget.DAILY_BUDGET_MS)
+        f.external.busy("chat-1", on = true)
+        f.controller.create()
+        until { notice != null }
+        assertNotNull(notice)
+        f.graph.runner.wakeNotices.close("chat-1", WakeStop.LIMIT) // what dismissMessages does
+        until { notice == null }
+        assertNull(notice)
+        f.controller.destroy()
+    }
+
+    @Test
+    fun `a Keep going left over from before doesn't count for a new run`() = runTest {
+        val f = Fixture(this, context)
+        f.graph.runner.wakeNotices.keepGoing()
+        f.budget.record(WakeLockBudget.DAILY_BUDGET_MS)
+        f.external.busy("chat-1", on = true)
+        f.controller.create()
+        until { notice != null }
+        assertNotNull(notice)
+        assertTrue(f.ledger.pending.isEmpty())
+        f.controller.destroy()
+    }
+
+    @Test
+    fun `at the longer limit there is nothing more to offer`() = runTest {
+        val f = Fixture(this, context)
+        f.graph.settingsRepository.setPower { it.copy(longRuns = true) }
+        f.budget.record(WakeLockBudget.LONG_BUDGET_MS)
+        f.external.busy("chat-1", on = true)
+        f.controller.create()
+        val text = context.getString(WakeStop.LONG_LIMIT.text)
+        until { notice?.extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString() == text }
+        assertEquals(text, notice?.extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString())
+        assertNull(notice?.actions)
+        f.controller.destroy()
+        assertNull(notice, "gone with the run")
+    }
+
+    /** The button's broadcast, in the receiver itself. */
+    private fun tapKeepGoing(f: Fixture) {
+        val receiver = KeepGoingReceiver()
+        Class.forName("dev.locus.core.data.agent.Hilt_KeepGoingReceiver").getDeclaredField("injected").apply { isAccessible = true }.setBoolean(receiver, true)
+        receiver.runner = f.graph.runner
+        receiver.onReceive(context, Intent(context, KeepGoingReceiver::class.java))
+    }
+
+    @Test
+    fun `where the phone can't give more it says why, without Keep going`() = runTest {
+        val f = Fixture(this, context, DeviceState(batteryPercent = 15, screenOn = false))
+        f.budget.record(WakeLockBudget.DAILY_BUDGET_MS)
+        f.external.busy("chat-1", on = true)
+        f.controller.create()
+        until { notice != null }
+        assertEquals(context.getString(WakeStop.PHONE.text), notice?.extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString())
+        assertNull(notice?.actions)
+        f.controller.destroy()
+    }
+
+    @Test
+    fun `a coding agent that only waits for the user lets the phone sleep, and its answer wakes it again`() = runTest {
+        val f = Fixture(this, context)
+        f.external.busy("chat-1", on = true)
+        f.controller.create()
+        until { f.ledger.pending.isNotEmpty() }
+        assertTrue(f.ledger.pending.isNotEmpty())
+        f.external.waiting(setOf("chat-1"))
+        until { f.ledger.pending.isEmpty() }
+        assertTrue(f.ledger.pending.isEmpty(), "the lock is let go")
+        assertFalse(f.shadow.isStoppedBySelf, "and the service stays")
+        f.external.waiting(emptySet())
+        until { f.ledger.pending.isNotEmpty() }
+        assertTrue(f.ledger.pending.isNotEmpty())
+        f.controller.destroy()
+    }
+
+    @Test
+    fun `the notice a process that died left goes at app start, one of this process stays`() = runTest {
+        fun post() = ScreenOffNotice.post(context, WakeStop.LIMIT, AppLockSettings(), open = null, alert = true)
+        post()
+        ScreenOffNotice.posted = false // as in the next process
+        AttentionNotifier(context, AttentionList(flowOf(emptyList()), backgroundScope) { 0L }, AppLock.forTest(TestGraph(backgroundScope).settingsRepository, DeviceSecurity { true }, backgroundScope), Phrases, backgroundScope).start()
+        assertNull(notice)
+        post()
+        ScreenOffNotice.cancelLeftOver(context)
+        assertNotNull(notice)
     }
 
     /** The status line as posted. */

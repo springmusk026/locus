@@ -241,7 +241,12 @@
         <item quantity="other">e mais %1$d</item>
     </plurals>
     <string name="data_integrity_rules">As regras de projeto foram alteradas fora do Locus. Todas as regras ficam suspensas até você conferi-las em Regras do projeto e retomá-las.</string>
-    <string name="data_notif_wake_budget_spent">Tempo com a tela desligada esgotado hoje</string>
+    <string name="data_notif_wake_budget_spent">Tempo com a tela desligada esgotado</string>
+    <string name="data_notif_screen_off_limit">Com a tela desligada, esta execução pode quase não avançar.</string>
+    <string name="data_notif_screen_off_keep_going">Com a tela desligada, esta execução pode quase não avançar. Seguir em frente dá mais tempo a ela e gasta mais bateria.</string>
+    <string name="data_notif_screen_off_long_limit">Por enquanto não há mais. Com a tela desligada, esta execução pode quase não avançar.</string>
+    <string name="data_notif_screen_off_phone">O telefone está quente, com pouca bateria ou em economia de bateria, então não há tempo extra agora. Com a tela desligada, esta execução pode quase não avançar.</string>
+    <string name="data_notif_action_keep_going">Seguir em frente</string>
     <string name="data_notif_channel_status">Atividade do agente</string>
     <string name="data_notif_channel_approvals">Pedidos de aprovação</string>
     <string name="data_notif_channel_approvals_description">Pergunta antes de o agente alterar arquivos, executar comandos ou contatar outros serviços.</string>

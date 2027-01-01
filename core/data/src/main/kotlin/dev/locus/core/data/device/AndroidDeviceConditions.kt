@@ -46,6 +46,7 @@ import javax.inject.Singleton
  * - heat: `PowerManager.addThermalStatusListener` (API 29; older phones report NONE);
  * - battery and charging: the sticky `ACTION_BATTERY_CHANGED` broadcast, registered at runtime (it
  *   can't be received through the manifest);
+ * - the screen: `isInteractive`, `ACTION_SCREEN_ON` and `ACTION_SCREEN_OFF` (only sent to registered receivers);
  * - battery saver: `isPowerSaveMode` and `ACTION_POWER_SAVE_MODE_CHANGED` (only sent to registered receivers);
  * - network: `registerDefaultNetworkCallback` and `NET_CAPABILITY_NOT_METERED`;
  * - memory: `onTrimMemory` / `onLowMemory`, cleared once `ActivityManager.MemoryInfo.lowMemory` is false again;
@@ -80,6 +81,7 @@ class AndroidDeviceConditions internal constructor(
     init {
         runCatching { watchThermal() }
         runCatching { watchBattery() }
+        runCatching { watchScreenOn(context, power) { on -> _state.update { it.copy(screenOn = on) } } }
         runCatching { watchNetwork() }
         runCatching { watchScreens() }
         runCatching { watchMemory() }
@@ -214,6 +216,19 @@ class AndroidDeviceConditions internal constructor(
         const val HEADROOM_INTERVAL_MS = 10_000L
         const val LOW_MEMORY_HOLD_MS = 3 * 60_000L
     }
+}
+
+/** Tells [onChange] whether the screen is on: now, and whenever it goes on or off. A phone that can't say counts as on. */
+private fun watchScreenOn(context: Context, power: PowerManager?, onChange: (Boolean) -> Unit) {
+    val receiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = onChange(power?.isInteractive != false)
+    }
+    val filter = IntentFilter().apply {
+        addAction(Intent.ACTION_SCREEN_ON)
+        addAction(Intent.ACTION_SCREEN_OFF)
+    }
+    ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+    onChange(power?.isInteractive != false)
 }
 
 /**

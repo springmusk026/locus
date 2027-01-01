@@ -64,6 +64,7 @@ import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import dev.locus.core.designsystem.UiText
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /** Every Settings page, sheet and state (docs/design/design-system.md, "Review gate"). */
@@ -386,6 +387,22 @@ class SettingsScreenshots : ScreenshotTest() {
             onBack = {}, onChange = {},
         )
     }
+
+    /** Keep long runs going turned on, and the same page right to left. */
+    @Test
+    fun batteryLongRuns() = snap("settings-battery-long-runs", heightDp = 1400) { BatteryLongRuns() }
+
+    @Test
+    fun batteryLongRunsArabic() {
+        RuntimeEnvironment.setQualifiers("+ar-ldrtl")
+        snap("settings-battery-long-runs-ar", heightDp = 1400, variants = listOf(Variant.Light360, Variant.Dark411, Variant.Font200)) { BatteryLongRuns() }
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun BatteryLongRuns() = BatterySettings(
+        BatteryUiState(DeviceState(batteryPercent = 64, network = NetworkKind.UNMETERED), PowerSettings(longRuns = true), unrestricted = true),
+        onBack = {}, onChange = {},
+    )
 
     /** Before the state is read (or where Android can't say): no chip, no claim. */
     @Test

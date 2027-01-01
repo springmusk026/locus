@@ -53,6 +53,7 @@ import dev.locus.feature.chat.FlashEffect
 import dev.locus.feature.chat.LinkContext
 import dev.locus.feature.chat.LocalOpenWorkspaceFile
 import dev.locus.feature.chat.OnFocusAsked
+import dev.locus.feature.chat.ScreenOffState
 import dev.locus.feature.chat.R
 import dev.locus.feature.chat.SearchFocusEffect
 import dev.locus.feature.chat.rememberComposerMentions
@@ -382,7 +383,7 @@ internal fun ExternalChatScreen(
                     // The agent's own `/context` wins: it can say more about its context than Locus can.
                     onContext = { ui.sheet = CONTEXT_SHEET }.takeIf { shown.commands.none { it.word.equals(CONTEXT_SHEET, ignoreCase = true) } },
                 )
-                val dock = DockParts(DockSheets(onSignIn = { ui.signInOpen = true }, onOutput = { ui.outputOpen = true }), text, setText, offer, attachNotice, edit, sendingFile)
+                val dock = DockParts(DockSheets(onSignIn = { ui.signInOpen = true }, onOutput = { ui.outputOpen = true }), text, setText, offer, attachNotice, edit, sendingFile, chrome.screenOff.takeIf { shown.working })
                 ExternalDock(header, shown, actions, dock, follower, onJumpToLatest = { scope.launch { follower.resume() } }) {
                     val editing = edit.editing
                     if (editing != null) {
@@ -549,6 +550,7 @@ internal class DockParts(
     val edit: QueueEdit? = null,
     /** The file on its way to the agent, by name ([SendingFileLine]). */
     val sendingFile: String? = null,
+    val screenOff: ScreenOffState? = null,
 )
 
 /** A pending bubble's buttons: Edit takes it into the box; Remove and Send now end an edit of it first. */

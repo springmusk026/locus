@@ -33,11 +33,16 @@ import dev.locus.core.data.attention.look
 import dev.locus.core.data.lock.AppLock
 import dev.locus.core.data.lock.LockedNotifications
 import dev.locus.core.data.lock.LockedNotifications.privateWhenLocked
+import dev.locus.core.data.repository.SettingsRepository
 import dev.locus.core.linux.EngineText
+import dev.locus.core.llm.DeviceConditions
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -71,8 +76,13 @@ class AgentService : LifecycleService() {
     /** The day's wake-lock time ([WakeLockBudget]). */
     @Inject lateinit var wakeBudget: WakeLockBudget
 
-    /** True while a run needs the CPU and the day's wake-lock budget is spent; the status line says so. */
-    @Volatile private var budgetSpent = false
+    /** The phone's heat, battery and screen, and Settings' "Keep long runs going": how long the lock may be held. */
+    @Inject lateinit var conditions: DeviceConditions
+
+    @Inject lateinit var settings: SettingsRepository
+
+    /** Why a run that needs the CPU gets no more of it with the screen off, or null; the status line says so. */
+    private val stopped: WakeStop? get() = runner.wakeNotices.stop.value
 
     /** Set when the service is going away, so the wake lock's last callback doesn't post the notification again. */
     @Volatile private var destroyed = false
@@ -83,6 +93,8 @@ class AgentService : LifecycleService() {
     override fun onCreate() {
         super.onCreate()
         ensureChannels(this)
+        // One tapped on the notice a process that died left was for that one's run.
+        runner.wakeNotices.endKeepGoing()
         goForeground()
         lifecycleScope.launch {
             // Redraw only when what the notifications show changes (not on every streamed token: each
@@ -103,7 +115,11 @@ class AgentService : LifecycleService() {
         // loses it. Idempotent: it only touches running chats that have no notice, and the notice itself; one the
         // user closed stays closed.
         lifecycleScope.launch {
-            runner.states.collect { if (budgetSpent) runner.noteWakeBudgetSpent() }
+            runner.states.collect { stopped?.let(runner::noteWakeBudgetSpent) }
+        }
+        // Closed in a chat, it's known: the notification that says the same goes too.
+        lifecycleScope.launch {
+            runner.wakeNotices.closed.collect { if (it.any { (_, why) -> why == stopped }) ScreenOffNotice.cancel(this@AgentService) }
         }
         // The CPU stays awake with the screen off while a run works (docs/design/stay-awake.md). Cancelled with
         // the service, which releases the lock; a process that dies takes its wake locks with it.
@@ -113,18 +129,29 @@ class AgentService : LifecycleService() {
             RunWakeLock(
                 AndroidWakeLock(this@AgentService),
                 budget = wakeBudget,
-                onBudgetRoom = runner::offerWakeNoticeAgain,
-                onBudgetSpent = { spent ->
-                    budgetSpent = spent
-                    if (spent) runner.noteWakeBudgetSpent() else runner.clearWakeBudgetNotice()
+                terms = wakeTerms(),
+                onBudgetRoom = runner.wakeNotices::offerAgain,
+                onStop = { why ->
+                    runner.wakeNotices.stop.value = why
+                    if (why != null) runner.noteWakeBudgetSpent(why) else runner.clearWakeBudgetNotice()
+                    if (ScreenOffNotice.cancel(this@AgentService)) runner.wakeNotices.withdrawn()
                     if (!destroyed) refreshNotifications(appVisible())
                 },
             ).holdWhile(
-                combine(runner.states, external.active, runner.helpersActive) { states, active, _ -> runNeedsCpu(runner.activeCount, active.size, states.values, runner.scheduledHelpersActive) },
+                combine(runner.states, external.working, runner.helpersActive) { states, working, _ -> runNeedsCpu(runner.activeCount, working.size, states.values, runner.scheduledHelpersActive) },
                 // Worked out again before each re-arm: activeCount isn't a flow, and the flow may go quiet.
-                stillNeeded = { runNeedsCpu(runner.activeCount, external.active.value.size, runner.states.value.values, runner.scheduledHelpersActive) },
+                stillNeeded = { runNeedsCpu(runner.activeCount, external.working.value.size, runner.states.value.values, runner.scheduledHelpersActive) },
             )
         }
+    }
+
+    /**
+     * How long runs may keep the CPU awake now: the phone's state, and whether the user allowed more (always, or for what runs
+     * now). Waits for the settings: without them a run that may go on would be said to stand still first.
+     */
+    private suspend fun wakeTerms(): StateFlow<WakeTerms> {
+        val allowed = combine(settings.settings.map { it.power.longRuns }, runner.wakeNotices.keepGoing) { always, now -> always || now }
+        return combine(conditions.state, allowed, ::WakeTerms).stateIn(lifecycleScope)
     }
 
     /** The newest start request this service has seen; it stops only if no newer one came in since ([stopIfIdle]). */
@@ -170,6 +197,15 @@ class AgentService : LifecycleService() {
         if (!manager.areNotificationsEnabled()) return
         @Suppress("MissingPermission")
         manager.notify(NOTIFICATION_ID, statusNotification(appVisible))
+        tellStopped(appVisible)
+    }
+
+    /** The screen-off time is used up and Locus isn't on screen, where the chat says it: one notification does ([WakeNotices]). */
+    private fun tellStopped(appVisible: Boolean) {
+        val why = stopped?.takeUnless { appVisible } ?: return
+        val alert = runner.wakeNotices.tell(why) ?: return
+        val chat = runner.states.value.entries.firstOrNull { it.value.noticeNote is RunNote.WakeBudgetSpent }?.key
+        ScreenOffNotice.post(this, why, lock.privacy, attention.actions.open(chat ?: external.working.value.firstOrNull(::isChat)), alert)
     }
 
     /**
@@ -186,6 +222,7 @@ class AgentService : LifecycleService() {
     override fun onDestroy() {
         destroyed = true
         attention.cover(null)
+        runner.wakeNotices.endKeepGoing()
         super.onDestroy()
     }
 
@@ -217,7 +254,7 @@ class AgentService : LifecycleService() {
         // resources too (LocaleManager.setApplicationLocales is a configuration change for the whole app).
         val line = words(status.text { phrases.toolActivity(resources, it) })
         // The status line, with the day's wake-lock budget when it is spent (docs/design/stay-awake.md).
-        val shown = if (budgetSpent) "$line · ${getString(R.string.data_notif_wake_budget_spent)}" else line
+        val shown = if (stopped != null) "$line · ${getString(R.string.data_notif_wake_budget_spent)}" else line
         val builder = NotificationCompat.Builder(this, STATUS_CHANNEL)
             .look(this, if (status.needsUser) NoticeLook.WAITING else NoticeLook.LOCUS)
             .setContentTitle(words(status.title))
@@ -324,8 +361,6 @@ class AgentService : LifecycleService() {
 
         fun intent(context: Context) = Intent(context, AgentService::class.java)
 
-        private const val CONTINUE_CHANNEL = "agent_continue"
-
         /**
          * "Helper finished: tap to continue", when Android refused to start this service for a turn Locus
          * began on its own while in the background (AgentRunner.start). Tapping opens the chat, which
@@ -334,11 +369,7 @@ class AgentService : LifecycleService() {
         fun postTapToContinue(context: Context, conversationId: String, title: EngineText, text: EngineText, quiet: Boolean = false) {
             val manager = NotificationManagerCompat.from(context)
             if (!manager.areNotificationsEnabled()) return
-            context.getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel(CONTINUE_CHANNEL, context.getString(R.string.data_notif_channel_continue), NotificationManager.IMPORTANCE_DEFAULT).apply {
-                    description = context.getString(R.string.data_notif_channel_continue_description)
-                },
-            )
+            ScreenOffNotice.ensureChannel(context)
             val open = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
                 OpenChatLink.attach(context, NotificationIntents.forActivity(it, "continue", conversationId), conversationId)
                 PendingIntent.getActivity(context, (conversationId + "#continue").hashCode(), it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
@@ -346,7 +377,7 @@ class AgentService : LifecycleService() {
             @Suppress("MissingPermission")
             manager.notify(
                 dev.locus.core.data.attention.FinishedNotices.continueId(conversationId),
-                NotificationCompat.Builder(context, CONTINUE_CHANNEL)
+                NotificationCompat.Builder(context, ScreenOffNotice.CHANNEL)
                     .look(context, NoticeLook.WAITING)
                     .setContentTitle(title.asString(context.resources))
                     .setContentText(text.asString(context.resources))

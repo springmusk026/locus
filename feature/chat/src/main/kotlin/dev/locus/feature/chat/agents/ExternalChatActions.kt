@@ -102,6 +102,8 @@ internal class ExternalChrome(
     val mute: dev.locus.feature.chat.ChatMenuItem? = null,
     val waiting: dev.locus.feature.chat.WaitingBannerState? = null,
     val onOpenWaiting: (String) -> Unit = {},
+    /** The screen-off time is used up (docs/design/stay-awake.md): said while the agent works. */
+    val screenOff: dev.locus.feature.chat.ScreenOffState? = null,
     val onOpenProject: ((String) -> Unit)? = null,
     val onSaveExport: suspend (name: String, file: java.io.File) -> String = { name, _ -> name },
     /** The full text of an item shortened for storage, when its file is still on the phone, for Share (#677). */
@@ -131,7 +133,7 @@ internal fun rememberExternalChrome(
     title = title, chatId = chatId,
     lock = dev.locus.feature.chat.rememberChatLockItem(chatId), mute = dev.locus.feature.chat.rememberChatMuteItem(chatId), addToHome = dev.locus.feature.chat.rememberAddToHome(chatId),
     waiting = dev.locus.feature.chat.rememberWaitingChats(chatId),
-    onOpenWaiting = onOpenChat,
+    onOpenWaiting = onOpenChat, screenOff = dev.locus.feature.chat.rememberScreenOff(chatId),
     onOpenProject = onOpenProject,
     onSaveExport = viewModel::saveExport, fullText = viewModel::fullTextOf,
     focusMessageId = focusMessageId, focusAsk = focusAsk, onContinueOn = onContinueOn,

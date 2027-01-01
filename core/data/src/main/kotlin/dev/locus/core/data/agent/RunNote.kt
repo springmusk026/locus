@@ -109,9 +109,14 @@ sealed interface RunNote {
         override val english get() = (if (helper) BackgroundStart.HELPER else BackgroundStart.QUEUED).notice
     }
 
-    /** The day's wake-lock budget is spent while this run still works ([WakeLockBudget], docs/design/stay-awake.md). */
-    data object WakeBudgetSpent : RunNote {
-        override val english get() = "Locus used today's screen-off time. This run keeps going but may slow down while the screen is off."
+    /** No screen-off time is left while this run still works, and [why] ([RunWakeLock], docs/design/stay-awake.md). */
+    data class WakeBudgetSpent(val why: WakeStop = WakeStop.LIMIT) : RunNote {
+        override val english
+            get() = when (why) {
+                WakeStop.LIMIT -> "With the screen off, this run may hardly move."
+                WakeStop.LONG_LIMIT -> "There is no more of it for now. With the screen off, this run may hardly move."
+                WakeStop.PHONE -> "The phone is hot, low on battery or in battery saver, so there is no extra time right now. With the screen off, this run may hardly move."
+            }
     }
 
     /** An edit or a retry asked for while the chat was busy: nothing was sent (#339). */
@@ -236,15 +241,15 @@ fun RunState.withProgress(note: RunNote?): RunState = copy(progress = note?.engl
 fun RunState.withError(note: RunNote): RunState = copy(error = note.english, errorNote = note)
 
 /**
- * A running chat with no notice of its own gets [RunNote.WakeBudgetSpent], and one that isn't running loses it (#711):
- * the notice is about a run that goes on, so a chat whose run ended shows its own notices and banners instead. A
+ * A chat with a run or background helpers working and no notice of its own gets [RunNote.WakeBudgetSpent], and one with
+ * neither loses it (#711): the notice is about work that goes on, so a chat whose run ended shows its own notices and banners instead. A
  * scheduled (quiet) run isn't under the run lock but under WorkManager's own, so the notice doesn't apply to it (#717).
  */
-internal fun RunState.withWakeBudgetNotice(): RunState = when {
-    !running || scheduled -> withoutWakeBudgetNotice()
-    notice == null -> withNotice(RunNote.WakeBudgetSpent)
+internal fun RunState.withWakeBudgetNotice(why: WakeStop = WakeStop.LIMIT): RunState = when {
+    (!running && helpers == 0) || scheduled -> withoutWakeBudgetNotice()
+    notice == null || noticeNote is RunNote.WakeBudgetSpent -> withNotice(RunNote.WakeBudgetSpent(why))
     else -> this
 }
 
 /** Takes [RunNote.WakeBudgetSpent] off a state that shows it; any other notice stays. */
-internal fun RunState.withoutWakeBudgetNotice(): RunState = if (noticeNote == RunNote.WakeBudgetSpent) copy(notice = null, noticeNote = null) else this
+internal fun RunState.withoutWakeBudgetNotice(): RunState = if (noticeNote is RunNote.WakeBudgetSpent) copy(notice = null, noticeNote = null) else this
