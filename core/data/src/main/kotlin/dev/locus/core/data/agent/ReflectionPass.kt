@@ -91,6 +91,7 @@ internal class ReflectionPass(
         var saved = 0
         var queued = 0
         val history = conversations.history(conversation.id)
+        val permissions = RunPolicy(tools, settings, conversation.projectId, this.settings::current)
         val reflection = AgentLoop(
             model = access.chatModel(provider, conversationId = conversation.id),
             // The full tool list keeps the request a prompt-cache hit; everything but memory is denied.
@@ -98,7 +99,7 @@ internal class ReflectionPass(
             // The user's own setting for each memory tool still applies; with nobody to ask, Ask means no.
             policyFor = { tool ->
                 if (tool.spec.name !in REFLECTION_TOOLS) ToolPolicy.DENY
-                else tools.policy(tool, settings, conversation.projectId).let { if (it == ToolPolicy.ALLOW) ToolPolicy.ALLOW else ToolPolicy.DENY }
+                else permissions.policy(tool).let { if (it == ToolPolicy.ALLOW) ToolPolicy.ALLOW else ToolPolicy.DENY }
             },
             gate = queueGate(conversation, history) { queued++ },
             // Its turns aren't kept in the chat, but their tokens are recorded.

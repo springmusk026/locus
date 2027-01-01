@@ -83,12 +83,12 @@ class SiteForTaskTest {
         tools: List<Tool>,
         gate: ApprovalGate,
         readOnly: Boolean = false,
-        policy: ToolPolicy = ToolPolicy.ALLOW,
+        policy: () -> ToolPolicy = { ToolPolicy.ALLOW },
     ): Store {
         val store = Store()
         var n = 0
         AgentLoop(
-            Scripted(turns + done), ToolRegistry(tools), { tool -> if (tool.spec.name == "fetch_url") policy else ToolPolicy.ALLOW }, gate, store,
+            Scripted(turns + done), ToolRegistry(tools), { tool -> if (tool.spec.name == "fetch_url") policy() else ToolPolicy.ALLOW }, gate, store,
             AgentConfig(readOnly = readOnly),
             ids = { "id${n++}" },
         ).run(conversation, listOf(user("read notes.md and make a mood board"))).toList()
@@ -107,6 +107,17 @@ class SiteForTaskTest {
         assertEquals(2, gate.asked.size)
         assertEquals("images.unsplash.com", gate.asked.first().siteForTask)
         assertEquals(2, fetch.runs)
+    }
+
+    @Test
+    fun `a tool set to Ask after the site was allowed asks again`() = runTest {
+        var policy = ToolPolicy.ALLOW
+        val gate = Gate(ApprovalAnswer.ALLOW_SITE_FOR_TASK)
+        val fetch = object : Tool by Fake("fetch_url") {
+            override suspend fun execute(args: JsonObject) = ToolResult("ok").also { policy = ToolPolicy.ASK }
+        }
+        run(listOf(calls("read_file" to "{}"), calls("fetch_url" to url(img1)), calls("fetch_url" to url(img2))), listOf(Fake("read_file"), fetch), gate, policy = { policy })
+        assertEquals(2, gate.asked.size)
     }
 
     @Test
@@ -170,7 +181,7 @@ class SiteForTaskTest {
     fun `no site offer where something besides the address asks`() = runTest {
         // The user set the tool to Ask: allowing the site wouldn't stop the next card, so it isn't offered.
         val gate = Gate()
-        run(listOf(calls("read_file" to "{}"), calls("fetch_url" to url(img1))), listOf(Fake("read_file"), Fake("fetch_url")), gate, policy = ToolPolicy.ASK)
+        run(listOf(calls("read_file" to "{}"), calls("fetch_url" to url(img1))), listOf(Fake("read_file"), Fake("fetch_url")), gate, policy = { ToolPolicy.ASK })
         assertNull(gate.asked.single().siteForTask)
         // Without a private read or taint the card never shows at all for an Allow tool.
         val quiet = Gate()
@@ -183,7 +194,7 @@ class SiteForTaskTest {
         // A stray site answer on a plain card (tool set to Ask) allows that call and lifts nothing.
         val gate = Gate(ApprovalAnswer.ALLOW_SITE_FOR_TASK)
         val fetch = Fake("fetch_url")
-        run(listOf(calls("read_file" to "{}"), calls("fetch_url" to url(img1)), calls("fetch_url" to url(img2))), listOf(Fake("read_file"), fetch), gate, policy = ToolPolicy.ASK)
+        run(listOf(calls("read_file" to "{}"), calls("fetch_url" to url(img1)), calls("fetch_url" to url(img2))), listOf(Fake("read_file"), fetch), gate, policy = { ToolPolicy.ASK })
         assertEquals(2, gate.asked.size)
         assertEquals(2, fetch.runs)
     }

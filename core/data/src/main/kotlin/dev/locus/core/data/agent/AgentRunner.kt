@@ -2627,39 +2627,60 @@ class AgentRunner @Inject constructor(
         folders[conversationId] = chatScope?.folder.orEmpty()
         // A new turn: the per-turn helper limits start over.
         subagents.engine.beginTurn(conversationId)
-        val reviewer = turnReviewer(conversationId, turn, history)
+        val reviewer = if (turn.readOnly) null else turnReviewer(conversationId, turn.provider, turn.current, history)
         val model = if (provider.format == ApiFormat.ON_DEVICE) onDevice.chatModel(provider.model) else access.chatModel(provider, conversationId = conversationId)
         val served = Served(model, provider)
         val fallbacks = turnFallbacks(turn, served)
+        // The global policy with the chat's project's overlay (docs/design/projects.md).
+        val permissions = RunPolicy(tools, turn.current, conversation.projectId, settings::current)
         return AgentLoop(
             model = model,
             // Fixed when the chat was created (see ToolCatalog.forChat), so the cached prefix holds.
             tools = tools.forChat(conversation),
-            // The global policy with the chat's project's overlay (docs/design/projects.md).
-            policyFor = { tool -> tools.policy(tool, turn.current, conversation.projectId) },
+            policyFor = permissions::policy,
             gate = gate,
             store = conversations,
             config = turnConfig(conversationId, turn, LoopInputs(chatScope, workflowPlan, reviewer, fallbacks, served)),
             ids = { UUID.randomUUID().toString() },
-            denialFor = { tool -> tools.routedDenial(tool, turn.current, conversation.projectId) },
-            askedByChoice = { tool -> tools.askedByChoice(tool, settings.current(), conversation.projectId) },
+            denialFor = permissions::denial,
+            askedByChoice = permissions::askedByChoice,
         )
     }
 
-    /**
-     * The safety reviewer: never for read-only background runs. Without a model it may use (an on-device chat, or none
-     * set up), what it would check comes to the user ([ReviewerModel.reviewerOrAsk]), never runs unchecked.
-     */
-    private suspend fun turnReviewer(conversationId: String, turn: Turn, history: List<Message>): dev.locus.core.agent.ReviewerSetup? =
-        if (turn.readOnly || turn.current.reviewerMode == dev.locus.core.model.ReviewerMode.OFF) {
+    /** The reviewer from now on, when the user turned Auto on or off since the run took up mode [was]; null: no change. */
+    private suspend fun autoChanged(
+        conversationId: String,
+        provider: dev.locus.core.model.ProviderConfig,
+        was: dev.locus.core.model.ReviewerMode,
+    ): dev.locus.core.agent.ReviewerChange? {
+        val auto = dev.locus.core.model.ReviewerMode.AUTO
+        val current = settings.current()
+        return if ((was == auto) == (current.reviewerMode == auto)) {
             null
         } else {
-            val auto = turn.current.reviewerMode == dev.locus.core.model.ReviewerMode.AUTO
-            reviewerModel.reviewerOrAsk(turn.provider, conversationId).let {
+            dev.locus.core.agent.ReviewerChange(turnReviewer(conversationId, provider, current, conversations.history(conversationId)))
+        }
+    }
+
+    /**
+     * The safety reviewer by [current]: never for read-only background runs. Without a model it may use (an on-device chat, or none
+     * set up), what it would check comes to the user ([ReviewerModel.reviewerOrAsk]), never runs unchecked.
+     */
+    private suspend fun turnReviewer(
+        conversationId: String,
+        provider: dev.locus.core.model.ProviderConfig,
+        current: dev.locus.core.model.AppSettings,
+        history: List<Message>,
+    ): dev.locus.core.agent.ReviewerSetup? =
+        if (current.reviewerMode == dev.locus.core.model.ReviewerMode.OFF) {
+            null
+        } else {
+            val auto = current.reviewerMode == dev.locus.core.model.ReviewerMode.AUTO
+            reviewerModel.reviewerOrAsk(provider, conversationId).let {
                 dev.locus.core.agent.ReviewerSetup(
                     reviewer = it,
-                    mode = turn.current.reviewerMode,
-                    allowOutward = turn.current.reviewerApprovesOutward,
+                    mode = current.reviewerMode,
+                    allowOutward = current.reviewerApprovesOutward,
                     // From the full history: what the user typed before a compaction still counts, the summary never does.
                     trustedMessages = dev.locus.core.agent.trustedUserMessages(history, if (auto) ReviewContext.AUTO_USER_MESSAGES else ReviewContext.USER_MESSAGES),
                     // Nobody is asked instead, so a slow model gets longer.
@@ -2732,6 +2753,7 @@ class AgentRunner @Inject constructor(
             chatReadOnly = turnReadOnly(conversationId, compare),
             escalate = workflowPlan?.let { plan -> { tool, args -> dev.locus.core.agent.workflow.WorkflowScope.escalation(plan, tool, args) } },
             reviewer = inputs.reviewer,
+            reviewerChanged = { was -> if (readOnly) null else autoChanged(conversationId, provider, was) },
             onStopped = { recordAttempt(conversationId, it) },
             // "What was sent": keeps a reference to the request (no copy, no serialising), in memory only.
             onRequest = { request, replyId -> sent.record(conversationId, inputs.served.model, inputs.served.provider, request, replyId) },

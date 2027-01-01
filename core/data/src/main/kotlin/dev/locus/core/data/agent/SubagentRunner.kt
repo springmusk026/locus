@@ -183,6 +183,7 @@ class SubagentRunner @Inject constructor(
         conversations.append(task)
         val prefix = if (request.fork) forkPrefix(request) else emptyList()
         val priceOf = pricesAt(provider)
+        val permissions = RunPolicy(tools, current, parentChat.projectId, settings::current)
         return PreparedChild(
             conversation = child,
             history = prefix + task,
@@ -193,9 +194,9 @@ class SubagentRunner @Inject constructor(
             providerBaseUrl = provider.baseUrl,
             // The parent chat's list (the helper chat copies its choice), so a fork shares its cached prefix.
             tools = tools.forChat(child),
-            userPolicy = { tool -> tools.policy(tool, current, parentChat.projectId) },
-            userDenial = { tool -> tools.routedDenial(tool, current, parentChat.projectId) },
-            userAsked = { tool -> tools.askedByChoice(tool, settings.current(), parentChat.projectId) },
+            userPolicy = permissions::policy,
+            userDenial = permissions::denial,
+            userAsked = permissions::askedByChoice,
             store = conversations,
             forkPrefix = prefix,
             compaction = compactionSetup(provider, current, directory.price(provider), modelWindow = directory.compactionWindow(provider, current)),
@@ -281,6 +282,7 @@ class SubagentRunner @Inject constructor(
         // Once the helper compacted, its summary covers the fork prefix too: the view starts there.
         val compacted = saved.any { m -> m.parts.any { it is Part.Checkpoint } }
         val prefix = if (compacted) emptyList() else previous?.forkPrefix.orEmpty()
+        val permissions = RunPolicy(tools, current, helperChat.projectId, settings::current)
         return PreparedChild(
             conversation = helperChat,
             history = prefix + modelContext(saved),
@@ -289,9 +291,9 @@ class SubagentRunner @Inject constructor(
             providerName = providerName,
             providerBaseUrl = providerBaseUrl,
             tools = tools.forChat(helperChat),
-            userPolicy = { tool -> tools.policy(tool, current, helperChat.projectId) },
-            userDenial = { tool -> tools.routedDenial(tool, current, helperChat.projectId) },
-            userAsked = { tool -> tools.askedByChoice(tool, settings.current(), helperChat.projectId) },
+            userPolicy = permissions::policy,
+            userDenial = permissions::denial,
+            userAsked = permissions::askedByChoice,
             store = conversations,
             forkPrefix = prefix,
             compaction = compaction,

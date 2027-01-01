@@ -104,7 +104,7 @@ This is a scoping feature. It isn't a security boundary against code the agent r
 ### Memory scope
 
 - **Project and global** (default). The prompt carries the project's memory index and then the global one, each held to its share of `PromptBudget.memory`. `memory_read` and `memory_search` look in the project first, then in global memory. `memory_save` and `memory_forget` change the project's memory only. A fact that belongs everywhere is moved to global memory by the user from Library → Memory.
-- **Project only.** Only the project's memory, in the prompt and in the tools, as in ChatGPT's "project-only" mode ([5]). `<recent_chats>` lists only the project's chats.
+- **Project only.** Only the project's memory, in the prompt and in the tools, as in ChatGPT's "project-only" mode ([5]). `<recent_chats>` lists only the project's chats, and `chat_history_search` and `chat_history_read` see only them: another chat's id reads like one that doesn't exist. The exception is a chat the user names by its id in the same chat, which is what "Continue in a project…" puts in its draft ([moving chats](#moving-chats)); only the user's own words count, and a helper doesn't get it. The setting looks one way: chats outside the project, and chats of a "Project and general" project, still find this project's chats, as they always did. Its text says what this project's chats see, not who sees them.
 
 Reflection after a task writes into the same scope as the chat. `AgentHome.memory(scope)` returns the store for a scope, and every memory tool asks the call's `ChatScope` which store to use.
 
@@ -122,6 +122,8 @@ It's an overlay on the global settings. `ProjectPolicy.effective(global, project
 1. With no project override, the global policy applies.
 2. A project override can only narrow: the stricter of the two wins (Deny > Ask > Allow).
 3. A tool the user explicitly widened for the project (a separate "widened" set, only written by an explicit choice in the project's permission screen behind a confirmation) takes the project's value even when it's looser.
+
+Both the global settings and the overlay are read for every call ([changed while a task runs](../ARCHITECTURE.md#tool-permissions-changed-while-a-task-runs)).
 
 Then the chat's own limits (plan mode, Read-only/Workspace mode, tools switched off), `Tool.mustConfirm`, taint and the reviewer apply as before. None of them can be loosened by a project.
 

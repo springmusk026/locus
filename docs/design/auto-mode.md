@@ -19,7 +19,7 @@ With every other setting, an agent that installs a package, opens a second websi
 
 A tool's *default* Ask is Auto's to decide; an Ask the user *chose* stays theirs (`askedByChoice`). So choosing Ask while Auto is on is stored even where it's the tool's default, and the Permissions page counts those tools and offers **Let Auto decide**, which puts them back.
 
-Auto doesn't loosen chat modes: a Read-only chat stays read-only. It sits in the sealed global setting, not in the chat, so nothing a chat contains can turn it on. Turning it off counts at once, in a running task too; turning it on counts from the next message.
+Auto doesn't loosen chat modes: a Read-only chat stays read-only. It sits in the sealed global setting, not in the chat, so nothing a chat contains can turn it on. Turning it on or off reaches a running task from its next step (`AgentConfig.reviewerChanged`); a card that is already up stays until it's answered. A helper that is already working finishes the way it started, except that after Auto is turned off, its tools set to Ask ask again from their next call.
 
 ## The check
 
@@ -59,5 +59,5 @@ Locus waits longer before it asks (8 in a row, not 3), because the user isn't at
 
 - Coding agents (Claude Code, Codex and others, [external agents](external-agents.md)) still ask their own permission questions as cards.
 - Picking **Autonomous** in the first-run setup doesn't turn Auto on ([permission profiles](permission-profiles.md)).
-- Turning Auto on during a task doesn't reach that task.
+- Turning Auto on doesn't reach a helper that is already working.
 - Scheduled and other read-only background runs aren't changed: they propose what they may not do.

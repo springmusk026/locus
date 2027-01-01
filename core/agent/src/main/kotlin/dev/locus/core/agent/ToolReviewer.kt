@@ -122,6 +122,9 @@ class ReviewerSetup(
     val trustedMessages: List<String>? = null,
 )
 
+/** The user turned Auto on or off while the run worked: [setup] is the reviewer from now on, null for none. */
+class ReviewerChange(val setup: ReviewerSetup?)
+
 /**
  * Everything the reviewer sees. Only [userMessages] is trusted. Everything else was written by the
  * agent or derived from what it read, so the prompt labels it untrusted. Tool results, page or email

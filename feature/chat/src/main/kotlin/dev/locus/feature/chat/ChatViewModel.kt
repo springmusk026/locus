@@ -1676,7 +1676,7 @@ class ChatViewModel @AssistedInject constructor(
         conversations.setDisabledTools(conversationId, if (enabled) current - key else current + key)
     }
 
-    /** Auto on or off, for every chat. Turned off, a running task asks again at once; turned on, it counts from the next message. */
+    /** Auto on or off, for every chat; a running task goes by it from its next step. */
     fun setAuto(on: Boolean) = viewModelScope.launch { settings.setAuto(on) }
 
     /** Read-only, Workspace or Full for this chat; applies from the next tool call, even mid-run. */

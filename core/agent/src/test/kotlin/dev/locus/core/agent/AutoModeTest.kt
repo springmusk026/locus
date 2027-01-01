@@ -62,6 +62,8 @@ class AutoModeTest {
         chosen: Boolean = false,
         readOnly: Boolean = false,
         calls: Int = 1,
+        from: ReviewerSetup? = ReviewerSetup(reviewer, ReviewerMode.AUTO),
+        changed: (suspend (ReviewerMode) -> ReviewerChange?)? = null,
     ): Ran {
         val store = Store()
         val asked = mutableListOf<ApprovalRequest>()
@@ -80,7 +82,7 @@ class AutoModeTest {
         var id = 0
         val events = AgentLoop(
             model, ToolRegistry(listOf(tool)), { policy }, gate, store,
-            AgentConfig(readOnly = readOnly, reviewer = ReviewerSetup(reviewer, ReviewerMode.AUTO)), ids = { "id${id++}" }, askedByChoice = { chosen },
+            AgentConfig(readOnly = readOnly, reviewer = from, reviewerChanged = changed), ids = { "id${id++}" }, askedByChoice = { chosen },
         ).run(Conversation("c", "t", "p", "system", 0, 0), listOf(Message("u", "c", Role.USER, listOf(Part.Text("fix my site")), 0))).toList()
         return Ran(store, asked, events)
     }
@@ -123,6 +125,23 @@ class AutoModeTest {
     fun `only an agent that is stuck comes to the user`() = runTest {
         val ran = run(FakeTool("github_comment"), says(Verdict.DENY), calls = 9)
         assertEquals("Reviewer would block this: because", ran.asked.single().reviewerNote)
+    }
+
+    @Test
+    fun `Auto turned on or off while the task runs counts from its next step`() = runTest {
+        val reviewer = says(Verdict.ALLOW)
+        val auto = ReviewerSetup(reviewer, ReviewerMode.AUTO)
+        for (on in listOf(true, false)) {
+            val modes = mutableListOf<ReviewerMode>()
+            val ran = run(FakeTool("github_comment"), reviewer, calls = 3, from = auto.takeIf { !on }) { was ->
+                modes += was
+                // Switched while the first step ran.
+                if (modes.size == 2) ReviewerChange(auto.takeIf { on }) else null
+            }
+            assertEquals(if (on) listOf("call1") else listOf("call2", "call3"), ran.asked.map { it.callId }, "on: $on")
+            val (before, after) = if (on) ReviewerMode.OFF to ReviewerMode.AUTO else ReviewerMode.AUTO to ReviewerMode.OFF
+            assertEquals(listOf(before, before, after), modes)
+        }
     }
 
     @Test
