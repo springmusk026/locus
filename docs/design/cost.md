@@ -18,6 +18,7 @@ and budget tokens go through `TaskBudget.budgetTokens`.
 | OpenAI 12-hour write (`cacheWrite12h`) | 2.5x input | OpenAI prompt caching |
 | Output, thinking included | `cost.output` | models.dev |
 | Pictures in the output (`imageOutput`) | their own price on the Gemini API, else `cost.output` and "at least" | [Pictures in a reply](#pictures-in-a-reply) |
+| Sound in the input (`audioInput`) | `cost.input_audio`, else `cost.input`; "at least" without a count, or with some of it cached | [Audio files](audio-files.md#cost) |
 | On another service tier (`serviceTier`) | the tier's `cost` in `experimental.modes`, else the standard price, rough | models.dev |
 | Server-side compaction (`serverCompaction`) | priced as a request of its own | Anthropic [threshold compaction](https://platform.claude.com/docs/en/build-with-claude/compaction-threshold) |
 
@@ -98,6 +99,31 @@ Some providers charge more for the tokens of a picture than for text, 4 to 20 ti
 - **A request that breaks off** after a picture counts as one without a count, unless its last report had one.
 - OpenRouter's charge already holds it, and wins as before. Replies stored before this keep their old, too low cost: nothing in them says how
   many tokens the pictures were.
+
+### Fast mode
+
+Status: built, *not yet tried against a live provider*. Issue: #901. Code: `core/model/.../FastMode.kt` (models, factors),
+`core/llm/.../FastSpeed.kt` (asking, falling back).
+
+Settings → Models → Anthropic or OpenAI → **Fast mode**: the same model answers faster for a higher price. Off by default,
+one switch per provider (`ProviderConfig.fast`), and its text names the chosen model and how many times its price it costs.
+
+- **Where.** Anthropic's and OpenAI's own APIs only. Gateways and clouds have their own terms and prices, and a ChatGPT
+  sign-in has no price per token. On Anthropic: Claude Fable 5.2, Mythos 5.2 and Opus 5.5 (`speed: "fast"`,
+  [docs](https://platform.claude.com/docs/en/build-with-claude/fast-mode)). Opus 5.6 has it only on Google Cloud, and Opus 5
+  needs an agreement with Anthropic, so neither is offered. On OpenAI: the models of its
+  [fast mode page](https://openai.com/api-priority-processing/) (`service_tier: "fast"`,
+  [docs](https://developers.openai.com/api/docs/guides/priority-processing)). Read 2027-01-01; a new model is a line in `FastMode`.
+- **Price.** Twice the standard price, 2.5 times for GPT-5.5, the cache's prices too. It's charged for what the reply says it
+  ran on (`usage.speed`, `service_tier`), not for what was asked: OpenAI runs a request at the standard tier and price when it
+  has no room, and says so.
+- **When it isn't possible.** Anthropic answers 429 or 529 when fast mode's own limit is reached, and either provider may refuse the
+  field. The request goes once more at the normal speed, and that provider's requests stay there for half an hour: the two
+  speeds don't share a prompt cache, so going back and forth would pay for the whole chat each time.
+- **What never uses it.** Runs nobody waits for: scheduled tasks and other background runs, and side jobs with a short output limit, such
+  as titles.
+- **The user's own field wins.** A `speed` or `service_tier` in [Extra request fields](request-fields.md) is sent as it is, and Locus
+  then writes none.
 
 ### What OpenRouter charged
 

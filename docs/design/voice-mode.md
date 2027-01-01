@@ -11,7 +11,7 @@ Code:
 - `feature/chat/.../voice/VoiceApprovals.kt` and `VoiceApprovalFlow.kt`: which approvals voice may answer, what is said, and how answers are parsed.
 - `feature/chat/.../voice/AndroidVoice.kt`: the Android adapters `SystemEars` (SpeechRecognizer), `SystemMouth` (TextToSpeech) and voice mode's use of `VoiceFocus` (audio focus, `core/data/.../speech/VoiceFocus.kt`); `EarsRoute.kt`: which recognizer is asked, for which language, and what is tried next; `EchoText.kt` and `VoiceAway.kt`: comparing with its own voice, and leaving during a call.
 - `feature/chat/.../voice/SpeechWatchdog.kt`: notices a speech engine that died in the middle of a text; also used by read aloud.
-- `feature/chat/.../ReadAloud.kt`, `ReadAloudSystemVoice.kt`, `SpokenText.kt`, `ReadAloudViewModel.kt` and `ReadAloudBar.kt`: [read aloud](#read-aloud).
+- `feature/chat/.../ReadAloud.kt`, `ReadAloudSystemVoice.kt`, `SpokenText.kt`, `ReadAloudViewModel.kt`, `ReadAloudBar.kt`, `ReadFrom.kt` and `ReadAloudControls.kt`: [read aloud](#read-aloud).
 - `feature/chat/.../Dictation.kt`, `ComposerDictation.kt` and `DictationStrip.kt`: [dictation in the message box](#dictation-in-the-message-box), on the same `SystemEars` (its words go to an `EarsListener`); `voice/MicTurn.kt`: who has the microphone.
 - `feature/chat/.../voice/VoiceModeScreen.kt`: the full-screen UI, the microphone permission, and `voiceView` (chat state to loop input).
 - `SpeechText.forVoice` (feature/chat): the reply as voice mode says it.
@@ -92,6 +92,15 @@ When the language can't be recognized, `EarsRoute` goes on: the on-device recogn
 
 The recognizer's language changes nothing about what counts as an approval: the answer words, the confirm step and the word rule over prompts stay the same.
 
+## The app that listens
+
+Status: built 2027-01-01 (#984, the recognizer part), tested with Robolectric's recognizer; *not tried on a phone*. Settings → Voice → **Speech app** lists the phone's recognition services (`RecognizerApps`, core/data) after **Automatic**, which is the default and works as before.
+
+- [`createSpeechRecognizer(Context, ComponentName)`](https://developer.android.com/reference/android/speech/SpeechRecognizer) (read 2027-01-01) wants the caller to check with `PackageManager.queryIntentServices` first that the service exists, so `SystemEars` looks it up each time it makes a recognizer.
+- **Nothing else listens in its place.** A chosen app is asked to stay offline, then without that, then without the language (`EarsRoute`), and no other app after it. When it is gone, or Android doesn't let it use the microphone, voice mode and dictation say so and point to the setting, and dictation doesn't open the phone's own dictation screen instead, which may be another app's. The screen names the app.
+- The choice is kept in `VoiceSettings.recognizer` and goes into backups with the other voice settings. On a phone without that app the setting shows it as gone.
+- **The on-device recognizer's calls** (`createOnDeviceSpeechRecognizer`, `isOnDeviceRecognitionAvailable`) are marked as deprecated in an Android that isn't released yet, in favour of `createSpeechRecognizer` with `EXTRA_PREFER_OFFLINE` (read 2027-01-01). Automatic still asks for them first, because only they promise that the audio stays on the phone. Where they are missing or fail, the system's recognizer asked to stay offline is next already, so nothing has to change when they go.
+
 ## Pausing to think
 
 Status: built 2026-12-23 (#838), tested on virtual time; *not tried on a phone*.
@@ -148,10 +157,10 @@ Status: built 2026-12-27 (#977), tested with Robolectric's recognizer; *not trie
 - **Another app that records without audio focus and without coming to the front can't be noticed**: the recognizer hears silence, and the 60 s end it.
 - **The microphone is asked for at the first tap.** Refused, the strip says what it is for, with Allow microphone (Android's question, or Locus's settings once Android asks no more) and the phone's own dictation, which needs no permission.
 - **The phone's own dictation screen** also stays for a phone with no recognizer that works in place: it opens instead, and from then on until the chat is reopened.
-- **With text in the box the mic stands beside Send**, to go on dictating; not while a task runs in a Locus chat, where the row is full.
+- **With text in the box the mic stands beside Send**, to go on dictating; not while a task runs in a Locus chat, where the row is full. While the agent waits for an answer typed there, the mic stands beside Stop, then Send.
 - **TalkBack** reads "Stop dictation" and "Microphone on" on the mic. The words being said aren't announced, as the recognizer would hear them.
 
-Left for later: the mic on question cards, and choosing the recognizer (#984).
+**On question cards** (built 2027-01-01) the same mic stands in the answer field: of a Locus question with "Other…" or in the full-screen browser, and of a coding agent's text fields. `CardDictation` gives the cards the message box's dictation through `LocalAnswerDictation` (core/ui), set by `ReadAloudHost`. Words go after what the field holds, and Send takes along what is being said, then checks the form. There is no mic for a question that surely asks for a password or key (`SecretAsk`), in a form with such a field, in a field for an address, and on the card voice mode shows, which voice mode fills in itself.
 
 ## Approvals by voice
 
@@ -219,7 +228,7 @@ Ordinary questions stay voice-fillable: "Which database?", "¿Qué nombre le pon
 
 ## Read aloud
 
-Status: built 2026-12-28 (part of #839), unit-tested; *not tried on a phone*. Left out until the owner says yes: a media service, `MediaSession`, lock-screen and headset buttons, and the permission they need.
+Status: built 2026-12-28, Read from here and the buttons outside Locus 2027-01-01 (#839), unit-tested; *not tried on a phone*. Left out until the owner says yes: a foreground service, and the permission it needs, to read on for certain while the phone is locked.
 
 **One reader for the app.** `ReadAloudViewModel` belongs to the activity, so a reading goes on when another chat or screen opens and when the phone is turned, and ends when Locus is closed. Another reply takes the place of the one before. It follows Settings → Voice for the chat it came from while it reads, whichever chat is open. When the own voice is switched off or changed, or the chat moves to a model on this phone, the request and the piece fetched ahead are cancelled, nothing more goes to that provider, and it reads on from the sentence with the voice that applies now. Another own voice is asked after 1.5 seconds, because Settings saves the model's name as it is typed. Under the reply, "Reading…" (or "Paused") and Stop stay as they were.
 
@@ -229,9 +238,26 @@ Status: built 2026-12-28 (part of #839), unit-tested; *not tried on a phone*. Le
 - **Back** goes to the start of the paragraph, and from its first sentence to the paragraph before. A heading, a list item and "Code block." each count as one. The own voice waits 300 ms after a skip before it asks for speech, so several in a row pay for one piece, and keeps its last three clips in memory (the one before, the one playing, the one after), so going on or stepping back to them costs nothing. They go when the reading ends.
 - **Speed** is the one in Settings → Voice, with the same stops (`VoiceSettings.RATES`), and is kept for the next reply and voice mode. The phone's voice says the sentence again with it; the own voice's next piece has it.
 
-**Who has the sound.** Whichever voice reads, Locus holds transient audio focus (`VoiceFocus`, core/data, one class for everything in Locus that is heard or listens). Another app that needs the sound for a moment pauses the reading, and it goes on by itself. So do the own voice's sample in Settings and a sound or video played in the workspace's viewer, which hold the focus only while they play. A call does too with the phone's voice; the own voice stops once the call's screen covers Locus (below), and goes on only after a call that left Locus on screen. Another app's music or video pauses it until the user goes on, as Android [asks](https://developer.android.com/media/optimize/audio-focus) (read 2026-12-28). A pause by the user gives the focus back. Started during a call, it waits for the end of it. Focus isn't asked for again when it comes back: off screen Android refuses that to apps for Android 15 and later. Unplugged headphones pause it until the user goes on (`ACTION_AUDIO_BECOMING_NOISY`, as Android [asks](https://developer.android.com/media/platform/output), read 2026-12-28; no permission needed), and the sample and the workspace's players too; voice mode doesn't listen for it.
+**Who has the sound.** Whichever voice reads, Locus holds transient audio focus (`VoiceFocus`, core/data, one class for everything in Locus that is heard or listens). Another app that needs the sound for a moment pauses the reading, and it goes on by itself. So do the own voice's sample in Settings and a sound or video played in the workspace's viewer, which hold the focus only while they play. A call does too with the phone's voice; the own voice stops once the call's screen covers Locus (below), and goes on only after a call that left Locus on screen. Another app's music or video pauses it until the user goes on, as Android [asks](https://developer.android.com/media/optimize/audio-focus) (read 2026-12-28). A pause by the user gives the focus back, except off screen ([below](#from-the-lock-screen-and-a-headset)). Started during a call, it waits for the end of it. Focus isn't asked for again when it comes back: off screen Android refuses that to apps for Android 15 and later. Unplugged headphones pause it until the user goes on (`ACTION_AUDIO_BECOMING_NOISY`, as Android [asks](https://developer.android.com/media/platform/output), read 2026-12-28; no permission needed), and the sample and the workspace's players too; voice mode doesn't listen for it.
 
 **Leaving Locus.** The phone's voice goes on: the engine has the whole text queued and plays it in its own app. This is as before; only reading the code says so, and Android 17 may still mute it (see the checks). The own voice stops, also while it waits for a call to end; paused by the user it stays, silent.
+
+### Read from here
+
+Select text in a reply, then **Read from here** in the selection's toolbar, beside Quote: it reads on from the sentence the selection begins in. Saved replies of a Locus chat and of a coding agent's chat have it, not one still being written. `ReadFrom.annotator` tags each block's text with its place in the Markdown as it is drawn. The paragraphs before that place are counted in the words the reader says, and the selection's first words are looked for around there (`SpokenText.find`), because the reader drops syntax and the screen doesn't. In a table it begins at "Table."; for a selection in code alone it isn't offered. With TalkBack, Read aloud and the bar's Forward do the same.
+
+### From the lock screen and a headset
+
+While a reply is read, `ReadAloudControls` has Android's own `MediaSession` and a media notification with back, pause or play, and forward; Android shows them on the lock screen, and a headset's buttons go to the session. Both end with the reading; swiping the notification away ends it too. They say only "Locus is reading", never the chat or the text. No service, permission or library is added. What Android says (read 2027-01-01):
+
+- Notifications of a media session [need no notification permission](https://developer.android.com/develop/ui/views/notifications/notification-permission) on Android 13+. From there on the buttons come from the session's `PlaybackState`; before, from the notification's actions.
+- A headset's buttons go to [the app with a session that last played sound itself](https://developer.android.com/media/legacy/media-buttons) (Android 8+). The phone's voice plays in its engine's app, so Locus plays a tenth of a second of silence when a reading begins. That this is enough is unproven: it needs a phone.
+- Android 15+ gives audio focus off screen only to an app with a foreground service. So a pause from the lock screen keeps the focus, and other apps' music stays quiet until the reading goes on, ends, or Locus is opened again. A call in between changes nothing: the focus comes back after it, and Play pressed during the call waits for its end. After another app took the sound, going on from the lock screen may read without it.
+- The own voice doesn't play off screen (above). Paused there and continued from the lock screen, the reply goes on in the phone's voice.
+- **Lock Locus and locked chats**: a reply paused off screen then goes on only from Locus, after its lock; the lock screen and a headset can only stop it. Otherwise whoever holds the phone could have a private chat read to them.
+- **No promise behind a locked screen.** Without a foreground service Android may freeze or end Locus at any time. The phone's voice then stops at the latest after what it has queued, and the notification stays until it is swiped away or Locus is opened. Reading on for certain needs `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, its declaration in Play and the owner's yes.
+
+### When it ends
 
 **What ends it:** Close or Stop, voice mode, dictation (also the phone's own dictation screen), a run that starts in the reply's chat while that chat is open, the chat's deletion (at once, not after the Undo; a temporary chat is deleted when it is left, so its reading ends there), locking the chat, and Locus's lock screen. With Lock Locus on, reading goes on while Locus is away and ends when it comes back locked, as before. A locked chat that is open can be read; the bar says "A locked chat", and it ends when the session locks.
 
@@ -239,7 +265,7 @@ An engine that dies is noticed as in voice mode ([Exiting and pausing](#exiting-
 
 TalkBack hears "Reading…" or "Paused" as the bar's state. The paragraph is part of its name, because a state that changes is announced at once, over the voice.
 
-Tests: `ReadAloudTest`, `ReadAloudEngineTest`, `ReadAloudViewModelTest`, `ReadAloudBarTest`, `SpokenTextTest`, `FileSoundTest` (feature/workspace), `FeedbackFrontTest` (core/designsystem), `ReadAloudScreenshots`, in `DockInsetsTest` the bar with the keyboard, and in `ComposerDictationTest` voice mode, dictation and runs.
+Tests: `ReadAloudTest`, `ReadAloudControlsTest`, `ReadAloudEngineTest`, in `QuoteUiTest` Read from here, `ReadAloudViewModelTest`, `ReadAloudBarTest`, `SpokenTextTest`, `FileSoundTest` (feature/workspace), `FeedbackFrontTest` (core/designsystem), `ReadAloudScreenshots`, in `DockInsetsTest` the bar with the keyboard, and in `ComposerDictationTest` voice mode, dictation and runs.
 
 ## Your own voice
 
@@ -331,7 +357,8 @@ A match is said as the app's word for "a secret" (`agent_voice_secret`, also in 
 ## Privacy
 
 - On-device recognition is preferred: the on-device recognizer when the phone has one, otherwise the system recognizer asked to stay offline. The screen always names the engine. "On-device recognition" says speech becomes text on the phone. For the system recognizer it gives the recognizer app's name and says it may use its own service.
-- No audio is stored. Locus never records. The recognizer holds the microphone and Locus receives only text, which goes into the chat like typed text.
+- A speech app the user chose hears them instead, and no other when it can't ([The app that listens](#the-app-that-listens)).
+- No audio from the microphone is stored. Locus never records. The recognizer holds the microphone and Locus receives only text, which goes into the chat like typed text.
 - The microphone is on only in the Listening phase, shown by "Microphone on" (and by Android's own privacy indicator). Nothing listens in the background.
 - `RECORD_AUDIO` is asked for the first time voice mode opens.
 
@@ -341,6 +368,7 @@ A match is said as the app's word for "a secret" (`agent_voice_secret`, also in 
 - **Voice and speech engine** opens Android's Text-to-speech settings.
 - **Voice**: the phone's (default) or [your own](#your-own-voice), with its provider, speech model, voice name and **Play a sample**, which says what went wrong when it fails and never falls back.
 - **Language to listen for**: the phone's (default), or the same as Locus ([The language it listens in](#the-language-it-listens-in)). Also for the microphone in the message box.
+- **Speech app**: Automatic (the default), or one of the phone's recognition services ([The app that listens](#the-app-that-listens)). Also for the microphone in the message box and on question cards.
 - **Listen after each reply** (on).
 - **Say what it's doing** (on): spoken status.
 - **Interrupt by speaking** (on). Turn it off if a speaker setup keeps hearing itself.
@@ -415,4 +443,8 @@ Other servers in OpenAI's format may keep the older models and the single `langu
 - [ ] Turn on airplane mode in the middle of a reply: the phone's voice goes on with the next piece, and one message says why.
 - [ ] Read a long reply aloud and open another chat, Settings and home: it goes on, and the bar stays on top. Pause, back, forward and speed work from each.
 - [ ] While it reads with the phone's voice: play music (the reading pauses), take a call (the phone's voice pauses, then goes on), unplug headphones (it pauses), and lock the phone or press Home for a few minutes: is the rest heard, and does music that was paused come back at the end?
+- [ ] Select words in the middle of a long reply, Read from here: it begins with that sentence; also in a list and after code.
+- [ ] While it reads, lock the phone: pause, go on, back and forward from the lock screen. Then with a headset's button, also after another app played music. Close Locus from the recent apps while it reads: does the notification go?
+- [ ] Settings → Voice → Speech app: choose each one listed and dictate; uninstall the chosen one: dictation says it's gone.
+- [ ] Dictate an answer into a question card with "Other…", in the full-screen browser and on a coding agent's form, and tap Send while still talking.
 - [ ] With the keyboard open, at 200% font and in Arabic: the bar covers neither the message box nor the title bar.

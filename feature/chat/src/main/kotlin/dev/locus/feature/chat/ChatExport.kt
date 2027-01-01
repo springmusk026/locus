@@ -93,6 +93,7 @@ internal object ChatExport {
                             when {
                                 item.ranAnyway -> words.ranAnyway.format(item.text)
                                 item.approvedProposal -> words.approved.format(item.text)
+                                item.followUp -> words.followUp.format(item.text)
                                 else -> item.text
                             },
                         ),
@@ -113,6 +114,10 @@ internal object ChatExport {
                 is ChatItem.TaskDraft -> {
                     speak(words.locus)
                     step(words.taskDraft.format(code(item.proposal.name)))
+                }
+                is ChatItem.FollowUpSet -> {
+                    speak(words.locus)
+                    step(words.followUpSet.format(oneLine(item.reason)))
                 }
                 is ChatItem.Verification -> {
                     speak(words.locus)
@@ -255,6 +260,8 @@ internal class ExportWords(
     val providerDraft: String = "Drafted provider %1\$s (%2\$s) for review in %3\$s",
     val modelsPage: String = "Settings → Models and network",
     /** The proposed task's name. */
+    val followUp: String = "Follow-up: %1\$s",
+    val followUpSet: String = "Set a follow-up: %1\$s",
     val taskDraft: String = "Drafted the task %1\$s for review in Tasks",
     /** The file and its change ("+12 −3"). */
     val changed: String = "Changed %1\$s (%2\$s)",

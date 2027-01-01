@@ -43,6 +43,8 @@
     <string name="tasks_failed_check">La comprobación falló</string>
     <string name="tasks_failed_open_run">Abrir la ejecución</string>
     <string name="tasks_failed_run_again">Ejecutar de nuevo</string>
+    <string name="tasks_model_gone">No se puede ejecutar: su modelo ya no existe</string>
+    <string name="tasks_model_gone_choose">Elegir un modelo</string>
     <string name="tasks_failed_check_again">Comprobar de nuevo</string>
     <string name="tasks_row_delete_title">¿Eliminar “%1$s”?</string>
     <string name="tasks_row_delete_message_event">Deja de escuchar eventos y se borra su historial. Se conservan los chats de sus ejecuciones anteriores.</string>
@@ -215,9 +217,16 @@
     <string name="tasks_reminders_in_minutes">en %1$d min</string>
     <string name="tasks_reminders_in_hours">en %1$d h</string>
     <string name="tasks_reminders_snoozed">pospuesto</string>
+    <string name="tasks_follow_ups_title">Seguimientos</string>
+    <string name="tasks_follow_ups_note">El agente los programó en un chat para volver a mirar una vez. Solo te avisa si hay algo nuevo.</string>
+    <string name="tasks_follow_ups_locked">Seguimiento en un chat bloqueado</string>
+    <string name="tasks_follow_ups_cancel">Cancelar seguimiento: %1$s</string>
+    <string name="tasks_follow_ups_cancelled">Seguimiento cancelado</string>
     <string name="tasks_failure_list">No se pudo leer la lista de tareas.</string>
     <string name="tasks_failure_cancel_reminder">No se pudo cancelar el recordatorio.</string>
     <string name="tasks_failure_restore_reminder">No se pudo recuperar el recordatorio.</string>
+    <string name="tasks_failure_cancel_follow_up">No se pudo cancelar el seguimiento.</string>
+    <string name="tasks_failure_restore_follow_up">No se pudo recuperar el seguimiento.</string>
     <string name="tasks_failure_reminder_repeat">No se pudo cambiar el recordatorio.</string>
     <string name="tasks_reminder_sheet_next">Siguiente: %1$s</string>
     <string name="tasks_reminder_sheet_save">Guardar</string>

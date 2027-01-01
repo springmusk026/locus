@@ -1,0 +1,2 @@
+### Added
+- **The agent can look at something again later.** Ask it to check again tomorrow morning, or let it suggest that itself: at that time the chat runs once on its own, only reads, and tells you only if there is something new. The chat shows a card with the time and Cancel, and Tasks lists every follow-up still to come. The first one asks you; a chat has one at a time, there are at most five a day, and none runs between 22:00 and 07:00. A follow-up can't set another. Not tried on a phone yet.

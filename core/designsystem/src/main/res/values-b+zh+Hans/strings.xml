@@ -132,6 +132,7 @@
     <string name="designsystem_approval_change_event">更改一个日程</string>
     <string name="designsystem_approval_delete_event">删除一个日程</string>
     <string name="designsystem_approval_cancel_reminder">取消一个提醒</string>
+    <string name="designsystem_approval_set_follow_up">稍后在此对话中再看一次：“%1$s”</string>
     <string name="designsystem_approval_ask_clock_timer">请时钟启动计时器：%1$s</string>
     <string name="designsystem_approval_ask_clock_alarm">请时钟设置 %1$s 的闹钟</string>
     <string name="designsystem_approval_ask_clock_alarm_days">请时钟设置 %1$s 的闹钟，每周重复：%2$s</string>
@@ -252,6 +253,8 @@
     <string name="designsystem_tool_draft_provider_unnamed_present">起草一个提供商，供你审阅</string>
     <string name="designsystem_tool_draft_task_past">已起草任务“%1$s”，等你审阅</string>
     <string name="designsystem_tool_draft_task_present">起草任务“%1$s”，供你审阅</string>
+    <string name="designsystem_tool_set_follow_up_past">已设置回访：“%1$s”</string>
+    <string name="designsystem_tool_set_follow_up_present">设置回访：“%1$s”</string>
     <string name="designsystem_tool_draft_event_past">已起草日程“%1$s”</string>
     <string name="designsystem_tool_draft_event_present">起草日程“%1$s”</string>
     <string name="designsystem_tool_ask_clock_timer_past">已请时钟启动计时器</string>
@@ -779,6 +782,8 @@
     <string name="designsystem_approval_reason_sources_more">%1$s 等另外 %2$d 个</string>
     <string name="designsystem_approval_reason_taint_keeps">此任务读取了外部内容（来自 %1$s），这些内容可能在操纵它。此操作会为以后的对话保留内容。</string>
     <string name="designsystem_approval_reason_taint_schedules">此任务读取了外部内容（来自 %1$s），这些内容可能在操纵它。此操作会提议一个定时任务：保存后，它的指令会自行一次又一次地运行。</string>
+    <string name="designsystem_approval_reason_taint_follow_up">此任务读取了外部内容（来自 %1$s），这些内容可能在操纵它。此操作会设置一次回访，稍后自行运行。</string>
+    <string name="designsystem_approval_reason_first_follow_up">这是此手机上的第一次回访，所以 Locus 会询问。届时此对话会自行运行一次，使用你的模型，并且只读取内容。你可以在“任务”中取消。</string>
     <string name="designsystem_approval_reason_taint_opens_chosen">此任务读取了外部内容（来自 %1$s），这些内容可能在操纵它。此操作会打开它自己选的地址。</string>
     <string name="designsystem_approval_reason_taint_opens_host">此任务读取了外部内容（来自 %1$s），这些内容可能在操纵它。此操作会打开你没有提到过的 %2$s；地址本身就可能把数据带出去。</string>
     <string name="designsystem_approval_reason_taint_page_host">此任务读取了外部内容（来自 %1$s），这些内容可能在操纵它。此操作作用于 %2$s 上的页面，而你没有提到过该网站。</string>

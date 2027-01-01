@@ -399,15 +399,21 @@ class ExternalChatViewModel @AssistedInject constructor(
 
     /**
      * Copies picked, shot or pasted files in, as a Locus chat does, but within what an agent may get: a credential's
-     * name or a file too large for the phone's free space is kept out before it's copied, and one holding a vault value is removed once read
+     * name or a file the phone hasn't room to send is kept out before it's copied, and one holding a vault value is removed once read
      * (the inbox is the agent's to read); the dock says which and why. A file picked from the session's own folder isn't copied. Completes with how many couldn't be read.
      */
     fun attach(uris: List<android.net.Uri>): Deferred<Int> = viewModelScope.async {
-        val limit = dev.locus.core.data.repository.ImportLimit(inPlace = { attachFiles.inPlace(session.value?.where, it) }, refuseName = dev.locus.core.remote.SyncRules::isSecretName)
+        val where = session.value?.where
+        val waiting = _attachments.value.toMutableList()
+        val limit = dev.locus.core.data.repository.ImportLimit(
+            inPlace = { attachFiles.inPlace(where, it) },
+            needs = { size -> attachFiles.needs(where, waiting.filterNot { attachFiles.inPlace(where, java.io.File(it.path)) }.map { it.sizeBytes }, size) },
+            refuseName = dev.locus.core.remote.SyncRules::isSecretName,
+        )
         val refused = mutableListOf<Pair<String, dev.locus.core.data.acp.AttachRefusal>>()
         val (added, failed) = importEach(uris, { a -> a?.let { workspace.discardImported(it) } }) { uri ->
             try {
-                workspace.importAttachment(uri, limit = limit)
+                workspace.importAttachment(uri, limit = limit).also { waiting += it }
             } catch (e: dev.locus.core.data.repository.AttachmentRefusedException) {
                 refused += e.name to e.why
                 null

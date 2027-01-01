@@ -13,6 +13,8 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -30,6 +32,8 @@ import dev.locus.core.data.acp.MachineAgent
 import dev.locus.core.data.acp.MachineAgentState
 import dev.locus.core.designsystem.LocusTheme
 import dev.locus.feature.chat.R
+import java.time.LocalDate
+import kotlin.test.assertEquals
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -38,8 +42,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import java.time.LocalDate
-import kotlin.test.assertEquals
 
 /** An agent too old for what its vendor changes (#979), and what an agent is told about where it runs (#980). */
 @RunWith(RobolectricTestRunner::class)
@@ -197,9 +199,10 @@ class AgentVersionUiTest {
                 }
             }
             compose.waitForIdle()
-            compose.onNodeWithContentDescription(context.getString(R.string.external_more)).performClick()
+            // The first is the top bar's; the message box's + has the same name.
+            compose.onAllNodesWithContentDescription(context.getString(R.string.external_more)).onFirst().performClick()
             if (takes) {
-                compose.onNodeWithText(label).performClick()
+                compose.onNodeWithText(label).performScrollTo().performClick()
                 compose.onNodeWithText("You run here.").performScrollTo()
             } else {
                 compose.onNodeWithText(label).assertDoesNotExist()

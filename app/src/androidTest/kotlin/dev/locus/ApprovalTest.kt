@@ -1,5 +1,6 @@
 package dev.locus
 
+import android.app.Notification
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Direction
@@ -112,6 +113,43 @@ class ApprovalTest : LocusTest() {
         }
         assertEquals("yes\n", workspace.resolve("b.txt").readText())
         assertEquals(ApprovalDecision.USER_APPROVED, decisionFor(chat, "move_path"))
+    }
+
+    /**
+     * Two chats wait in the background, each with a notification of its own: Allow on one and Deny on the other reach
+     * their own chat. The buttons are pressed as the shade presses them, by their intents, so nothing else's is touched.
+     */
+    @Test
+    fun eachNotificationAnswersItsOwnChat() {
+        val moves = mapOf("first" to newChat("First"), "second" to newChat("Second"))
+        moves.keys.forEach { workspace.resolve("$it.txt").writeText("$it\n") }
+        FakeModel.script { r ->
+            val name = moves.keys.single { it in r.lastUserText }
+            if (r.toolResults == 0) FakeModel.toolCall("call_$name", "move_path", """{"from":"$name.txt","to":"$name-b.txt"}""") else FakeModel.text("Finished.")
+        }
+        launchHome()
+        moves.forEach { (name, chat) -> runner.send(chat, "Move $name") }
+        waitUntil("both chats to ask") { moves.values.all { state(it).approvals.isNotEmpty() } }
+        device.pressHome()
+        waitUntil("Locus to go to the background") { !appVisible() }
+
+        press("first.txt", "Allow")
+        awaitRunEnd(moves.getValue("first"))
+        assertTrue(workspace.resolve("first-b.txt").exists())
+        assertEquals("The other chat still waits", 1, state(moves.getValue("second")).approvals.size)
+        press("second.txt", "Deny")
+        awaitRunEnd(moves.getValue("second"))
+        assertFalse(workspace.resolve("second-b.txt").exists())
+        assertEquals(ApprovalDecision.USER_APPROVED, decisionFor(moves.getValue("first"), "move_path"))
+        assertEquals(ApprovalDecision.USER_DENIED, decisionFor(moves.getValue("second"), "move_path"))
+    }
+
+    /** Presses [button] on the notification that asks about [file]. */
+    private fun press(file: String, button: String) {
+        fun action() = activeNotifications().filter { file in it.notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString() }
+            .firstNotNullOfOrNull { n -> n.notification.actions.orEmpty().firstOrNull { it.title.toString() == button } }
+        waitUntil("$button on the notification about $file") { action() != null }
+        action()!!.actionIntent.send()
     }
 
     /** What a file's write puts in it is only on the card, so the notification has Deny and no Allow. */

@@ -56,7 +56,7 @@ internal class SheetGuard(files: Map<String, String>) {
     private fun onlyHosted(name: String, seen: Set<String> = emptySet()): Boolean {
         if (name.isEmpty()) return false
         val call = Regex("""(?<!fun )(?<!super\.)\b$name\(""")
-        val calls = sources.values.flatMap { source -> call.findAll(source.code).map { source to it.range.first } }
+        val calls = sources.values.filter { "$name(" in it.code }.flatMap { source -> call.findAll(source.code).map { source to it.range.first } }
         return calls.isNotEmpty() && calls.all { (source, at) ->
             val caller = source.around(at)
             source.hosted.any { at in it } || caller.preview || caller.name !in seen + name && onlyHosted(caller.name, seen + name)

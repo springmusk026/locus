@@ -112,14 +112,15 @@ internal fun llmErrorInWords(resources: Resources, text: LlmErrorText, withIds: 
         LlmErrorText.Kind.REASONING_ONLY, LlmErrorText.Kind.EMPTY_REPLY, LlmErrorText.Kind.OUTPUT_LIMIT_NO_ANSWER, LlmErrorText.Kind.SCHEMA_FAILED, LlmErrorText.Kind.UNKNOWN_STOP,
         LlmErrorText.Kind.DATA_RETENTION, LlmErrorText.Kind.BEDROCK_PROFILE_NEEDED, LlmErrorText.Kind.BEDROCK_DATA_RETENTION, LlmErrorText.Kind.VERTEX_DATA_SHARING,
         LlmErrorText.Kind.FIELD_REFUSED, LlmErrorText.Kind.FIELD_NO_VALUE, LlmErrorText.Kind.FIELD_OWNED, LlmErrorText.Kind.EMPTY_CONTENT_REFUSED -> replyErrorInWords(resources, text.kind, v)
-        LlmErrorText.Kind.IMPORTED_MODEL_DELETED, LlmErrorText.Kind.MODEL_BEING_DELETED, LlmErrorText.Kind.MODEL_TOO_LARGE, LlmErrorText.Kind.MODEL_OUT_OF_MEMORY, LlmErrorText.Kind.MODEL_ARCH_UNSUPPORTED, LlmErrorText.Kind.MODEL_FILE_DAMAGED -> onDeviceErrorInWords(resources, text.kind, v)
+        LlmErrorText.Kind.IMPORTED_MODEL_DELETED, LlmErrorText.Kind.MODEL_BEING_DELETED, LlmErrorText.Kind.MODEL_NOT_RESPONDING, LlmErrorText.Kind.MODEL_TOO_LARGE, LlmErrorText.Kind.MODEL_OUT_OF_MEMORY, LlmErrorText.Kind.MODEL_ARCH_UNSUPPORTED, LlmErrorText.Kind.MODEL_FILE_DAMAGED -> onDeviceErrorInWords(resources, text.kind, v)
     }
 }
 
-/** An on-device model that can't answer in this chat: deleted, being deleted, too large, or one llama.cpp couldn't load ([v] as its kind lists them, its name first). */
+/** An on-device model that can't answer in this chat: deleted, being deleted, held by a stopped reply, too large, or one llama.cpp couldn't load ([v] as its kind lists them, its name first). */
 private fun onDeviceErrorInWords(resources: Resources, kind: LlmErrorText.Kind, v: List<String>): String = when (kind) {
     LlmErrorText.Kind.IMPORTED_MODEL_DELETED -> resources.getString(R.string.chat_error_imported_model_deleted)
     LlmErrorText.Kind.MODEL_BEING_DELETED -> resources.getString(R.string.chat_error_model_being_deleted)
+    LlmErrorText.Kind.MODEL_NOT_RESPONDING -> resources.getString(R.string.chat_error_model_not_responding)
     LlmErrorText.Kind.MODEL_OUT_OF_MEMORY -> resources.getString(R.string.chat_error_model_out_of_memory, v[0], v[1])
     LlmErrorText.Kind.MODEL_ARCH_UNSUPPORTED -> resources.getString(R.string.chat_error_model_arch_unsupported, v[0], v[1])
     LlmErrorText.Kind.MODEL_FILE_DAMAGED -> resources.getString(R.string.chat_error_model_file_damaged, v[0])
@@ -556,21 +557,25 @@ internal fun receiptOutside(resources: Resources, r: TaskReceipt): String = reso
     r.outsideContent.map { label -> TaskReceipts.OutsideSource.ofLabel(label)?.let { resources.getString(outsideWords(it)) } ?: label },
 )
 
-private fun outsideWords(source: TaskReceipts.OutsideSource): Int = when (source) {
-    TaskReceipts.OutsideSource.WEB_SEARCH -> R.string.chat_receipt_source_web_search
-    TaskReceipts.OutsideSource.WEB_PAGES -> R.string.chat_receipt_source_web_pages
-    TaskReceipts.OutsideSource.WIKIPEDIA -> R.string.chat_receipt_source_wikipedia
-    TaskReceipts.OutsideSource.CONNECTORS -> R.string.chat_receipt_source_connectors
-    TaskReceipts.OutsideSource.EMAIL -> R.string.chat_receipt_source_email
-    TaskReceipts.OutsideSource.GITHUB -> R.string.chat_receipt_source_github
-    TaskReceipts.OutsideSource.COMMAND_OUTPUT -> R.string.chat_receipt_source_command_output
-    TaskReceipts.OutsideSource.REMOTE_MACHINES -> R.string.chat_receipt_source_remote_machines
-    TaskReceipts.OutsideSource.HELPER_REPORTS -> R.string.chat_receipt_source_helper_reports
-    TaskReceipts.OutsideSource.MEMORY_NOTES -> R.string.chat_receipt_source_memory_notes
-    TaskReceipts.OutsideSource.QUOTED_REPLIES -> R.string.chat_receipt_source_quoted_replies
-    TaskReceipts.OutsideSource.EARLIER_CHATS -> R.string.chat_receipt_source_earlier_chats
-    TaskReceipts.OutsideSource.FILES -> R.string.chat_receipt_source_files
-}
+private fun outsideWords(source: TaskReceipts.OutsideSource): Int = OUTSIDE_WORDS.getValue(source)
+
+/** Every source has its words (RunTextUiTest checks each). */
+private val OUTSIDE_WORDS = mapOf(
+    TaskReceipts.OutsideSource.WEB_SEARCH to R.string.chat_receipt_source_web_search,
+    TaskReceipts.OutsideSource.WEB_PAGES to R.string.chat_receipt_source_web_pages,
+    TaskReceipts.OutsideSource.WIKIPEDIA to R.string.chat_receipt_source_wikipedia,
+    TaskReceipts.OutsideSource.CONNECTORS to R.string.chat_receipt_source_connectors,
+    TaskReceipts.OutsideSource.EMAIL to R.string.chat_receipt_source_email,
+    TaskReceipts.OutsideSource.GITHUB to R.string.chat_receipt_source_github,
+    TaskReceipts.OutsideSource.COMMAND_OUTPUT to R.string.chat_receipt_source_command_output,
+    TaskReceipts.OutsideSource.REMOTE_MACHINES to R.string.chat_receipt_source_remote_machines,
+    TaskReceipts.OutsideSource.HELPER_REPORTS to R.string.chat_receipt_source_helper_reports,
+    TaskReceipts.OutsideSource.MEMORY_NOTES to R.string.chat_receipt_source_memory_notes,
+    TaskReceipts.OutsideSource.QUOTED_REPLIES to R.string.chat_receipt_source_quoted_replies,
+    TaskReceipts.OutsideSource.EARLIER_CHATS to R.string.chat_receipt_source_earlier_chats,
+    TaskReceipts.OutsideSource.FILES to R.string.chat_receipt_source_files,
+    TaskReceipts.OutsideSource.RECORDINGS to R.string.chat_receipt_source_recordings,
+)
 
 /**
  * The receipt in one line ([TaskReceipts.summary]) in the user's language:

@@ -56,6 +56,8 @@ data class KeptTimings(
     val beat: Duration = 1.minutes,
     /** How long stopping the run may take over the connection there is. */
     val stop: Duration = 12.seconds,
+    /** How long [KeptLink.still] waits for the line being applied. */
+    val settle: Duration = 5.seconds,
     /** How long Locus tries by itself: the user's limit for the machine ([KeptLimits.away]). */
     val limit: Duration = 4.hours,
     val now: () -> Long = { System.nanoTime() / NANOS_PER_MS },
@@ -167,7 +169,7 @@ internal class KeptTransport(
 
     override suspend fun <T> still(take: () -> T): KeptMoment<T> = hold.withLock {
         // A reader that was cancelled with a line half applied never gets done: then there's nothing to attach to.
-        val quiet = withTimeoutOrNull(STILL_MS) { applying.first { !it } } != null
+        val quiet = withTimeoutOrNull(timings.settle) { applying.first { !it } } != null
         val run = ledger.snapshot().takeIf { it.turn > 0 && !closed }
         KeptMoment(take(), run.takeIf { quiet }, running = run != null)
     }
@@ -318,7 +320,6 @@ internal class KeptTransport(
     }
 
     private companion object {
-        const val STILL_MS = 5_000L
         const val EXITED = "exit"
         val STOPS = mapOf("limit" to KeptStop.LIMIT, "disk" to KeptStop.DISK)
     }

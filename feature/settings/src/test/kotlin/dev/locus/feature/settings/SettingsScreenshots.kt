@@ -1246,6 +1246,12 @@ class SettingsScreenshots : ScreenshotTest() {
 
     @Test fun modelsAdd() = snapAfter("settings-models-add-provider", listOf(Step.Tap("Add a model provider")), heightDp = 1200) { SettingsScreenHost(populated, SettingsDestination.Models) }
     @Test fun modelsEditAnthropic() = snapAfter("settings-models-edit-provider", listOf(Step.Tap("Anthropic")), heightDp = 1600) { SettingsScreenHost(populated, SettingsDestination.Models) }
+    /** Fast mode on a model that has it, and on one that hasn't. */
+    @Test fun modelsFastMode() = snapAfter("settings-models-fast", listOf(Step.Tap("Anthropic")), heightDp = 1900, variants = fieldVariants) {
+        val row = populated.providers.first()
+        SettingsScreenHost(populated.copy(providers = listOf(row.copy(config = row.config.copy(model = "claude-opus-5-5", fast = true))) + populated.providers.drop(1)), SettingsDestination.Models)
+    }
+    @Test fun modelsNoFastMode() = snapAfter("settings-models-fast-none", listOf(Step.Tap("Anthropic")), heightDp = 1900, variants = listOf(Variant.Light360)) { SettingsScreenHost(populated, SettingsDestination.Models) }
     @Test fun modelsLongestReplyTooSmall() = snapAfter(
         "settings-models-longest-reply-small", listOf(Step.Tap("OpenRouter"), Step.Type("500", index = 6)), heightDp = 1800, variants = listOf(Variant.Light360),
     ) { SettingsScreenHost(populated, SettingsDestination.Models) }
@@ -1336,6 +1342,26 @@ class SettingsScreenshots : ScreenshotTest() {
         snap("settings-voice-system-recognizer", heightDp = 1800) {
             VoiceSettingsPage(VoiceSettings(speechRate = 0.8f, interruptByVoice = false, spokenStatus = false), onBack = {}, onChange = {})
         }
+    }
+
+    /** An app chosen to listen, and one that is gone. */
+    @Test
+    fun voiceApp() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val pm = org.robolectric.Shadows.shadowOf(context.packageManager)
+        fun app(name: String, label: String) = android.content.pm.ServiceInfo().apply {
+            packageName = name
+            this.name = "$name.Listener"
+            exported = true
+            applicationInfo = android.content.pm.ApplicationInfo().apply { packageName = name; nonLocalizedLabel = label }
+        }
+        listOf(app("com.example.dictation", "Offline dictation"), app("com.example.speech", "Speech Services")).forEach {
+            pm.installPackage(android.content.pm.PackageInfo().apply { packageName = it.packageName; applicationInfo = it.applicationInfo })
+            pm.addOrUpdateService(it)
+            pm.addIntentFilterForService(android.content.ComponentName(it.packageName, it.name), android.content.IntentFilter(android.speech.RecognitionService.SERVICE_INTERFACE))
+        }
+        snap("settings-voice-app", heightDp = 2600) { VoiceSettingsPage(VoiceSettings(recognizer = "com.example.dictation/.Listener"), onBack = {}, onChange = {}) }
+        snap("settings-voice-app-gone", heightDp = 2600) { VoiceSettingsPage(VoiceSettings(recognizer = "com.example.gone/.Listener"), onBack = {}, onChange = {}) }
     }
 
     @Test

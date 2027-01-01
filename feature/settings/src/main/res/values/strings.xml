@@ -87,6 +87,7 @@
     <string name="settings_find_effort">thinking, reasoning, smarter, faster, cost</string>
     <string name="settings_find_context">memory, token limit, long chats, window size</string>
     <string name="settings_find_longest_reply">output limit, max tokens, answer length, cut off</string>
+    <string name="settings_find_fast">speed, quicker, priority, slow answers, price</string>
     <string name="settings_find_picker">hide models, model list, favourites, choose model</string>
     <string name="settings_find_test">check, ping, not working, error</string>
     <string name="settings_find_headers">HTTP header, custom header, authorization, gateway</string>
@@ -137,6 +138,7 @@
     <string name="settings_find_say_status">progress, announce, speak</string>
     <string name="settings_find_interrupt">barge in, stop talking, cut off, microphone</string>
     <string name="settings_find_listen_language">speech recognition, dictation, accent, transcription</string>
+    <string name="settings_find_listen_app">speech recognizer, offline, microphone, speech to text</string>
     <string name="settings_find_when_to_send">pause, silence, cuts me off, thinking time</string>
     <string name="settings_find_calendar">events, appointments, meetings, Google Calendar</string>
     <string name="settings_find_reminder_timing">alarm, exact, late, reminders</string>
@@ -309,7 +311,7 @@
     <string name="settings_privacy_title">Where your data goes</string>
     <string name="settings_privacy_intro">Locus has no server and no account. This is everything that can leave this phone with your settings as they are now: where it goes, and when. Tap a row to change it.</string>
     <string name="settings_privacy_models_section">AI models</string>
-    <string name="settings_privacy_models_note">When a chat replies, its model gets the chat\'s messages, the files and images you attach, tool results, and the instructions and memories the agent loads.</string>
+    <string name="settings_privacy_models_note">When a chat replies, its model gets the chat\'s messages, the files, images and recordings you attach (a recording as sound, when the model can listen), tool results, and the instructions and memories the agent loads.</string>
     <string name="settings_privacy_models_none_title">No model yet</string>
     <string name="settings_privacy_models_none_body">Nothing is sent until you add one.</string>
     <string name="settings_privacy_models_on_phone">Runs on this phone</string>
@@ -364,7 +366,7 @@
     <string name="settings_privacy_agents_body">Claude, Codex, Kiro and the others run in Linux on this phone or on your machine over SSH. Only when you start one, it sends your prompts and the files it reads to its own vendor, under its own sign-in. It gets your project\'s instructions only if you allow that in a chat with it. Locus gives them none of your keys.</string>
     <string name="settings_privacy_agents_custom">your own: %1$s</string>
     <string name="settings_privacy_voice_title">Speech to text</string>
-    <string name="settings_privacy_voice_body">Voice mode and dictation in the message box use the phone\'s on-device recognizer when it has one; otherwise they ask the phone\'s speech service to work offline, and that service may still send the audio to its provider. Where neither works, dictation opens the phone\'s own speech app, which may send the audio to its provider. Read aloud uses the phone\'s text-to-speech.</string>
+    <string name="settings_privacy_voice_body">Voice mode and dictation in the message box use the phone\'s on-device recognizer when it has one; otherwise they ask the phone\'s speech service to work offline, and that service may still send the audio to its provider. Where neither works, dictation opens the phone\'s own speech app, which may send the audio to its provider. A speech app you choose in Voice takes their place. Read aloud uses the phone\'s text-to-speech.</string>
     <string name="settings_privacy_notices_title">Notifications on a watch or glasses</string>
     <string name="settings_privacy_notices_body">A finished notification holds the start of the reply. A watch or glasses you connect to this phone may show it or read it out. Google\'s audio glasses read notifications out with Gemini Live. A locked chat\'s notification says none of it.</string>
     <string name="settings_privacy_locus_section">Locus itself</string>
@@ -473,6 +475,11 @@
     <string name="settings_voice_language_app_title">The same as Locus</string>
     <string name="settings_voice_language_app_subtitle">The language Locus is shown in. If the phone says it can\'t recognize it, Locus listens in the phone\'s language.</string>
     <string name="settings_voice_language_note">For voice mode and for the microphone in the message box.</string>
+    <string name="settings_voice_app_title">Speech app</string>
+    <string name="settings_voice_app_auto_title">Automatic</string>
+    <string name="settings_voice_app_auto_subtitle">On this phone when it can, otherwise the phone\'s own recognizer.</string>
+    <string name="settings_voice_app_gone">Not on this phone any more. Voice mode and dictation don\'t listen until you choose another.</string>
+    <string name="settings_voice_app_note">The app you choose hears what you say in voice mode and dictation. Locus asks it to stay offline; what it does with your voice is up to that app.</string>
     <string name="settings_voice_pause_title">When to send</string>
     <string name="settings_voice_pause_quick_title">When I pause</string>
     <string name="settings_voice_pause_quick_subtitle">As soon as the phone\'s speech recognizer hears a pause. Quickest, but it can cut you off.</string>
@@ -487,9 +494,9 @@
     <string name="settings_voice_status_subtitle">A short spoken status while tools run, like “Working on it. Running a command.”</string>
     <string name="settings_voice_interrupt_title">Interrupt by speaking</string>
     <string name="settings_voice_interrupt_subtitle">Talk over Locus to stop it and be heard. Turn off if it keeps hearing itself on the speaker; tapping always works.</string>
-    <string name="settings_voice_note_on_device">Speech recognition: on this phone (Android\'s on-device recognizer). No audio is kept, and the microphone is on only while voice mode or the message box shows “Microphone on”. Approvals can be answered by voice only for actions set to Ask; payments, anything after Locus read outside content, and anything the safety reviewer flags need a tap.</string>
-    <string name="settings_voice_note_service">Speech recognition: the phone\'s speech recognizer, asked to stay offline; it may use its own service when it can\'t. No audio is kept, and the microphone is on only while voice mode or the message box shows “Microphone on”. Approvals can be answered by voice only for actions set to Ask; payments, anything after Locus read outside content, and anything the safety reviewer flags need a tap.</string>
-    <string name="settings_voice_note_none">No audio is kept, and the microphone is on only while voice mode or the message box shows “Microphone on”. Approvals can be answered by voice only for actions set to Ask; payments, anything after Locus read outside content, and anything the safety reviewer flags need a tap.</string>
+    <string name="settings_voice_note_on_device">Speech recognition: on this phone (Android\'s on-device recognizer). Locus keeps no audio from the microphone, and the microphone is on only while Locus shows “Microphone on”. Approvals can be answered by voice only for actions set to Ask; payments, anything after Locus read outside content, and anything the safety reviewer flags need a tap.</string>
+    <string name="settings_voice_note_service">Speech recognition: the phone\'s speech recognizer, asked to stay offline; it may use its own service when it can\'t. Locus keeps no audio from the microphone, and the microphone is on only while Locus shows “Microphone on”. Approvals can be answered by voice only for actions set to Ask; payments, anything after Locus read outside content, and anything the safety reviewer flags need a tap.</string>
+    <string name="settings_voice_note_none">Locus keeps no audio from the microphone, and the microphone is on only while Locus shows “Microphone on”. Approvals can be answered by voice only for actions set to Ask; payments, anything after Locus read outside content, and anything the safety reviewer flags need a tap.</string>
 
     <!-- Settings → Automation -->
     <string name="settings_automation_title">Automation</string>
@@ -1203,6 +1210,10 @@
     <string name="settings_models_longest_reply_hint">The most one reply may use, thinking included. Lower it if the provider refuses requests for asking for too many tokens.</string>
     <string name="settings_models_longest_reply_small">At least %1$d tokens, so there\'s room for an answer.</string>
     <string name="settings_models_longest_reply_large">This has to be smaller than the context window.</string>
+    <string name="settings_models_fast">Fast mode</string>
+    <string name="settings_models_fast_hint">Faster answers at a higher price, for models that have it.</string>
+    <string name="settings_models_fast_cost">Faster answers, but %1$s then costs %2$s times its normal price. Scheduled tasks and small jobs such as chat titles stay at normal speed.</string>
+    <string name="settings_models_fast_none">%1$s has no fast mode, so it answers at normal speed and price.</string>
     <string name="settings_models_effort">Effort</string>
     <string name="settings_models_effort_default">Default</string>
     <string name="settings_models_effort_low">Low</string>

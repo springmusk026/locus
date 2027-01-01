@@ -13,6 +13,7 @@ import dev.locus.core.ui.descriptionText
 import dev.locus.core.ui.text
 import dev.locus.feature.settings.ondevice.text
 import dev.locus.core.designsystem.rememberTypedSecret
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -77,6 +78,7 @@ import dev.locus.core.designsystem.Tone
 import dev.locus.core.llm.RemoteModel
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.FallbackChain
+import dev.locus.core.model.FastMode
 import dev.locus.core.model.ModelRef
 import dev.locus.core.model.NetworkDefaults
 import dev.locus.core.model.ProviderConfig
@@ -97,6 +99,7 @@ import dev.locus.core.ui.noteText
 import dev.locus.core.ui.UsageLimitsRow
 import dev.locus.core.ui.providerName
 import java.net.URI
+import java.text.NumberFormat
 import java.util.UUID
 import dev.locus.core.designsystem.AddRow
 import dev.locus.core.designsystem.SwitchRow
@@ -602,6 +605,7 @@ private fun ProviderEditor(
     var storedEffort by rememberSaveable { mutableStateOf(initial.effort) }
     var contextWindow by rememberSaveable { mutableStateOf(initial.contextWindow?.toString().orEmpty()) }
     var longestReply by rememberSaveable { mutableStateOf(initial.longestReply?.toString().orEmpty()) }
+    var fast by rememberSaveable { mutableStateOf(initial.fast) }
     val replyProblem = longestReplyProblem(longestReply, contextWindow)
     var confirmDelete by remember { mutableStateOf(false) }
     // Header values and proxy passwords are typed into it, so it's kept as they are: in memory, through a rotation.
@@ -645,7 +649,7 @@ private fun ProviderEditor(
     // Something typed that Save hasn't stored: a stray tap outside asks first (#554).
     val unsaved = name != initial.name || baseUrl != initial.baseUrl || model != initial.model || effort != storedEffort ||
         key.isNotBlank() || backupKeys.isNotBlank() || clearBackupKeys || contextWindow != initial.contextWindow?.toString().orEmpty() ||
-        longestReply != initial.longestReply?.toString().orEmpty() ||
+        longestReply != initial.longestReply?.toString().orEmpty() || fast != initial.fast ||
         network.dirty
     LocusSheet(
         title = if (editing.isNew) stringResource(R.string.settings_models_new_provider) else initial.name,
@@ -666,6 +670,7 @@ private fun ProviderEditor(
                 },
                 network = if (onDevice) initial.network else network.network(),
                 longestReply = longestReply.toIntOrNull(),
+                fast = fast,
             )
             val newKey = key.takeIf { it.isNotBlank() }
             // Null keeps the saved backup keys; empty removes them.
@@ -768,6 +773,7 @@ private fun ProviderEditor(
             )
             // The ChatGPT plan takes no output limit.
             if (!signsIn) LongestReplyField(longestReply, { longestReply = it }, replyProblem, initial.format)
+            if (FastMode.offered(initial.format, baseUrl)) FastModeRow(fast, { fast = it }, FastMode.factor(initial.format, baseUrl, model), model)
             pickerRow()
             ProviderNetworkRow(network, networkDefaults, onOpen = { editingNetwork = true })
             if (dev.locus.core.model.RequestFieldRules.supports(initial.format)) ProviderFieldsRow(network, onOpen = { editingFields = true })
@@ -877,6 +883,26 @@ internal fun longestReplyProblem(reply: String, window: String): UiText? {
         tokens == null || tokens < ProviderConfig.MIN_LONGEST_REPLY -> UiText.Res(R.string.settings_models_longest_reply_small, ProviderConfig.MIN_LONGEST_REPLY)
         fits != null && tokens >= fits -> UiText.Res(R.string.settings_models_longest_reply_large)
         else -> null
+    }
+}
+
+/** Fast mode on a provider that sells it ([FastMode], #901): what it costs on [model] is [factor] times as much; null where that has none. */
+@Composable
+private fun FastModeRow(checked: Boolean, onChange: (Boolean) -> Unit, factor: Double?, model: String) {
+    val locale = LocalConfiguration.current.locales[0]
+    JoinedList {
+        piece {
+            SwitchRow(
+                title = stringResource(R.string.settings_models_fast),
+                checked = checked,
+                onCheckedChange = onChange,
+                subtitle = when {
+                    model.isBlank() -> stringResource(R.string.settings_models_fast_hint)
+                    factor == null -> stringResource(R.string.settings_models_fast_none, model)
+                    else -> stringResource(R.string.settings_models_fast_cost, model, NumberFormat.getNumberInstance(locale).format(factor))
+                },
+            )
+        }
     }
 }
 

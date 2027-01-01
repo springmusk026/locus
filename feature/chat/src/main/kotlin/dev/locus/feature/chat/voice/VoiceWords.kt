@@ -77,6 +77,8 @@ internal data class VoiceWords(
     val listLast: String = "%1\$s, or %2\$s",
     // The recognizer and the voice (AndroidVoice, hearError).
     val noRecognizer: String = "This phone has no speech recognizer. Install one (such as Speech Services by Google), then tap to try again.",
+    val appGone: String = "The speech app chosen in Settings → Voice isn't on this phone any more. Choose another there, then tap to try again.",
+    val appNoMicrophone: String = "The speech app chosen in Settings → Voice isn't allowed to use the microphone. Allow it in Android's settings, then tap to try again.",
     val couldNotStart: String = "Couldn't start speech recognition. Tap to try again.",
     val needsConnection: String = "Speech recognition needs a connection right now. Check it, then tap to try again.",
     val serviceBusy: String = "The speech service is busy. Wait a moment, then tap to try again.",
@@ -262,6 +264,8 @@ private fun deviceWords(resources: Resources, words: VoiceWords): VoiceWords {
     fun s(id: Int) = resources.getString(id)
     return words.copy(
         noRecognizer = s(R.string.chat_voice_say_no_recognizer),
+        appGone = s(R.string.chat_voice_say_app_gone),
+        appNoMicrophone = s(R.string.chat_voice_say_app_no_microphone),
         couldNotStart = s(R.string.chat_voice_say_could_not_start),
         needsConnection = s(R.string.chat_voice_say_needs_connection),
         serviceBusy = s(R.string.chat_voice_say_service_busy),

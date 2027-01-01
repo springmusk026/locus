@@ -101,8 +101,8 @@ class TaskWorkerNotificationTest {
 
     @Test
     fun `a result without words says to tap, not nothing`() {
-        assertEquals("Tap to see the result.", TaskWorker.resultText(context, "![](chart.png)"))
-        assertEquals("Done.", TaskWorker.resultText(context, "**Done.**"))
+        assertEquals("Tap to see the result.", ResultNotifications.resultText(context, "![](chart.png)"))
+        assertEquals("Done.", ResultNotifications.resultText(context, "**Done.**"))
     }
 
     @Test

@@ -176,6 +176,7 @@ private val toolLabels: Map<String, ToolCall.() -> ToolLabelText> = buildMap {
     on(DeviceIntegrations.CALENDAR_CREATE) { say(ToolPhrase.ADD_TO_CALENDAR, arg("title")) }
     on(DeviceIntegrations.CALENDAR_UPDATE) { say(ToolPhrase.CHANGE_EVENT) }
     on(DeviceIntegrations.CALENDAR_DELETE) { say(ToolPhrase.DELETE_EVENT) }
+    on(FollowUps.TOOL) { say(ToolPhrase.SET_FOLLOW_UP, arg("reason").take(QUOTE_LONG)) }
     on(DeviceIntegrations.REMIND_ME) { say(ToolPhrase.SET_REMINDER, arg("text").take(QUOTE_LONG)) }
     on(DeviceIntegrations.REMINDERS_LIST) { say(ToolPhrase.CHECK_REMINDERS) }
     on(DeviceIntegrations.REMINDER_CANCEL) { say(ToolPhrase.CANCEL_REMINDER) }
@@ -340,7 +341,7 @@ private val activityByName: Map<String, ToolActivity> = buildMap {
     on(ToolActivity.PICKING_CONTACT, DeviceIntegrations.CONTACTS_PICK)
     on(ToolActivity.PICKING_PHOTOS, DeviceIntegrations.PHOTOS_PICK)
     on(ToolActivity.UPDATING_CALENDAR, *DeviceIntegrations.CALENDAR_WRITES.toTypedArray())
-    on(ToolActivity.REMINDERS, DeviceIntegrations.REMIND_ME, DeviceIntegrations.REMINDERS_LIST, DeviceIntegrations.REMINDER_CANCEL)
+    on(ToolActivity.REMINDERS, DeviceIntegrations.REMIND_ME, DeviceIntegrations.REMINDERS_LIST, DeviceIntegrations.REMINDER_CANCEL, FollowUps.TOOL)
     on(ToolActivity.PICKING_SAVE_PLACE, DeviceIntegrations.SAVE_FILE)
     on(ToolActivity.COPYING, DeviceIntegrations.COPY)
     on(ToolActivity.WAITING_FOR_ANSWER, "ask_user")

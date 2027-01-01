@@ -166,7 +166,7 @@ class SettingsIndexTest {
             "settings_extras_chat_section" to HEADING, "settings_extras_option_automatic_title" to STEP, "settings_extras_helper_same" to STEP, "settings_helper_prompt_placeholders" to STEP,
             "settings_integrations_connectors_section" to HEADING, "settings_models_details_section" to HEADING, "settings_models_phone_section" to HEADING, "settings_models_backup_add" to STEP,
             "settings_network_cert_trust_all" to STEP, "settings_voice_own_section" to HEADING, "settings_voice_phone_title" to STEP, "settings_voice_own_provider" to STEP, "settings_voice_own_add" to STEP,
-            "settings_voice_mode_section" to HEADING, "settings_voice_language_phone_title" to STEP, "settings_voice_language_app_title" to STEP,
+            "settings_voice_mode_section" to HEADING, "settings_voice_language_phone_title" to STEP, "settings_voice_language_app_title" to STEP, "settings_voice_app_auto_title" to STEP,
             "settings_permissions_remembered_empty_title" to STATE,
             "settings_phone_checking" to STATE, "settings_phone_allow_title" to STATE, "settings_phone_off_title" to STATE, "settings_phone_none_title" to STATE,
             "settings_phone_reminders_section" to HEADING, "settings_phone_text_section" to HEADING,

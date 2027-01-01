@@ -60,6 +60,8 @@ internal class NeedsYouActions(
     /** Marks a result read without opening it. */
     val onMarkRead: (taskId: String) -> Unit = {},
     val onMarkAllRead: () -> Unit = {},
+    /** Opens Tasks, where the model of these results' tasks is changed, and marks them read. */
+    val onChooseModel: (List<ResultItem>) -> Unit = {},
 )
 
 /** How many proposals show before "Show N more". */
@@ -99,7 +101,8 @@ internal class NeedsYouAsk(val key: String, val content: @Composable (index: Int
 
 /**
  * What waits for the user now, in the order Home opens with, each kind oldest first: requests answered in place on the chat's own card, a browser
- * handed over, what is answered in its chat, then what scheduled and triggered runs propose (three, or [allProposals]).
+ * handed over, what is answered in its chat, what scheduled and triggered runs propose (three, or [allProposals]), then the
+ * tasks that can't run because their model is gone.
  */
 internal fun needsYouAsks(feed: NeedsYouFeed, actions: NeedsYouActions, now: Long, allProposals: Boolean): List<NeedsYouAsk> {
     val cards = feed.waiting.filter { !it.redacted && it is Waiting.Approval }
@@ -107,13 +110,17 @@ internal fun needsYouAsks(feed: NeedsYouFeed, actions: NeedsYouActions, now: Lon
     val rows = feed.waiting - cards.toSet() - handOvers.toSet()
     val proposals = feed.waitingProposals.let { if (allProposals) it else it.take(PROPOSALS_FOLD) }
     return (cards + handOvers + rows).map { w -> NeedsYouAsk(w.key) { i, n -> WaitingPiece(w, actions, i, n) } } +
-        proposals.map { p -> NeedsYouAsk(p.key) { i, n -> ProposalPiece(p, actions, now, i, n) } }
+        proposals.map { p -> NeedsYouAsk(p.key) { i, n -> ProposalPiece(p, actions, now, i, n) } } +
+        listOfNotNull(feed.withoutModel.takeIf { it.isNotEmpty() }?.let { NeedsYouAsk("model-gone") { i, n -> ModelGonePiece(it, actions, i, n) } })
 }
+
+/** Unread results of tasks that fail until the user picks another model: one ask for all of them, not a tile each. */
+internal val NeedsYouFeed.withoutModel: List<ResultItem> get() = results.filter { it.modelGone && !it.redacted }
 
 private val NeedsYouFeed.waitingProposals: List<ProposalItem> get() = proposals.filter { it.state == ProposalState.WAITING }
 
 /** How many things wait for an answer, the folded proposals too. */
-private val NeedsYouFeed.asks: Int get() = waiting.size + waitingProposals.size
+private val NeedsYouFeed.asks: Int get() = waiting.size + waitingProposals.size + (if (withoutModel.isEmpty()) 0 else 1)
 
 /**
  * Home's first section (docs/design/needs-you.md): the [needsYouAsks] as one amber surface. With more than one a heading counts them.
@@ -160,6 +167,21 @@ private fun WaitingPiece(w: Waiting, actions: NeedsYouActions, index: Int, count
         w is Waiting.Browser && w.handOver != null -> HandOverCard(w.handOver!!, { actions.onOpenChat(w.chatId) }, inNeedsYou = true, byline = byline, index = index, count = count)
         else -> AskPiece(index, count) { if (w.redacted) LockedRow(stringResource(R.string.chat_needs_you_locked_waiting), w.chatId, actions) else WaitingRow(w, actions) }
     }
+}
+
+/** Tasks whose model is gone: which, and that another has to be picked. The tap leads to where that is done. */
+@Composable
+private fun ModelGonePiece(tasks: List<ResultItem>, actions: NeedsYouActions, index: Int, count: Int) = AskPiece(index, count) {
+    ListRow(
+        title = tasks.singleOrNull()?.title ?: pluralStringResource(R.plurals.chat_needs_you_model_gone_tasks, tasks.size, tasks.size),
+        titleMaxLines = 3,
+        subtitle = stringResource(R.string.chat_needs_you_model_gone),
+        subtitleMaxLines = 3,
+        onClick = { actions.onChooseModel(tasks) },
+        leading = { ShapedIcon(LocusIcons.Alert, tone = Tone.Caution) },
+        trailing = { RowChevron() },
+        strong = true,
+    )
 }
 
 /** A row among the asks: amber as they are. */

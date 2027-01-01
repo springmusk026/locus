@@ -89,6 +89,31 @@ class TasksScreenshots : ScreenshotTest() {
         snap("tasks-reminders", heightDp = 1000) { TasksRoute(onBack = {}, onOpenChat = {}, viewModel = vm) }
     }
 
+    /** Follow-ups the agent set in chats: one named, one in a locked chat. */
+    @Test
+    fun followUps() {
+        val g = TestGraph(scope)
+        val now = java.time.LocalDateTime.of(2026, 11, 6, 9, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        g.reminders.clock = { now }
+        g.followUpClock = { now }
+        runBlocking {
+            g.tasks.create("Morning weather", "Every morning, check the weather in Kathmandu and tell me if I need an umbrella.", 1_440)
+            val parcel = g.conversations.create(null)
+            g.conversations.rename(parcel.id, "Parcel from Lisbon")
+            val locked = g.conversations.create(null)
+            g.settingsRepository.setAppLock { it.copy(enabled = true, lockedChats = setOf(locked.id)) }
+            g.followUps.add(parcel.id, now + 26 * 3_600_000L, "See if the parcel has arrived", "Look it up.")
+            g.followUps.add(locked.id, now + 3 * 3_600_000L, "Something private", "Look it up.")
+            g.reminders.add("Call mum about Sunday lunch", now + 2 * 3_600_000L)
+        }
+        val lock = dev.locus.core.data.lock.AppLock.forTest(g.settingsRepository, { true }, scope)
+        val feed = dev.locus.core.data.tasks.FollowUpFeed(g.followUps, g.conversations, lock)
+        val vm = main.own(TasksViewModel(g.tasks, g.settingsRepository, g.secretResolver, FakeCalendarReader(), g.reminders, g.io, followUpFeed = feed)).also { it.clock = { now } }
+        vm.ready { it is TasksUiState.Ready && it.tasks.size == 1 }
+        runBlocking { withTimeout(10_000) { vm.followUps.first { list -> list.size == 2 && list.any { it.chatTitle != null } } } }
+        snap("tasks-follow-ups", heightDp = 1000) { TasksRoute(onBack = {}, onOpenChat = {}, viewModel = vm) }
+    }
+
     /**
      * Repeating reminders (docs/design/phone-integrations.md, "Repeating reminders"): each row says how it repeats,
      * and tapping one opens its sheet with the repeat, when it ends and the next three times.

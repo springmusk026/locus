@@ -90,6 +90,25 @@ Nothing switches on its own. Every "Switch to" goes through the path the user wo
 Without a replacement, the chat's banner has **Switch model**, which opens the model sheet; Settings has the text only,
 under the setting it is about; a task's row and editor say where to change the model.
 
+## A task whose model is gone
+
+Issue #668. Before this, a scheduled task whose model the provider no longer has failed on every run, each time with its own
+notification and its own red tile. Now it asks for another model:
+
+- **Recognised by the failure.** A task keeps only its last run's text. `ConnectionErrors.saysModelGone` reads it: Locus's own
+  words (5 above) or a provider's 400 or 404 about the model, so a model with no row in the table counts too.
+- **Tasks** puts it with what needs the user, on amber: "Can't run: its model is gone", why, whose model it uses, and **Switch to
+  …** (the same switch as the warning's) or, without a known replacement, **Choose a model**, which opens Settings → Models and
+  network. A project's model is changed in the project, and the text says so.
+- **Once another model is set** the task is a failed one again, with **Run again** as its main button. What its next run uses is read
+  from the settings and compared with the model the failure names (`LostModel`).
+- **Home's Needs you** has one row for all such tasks instead of a tile each. It opens Tasks and marks them read.
+- **One notification.** A run that fails for the same reason as the one before doesn't notify again. A run that works, or fails for
+  another reason, does as before.
+
+The task still runs at its times, since the provider may have the model back (a local server whose model was deleted). A refused
+request costs nothing.
+
 ## Tests
 
 - core/model `ModelRetirementsTest`: every row on both sides of its day, the 60-day notice, hosts that don't count,

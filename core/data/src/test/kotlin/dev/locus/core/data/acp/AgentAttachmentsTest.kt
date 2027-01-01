@@ -449,20 +449,34 @@ class AgentAttachmentsTest {
     fun `without room for the copies a file isn't sent, and the reason says so`() = runBlocking<Unit> {
         val video = big("video.mp4", "video/mp4", 1_000)
         val where = ExternalWhere.Phone("app")
-        // Two on the phone: the snapshot and the copy in the session's folder. One over SSH.
-        assertEquals(AttachResult.Failed("video.mp4", AttachRefusal.NO_SPACE), attachments(free = { 1_999 }).blocks(where, all, listOf(video), day).single())
-        assertIs<AttachResult.Sent>(attachments(free = { 2_000 }).blocks(where, all, listOf(video), day).single())
-        assertEquals(AttachResult.Failed("video.mp4", AttachRefusal.NO_SPACE), attachments(FakeFs(), free = { 999 }).blocks(ssh, all, listOf(video), day).single())
-        assertIs<AttachResult.Sent>(attachments(FakeFs(), free = { 1_000 }).blocks(ssh, all, listOf(video), day).single())
+        // With little free, half of it is the most the copies may take (CopyRoom). Two on the phone: the snapshot and the copy in the session's folder. One over SSH.
+        assertEquals(AttachResult.Failed("video.mp4", AttachRefusal.NO_SPACE), attachments(free = { 3_999 }).blocks(where, all, listOf(video), day).single())
+        assertIs<AttachResult.Sent>(attachments(free = { 4_000 }).blocks(where, all, listOf(video), day).single())
+        assertEquals(AttachResult.Failed("video.mp4", AttachRefusal.NO_SPACE), attachments(FakeFs(), free = { 1_999 }).blocks(ssh, all, listOf(video), day).single())
+        assertIs<AttachResult.Sent>(attachments(FakeFs(), free = { 2_000 }).blocks(ssh, all, listOf(video), day).single())
         // One on the phone too for what goes inside the message; two again when the agent doesn't take it there.
         val voice = big("voice.wav", "audio/wav", 1_000)
         val shot = big("shot.png", "image/png", 1_000)
         for (inside in listOf(voice, shot)) {
-            assertIs<AttachResult.Sent>(attachments(free = { 1_000 }).blocks(where, all, listOf(inside), day).single())
-            assertEquals(AttachResult.Failed(inside.name, AttachRefusal.NO_SPACE), attachments(free = { 999 }).blocks(where, all, listOf(inside), day).single())
-            assertEquals(AttachResult.Failed(inside.name, AttachRefusal.NO_SPACE), attachments(free = { 1_999 }).blocks(where, none, listOf(inside), day).single())
+            assertIs<AttachResult.Sent>(attachments(free = { 2_000 }).blocks(where, all, listOf(inside), day).single())
+            assertEquals(AttachResult.Failed(inside.name, AttachRefusal.NO_SPACE), attachments(free = { 1_999 }).blocks(where, all, listOf(inside), day).single())
+            assertEquals(AttachResult.Failed(inside.name, AttachRefusal.NO_SPACE), attachments(free = { 3_999 }).blocks(where, none, listOf(inside), day).single())
         }
         assertEquals(emptyList(), left())
+    }
+
+    @Test
+    fun `a file that is let in has room to be sent, with those that wait before it`() = runBlocking<Unit> {
+        val phone = ExternalWhere.Phone("app")
+        val a = attachments()
+        assertEquals(listOf(3_000L, 2_000L, 3_000L), listOf(phone, ssh, null).map { a.needs(it, emptyList(), 1_000) })
+        // The larger of them as the snapshot, and on the phone each one's copy in the session's folder.
+        assertEquals(10 + 1_000 + 1_010L, a.needs(phone, listOf(1_000), 10))
+        assertEquals(10 + 1_000L, a.needs(ssh, listOf(1_000), 10))
+        // With just that room when it's let in, it goes once Locus's copy has taken its part.
+        val size = 1_000L
+        val free = a.needs(phone, emptyList(), size) * 2
+        assertIs<AttachResult.Sent>(attachments(free = { free - size }).blocks(phone, all, listOf(big("video.mp4", "video/mp4", size)), day).single())
     }
 
     @Test

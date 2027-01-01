@@ -6,13 +6,24 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.res.stringResource
+import dev.locus.core.agent.tools.UserQuestion
+import dev.locus.core.data.acp.AcpElicitField
+import dev.locus.core.data.acp.AcpElicitation
+import dev.locus.core.data.acp.ExternalQuestion
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.floatingSurface
 import dev.locus.core.screenshot.ScreenshotTest
+import dev.locus.core.ui.AnswerDictation
+import dev.locus.core.ui.AnswerMic
+import dev.locus.core.ui.LocalAnswerDictation
+import dev.locus.core.ui.QuestionCard
+import dev.locus.feature.chat.agents.ExternalQuestionActions
+import dev.locus.feature.chat.agents.ExternalQuestionCard
 import dev.locus.feature.chat.voice.VoiceFix
 import dev.locus.feature.chat.voice.rememberVoiceWords
 import org.junit.Test
@@ -77,4 +88,40 @@ class DictationScreenshots : ScreenshotTest() {
     @Test
     @Config(qualifiers = "+ar")
     fun stoppedArabic() = snap("dictation-stopped-ar", heightDp = 1800) { Stopped("انقل الاجتماع إلى يوم الخميس.") }
+
+    /** The same mic in the question cards' answer fields: a Locus question in the browser, and a coding agent's form. */
+    private fun mic(listening: DictationState) = object : AnswerDictation {
+        @Composable
+        override fun mic(asks: String, text: () -> String, onText: (String) -> Unit) = object : AnswerMic {
+            override val partial = ""
+            override fun finish() = Unit
+
+            @Composable
+            override fun Button() = ComposerMic(listening is DictationState.Listening, ComposerSendActions({}, {}, {}, null))
+
+            @Composable
+            override fun Strip() = DictationStrip(listening, DictationActions(onPhoneScreen = {}))
+        }
+    }
+
+    @Composable
+    private fun Cards(state: DictationState) = CompositionLocalProvider(LocalAnswerDictation provides mic(state)) {
+        Surface {
+            Column(Modifier.padding(vertical = Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                QuestionCard(UserQuestion("c", "q", "What should the page say?"), onAnswer = { _, _ -> }, Modifier.padding(horizontal = Spacing.lg), composerBelow = false)
+                val form = AcpElicitation(AcpElicitation.Mode.FORM, "How should it look?", sessionId = "s", fields = listOf(AcpElicitField.Text("t", "Title", required = true)))
+                ExternalQuestionCard(ExternalQuestion(1, form), "Claude", ExternalQuestionActions())
+            }
+        }
+    }
+
+    @Test
+    fun cards() = snap("dictation-cards", heightDp = 1100) { Cards(DictationState.Off) }
+
+    @Test
+    fun cardsListening() = snap("dictation-cards-listening", heightDp = 1400) { Cards(DictationState.Listening(english.second)) }
+
+    @Test
+    @Config(qualifiers = "+ar")
+    fun cardsListeningArabic() = snap("dictation-cards-listening-ar", heightDp = 1400) { Cards(DictationState.Listening("واسأل Ana هل الغرفة متاحة")) }
 }

@@ -835,6 +835,7 @@
     <string name="ui_models_browser_filter_yours">Your models</string>
     <string name="ui_models_browser_filter_tools">Tools</string>
     <string name="ui_models_browser_filter_vision">Vision</string>
+    <string name="ui_models_browser_filter_audio">Audio</string>
     <string name="ui_models_browser_filter_long">Long context</string>
     <string name="ui_models_browser_filter_free">Free</string>
     <string name="ui_models_browser_loading">Loading the provider\'s models…</string>

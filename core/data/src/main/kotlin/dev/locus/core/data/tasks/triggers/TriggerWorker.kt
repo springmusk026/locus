@@ -1,13 +1,13 @@
 package dev.locus.core.data.tasks.triggers
 
 import android.content.Context
-import android.os.SystemClock
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import dev.locus.core.data.agent.WakeLockBudget
+import dev.locus.core.data.agent.counted
 
 /**
  * Checks one task's trigger source (docs/design/event-triggers.md): every 15 minutes, plus extra checks
@@ -25,14 +25,7 @@ class TriggerWorker @AssistedInject constructor(
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val taskId = inputData.getString(KEY_TASK_ID) ?: return Result.failure()
-        // Noted as pending first, so a job whose process is killed still counts, for up to WakeLockBudget.JOB_CAP_MS.
-        val pending = runCatching { wakeBudget.begin(WakeLockBudget.JOB_CAP_MS) }.getOrNull()
-        val startedAt = SystemClock.elapsedRealtime()
-        try {
-            sources.checker.check(taskId)
-        } finally {
-            runCatching { wakeBudget.end(pending, SystemClock.elapsedRealtime() - startedAt) }
-        }
+        wakeBudget.counted { sources.checker.check(taskId) }
         // A failed check is recorded on the task and tried again at the next period; no backoff retries.
         return Result.success()
     }

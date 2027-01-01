@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,6 +35,7 @@ import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.model.VoiceSettings
+import dev.locus.core.ui.LocalAnswerDictation
 import dev.locus.feature.chat.OnFocusAsked
 import dev.locus.feature.chat.R
 import dev.locus.feature.chat.voice.VoiceAgent
@@ -204,7 +206,10 @@ private fun voiceCard(
     val waiting = queuedRows(state).filter { it.item.steer == ExternalQueued.Steer.LOCAL }
     return when {
         permission != null -> ({ PermissionCard(permission, agentName, onAnswer = actions.onAnswer) })
-        question != null -> ({ ExternalQuestionCard(question, agentName, actions.questions, suggested = suggested[question.id]) })
+        // Voice mode has the microphone, and fills the card in itself.
+        question != null -> ({
+            CompositionLocalProvider(LocalAnswerDictation provides null) { ExternalQuestionCard(question, agentName, actions.questions, suggested = suggested[question.id]) }
+        })
         waiting.isNotEmpty() -> ({ VoiceWaiting(waiting.first(), waiting.size, agentName, actions.queue.sendNow) })
         else -> null
     }

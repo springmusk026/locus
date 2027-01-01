@@ -12,7 +12,7 @@ import dev.locus.core.model.TriggerHealth
  * Every task is in exactly one of them.
  */
 internal data class TaskGroups(
-    /** On, but its source can't be read until the user allows or sets up something. */
+    /** On, but its source can't be read until the user allows or sets up something, or its model is gone and another has to be picked. */
     val needsYou: List<TaskItem> = emptyList(),
     /** On, and its last run or source check didn't work. */
     val failed: List<TaskItem> = emptyList(),
@@ -47,7 +47,7 @@ internal data class TaskGroups(
         private fun placeOf(item: TaskItem): Place = when {
             item.active != null -> Place.RUNNING
             !item.task.enabled -> Place.PAUSED
-            needsSetUp(item.task) -> Place.NEEDS_YOU
+            needsSetUp(item.task) || item.needsModel -> Place.NEEDS_YOU
             hasFailed(item.task) -> Place.FAILED
             item.task.trigger != null -> Place.WAITING
             else -> Place.COMING_UP

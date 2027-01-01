@@ -29,7 +29,7 @@ versions are the `?generate-content=true` pages):
 headers and the proxy come with the provider's HTTP client, as for every adapter. The `ChatModel` interface only
 streams, so `generateContent` is never called.
 
-- `contents`: `user` and `model` turns, consecutive turns of one role joined. Images and PDFs go as `inlineData`;
+- `contents`: `user` and `model` turns, consecutive turns of one role joined. Images, PDFs and [recordings](audio-files.md) go as `inlineData`;
   other attachments as a note naming the workspace file.
 - `systemInstruction.parts[].text`.
 - `tools: [{functionDeclarations: [...]}]`, sorted by name, with the schema in `parametersJsonSchema` (JSON Schema,

@@ -15,6 +15,7 @@ import dev.locus.core.llm.ModelCapabilities
 import dev.locus.core.llm.ModelRequirements
 import dev.locus.core.llm.PromptCacheKey
 import dev.locus.core.llm.StopReason
+import dev.locus.core.llm.fitted
 import dev.locus.core.llm.llmFailure
 import dev.locus.core.model.ApprovalDecision
 import dev.locus.core.model.ApprovalScopeKind
@@ -629,6 +630,8 @@ class AgentConfig(
      * on-device models, which get tool results as text. After a fallback the backup's vision applies.
      */
     val vision: dev.locus.core.llm.Support = dev.locus.core.llm.Support.UNKNOWN,
+    /** Whether this run's own model listens to recordings (docs/design/audio-files.md); the backup's after a fallback. */
+    val audio: dev.locus.core.llm.Support = dev.locus.core.llm.Support.UNKNOWN,
     /**
      * Compaction inside the run: at a step boundary once the last request used
      * [CompactionSetup.threshold] of the window, and when the provider rejects a request as too long
@@ -854,7 +857,7 @@ class AgentLoop(
         }
 
         private fun reviewOf(setup: ReviewerSetup?, messages: List<Message>): RunReview? =
-            setup?.takeIf { !limits.readOnly && it.mode != ReviewerMode.OFF }?.let { RunReview(it, it.trustedMessages ?: trusted(messages)) }
+            setup?.takeIf { !limits.readOnly && it.mode != ReviewerMode.OFF }?.let { RunReview(it, it.trustedMessages ?: trusted(messages, scrub = it.scrubber::scrub)) }
 
         val cacheKey = config.cacheKey ?: PromptCacheKey.forChat(conversation.id)
         // A resumed run's step already had results before it parked: they tainted it then, and do again.
@@ -1291,7 +1294,7 @@ class AgentLoop(
     /** Summarises at the threshold (with the summary started in the background, when there is one), or starts that summary early. */
     private suspend fun FlowCollector<AgentEvent>.compactAtBoundary(s: StepRun, turn: AssistantTurn, tailFrom: Int, setup: CompactionSetup): Unit = with(s) {
         // This step's results, and what came after them: the after-edit rules' output, images.
-        val pending = Compaction.estimateTokens(transcript.drop(tailFrom))
+        val pending = Compaction.estimateTokens(sendable(transcript.drop(tailFrom), serving))
         // A server that reports no usage (#528): estimated from what the step sent and got back, or the threshold never
         // comes. From the transcript, not the request, which a step resumed after a parked approval never sent.
         val used = turn.usage ?: UsageEstimate.of(
@@ -1529,6 +1532,10 @@ class AgentLoop(
 
         /** What the serving model sees in tool results (see [ToolCallContext.vision]). */
         @Volatile var vision: dev.locus.core.llm.Support = config.vision
+
+        /** Whether the serving model gets the chat's recordings as sound ([sendable]). */
+        var audio: dev.locus.core.llm.Support = config.audio
+            private set
         val label: String get() = fellBackTo ?: config.modelLabel ?: servedBy.second ?: "the chat's model"
         private var fellBackTo: String? = null
 
@@ -1585,6 +1592,7 @@ class AgentLoop(
                 servedBy = candidate.providerId to candidate.model
                 fellBackTo = candidate.label
                 vision = candidate.capabilities.vision
+                audio = candidate.capabilities.audio
                 val own = ownWindow(candidate)
                 // A run without compaction stays without; else the backup's setup, or the run's own when it has none.
                 if (config.compaction != null) compaction = own?.compaction ?: config.compaction
@@ -3334,7 +3342,7 @@ class AgentLoop(
 
         /** A message the user added mid-run: what they typed counts as their request too. */
         fun trust(message: Message) {
-            val typed = trustedUserMessages(listOf(message))
+            val typed = trustedUserMessages(listOf(message), scrub = setup.scrubber::scrub)
             if (typed.isNotEmpty()) trusted = (trusted + typed).takeLast(if (auto != null) ReviewContext.AUTO_USER_MESSAGES else ReviewContext.USER_MESSAGES)
         }
 
@@ -3368,16 +3376,20 @@ class AgentLoop(
 
         /** What the reviewer sees of [c]; in Auto also what the agent did before it. */
         private suspend fun contextOf(c: CallCheck): ReviewContext = with(c) {
+            val scrub: (String) -> String = setup.scrubber::scrub
+            // Scrubbed before a tool's summary shortens them, as everything here is before it's cut.
+            val shown = setup.scrubber.scrub(args) as JsonObject
+            val sent = scrub(call.argumentsJson)
             ReviewContext(
                 userMessages = trusted,
-                plan = reviewPlan(transcript),
+                plan = reviewPlan(transcript, scrub),
                 toolName = tool.spec.name,
                 risk = tool.risk,
-                summary = (if (auto != null) withContext(scope) { tool.reviewText(args) } else tool.describe(args)) + if (auto != null) machineName(c)?.let { " (on the user's machine $it)" }.orEmpty() else "",
-                confirmReason = confirmReason,
-                argumentsJson = if (auto != null) ReviewContext.autoArgs(call.argumentsJson) else ReviewContext.truncateArgs(call.argumentsJson),
+                summary = scrub((if (auto != null) withContext(scope) { tool.reviewText(shown) } else tool.describe(shown)) + if (auto != null) machineName(c)?.let { " (on the user's machine $it)" }.orEmpty() else ""),
+                confirmReason = confirmReason?.let(scrub),
+                argumentsJson = if (auto != null) ReviewContext.autoArgs(sent) else ReviewContext.truncateArgs(sent),
                 auto = auto != null,
-                earlier = if (auto != null) AutoMode.earlier(transcript, call.id) else emptyList(),
+                earlier = if (auto != null) AutoMode.earlier(transcript, call.id, scrub) else emptyList(),
                 spent = { providerId, billed -> config.budget?.takeIf { it.active }?.record(billed.usage, providerId, billed.model, billed.reported) },
             )
         }
@@ -3450,20 +3462,20 @@ class AgentLoop(
      * else a note in their place ([dev.locus.core.llm.withoutConnectorPictures]). Decided per request, by the model actually
      * asked (after a fallback, the backup), so a picture a vision backup got never reaches a model without vision. The
      * stored transcript doesn't change, and a request without such pictures is the same list. What the user left out of
-     * the context is left out first ([LeftOut]).
+     * the context is left out first ([LeftOut]). A recording goes as a note to a model known not to listen; unknown is never "no".
+     * So does one its API can't take ([dev.locus.core.llm.fitted]), which the context check then doesn't count.
      */
-    private fun sendable(messages: List<Message>, serving: Serving): List<Message> = LeftOut.view(messages, config.leftOut).let {
-        if (serving.vision == dev.locus.core.llm.Support.YES) it else dev.locus.core.llm.withoutConnectorPictures(it)
-    }
+    private fun sendable(messages: List<Message>, serving: Serving): List<Message> =
+        serving.model.fitted(dev.locus.core.llm.sendable(LeftOut.view(messages, config.leftOut), serving.vision, serving.audio))
 
     /** What the user typed in [history] and still stands by: nothing they left out of the context ([LeftOut.standing]). */
-    private fun trusted(history: List<Message>, limit: Int = ReviewContext.USER_MESSAGES): List<String> =
-        trustedUserMessages(LeftOut.standing(history, config.leftOut), limit)
+    private fun trusted(history: List<Message>, limit: Int = ReviewContext.USER_MESSAGES, scrub: (String) -> String = { it }): List<String> =
+        trustedUserMessages(LeftOut.standing(history, config.leftOut), limit, scrub)
 
     /** The context [callId] runs with in this run (see [ToolCallContext]). */
     private suspend fun callContext(conversationId: String, callId: String, transcript: List<Message>, review: RunReview?, taint: RunTaint) = ToolCallContext(
         conversationId, callId, config.depth,
-        review?.let { ReviewerSetup(it.setup.reviewer, it.setup.mode, it.setup.allowOutward, it.setup.timeoutMs, it.trusted) },
+        review?.let { ReviewerSetup(it.setup.reviewer, it.setup.mode, it.setup.allowOutward, it.setup.timeoutMs, it.trusted, it.setup.scrubber) },
         config.budget?.takeIf { it.active },
         config.author,
         config.changeOwner ?: turnOwner(conversationId, transcript),

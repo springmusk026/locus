@@ -39,6 +39,8 @@
     <string name="tasks_failed_check">检查失败</string>
     <string name="tasks_failed_open_run">打开这次运行</string>
     <string name="tasks_failed_run_again">重新运行</string>
+    <string name="tasks_model_gone">无法运行：所用模型已不存在</string>
+    <string name="tasks_model_gone_choose">选择模型</string>
     <string name="tasks_failed_check_again">重新检查</string>
     <string name="tasks_row_delete_title">删除“%1$s”？</string>
     <string name="tasks_row_delete_message_event">它将停止监听事件，其历史记录也会删除。之前运行产生的对话会保留。</string>
@@ -207,9 +209,16 @@
     <string name="tasks_reminders_in_minutes">%1$d 分钟后</string>
     <string name="tasks_reminders_in_hours">%1$d 小时后</string>
     <string name="tasks_reminders_snoozed">已延后</string>
+    <string name="tasks_follow_ups_title">回访</string>
+    <string name="tasks_follow_ups_note">这些是智能体在对话中设置的，会再看一次。有新情况才会通知你。</string>
+    <string name="tasks_follow_ups_locked">已锁定对话中的回访</string>
+    <string name="tasks_follow_ups_cancel">取消回访：%1$s</string>
+    <string name="tasks_follow_ups_cancelled">回访已取消</string>
     <string name="tasks_failure_list">无法读取任务列表。</string>
     <string name="tasks_failure_cancel_reminder">无法取消提醒。</string>
     <string name="tasks_failure_restore_reminder">无法恢复这个提醒。</string>
+    <string name="tasks_failure_cancel_follow_up">无法取消回访。</string>
+    <string name="tasks_failure_restore_follow_up">无法恢复这次回访。</string>
     <string name="tasks_failure_reminder_repeat">无法更改提醒。</string>
     <string name="tasks_reminder_sheet_next">下次：%1$s</string>
     <string name="tasks_reminder_sheet_save">保存</string>

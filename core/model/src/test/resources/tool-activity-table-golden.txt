@@ -229,6 +229,7 @@
 [find_tools ] => FILES => Working with files => Working with files
 [find_tools_x] => FILES => Working with files => Working with files
 [find_toolsx] => FILES => Working with files => Working with files
+[follow_up] => REMINDERS => Setting up reminders => Setting up reminders
 [git_commi] => FILES => Working with files => Working with files
 [git_commit] => COMMITTING => Committing the changes => Committing the changes
 [git_commit ] => FILES => Working with files => Working with files

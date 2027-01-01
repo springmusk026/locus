@@ -47,6 +47,8 @@
     <string name="tasks_failed_check">Check failed</string>
     <string name="tasks_failed_open_run">Open the run</string>
     <string name="tasks_failed_run_again">Run again</string>
+    <string name="tasks_model_gone">Can\'t run: its model is gone</string>
+    <string name="tasks_model_gone_choose">Choose a model</string>
     <string name="tasks_failed_check_again">Check again</string>
 
     <!-- A task row -->
@@ -236,11 +238,18 @@
     <string name="tasks_reminders_in_minutes">in %1$d min</string>
     <string name="tasks_reminders_in_hours">in %1$d h</string>
     <string name="tasks_reminders_snoozed">snoozed</string>
+    <string name="tasks_follow_ups_title">Follow-ups</string>
+    <string name="tasks_follow_ups_note">The agent set these in a chat to look again once. You hear about it only when there\'s something new.</string>
+    <string name="tasks_follow_ups_locked">Follow-up in a locked chat</string>
+    <string name="tasks_follow_ups_cancel">Cancel follow-up: %1$s</string>
+    <string name="tasks_follow_ups_cancelled">Follow-up cancelled</string>
 
     <!-- Messages from the view model -->
     <string name="tasks_failure_list">The task list couldn\'t be read.</string>
     <string name="tasks_failure_cancel_reminder">Couldn\'t cancel the reminder.</string>
     <string name="tasks_failure_restore_reminder">Couldn\'t put the reminder back.</string>
+    <string name="tasks_failure_cancel_follow_up">Couldn\'t cancel the follow-up.</string>
+    <string name="tasks_failure_restore_follow_up">Couldn\'t put the follow-up back.</string>
     <string name="tasks_failure_reminder_repeat">Couldn\'t change the reminder.</string>
     <string name="tasks_reminder_sheet_next">Next: %1$s</string>
     <string name="tasks_reminder_sheet_save">Save</string>

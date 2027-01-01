@@ -1,35 +1,19 @@
 package dev.locus.core.data.tasks
 
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
 import android.os.Build
-import android.os.SystemClock
-import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
-import androidx.core.os.bundleOf
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkInfo
 import androidx.work.WorkerParameters
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
-import dev.locus.core.data.R
 import dev.locus.core.linux.EngineText
-import dev.locus.core.data.agent.OpenChatLink
 import dev.locus.core.data.agent.WakeLockBudget
-import dev.locus.core.data.attention.NoticeLook
-import dev.locus.core.data.attention.look
+import dev.locus.core.data.agent.counted
 import dev.locus.core.data.lock.AppLock
-import dev.locus.core.data.lock.LockedNotifications
-import dev.locus.core.data.lock.LockedNotifications.privateWhenLocked
-import dev.locus.core.model.AppLockSettings
-import dev.locus.core.model.PlainMarkdown
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withContext
 import kotlin.coroutines.coroutineContext
 
 /**
@@ -50,13 +34,15 @@ class TaskWorker @AssistedInject constructor(
     private val tasks: TaskRepository,
     private val conditions: dev.locus.core.llm.DeviceConditions,
     private val settings: dev.locus.core.data.repository.SettingsRepository,
-    private val appLock: AppLock,
+    appLock: AppLock,
     /** The one "N things need you" notification, for what this run proposed (docs/design/needs-you.md). */
     private val needsYou: dev.locus.core.data.needsyou.NeedsYouNotifier,
     private val proposals: dev.locus.core.data.needsyou.ProposalRepository,
     /** The day's wake-lock time: WorkManager holds a wake lock for the whole job, and Android vitals counts it. */
     private val wakeBudget: WakeLockBudget,
 ) : CoroutineWorker(context, params) {
+    private val notices = ResultNotifications(context, appLock)
+
     /** The time a run starts, which what it proposed is told apart by; the same clock as [proposals]'. */
     @androidx.annotation.VisibleForTesting(otherwise = androidx.annotation.VisibleForTesting.PRIVATE)
     internal var clock: () -> Long = System::currentTimeMillis
@@ -66,17 +52,7 @@ class TaskWorker @AssistedInject constructor(
      * partial wake lock count (developer.android.com/develop/background-work/background-tasks/awake/wakelock/identify-wls),
      * so the run's wall-clock time goes in the day's budget, also when it fails or is stopped (docs/design/stay-awake.md).
      */
-    override suspend fun doWork(): Result {
-        // Noted as pending first, so a job whose process is killed still counts, for up to WakeLockBudget.JOB_CAP_MS.
-        val pending = runCatching { wakeBudget.begin(WakeLockBudget.JOB_CAP_MS) }.getOrNull()
-        // The duration comes from a clock that can't jump; only the end is wall-clock, for the ledger's window.
-        val startedAt = SystemClock.elapsedRealtime()
-        try {
-            return work()
-        } finally {
-            runCatching { wakeBudget.end(pending, SystemClock.elapsedRealtime() - startedAt) }
-        }
-    }
+    override suspend fun doWork(): Result = wakeBudget.counted { work() }
 
     private suspend fun work(): Result {
         // First, before the hot-phone hold or anything else: a first attempt is a new occurrence of this work (a periodic
@@ -124,8 +100,8 @@ class TaskWorker @AssistedInject constructor(
         val held = mutableListOf<Triple<EngineText, String, String>>()
         val postHeld: suspend () -> Unit = {
             if (held.isNotEmpty()) {
-                val lock = lockNow(held.map { it.third })
-                held.forEach { (title, text, conversationId) -> notify(taskId, title, text, conversationId, lock) }
+                val lock = notices.lockNow(held.map { it.third })
+                held.forEach { (title, text, conversationId) -> notices.post(TaskResultLink(taskId, conversationId), title, text, lock) }
                 held.clear()
             }
         }
@@ -158,51 +134,7 @@ class TaskWorker @AssistedInject constructor(
         return if (succeeded) Result.success(output) else Result.failure(output)
     }
 
-    /**
-     * The lock as it is when a result is posted: the result's notification hides a locked chat's text (docs/design/app-lock.md),
-     * also of one locked while its run went on. As stored, not as the lock's status last saw it, so a chat locked a moment ago is
-     * hidden too; settings that can't be read count as locked for [chats]. A stopped worker still posts, so it reads them too.
-     */
-    private suspend fun lockNow(chats: List<String>): AppLockSettings = withContext(NonCancellable) {
-        runCatching { appLock.storedSettings() }.getOrElse { AppLockSettings(enabled = true, lockedChats = chats.toSet()) }
-    }
-
-    private fun notify(taskId: String, title: EngineText, text: String, conversationId: String, lock: AppLockSettings) {
-        val manager = NotificationManagerCompat.from(applicationContext)
-        if (!manager.areNotificationsEnabled()) return
-        applicationContext.getSystemService(NotificationManager::class.java)
-            .createNotificationChannel(NotificationChannel(CHANNEL, applicationContext.getString(R.string.data_notif_channel_tasks), NotificationManager.IMPORTANCE_DEFAULT))
-        val link = TaskResultLink(taskId, conversationId)
-        // The launcher intent of whichever build this is (dev.locus or dev.locus.debug), carrying the chat
-        // as OpenChatLink extras that MainActivity checks against its token and opens.
-        val open = applicationContext.packageManager.getLaunchIntentForPackage(applicationContext.packageName)?.let {
-            OpenChatLink.attach(applicationContext, it, link.chatId)
-            PendingIntent.getActivity(applicationContext, link.requestCode, it, link.flags)
-        }
-        // A locked run's answer stays in its chat; the task's own title isn't the chat's content.
-        val locked = conversationId in lock.lockedChats
-        val shown = if (locked) LockedNotifications.lockedChatText(applicationContext) else resultText(applicationContext, text)
-        @Suppress("MissingPermission")
-        manager.notify(
-            link.notificationId,
-            NotificationCompat.Builder(applicationContext, CHANNEL)
-                .look(applicationContext, if (locked) NoticeLook.LOCUS else lookOf(title))
-                .setContentTitle(title.asString(applicationContext.resources))
-                .setContentText(shown.lineSequence().firstOrNull { it.isNotBlank() }?.take(120))
-                .setStyle(NotificationCompat.BigTextStyle().bigText(shown))
-                .setContentIntent(open)
-                .setAutoCancel(true)
-                .addExtras(bundleOf(AndroidTaskResultNotices.EXTRA_CHAT to conversationId))
-                .privateWhenLocked(applicationContext, lock, CHANNEL)
-                .build(),
-        )
-    }
-
     companion object {
-        /** A result's [text] as its notification shows it: plain, or "tap to see it" when it has no words (only a picture). */
-        internal fun resultText(context: Context, text: String): String =
-            PlainMarkdown.of(text, RESULT_CHARS).ifEmpty { context.getString(R.string.data_notif_finished_open) }
-
         const val KEY_TASK_ID = "task_id"
 
         /** Set on the one-time run of a task at a time of day: minutes after local midnight, and the instant it was due. */
@@ -221,20 +153,5 @@ class TaskWorker @AssistedInject constructor(
 
         /** The worker's output: the [ScheduledRun.Result] name, with the run's [RunReport] when it recorded one. */
         const val KEY_RESULT = "result"
-        private const val CHANNEL = "task_results"
-        private const val RESULT_CHARS = 1500
     }
-}
-
-/**
- * How a task's result notification opens the chat its run happened in. One notification per task
- * (a newer run replaces the older one), and one PendingIntent per task: the request code comes from
- * the task id, so two tasks' notifications never share an intent and each opens its own chat.
- * [FLAG_UPDATE_CURRENT][PendingIntent.FLAG_UPDATE_CURRENT] puts the newest run's chat on that intent;
- * it is immutable, as Android 12+ requires.
- */
-internal data class TaskResultLink(val taskId: String, val chatId: String) {
-    val requestCode: Int get() = "task-result:$taskId".hashCode()
-    val notificationId: Int get() = "task-notification:$taskId".hashCode()
-    val flags: Int get() = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
 }

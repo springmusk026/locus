@@ -86,7 +86,8 @@ class RemoteExecutionTest {
 
     /** A project with a few files, and the machine saved in Settings with its host key confirmed. */
     private suspend fun setUp(server: TestSshServer, auth: SshAuth = SshAuth.PASSWORD, privateKey: String? = null) {
-        graph.remote.pollMs = 200
+        graph.remote.pollMs = 50
+        graph.remote.settleMs = 1_000
         graph.remote.reconnectMs = 500
         project = graph.projects.create("App", "projects/app")!!
         chatId = graph.conversations.create(null, project.id).id
@@ -185,13 +186,17 @@ class RemoteExecutionTest {
     fun `a long command keeps running on the machine and the same call picks up its result`() = runBlocking<Unit> {
         setUp(server())
         link()
-        val command = "sleep 3; echo built > out.bin.txt; echo finished"
+        val release = File(dir, "release")
+        val command = "while [ ! -f '${release.path}' ]; do sleep 0.05; done; echo built > out.bin.txt; echo finished"
         val first = call("run_command", "command" to command, "timeout_seconds" to 1)
         assertTrue(first.content.startsWith("Still running on build"), first.content)
         assertFalse(File(local(), "out.bin.txt").exists())
 
         // As after the phone slept: the same command attaches to the running job instead of starting it again.
-        val second = call("run_command", "command" to command, "timeout_seconds" to 60)
+        val picked = scope.async { call("run_command", "command" to command, "timeout_seconds" to 60) }
+        withTimeout(30_000) { graph.remote.activity.first { it[project.id] == RemoteActivity.RUNNING } }
+        release.createNewFile()
+        val second = picked.await()
         assertTrue(second.content.startsWith("Exit code 0"), second.content)
         assertTrue("Started by an earlier call" in second.content)
         assertTrue("finished" in second.content)

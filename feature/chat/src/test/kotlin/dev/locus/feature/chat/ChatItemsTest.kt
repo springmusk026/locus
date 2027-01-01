@@ -12,6 +12,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
@@ -126,6 +127,15 @@ class ChatItemsTest {
         assertEquals(1, currentTodos(messages)?.size)
         // The first message of a turn is an ordinary one.
         assertEquals(false, users.single { it.key == "u1" }.midTask)
+    }
+
+    @Test
+    fun `while the agent waits for an answer the mic stands beside Stop`() {
+        val waiting = ComposerFlags(enabled = true, running = true, answering = true, aside = false, asking = false, canSend = false, canListen = true, imeSend = false)
+        assertTrue(waiting.micBesideSend)
+        assertFalse(waiting.copy(answering = false).micBesideSend)
+        assertFalse(waiting.copy(listening = true).micBesideSend)
+        assertFalse(waiting.copy(canListen = false).micBesideSend)
     }
 
     @Test

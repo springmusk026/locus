@@ -161,6 +161,9 @@ data class LlmErrorText(
         /** No values: the chat's on-device model is being deleted right now. */
         MODEL_BEING_DELETED,
 
+        /** No values: a reply that was stopped still holds the engine of the phone's models. */
+        MODEL_NOT_RESPONDING,
+
         /** The model's name, the memory it needs and the phone's, in GB: it can't be loaded here. */
         MODEL_TOO_LARGE,
 
@@ -234,7 +237,7 @@ data class LlmErrorText(
         Kind.MODEL_SWITCHED_OFF, Kind.MODEL_PLANNED_OFF_DAY, Kind.MODEL_PLANNED_OFF -> retired(kind, v, day)
         Kind.SCHEMA_FAILED, Kind.UNKNOWN_STOP, Kind.DATA_RETENTION, Kind.BEDROCK_PROFILE_NEEDED, Kind.BEDROCK_DATA_RETENTION, Kind.VERTEX_DATA_SHARING -> anthropic(kind, v)
         Kind.FIELD_REFUSED, Kind.FIELD_NO_VALUE, Kind.FIELD_OWNED -> addedField(kind, v)
-        Kind.IMPORTED_MODEL_DELETED, Kind.MODEL_BEING_DELETED, Kind.MODEL_TOO_LARGE,
+        Kind.IMPORTED_MODEL_DELETED, Kind.MODEL_BEING_DELETED, Kind.MODEL_NOT_RESPONDING, Kind.MODEL_TOO_LARGE,
         Kind.MODEL_OUT_OF_MEMORY, Kind.MODEL_ARCH_UNSUPPORTED, Kind.MODEL_FILE_DAMAGED -> onDevice(kind, v)
     }
 
@@ -243,6 +246,9 @@ data class LlmErrorText(
         fun onDevice(kind: Kind, v: List<String>): String = when (kind) {
             Kind.IMPORTED_MODEL_DELETED -> "This imported model was deleted. Pick another model for this chat."
             Kind.MODEL_BEING_DELETED -> "This model is being deleted. Pick another model for this chat."
+            Kind.MODEL_NOT_RESPONDING ->
+                "The model on this phone isn't responding: an earlier reply was stopped and still holds on to it. Pick another model that runs " +
+                    "online, or open Locus's page in Android's settings, tap Force stop and open Locus again."
             Kind.MODEL_OUT_OF_MEMORY ->
                 "Not enough memory to load ${v[0]} with ${v[1]}K of context. Close other apps, use a smaller quantisation, or pick another model."
             Kind.MODEL_ARCH_UNSUPPORTED -> "Locus's llama.cpp can't run ${v[0]} (architecture “${v[1]}”). Pick another model for this chat."

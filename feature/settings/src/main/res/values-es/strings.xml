@@ -94,6 +94,7 @@
     <string name="settings_find_effort">pensar, razonamiento, más listo, más rápido, coste</string>
     <string name="settings_find_context">memoria, límite de tokens, chats largos</string>
     <string name="settings_find_longest_reply">límite de salida, máximo de tokens, longitud de respuesta, cortada</string>
+    <string name="settings_find_fast">velocidad, más rápido, prioridad, respuestas lentas, precio</string>
     <string name="settings_find_picker">ocultar modelos, lista de modelos, favoritos, elegir modelo</string>
     <string name="settings_find_test">comprobar, probar, no funciona, error</string>
     <string name="settings_find_headers">cabecera HTTP, encabezado, autorización, pasarela</string>
@@ -144,6 +145,7 @@
     <string name="settings_find_say_status">progreso, anunciar, decir</string>
     <string name="settings_find_interrupt">cortar, callar, parar de hablar, micrófono</string>
     <string name="settings_find_listen_language">reconocimiento de voz, dictado, acento, transcripción</string>
+    <string name="settings_find_listen_app">reconocedor de voz, sin conexión, micrófono, voz a texto</string>
     <string name="settings_find_when_to_send">pausa, silencio, me corta, tiempo para pensar</string>
     <string name="settings_find_calendar">eventos, citas, reuniones, Google Calendar</string>
     <string name="settings_find_reminder_timing">alarma, exacta, tarde, recordatorios</string>
@@ -323,7 +325,7 @@
     <string name="settings_privacy_title">Adónde van tus datos</string>
     <string name="settings_privacy_intro">Locus no tiene servidor ni cuenta. Esto es todo lo que puede salir de este teléfono con tus ajustes actuales: adónde va y cuándo. Toca una fila para cambiarlo.</string>
     <string name="settings_privacy_models_section">Modelos de IA</string>
-    <string name="settings_privacy_models_note">Cuando un chat responde, su modelo recibe los mensajes del chat, los archivos e imágenes que adjuntas, los resultados de las herramientas y las instrucciones y recuerdos que carga el agente.</string>
+    <string name="settings_privacy_models_note">Cuando un chat responde, su modelo recibe los mensajes del chat, los archivos, imágenes y grabaciones que adjuntas (las grabaciones como sonido, si el modelo puede escuchar), los resultados de las herramientas y las instrucciones y recuerdos que carga el agente.</string>
     <string name="settings_privacy_models_none_title">Aún no hay modelo</string>
     <string name="settings_privacy_models_none_body">No se envía nada hasta que añadas uno.</string>
     <string name="settings_privacy_models_on_phone">Se ejecuta en este teléfono</string>
@@ -378,7 +380,7 @@
     <string name="settings_privacy_agents_body">Claude, Codex, Kiro y los demás se ejecutan en Linux en este teléfono o en tu máquina por SSH. Solo cuando inicias uno, envía tus instrucciones y los archivos que lee a su propio proveedor, con su propio inicio de sesión. Solo recibe las instrucciones de tu proyecto si lo permites en un chat con él. Locus no les da ninguna de tus claves.</string>
     <string name="settings_privacy_agents_custom">los tuyos: %1$s</string>
     <string name="settings_privacy_voice_title">Voz a texto</string>
-    <string name="settings_privacy_voice_body">El modo de voz y el dictado en el cuadro de mensaje usan el reconocedor del teléfono en el dispositivo cuando lo hay; si no, piden al servicio de voz del teléfono que funcione sin conexión, y ese servicio aún puede enviar el audio a su proveedor. Si ninguno funciona, el dictado abre la app de voz del propio teléfono, que puede enviar el audio a su proveedor. Leer en voz alta usa la síntesis de voz del teléfono.</string>
+    <string name="settings_privacy_voice_body">El modo de voz y el dictado en el cuadro de mensaje usan el reconocedor del teléfono en el dispositivo cuando lo hay; si no, piden al servicio de voz del teléfono que funcione sin conexión, y ese servicio aún puede enviar el audio a su proveedor. Si ninguno funciona, el dictado abre la app de voz del propio teléfono, que puede enviar el audio a su proveedor. Si eliges una app de reconocimiento de voz en Voz, se usa esa en su lugar. Leer en voz alta usa la síntesis de voz del teléfono.</string>
     <string name="settings_privacy_notices_title">Notificaciones en un reloj o gafas</string>
     <string name="settings_privacy_notices_body">La notificación de que algo terminó incluye el principio de la respuesta. Un reloj o unas gafas conectados a este teléfono pueden mostrarla o leerla en voz alta. Las gafas de audio de Google leen las notificaciones con Gemini Live. La notificación de un chat bloqueado no dice nada de eso.</string>
     <string name="settings_privacy_locus_section">El propio Locus</string>
@@ -486,6 +488,11 @@
     <string name="settings_voice_language_app_title">El mismo que Locus</string>
     <string name="settings_voice_language_app_subtitle">El idioma en que se muestra Locus. Si el teléfono indica que no puede reconocerlo, Locus escucha en el del teléfono.</string>
     <string name="settings_voice_language_note">Para el modo de voz y para el micrófono del cuadro de mensaje.</string>
+    <string name="settings_voice_app_title">App de reconocimiento de voz</string>
+    <string name="settings_voice_app_auto_title">Automática</string>
+    <string name="settings_voice_app_auto_subtitle">En este teléfono cuando se puede; si no, el reconocedor propio del teléfono.</string>
+    <string name="settings_voice_app_gone">Ya no está en este teléfono. El modo de voz y el dictado no escuchan hasta que elijas otra.</string>
+    <string name="settings_voice_app_note">La app que elijas oye lo que dices en el modo de voz y el dictado. Locus le pide que funcione sin conexión; lo que haga con tu voz depende de esa app.</string>
     <string name="settings_voice_pause_title">Cuándo enviar</string>
     <string name="settings_voice_pause_quick_title">Cuando hago una pausa</string>
     <string name="settings_voice_pause_quick_subtitle">En cuanto el reconocedor de voz del teléfono oye una pausa. Es lo más rápido, pero puede cortarte.</string>
@@ -500,9 +507,9 @@
     <string name="settings_voice_status_subtitle">Un breve estado hablado mientras se ejecutan herramientas, como “En ello. Ejecutando un comando.”</string>
     <string name="settings_voice_interrupt_title">Interrumpir hablando</string>
     <string name="settings_voice_interrupt_subtitle">Habla por encima de Locus para detenerlo y que te oiga. Desactívalo si se oye a sí mismo por el altavoz; tocar siempre funciona.</string>
-    <string name="settings_voice_note_on_device">Reconocimiento de voz: en este teléfono (el reconocedor en el dispositivo de Android). No se guarda audio, y el micrófono solo está activo mientras el modo de voz o el cuadro de mensaje muestra “Micrófono activado”. Solo se pueden responder por voz las aprobaciones de acciones en Preguntar; los pagos, cualquier cosa después de que Locus lea contenido externo y todo lo que marque el revisor de seguridad requieren un toque.</string>
-    <string name="settings_voice_note_service">Reconocimiento de voz: el reconocedor del teléfono, al que se pide que funcione sin conexión; puede usar su propio servicio cuando no pueda. No se guarda audio, y el micrófono solo está activo mientras el modo de voz o el cuadro de mensaje muestra “Micrófono activado”. Solo se pueden responder por voz las aprobaciones de acciones en Preguntar; los pagos, cualquier cosa después de que Locus lea contenido externo y todo lo que marque el revisor de seguridad requieren un toque.</string>
-    <string name="settings_voice_note_none">No se guarda audio, y el micrófono solo está activo mientras el modo de voz o el cuadro de mensaje muestra “Micrófono activado”. Solo se pueden responder por voz las aprobaciones de acciones en Preguntar; los pagos, cualquier cosa después de que Locus lea contenido externo y todo lo que marque el revisor de seguridad requieren un toque.</string>
+    <string name="settings_voice_note_on_device">Reconocimiento de voz: en este teléfono (el reconocedor en el dispositivo de Android). Locus no guarda audio del micrófono, y el micrófono solo está activo mientras Locus muestra “Micrófono activado”. Solo se pueden responder por voz las aprobaciones de acciones en Preguntar; los pagos, cualquier cosa después de que Locus lea contenido externo y todo lo que marque el revisor de seguridad requieren un toque.</string>
+    <string name="settings_voice_note_service">Reconocimiento de voz: el reconocedor del teléfono, al que se pide que funcione sin conexión; puede usar su propio servicio cuando no pueda. Locus no guarda audio del micrófono, y el micrófono solo está activo mientras Locus muestra “Micrófono activado”. Solo se pueden responder por voz las aprobaciones de acciones en Preguntar; los pagos, cualquier cosa después de que Locus lea contenido externo y todo lo que marque el revisor de seguridad requieren un toque.</string>
+    <string name="settings_voice_note_none">Locus no guarda audio del micrófono, y el micrófono solo está activo mientras Locus muestra “Micrófono activado”. Solo se pueden responder por voz las aprobaciones de acciones en Preguntar; los pagos, cualquier cosa después de que Locus lea contenido externo y todo lo que marque el revisor de seguridad requieren un toque.</string>
 
     <!-- Settings → Automation -->
     <string name="settings_automation_title">Automatización</string>
@@ -1239,6 +1246,10 @@
     <string name="settings_models_longest_reply_hint">Lo máximo que puede usar una respuesta, razonamiento incluido. Redúcelo si el proveedor rechaza las peticiones por pedir demasiados tokens.</string>
     <string name="settings_models_longest_reply_small">Al menos %1$d tokens, para que quepa una respuesta.</string>
     <string name="settings_models_longest_reply_large">Tiene que ser menor que la ventana de contexto.</string>
+    <string name="settings_models_fast">Modo rápido</string>
+    <string name="settings_models_fast_hint">Respuestas más rápidas a un precio mayor, en los modelos que lo tienen.</string>
+    <string name="settings_models_fast_cost">Respuestas más rápidas, pero %1$s cuesta entonces %2$s veces su precio normal. Las tareas programadas y los trabajos pequeños, como los títulos de los chats, siguen a velocidad normal.</string>
+    <string name="settings_models_fast_none">%1$s no tiene modo rápido, así que responde a velocidad y precio normales.</string>
     <string name="settings_models_effort">Esfuerzo</string>
     <string name="settings_models_effort_default">Predeterminado</string>
     <string name="settings_models_effort_low">Bajo</string>

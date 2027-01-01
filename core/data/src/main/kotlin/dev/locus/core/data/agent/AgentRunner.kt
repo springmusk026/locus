@@ -227,7 +227,12 @@ data class BackgroundRun(
         dev.locus.core.model.TaskOutcome.PARKED -> "Waiting for your approval in Locus" + (detail?.let { ": $it" } ?: ".")
     }
 
+    /** Nothing was sent: the chat had a run going, so this one never started. */
+    val busy: Boolean get() = error == BUSY
+
     companion object {
+        internal const val BUSY = "This chat already has a task running."
+
         /** The [detail] of a scheduled run the user took over ([takenOver]): "Stopped: you took over the chat". */
         const val TAKEN_OVER = "you took over the chat"
     }
@@ -496,7 +501,7 @@ class AgentRunner @Inject constructor(
     private val afterTurn = AfterTurnJobs(
         scope, deferred,
         TitleAndSuggestions(settings, conversations, helper, chatSlot) { jobs.containsKey(it) },
-        ReflectionPass(access, library.lessonProposals, conversations, settings, tools, usage, projects),
+        ReflectionPass(access, library.lessonProposals, conversations, settings, tools, usage, projects, directory),
         library, chatSlot,
     )
 
@@ -2437,6 +2442,8 @@ class AgentRunner @Inject constructor(
         notes: List<String> = emptyList(),
         /** The task the run belongs to: its outward calls become proposals under it instead of being refused (docs/design/needs-you.md). */
         origin: dev.locus.core.data.needsyou.ProposalOrigin? = null,
+        /** What the run is to do when that isn't the user's text (a follow-up's check, which the agent wrote): kept out of their words. */
+        results: List<String> = emptyList(),
     ): BackgroundRun {
         // Not before startup recovery is done; waiting before the slot is taken, a worker cancelled meanwhile holds nothing.
         recovered.await()
@@ -2445,7 +2452,7 @@ class AgentRunner @Inject constructor(
         quietJobs += slot
         if (jobs.putIfAbsent(conversationId, slot) != null) {
             quietJobs -= slot
-            return BackgroundRun(text = null, error = "This chat already has a task running.", outcome = dev.locus.core.model.TaskOutcome.FAILED)
+            return BackgroundRun(text = null, error = BackgroundRun.BUSY, outcome = dev.locus.core.model.TaskOutcome.FAILED)
         }
         val record = RunRecord(UUID.randomUUID().toString())
         runRecords[conversationId] = record
@@ -2458,7 +2465,7 @@ class AgentRunner @Inject constructor(
             val taskId = receipts.begin(conversationId)
             var failure: Throwable? = null
             // A scheduled workflow's plan rides on the message as a note, as in a chat (docs/design/workflows.md).
-            conversations.appendUserMessage(conversationId, text.trim(), extraNotes = notes, ownRun = true)
+            conversations.appendUserMessage(conversationId, text.trim(), extraNotes = notes, results = results, ownRun = true)
             // A scheduled run has the chat's budget too (or its workflow's own); with nobody to ask, reaching it stops the run.
             val planBudget = notes.firstNotNullOfOrNull { dev.locus.core.agent.workflow.WorkflowRender.planInNote(it) }?.budget
             budgets.start(conversationId, planBudget)
@@ -2545,7 +2552,8 @@ class AgentRunner @Inject constructor(
         background: Boolean,
         compare: dev.locus.core.model.ModelRef?,
     ): Turn? {
-        val current = settings.current()
+        // Nobody waits for a scheduled run, so it never pays for fast mode.
+        val current = settings.current().let { if (background) dev.locus.core.model.FastMode.without(it) else it }
         // A scheduled run, or the Telegram chat under its default rules (docs/design/telegram-remote.md):
         // read-only, nothing that asks. The Telegram chat can still be steered, since someone is there.
         val readOnly = background || current.telegramRemote.lockedChat(conversationId)
@@ -2669,7 +2677,8 @@ class AgentRunner @Inject constructor(
 
     /**
      * The safety reviewer by [current]: never for read-only background runs. Without a model it may use (an on-device chat, or none
-     * set up), what it would check comes to the user ([ReviewerModel.reviewerOrAsk]), never runs unchecked.
+     * set up), or while the saved keys it must not be sent can't be read, what it would check comes to the user
+     * ([ReviewerModel.reviewerOrAsk]), never runs unchecked.
      */
     private suspend fun turnReviewer(
         conversationId: String,
@@ -2681,16 +2690,19 @@ class AgentRunner @Inject constructor(
             null
         } else {
             val auto = current.reviewerMode == dev.locus.core.model.ReviewerMode.AUTO
+            val known = reviewerModel.scrubber()
+            val scrubber = known ?: dev.locus.core.agent.SecretScrubber()
             reviewerModel.reviewerOrAsk(conversationId) { served.provider }.let {
                 dev.locus.core.agent.ReviewerSetup(
-                    reviewer = it,
+                    reviewer = if (known != null || it is dev.locus.core.agent.NoReviewer) it else dev.locus.core.agent.NoReviewer(onDevice = false),
                     mode = current.reviewerMode,
                     allowOutward = current.reviewerApprovesOutward,
                     // From the full history: what the user typed before a compaction still counts, the summary never does.
                     // What they left out of the context asks for nothing any more.
-                    trustedMessages = dev.locus.core.agent.trustedUserMessages(dev.locus.core.agent.LeftOut.standing(history, current.leftOut[conversationId]), if (auto) ReviewContext.AUTO_USER_MESSAGES else ReviewContext.USER_MESSAGES),
+                    trustedMessages = dev.locus.core.agent.trustedUserMessages(dev.locus.core.agent.LeftOut.standing(history, current.leftOut[conversationId]), if (auto) ReviewContext.AUTO_USER_MESSAGES else ReviewContext.USER_MESSAGES, scrubber::scrub),
                     // Nobody is asked instead, so a slow model gets longer.
                     timeoutMs = if (auto) dev.locus.core.agent.ReviewerSetup.AUTO_TIMEOUT_MS else REVIEW_TIMEOUT_MS,
+                    scrubber = scrubber,
                 )
             }
         }
@@ -2743,6 +2755,7 @@ class AgentRunner @Inject constructor(
         val current = turn.current
         val chatScope = inputs.chatScope
         val workflowPlan = inputs.workflowPlan
+        val known = directory.sees(provider)
         return AgentConfig(
             // A chat runs until it's done, the user stops it or its task budget says so. A scheduled
             // run has no one watching, so it keeps a backstop the user picks.
@@ -2770,7 +2783,8 @@ class AgentRunner @Inject constructor(
             fallbacks = inputs.fallbacks,
             modelLabel = FallbackChain.label(provider, provider.model),
             // view_image says so instead of showing images to a model that can't see them (docs/design/view-image.md).
-            vision = if (provider.format == ApiFormat.ON_DEVICE) dev.locus.core.llm.Support.NO else directory.capabilities(provider, provider.model).vision,
+            vision = known.vision,
+            audio = known.audio,
             budget = budgets[conversationId],
             // A workflow that asks for it (the research report) finishes from what it has when the budget stops it.
             budgetWrapUp = workflowPlan?.wrapUp?.ifBlank { null },

@@ -75,6 +75,19 @@
       "timeout_minutes": 45
     },
     {
+      "id": "small-heap",
+      "title": "A very long chat and voice on a small heap",
+      "where": "ci",
+      "protects": "A chat of 6,000 messages opens and its last reply is read aloud by a voice of the user's own in 256 MB.",
+      "run": [
+        ["env", "LOCUS_SMALL_HEAP=256", "./gradlew", "--no-build-cache", ":feature:chat:testDebugUnitTest", "--rerun", "--tests", "*LongChatHeapTest"],
+        ["grep", "-rhoE", "Long chat: [0-9]+ messages opened and read aloud, in [0-9]+ MB", "feature/chat/build/test-results/testDebugUnitTest"]
+      ],
+      "expect": ["Long chat: 6000 messages opened and read aloud, in 256 MB"],
+      "needs": ["java", "robolectric"],
+      "timeout_minutes": 30
+    },
+    {
       "id": "screenshots",
       "title": "Screenshot tests and the render guard",
       "where": "ci",
@@ -181,6 +194,21 @@
       "apks": ["build/release-screens/apks/new.apk"],
       "needs": ["java", "ndk", "emulator"],
       "timeout_minutes": 60
+    },
+    {
+      "id": "stops",
+      "title": "Ended mid-task, and a backup restored",
+      "where": "ci",
+      "protects": "Ended in the background by Android, the release build goes on where it was and does nothing that wasn't allowed; a backup is restored through its buttons.",
+      "run": [
+        ["tools/release_apks.sh", "build/stops/apks"],
+        ["timeout", "-k", "30s", "20m", "python3", "-u", "tools/stops_test.py", "--serial", "emulator-5554", "--apk", "build/stops/apks/new.apk"]
+      ],
+      "count": {"output": "(?m)^Every stop held: (\\d+) things checked\\.$"},
+      "min_tests": 4,
+      "apks": ["build/stops/apks/new.apk"],
+      "needs": ["java", "ndk", "emulator"],
+      "timeout_minutes": 50
     },
     {
       "id": "phone-suite",

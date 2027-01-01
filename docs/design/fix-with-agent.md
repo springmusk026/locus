@@ -12,6 +12,8 @@ When something in Locus's Linux or tooling fails, the screen that shows the fail
 - **Only what the screen showed.** The output is what the failing screen already had (the install's output, apk's last lines, the server's stderr, the selected terminal text) or, for a crashed service, Locus's own copy of its log. No file contents, no environment values, no chat history.
 - **Trimmed.** Colours and other escapes go, a line rewritten with carriage returns keeps its last state, then the last 60 lines within 4,000 characters, cut at a line, with "…" first when something was left out (`FixDraft.tail`). A command over 600 characters (an install script) is cut after a line. Code blocks use a fence longer than any backtick run in the text.
 
+- **The log isn't the user's words.** They send the draft as their message, so its code blocks are left out (`DraftLogs`, which knows the draft by its log's `text` block) wherever Locus goes by what the user typed: the reviewer's trusted messages and the sites they named. The model and the agent still read the whole message.
+
 ## Who it goes to
 
 `FixWithAgent.choose`:

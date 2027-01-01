@@ -9,7 +9,9 @@ import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -111,5 +113,21 @@ class RetiredModelErrorsTest {
     fun `the wording without a day still names the replacement`() {
         assertEquals("OpenAI switched off GPT-5. Its replacement is GPT-6.2 Sol.", LlmErrorText(LlmErrorText.Kind.MODEL_SWITCHED_OFF, listOf("OpenAI", "GPT-5", "GPT-6.2 Sol")).english)
         assertNull(RetiredModelErrors.explain(IllegalStateException("x"), ApiFormat.OPENAI_RESPONSES, "https://api.openai.com/v1", "gpt-5", Instant.parse("2027-01-01T00:00:00Z")))
+    }
+
+    /** What a scheduled task keeps of a failure is its text: a model that is gone is told from it (#668). */
+    @Test
+    fun `a stored failure says when the model is gone`() {
+        for (gone in listOf(
+            "Failed: OpenAI switched off GPT-4o on 14 January 2027. Its replacement is GPT-6 Luna.",
+            "Failed: Moonshot AI planned to switch off Kimi K2.6 by the end of December 2026, and it now says the model can't be found. Its replacement is Kimi K3.1 Pro.",
+            "Failed: OpenRouter returned HTTP 404: The model `x/y` does not exist",
+            "Failed: Anthropic returned HTTP 404: model: claude-old",
+            "Failed: Ollama returned HTTP 404: model \"llama9\" not found, try pulling it first",
+        )) assertTrue(ConnectionErrors.saysModelGone(gone), gone)
+        for (other in listOf(
+            "Failed: OpenAI returned HTTP 404: Not Found", "Failed: No network.", "Failed: OpenAI returned HTTP 500: The model `m` does not exist",
+            "Failed: The light was switched off.", "",
+        )) assertFalse(ConnectionErrors.saysModelGone(other), other)
     }
 }

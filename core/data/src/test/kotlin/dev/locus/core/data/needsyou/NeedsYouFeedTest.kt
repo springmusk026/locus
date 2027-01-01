@@ -128,6 +128,16 @@ class NeedsYouFeedTest {
     }
 
     @Test
+    fun `a result whose model is gone says so while its task is on`() {
+        val gone = task("t", "r1", 10, outcome = TaskRunOutcome.FAILED)
+            .copy(lastSummary = "Failed: OpenAI switched off GPT-4o on 14 January 2027. Its replacement is GPT-6 Luna.")
+        assertTrue(feed(tasks = listOf(gone)).results.single().modelGone)
+        for (other in listOf(gone.copy(enabled = false), gone.copy(lastSummary = "Failed: No network."), gone.copy(lastOutcome = TaskRunOutcome.DONE))) {
+            assertFalse(feed(tasks = listOf(other)).results.single().modelGone)
+        }
+    }
+
+    @Test
     fun `results are the unread latest runs, newest first`() {
         val f = feed(
             tasks = listOf(

@@ -47,7 +47,8 @@ class ModelCapabilitiesTest {
     @Test
     fun `an unknown model stays unknown in every field`() {
         val caps = ModelCapabilityResolver.resolve(ApiFormat.OPENAI_CHAT, "https://llm.example/v1", "mystery-7b")
-        assertEquals(ModelCapabilities.UNKNOWN, caps)
+        // What its API can carry isn't about the model.
+        assertEquals(ModelCapabilities(hears = caps.hears), caps)
         // Unknown is never "no": it serves anything, but says what it couldn't confirm.
         val fit = caps.fit(ModelRequirements(tools = true, images = true, contextTokens = 100_000))
         assertTrue(fit.usable)
@@ -100,6 +101,7 @@ class ModelCapabilitiesTest {
         assertEquals(128_000, m.contextWindow)
         assertEquals(false, m.tools)
         assertEquals(false, m.vision)
+        assertEquals(false, m.audio)
         assertEquals(true, m.reasoning)
         assertEquals(false, m.structuredOutput)
     }

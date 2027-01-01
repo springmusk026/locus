@@ -193,6 +193,7 @@ class SubagentRunner @Inject constructor(
             modelName = provider.model,
             providerName = provider.name,
             providerBaseUrl = provider.baseUrl,
+            capabilities = directory.sees(provider),
             // The parent chat's list (the helper chat copies its choice), so a fork shares its cached prefix.
             tools = tools.forChat(child),
             userPolicy = permissions::policy,
@@ -255,9 +256,11 @@ class SubagentRunner @Inject constructor(
         val providerBaseUrl: String
         val compaction: dev.locus.core.agent.CompactionSetup?
         val priceOf: (String, Long) -> dev.locus.core.model.ModelPrice?
+        val capabilities: dev.locus.core.llm.ModelCapabilities
         if (previous != null) {
             compaction = previous.compaction
             priceOf = previous.priceOf
+            capabilities = previous.capabilities
             model = previous.model
             modelName = previous.modelName
             providerName = previous.providerName
@@ -270,6 +273,7 @@ class SubagentRunner @Inject constructor(
             providerName = provider.name
             providerBaseUrl = provider.baseUrl
             priceOf = pricesAt(provider)
+            capabilities = directory.sees(provider)
             compaction = compactionSetup(provider, current, directory.price(provider), modelWindow = directory.compactionWindow(provider, current))
         }
         // The follow-up becomes the new leaf of the helper's own chat: its transcript only grows. Marked
@@ -291,6 +295,7 @@ class SubagentRunner @Inject constructor(
             modelName = modelName,
             providerName = providerName,
             providerBaseUrl = providerBaseUrl,
+            capabilities = capabilities,
             tools = tools.forChat(helperChat),
             userPolicy = permissions::policy,
             userDenial = permissions::denial,

@@ -68,6 +68,11 @@ class ReadAloudViewModel @Inject constructor(
         reader = ReadAloud(context, viewModelScope, own) { _messages.trySend(it to Tone.Critical) }
     }
 
+    private val controls = ReadAloudControls(context, reader) { guarded(appLock.status.value) }
+
+    /** Lock Locus or the chat's own lock stands before the reply being read; also until the lock is known. */
+    private fun guarded(lock: AppLockStatus?): Boolean = lock == null || lock.available && (lock.enabled || lock.isLockedChat(reader.reading?.chatId))
+
     private val chatId: Flow<String?> = snapshotFlow { reader.reading?.chatId }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -76,13 +81,15 @@ class ReadAloudViewModel @Inject constructor(
         combine(conversations.observe(id), appLock.status) { chat, lock -> ReadingChat(id, chat?.title?.takeUnless { lock == null || lock.isLockedChat(id) }) }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    internal val speed: StateFlow<Float> = settings.settings.map { it.voice.rate }.stateIn(viewModelScope, SharingStarted.Eagerly, 1f)
+    /** Settings → Voice, for the bar's speed and the question cards' dictation. */
+    internal val voice: StateFlow<VoiceSettings> = settings.settings.map { it.voice }.stateIn(viewModelScope, SharingStarted.Eagerly, VoiceSettings())
 
     /** The voice for chat [id], as the setting and the chat's provider are now. */
     private fun voiceOf(id: String): Flow<VoiceSettings> =
         combine(settings.settings, conversations.observe(id).filterNotNull(), ::replyVoice).distinctUntilChanged()
 
     init {
+        viewModelScope.launch { appLock.status.collectLatest { lock -> snapshotFlow { reader.player(guarded(lock)) }.collect(controls::show) } }
         viewModelScope.launch { MicTurn.dictating.collect { if (it) reader.stop() } }
         viewModelScope.launch { chatId.collectLatest { id -> if (id != null) voiceOf(id).collect(reader::follow) } }
         viewModelScope.launch {
@@ -109,7 +116,11 @@ class ReadAloudViewModel @Inject constructor(
         viewModelScope.launch { settings.setVoice { it.copy(speechRate = rate) } }
     }
 
-    override fun onCleared() = reader.stop()
+    override fun onCleared() {
+        reader.stop()
+        // The scope that follows the reader is closed by now.
+        controls.show(null)
+    }
 }
 
 /** The voice for [chat]'s replies, as its screen has it: a coding agent's have the plain setting. */

@@ -69,6 +69,7 @@
     <string name="chat_error_field_owned">O campo %2$s que você adicionou às solicitações de %1$s é definido pelo próprio Locus, então nada foi enviado. Remova-o em Configurações → Modelos e rede, em Campos extras da solicitação.</string>
     <string name="chat_error_imported_model_deleted">Este modelo importado foi excluído. Escolha outro modelo para este chat.</string>
     <string name="chat_error_model_being_deleted">Este modelo está sendo excluído. Escolha outro modelo para este chat.</string>
+    <string name="chat_error_model_not_responding">O modelo neste telefone não está respondendo: uma resposta anterior foi interrompida e ainda o ocupa. Escolha outro modelo que funcione on-line ou abra a página do Locus nas configurações do Android, toque em Forçar parada e abra o Locus de novo.</string>
     <string name="chat_error_model_too_large">%1$s precisa de cerca de %2$s GB de memória e este celular tem %3$s GB. O Android fecharia o Locus ao carregá-lo. Escolha um modelo ou uma quantização menores.</string>
     <string name="chat_error_model_out_of_memory">Não há memória suficiente para carregar %1$s com um contexto de %2$sK. Feche outros apps, use uma quantização menor ou escolha outro modelo.</string>
     <string name="chat_error_model_arch_unsupported">O llama.cpp do Locus não consegue executar %1$s (arquitetura “%2$s”). Escolha outro modelo para este chat.</string>
@@ -842,7 +843,7 @@
     <string name="chat_dictation_hint">Fale. Suas palavras vão para a caixa, e você pode fazer pausas.</string>
     <string name="chat_dictation_finishing">Captando suas últimas palavras…</string>
     <string name="chat_dictation_interrupted">O ditado parou porque outro app precisa do som ou do microfone. O que você disse foi mantido.</string>
-    <string name="chat_dictation_needs_mic">O ditado precisa do microfone. O Locus só escuta enquanto mostra “Microfone ativado” e não guarda áudio.</string>
+    <string name="chat_dictation_needs_mic">O ditado precisa do microfone. O Locus só escuta enquanto mostra “Microfone ativado” e não guarda áudio do microfone.</string>
     <string name="chat_dictation_phone_screen">Usar o ditado do telefone</string>
     <string name="chat_composer_voice_mode">Modo de voz</string>
     <string name="chat_composer_send_aside">Fazer pergunta paralela: respondida à parte, sem entrar no chat</string>
@@ -887,6 +888,15 @@
     <string name="chat_composer_summarise_unavailable">Disponível quando o chat for mais longo e nada estiver em execução.</string>
     <string name="chat_composer_options_note">Modelo, raciocínio e ferramentas estão a um toque na barra abaixo da caixa de texto.</string>
     <string name="chat_composer_remove">Remover %1$s</string>
+    <string name="chat_audio_goes">%1$s recebe o que você anexou como som.</string>
+    <string name="chat_audio_goes_details">%1$s recebe o que você anexou como som: %2$s</string>
+    <string name="chat_audio_cost">%1$s na primeira vez que ouvir</string>
+    <string name="chat_audio_unsure">O Locus não sabe se %1$s consegue ouvir. Se não conseguir, recebe o arquivo sem o som.</string>
+    <string name="chat_audio_stays_model">%1$s não consegue ouvir gravações. Recebe o arquivo sem o som.</string>
+    <string name="chat_audio_stays_type">%1$s não consegue ouvir este tipo de gravação. MP3 e WAV funcionam com todos os modelos que ouvem.</string>
+    <string name="chat_audio_stays_size">É mais som do que cabe em uma mensagem (%1$s). O que não couber vai como arquivo, sem o som.</string>
+    <string name="chat_audio_stays_length">%1$s ouve gravações de até %2$s. Esta é mais longa, então ele recebe o arquivo sem o som.</string>
+    <string name="chat_audio_stays_refused">%1$s recusou uma gravação como esta há pouco. Recebe o arquivo sem o som.</string>
     <string name="chat_composer_paste_busy">Você poderá adicionar imagens quando o Locus terminar: cole de novo nessa hora.</string>
     <plurals name="chat_composer_paste_refused">
         <item quantity="one">Aqui só dá para colar imagens: %1$d arquivo não foi adicionado. Anexe-o com +.</item>
@@ -1124,6 +1134,9 @@
     <string name="chat_readaloud_forward">Avançar um parágrafo</string>
     <string name="chat_readaloud_speed">Velocidade da leitura: %1$s</string>
     <string name="chat_readaloud_close">Parar a leitura em voz alta</string>
+    <string name="chat_readaloud_from_here">Ler a partir daqui</string>
+    <string name="chat_readaloud_controls_title">O Locus está lendo</string>
+    <string name="chat_readaloud_channel_note">Controles da resposta lida em voz alta</string>
     <string name="chat_readaloud_open_chat">Abrir o chat</string>
     <string name="chat_receipt_show_details">Mostrar detalhes da execução</string>
     <string name="chat_receipt_task">Tarefa: %1$s</string>
@@ -1421,7 +1434,7 @@
     <string name="chat_checks_on_host">Em %1$s</string>
     <string name="chat_voice_title">Modo de voz</string>
     <string name="chat_voice_mic_on">Microfone ativado</string>
-    <string name="chat_voice_note">%1$s Nenhum áudio é guardado.</string>
+    <string name="chat_voice_note">%1$s O Locus não guarda nenhum áudio do microfone.</string>
     <string name="chat_voice_end">Encerrar modo de voz</string>
     <string name="chat_voice_try_again">Tentar de novo</string>
     <string name="chat_voice_allow_settings">Permitir nas configurações</string>
@@ -1435,7 +1448,7 @@
     <string name="chat_voice_deny">Negar</string>
     <string name="chat_voice_allow">Permitir</string>
     <string name="chat_voice_needs_mic">O modo de voz precisa do microfone</string>
-    <string name="chat_voice_privacy">O Locus só escuta enquanto esta tela mostra “Microfone ativado”, e só enquanto o Locus está aberto. A fala vira texto (no telefone quando possível); nenhum áudio é guardado.</string>
+    <string name="chat_voice_privacy">O Locus só escuta enquanto esta tela mostra “Microfone ativado”, e só enquanto o Locus está aberto. A fala vira texto (no telefone quando possível); nenhum áudio do microfone é guardado.</string>
     <string name="chat_voice_allow_mic">Permitir microfone</string>
     <string name="chat_voice_not_now">Agora não</string>
     <string name="chat_voice_listening">Ouvindo…</string>
@@ -1462,13 +1475,17 @@
     <string name="chat_sendwarning_title">%1$s não consegue processar esta mensagem</string>
     <string name="chat_sendwarning_body_suggest">%1$s. Enviar provavelmente vai falhar. %2$s consegue processá-la.</string>
     <string name="chat_sendwarning_body_choose">%1$s. Enviar provavelmente vai falhar. Escolha um modelo que consiga processá-la.</string>
+    <string name="chat_sendwarning_audio_suggest">Ele receberia a gravação como arquivo, sem o som. %1$s consegue ouvi-la.</string>
+    <string name="chat_sendwarning_audio_choose">Ele receberia a gravação como arquivo, sem o som. Escolha um modelo que consiga ouvir.</string>
     <string name="chat_fit_need_tools">chamada de ferramentas</string>
     <string name="chat_fit_need_vision">visão</string>
+    <string name="chat_fit_need_audio">áudio</string>
     <string name="chat_fit_need_context">janela de contexto</string>
     <string name="chat_fit_need_reasoning">raciocínio</string>
     <string name="chat_fit_need_structured">saída estruturada</string>
     <string name="chat_fit_lacks_tools">sem chamada de ferramentas</string>
     <string name="chat_fit_lacks_vision">sem visão</string>
+    <string name="chat_fit_lacks_audio">não ouve gravações</string>
     <string name="chat_fit_lacks_context">contexto pequeno demais</string>
     <string name="chat_fit_lacks_context_window">contexto pequeno demais (%1$s, precisa de ~%2$s)</string>
     <string name="chat_fit_lacks_reasoning">não raciocina</string>
@@ -1476,6 +1493,7 @@
     <string name="chat_fit_list_join">%1$s, %2$s</string>
     <string name="chat_modelsheet_chip_tools">Ferramentas</string>
     <string name="chat_modelsheet_chip_vision">Visão</string>
+    <string name="chat_modelsheet_chip_audio">Áudio</string>
     <string name="chat_modelsheet_chip_reasoning">Raciocínio</string>
     <string name="chat_modelsheet_cant_use">Não dá para usar aqui: %1$s</string>
     <string name="chat_modelsheet_not_confirmed">%1$s: não confirmado</string>
@@ -1922,6 +1940,12 @@
     <string name="chat_needs_you_locked_proposal">Propôs uma ação</string>
     <string name="chat_needs_you_question">Faz uma pergunta</string>
     <string name="chat_needs_you_budget">Pausado no orçamento</string>
+    <string name="chat_needs_you_model_gone">Escolha outro modelo: o provedor não tem mais este.</string>
+    <plurals name="chat_needs_you_model_gone_tasks">
+        <item quantity="one">%1$d tarefa</item>
+        <item quantity="many">%1$d de tarefas</item>
+        <item quantity="other">%1$d tarefas</item>
+    </plurals>
     <string name="chat_needs_you_agent_plan">%1$s tem um plano pronto para você</string>
     <string name="chat_needs_you_agent_question">%1$s faz uma pergunta</string>
     <string name="chat_needs_you_agent_sign_in_title">Entre no %1$s</string>
@@ -1959,6 +1983,7 @@
     <string name="chat_needs_you_busy">O chat dela está trabalhando. Tente de novo quando terminar.</string>
     <string name="chat_needs_you_declined">Recusada. Não será executada.</string>
     <string name="chat_note_proposal_approved">Aprovada em Precisa de você: %1$s</string>
+    <string name="chat_note_follow_up">Acompanhamento: %1$s</string>
     <string name="chat_rule_now_passes">A regra “%1$s” agora passa</string>
     <string name="chat_rule_timed_out">A regra “%1$s” excedeu o tempo limite</string>
     <string name="chat_rule_after_edit_passed">A regra “%1$s” passou após uma edição</string>
@@ -2263,6 +2288,8 @@
     <string name="chat_voice_say_list_join">%1$s, %2$s</string>
     <string name="chat_voice_say_list_last">%1$s ou %2$s</string>
     <string name="chat_voice_say_no_recognizer">Este telefone não tem reconhecimento de fala. Instale um (como o Speech Services by Google) e toque para tentar de novo.</string>
+    <string name="chat_voice_say_app_gone">O app de reconhecimento de fala escolhido em Configurações → Voz não está mais neste telefone. Escolha outro lá e toque para tentar de novo.</string>
+    <string name="chat_voice_say_app_no_microphone">O app de reconhecimento de fala escolhido em Configurações → Voz não tem permissão para usar o microfone. Permita nas configurações do Android e toque para tentar de novo.</string>
     <string name="chat_voice_say_could_not_start">Não foi possível iniciar o reconhecimento de fala. Toque para tentar de novo.</string>
     <string name="chat_voice_say_needs_connection">O reconhecimento de fala precisa de conexão agora. Verifique e toque para tentar de novo.</string>
     <string name="chat_voice_say_service_busy">O serviço de fala está ocupado. Aguarde um momento e toque para tentar de novo.</string>
@@ -3009,6 +3036,26 @@
     <string name="chat_taskdraft_tainted_title">Rascunhado após ler conteúdo externo</string>
     <string name="chat_taskdraft_tainted">O agente rascunhou isto depois de ler %1$s, que pode dizer a ele o que escrever. Confira se a instrução é a que você pediu antes de salvar.</string>
     <string name="chat_taskdraft_review_again">Revisar de novo</string>
+    <string name="chat_export_follow_up_set">Marcou um acompanhamento: %1$s</string>
+    <string name="chat_follow_up_kind">Acompanhamento · %1$s</string>
+    <string name="chat_follow_up_kind_unknown">Acompanhamento</string>
+    <string name="chat_follow_up_cancel">Cancelar acompanhamento</string>
+    <string name="chat_follow_up_planned">Marcado</string>
+    <string name="chat_follow_up_planned_note">O Locus olha de novo aqui por volta desse horário e avisa você só se houver novidade.</string>
+    <string name="chat_follow_up_running">Em andamento</string>
+    <string name="chat_follow_up_running_note">O Locus está olhando agora.</string>
+    <string name="chat_follow_up_done">Concluído</string>
+    <string name="chat_follow_up_done_note">O que ele encontrou está mais abaixo nesta conversa.</string>
+    <string name="chat_follow_up_no_news">Sem novidades</string>
+    <string name="chat_follow_up_no_news_note">O Locus olhou de novo e não encontrou nada novo.</string>
+    <string name="chat_follow_up_failed">Não terminou</string>
+    <string name="chat_follow_up_failed_note">O acompanhamento não conseguiu terminar. Pergunte aqui se ainda precisar.</string>
+    <string name="chat_follow_up_cancelled">Cancelado</string>
+    <string name="chat_follow_up_cancelled_note">Não será executado.</string>
+    <string name="chat_follow_up_missed">Perdido</string>
+    <string name="chat_follow_up_missed_note">O telefone ficou desligado ou sem conexão por mais de um dia depois do horário, então não foi executado.</string>
+    <string name="chat_follow_up_unknown">Não marcado</string>
+    <string name="chat_follow_up_unknown_note">Este telefone não tem nenhum acompanhamento marcado para isto.</string>
     <!-- The open chat's status line, read by TalkBack (#664). -->
     <string name="chat_status_reply_ready">Resposta pronta</string>
     <string name="chat_status_approval">O Locus precisa da sua aprovação: %1$s</string>
@@ -3053,6 +3100,7 @@
     <string name="chat_receipt_source_quoted_replies">respostas citadas</string>
     <string name="chat_receipt_source_earlier_chats">chats anteriores</string>
     <string name="chat_receipt_source_files">arquivos de origem externa</string>
+    <string name="chat_receipt_source_recordings">gravações</string>
     <string name="chat_tool_picture_only_you">Só você pode ver esta imagem. Ela não foi enviada ao modelo.</string>
     <string name="chat_tool_pictures_only_you">Só você pode ver estas imagens. Elas não foram enviadas ao modelo.</string>
     <plurals name="chat_tool_pictures_too_large">

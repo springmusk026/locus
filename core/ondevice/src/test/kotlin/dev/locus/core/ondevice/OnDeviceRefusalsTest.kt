@@ -33,6 +33,17 @@ class OnDeviceRefusalsTest {
     }
 
     @Test
+    fun `an engine a stopped reply still holds says so and names both ways out`() {
+        val e = OnDeviceRefusals.notResponding()
+        check(
+            Kind.MODEL_NOT_RESPONDING,
+            "The model on this phone isn't responding: an earlier reply was stopped and still holds on to it. Pick another model that runs " +
+                "online, or open Locus's page in Android's settings, tap Force stop and open Locus again.",
+            e,
+        )
+    }
+
+    @Test
     fun `a model too large for the phone says the same at load as in Settings`() {
         val memory = DeviceMemory(4 * gib, null, 2 * gib, false)
         val e = OnDeviceRefusals.tooLarge("Qwen", 5 * gib, memory)

@@ -21,6 +21,7 @@ import dev.locus.core.data.acp.AcpElicitField
 import dev.locus.core.data.acp.AcpElicitValue
 import dev.locus.core.data.acp.AcpElicitation
 import dev.locus.core.data.acp.ExternalQuestion
+import dev.locus.core.data.acp.SecretLevel
 import dev.locus.core.designsystem.ButtonSpec
 import dev.locus.core.designsystem.JoinedButtons
 import dev.locus.core.designsystem.LocusType
@@ -37,6 +38,7 @@ import dev.locus.core.ui.rememberStillCard
 import dev.locus.core.ui.standsStill
 import dev.locus.core.ui.QuestionText
 import dev.locus.feature.chat.R
+import dev.locus.feature.chat.voice.MicTurn
 
 /**
  * The agent asks the user something (ACP `elicitation/create`, docs/design/external-agents.md, "Questions"): a form
@@ -123,7 +125,11 @@ private fun FormBody(question: ExternalQuestion, actions: ExternalQuestionAction
             val problem = problems[field.name]?.takeIf { form.tried }
             val set = { v: AcpElicitValue? -> form.values = form.values.let { if (v == null) it - field.name else it + (field.name to v) } }
             when (field) {
-                is AcpElicitField.Text -> TextInput(field, (values[field.name] as? AcpElicitValue.Text)?.value.orEmpty(), problem, request.masks(field)) { set(AcpElicitValue.Text(it)) }
+                is AcpElicitField.Text -> TextInput(
+                    field, values.text(field), problem, request.masks(field),
+                    // None in a form that asks for a secret: it could go into the wrong field, in plain sight.
+                    dictateAfter = { form.values.text(field) }.takeIf { request.secretLevel != SecretLevel.CERTAIN },
+                ) { set(AcpElicitValue.Text(it)) }
                 is AcpElicitField.Choice -> ChoiceInput(field, (values[field.name] as? AcpElicitValue.Text)?.value, problem) { set(it?.let(AcpElicitValue::Text)) }
                 is AcpElicitField.Multi -> MultiInput(field, (values[field.name] as? AcpElicitValue.Many)?.values.orEmpty(), problem) { set(AcpElicitValue.Many(it)) }
                 is AcpElicitField.Number -> NumberInput(field, form.typed[field.name].orEmpty(), problem) { text ->
@@ -138,8 +144,11 @@ private fun FormBody(question: ExternalQuestion, actions: ExternalQuestionAction
         still,
         primary = stringResource(R.string.external_question_send),
         onPrimary = {
-            if (problems.isEmpty()) {
-                actions.onAnswer(question.id, AcpElicitAnswer.Accept(values.filterValues { !it.empty }))
+            // What is being said goes along, so the form is read and checked after it.
+            MicTurn.giveWay()
+            val now = form.values
+            if (request.problems(now).isEmpty()) {
+                actions.onAnswer(question.id, AcpElicitAnswer.Accept(now.filterValues { !it.empty }))
             } else {
                 form.tried = true
             }
@@ -149,6 +158,8 @@ private fun FormBody(question: ExternalQuestion, actions: ExternalQuestionAction
     )
     if (form.tried && problems.isNotEmpty()) WrappingStatusLine(stringResource(R.string.external_question_fix), Tone.Critical, Modifier.padding(top = Spacing.xs), maxLines = 4)
 }
+
+private fun Map<String, AcpElicitValue>.text(field: AcpElicitField.Text): String = (this[field.name] as? AcpElicitValue.Text)?.value.orEmpty()
 
 /** A form with a required field Locus can't show: it can only be declined (the spec forbids guessing a control). */
 @Composable

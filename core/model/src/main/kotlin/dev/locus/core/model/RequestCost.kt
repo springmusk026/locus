@@ -4,7 +4,8 @@ package dev.locus.core.model
  * What one request cost, as every screen and budget counts it (docs/design/cost.md, "What a request costs").
  * [rough]: priced, but maybe not at the rates the request ran at: a service tier's with no listed price, the asked model's because the
  * one that answered has no listed price, or a price that is itself only close ([ModelPrice.rough]). [charged]: not an estimate, but what the provider said it charged.
- * [atLeast]: it cost more than [usd], because the price of a part isn't known: pictures ([ModelPrice.missesPictures]), or a dearer tier.
+ * [atLeast]: it cost more than [usd], because the price of a part isn't known: pictures ([ModelPrice.missesPictures]),
+ * sound ([ModelPrice.missesSound]), or a dearer tier.
  */
 data class RequestCost(val usd: Double, val rough: Boolean = false, val charged: Boolean = false, val atLeast: Boolean = false) {
     companion object {
@@ -23,9 +24,11 @@ data class RequestCost(val usd: Double, val rough: Boolean = false, val charged:
             val onTier = price.onTier(usage)
             val used = onTier ?: price
             val otherTier = usage.serviceTier != null && onTier == null
+            // A tier listed without its price for sound: the sound is counted as other input there.
+            val soundUnlisted = used.inputAudio == null && price.missesSound(usage.copy(audioInput = usage.audioInput?.let { 0 }))
             return RequestCost(
-                used.cost(usage), rough = standIn || otherTier || used.rough,
-                atLeast = used.missesPictures(usage) || otherTier && usage.serviceTier in DEARER_TIERS,
+                used.cost(usage), rough = standIn || otherTier || used.rough || soundUnlisted,
+                atLeast = used.missesPictures(usage) || used.missesSound(usage) || otherTier && usage.serviceTier in DEARER_TIERS,
             )
         }
 

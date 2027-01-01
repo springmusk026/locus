@@ -250,7 +250,7 @@ private class PickerRows(
         val known = catalog(p, id)
         val name = listed?.displayName?.takeIf { it.isNotBlank() && it != id } ?: known?.name
         val ref = ModelRef(p.id, id)
-        val caps = ModelCapabilityResolver.resolve(p.format, p.baseUrl, id, listed, known, p.contextWindow?.takeIf { id == p.model })
+        val caps = ModelCapabilityResolver.resolve(p.format, p.baseUrl, id, listed, known, p.contextWindow?.takeIf { id == p.model }, providerId = p.id)
         return PickerRow(
             ref = ref,
             title = ModelNames.display(id, name),

@@ -36,7 +36,7 @@ internal object SiteSafety {
      * - The kebab-case shapes in [NEEDS_RANDOM] count only when they look random (see [looksRandom]):
      *   `sk-…`, `pk-…` and `xapp-…` also match CSS class names in minified bundles (SpinKit's `sk-…`).
      */
-    private val FILE_SHAPES = SecretScrubber.TOKEN_SHAPES - SecretScrubber.GOOGLE_API_KEY
+    internal val FILE_SHAPES = SecretScrubber.TOKEN_SHAPES - SecretScrubber.GOOGLE_API_KEY
     private val NEEDS_RANDOM = setOf(SecretScrubber.SK_KEY, SecretScrubber.PK_RK, SecretScrubber.XAPP, SecretScrubber.TELEGRAM)
 
     /** Refuses a file whose name says it holds credentials. [shown] is the path the error names. */

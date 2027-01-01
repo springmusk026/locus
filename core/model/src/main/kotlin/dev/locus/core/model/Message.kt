@@ -19,7 +19,8 @@ sealed interface Part {
     /**
      * A file the user attached, or an image a tool showed the model ([ToolResult.images]). [path] is
      * absolute on the device; [workspacePath] is how the agent refers to it. [width] and [height] are the
-     * pixels of the bytes at [path], when known (tool images); null for user attachments.
+     * pixels of the bytes at [path], when known (tool images); null for user attachments. [audio] says it is a
+     * recording the model may listen to (docs/design/audio-files.md); like the size, left out of the stored JSON when null.
      */
     @Serializable
     @SerialName("attachment")
@@ -31,6 +32,7 @@ sealed interface Part {
         val sizeBytes: Long,
         val width: Int? = null,
         val height: Int? = null,
+        val audio: AudioInfo? = null,
     ) : Part
 
     @Serializable
@@ -528,6 +530,8 @@ object ModeNote {
     fun isAgentNote(message: Message): Boolean =
         message.role == Role.USER && message.parts.isNotEmpty() &&
             message.parts.all { it is Part.Text && (isNote(it.text) || isResult(it.text)) } &&
+            // A follow-up's message starts a run of its own, as the user's would.
+            FollowUps.reasonIn(message) == null &&
             message.parts.any { it is Part.Text && isNote(it.text) } &&
             !hasPickedElement(message) && !hasQuotes(message)
 }
@@ -653,6 +657,11 @@ data class TokenUsage(
      * provider didn't say how many tokens they were; null without pictures.
      */
     val imageOutput: Int? = null,
+    /**
+     * The part of [input] that is the sound of recordings, cached or not, which some providers charge more for. 0 when sound was
+     * sent and the provider didn't say how many tokens it was; null when none was sent.
+     */
+    val audioInput: Int? = null,
 ) {
     val context: Int get() = input + output
 

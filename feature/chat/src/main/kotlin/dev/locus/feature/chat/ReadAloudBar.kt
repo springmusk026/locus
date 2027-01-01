@@ -74,6 +74,7 @@ import dev.locus.core.designsystem.Stroke
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.shownChatTitle
 import dev.locus.core.model.VoiceSettings
+import dev.locus.core.ui.LocalAnswerDictation
 import dev.locus.core.ui.largeFont
 
 /** What the reading bar shows. */
@@ -108,7 +109,8 @@ fun ReadAloudHost(onOpenChat: (String) -> Unit, viewModel: ReadAloudViewModel = 
     val reader = viewModel.reader
     val activity = LocalActivity.current
     // Turning the phone isn't leaving.
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (activity?.isChangingConfigurations != true) reader.leftScreen() }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (activity?.isChangingConfigurations != true) reader.onScreen = false }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { reader.onScreen = true }
     val feedback by rememberUpdatedState(Locus.feedback)
     LaunchedEffect(viewModel) { viewModel.messages.collect { (text, tone) -> feedback.front.show(text, tone) } }
     val open by rememberUpdatedState(onOpenChat)
@@ -122,7 +124,8 @@ fun ReadAloudHost(onOpenChat: (String) -> Unit, viewModel: ReadAloudViewModel = 
             openChat = { reader.reading?.let { open(it.chatId) } },
         )
     }
-    CompositionLocalProvider(LocalReadAloud provides reader) {
+    val dictation = remember(viewModel) { CardDictation { viewModel.voice.value } }
+    CompositionLocalProvider(LocalReadAloud provides reader, LocalAnswerDictation provides dictation) {
         ReadAloudFrame(barState(viewModel), actions, content)
     }
 }
@@ -131,7 +134,7 @@ fun ReadAloudHost(onOpenChat: (String) -> Unit, viewModel: ReadAloudViewModel = 
 private fun barState(viewModel: ReadAloudViewModel): ReadAloudBarState? {
     val reader = viewModel.reader
     val chat by viewModel.chat.collectAsStateWithLifecycle()
-    val speed by viewModel.speed.collectAsStateWithLifecycle()
+    val voice by viewModel.voice.collectAsStateWithLifecycle()
     val reading = reader.reading ?: return null
     val place = reader.place
     return ReadAloudBarState(
@@ -142,7 +145,7 @@ private fun barState(viewModel: ReadAloudViewModel): ReadAloudBarState? {
         paragraphs = place.text?.paragraphs ?: 0,
         canGoBack = place.back != null,
         canGoForward = place.forward != null,
-        speed = speed,
+        speed = voice.rate,
     )
 }
 
