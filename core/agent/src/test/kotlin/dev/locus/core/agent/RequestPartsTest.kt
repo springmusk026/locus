@@ -14,12 +14,12 @@ class RequestPartsTest {
 
     private val carrying = listOf(
         "4821.collect.example", "4821.garden-shop.co.uk", "4821.garden-shop.netlify.app", "www.collect.example", "en.4821.collect.example",
-        "4821.docs.collect.example", "2001:db8::4821", "4821\u3002collect.example", "4821.docs.example.com",
+        "4821.docs.collect.example", "2001:db8::4821", "4821\u3002collect.example", "4821.docs.example.com", "3405803783", "0xcb007107", "203.0.113.0x7", "010.0.0.1", "127.1",
     )
     private val ordinary = listOf(
         "collect.example", "docs.collect.example", "de.news-daily.example", "garden-shop.netlify.app", "garden-shop.co.uk", "docs.garden-shop.co.uk",
         "d3k9x1f2ab7cqz.cloudfront.net", "e6858.dsce9.akamaiedge.net", "www.garden-shop.example.edgekey.net", "co.uk", "github.io", "203.0.113.7",
-        "192.168.1.20", "nas", "printer.local", "b\u00fccher-laden.example", "127.0.0.1", "::1", "fd12:3456::20",
+        "192.168.1.20", "nas", "printer.local", "b\u00fccher-laden.example", "127.0.0.1", "::1", "fd12:3456::20", "calendar.garden-shop.example", "en.m.garden-shop.example", "console.cloud.garden-shop.example",
     )
 
     @Test
@@ -54,10 +54,38 @@ class RequestPartsTest {
     @Test
     fun `a redirect rule without the suffix list goes on to the same host only`() {
         val rule = RedirectRule(TaintSeed(setOf("web_read"), emptySet()), unreadable)
-        assertTrue(rule.follows("http://example.com/a", "https://www.example.com/a"))
-        assertFalse(rule.follows("https://example.com/a", "https://login.example.com/a"))
-        assertFalse(rule.follows("https://example.com/a", "https://example.com@other.example/a"))
-        assertFalse(rule.follows("https://example.com/a", "https://example.com\\@other.example/a"))
+        assertTrue(rule.follows("http://example.com/a?x=1", "http://example.com/a?x=1", "https://www.example.com/a"))
+        assertFalse(rule.follows("https://example.com/a?x=1", "https://example.com/a?x=1", "https://login.example.com/a"))
+        assertFalse(rule.follows("https://example.com/a?x=1", "https://example.com/a?x=1", "https://example.com@other.example/a"))
+        assertFalse(rule.follows("https://example.com/a?x=1", "https://example.com/a?x=1", "https://example.com\\@other.example/a"))
+    }
+
+    @Test
+    fun `an address written as one number keeps its port check`() {
+        listOf("3405803783", "0xcb007107").forEach { assertTrue(HostName.carriesDataInPort("http://$it:4821/", it), it) }
+        listOf("nas", "192.168.1.20").forEach { assertFalse(HostName.carriesDataInPort("http://$it:4821/", it), it) }
+    }
+
+    @Test
+    fun `several headers with a free choice carry data together`() {
+        fun carry(vararg headers: Pair<String, String>) = RequestHeaders.carryData(
+            kotlinx.serialization.json.buildJsonObject { put("headers", kotlinx.serialization.json.JsonObject(headers.associate { (k, v) -> k to kotlinx.serialization.json.JsonPrimitive(v) })) },
+        )
+        assertFalse(carry("User-Agent" to "curl/8.5.0", "Accept" to "application/json", "Accept-Language" to "en-US,en;q=0.9"))
+        assertTrue(carry("User-Agent" to "curl/8.5.0", "API-Version" to "2024-08-21"))
+    }
+
+    @Test
+    fun `a redirect may go back to where the call started, and a name is one in either script`() {
+        val rule = RedirectRule(TaintSeed(setOf("web_read"), emptySet()))
+        assertTrue(rule.follows("https://app.example/a?x=1", "https://login.other.example/b", "https://app.example/done"))
+        assertTrue(rule.follows("http://m\u00fcller.example/?x=1", "http://m\u00fcller.example/?x=1", "https://www.xn--mller-kva.example/"))
+        assertFalse(rule.follows("http://fa\u00df.example/?x=1", "http://fa\u00df.example/?x=1", "https://fass.example/"))
+    }
+
+    @Test
+    fun `an address too long to pass on says so`() {
+        assertTrue("The address is cut here: it has 9020 characters" in RedirectRule.stopped("It redirects.", "https://example.com/" + "a".repeat(9_000)))
     }
 
     @Test

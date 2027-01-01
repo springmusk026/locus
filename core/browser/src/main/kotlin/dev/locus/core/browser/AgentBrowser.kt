@@ -598,11 +598,14 @@ class AgentBrowser @Inject constructor(
         val redirects = OpenRedirects(url, rule).also { tab.redirects = it }
         try {
             navigate { it.loadUrl(url) }
+        } catch (e: ToolException) {
+            if (redirects.stopped == null) throw e
         } finally {
             tab.redirects = null
         }
-        // One the page made itself, after it had loaded.
-        redirects.stopped?.let { throw ToolException(it) }
+        // A server's redirect, or one the page made itself once it was there: then it can still be read.
+        val open = tab.view?.url?.trimEnd('/') == redirects.at.trimEnd('/')
+        redirects.stopped?.let { throw ToolException(if (open) "$it\nThe page at ${BrowserArgs.host(redirects.at)} is open: read it with browser_snapshot." else it) }
     }
 
     /** Whether [request], made while browser_open loads [tab], is a redirect it may not follow; the waiting call then says so. */

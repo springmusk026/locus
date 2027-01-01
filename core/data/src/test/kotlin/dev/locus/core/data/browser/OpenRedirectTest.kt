@@ -123,15 +123,15 @@ class OpenRedirectTest {
     fun `a page that leads to another site stops there, and the result names the address`() {
         val other = "https://other.example/in?d=4821"
         for (seed in listOf(afterPage, afterFile)) {
-            server["https://named.example/go"] = other
-            val sent = open("https://named.example/go", seed)
+            server["https://named.example/go?to=other.example"] = other
+            val sent = open("https://named.example/go?to=other.example", seed)
             assertEquals(emptyList(), loaded.toList())
-            assertTrue(other in sent.exceptionOrNull()?.message.orEmpty(), "$sent")
+            assertTrue(other in sent.exceptionOrNull()?.message.orEmpty() && "browser_snapshot" !in sent.exceptionOrNull()?.message.orEmpty(), "$sent")
 
-            page["https://named.example/start"] = other
-            val moved = open("https://named.example/start", seed)
-            assertEquals(listOf("https://named.example/start"), loaded.toList())
-            assertTrue(other in moved.exceptionOrNull()?.message.orEmpty(), "$moved")
+            page["https://named.example/start?to=other.example"] = other
+            val moved = open("https://named.example/start?to=other.example", seed)
+            assertEquals(listOf("https://named.example/start?to=other.example"), loaded.toList())
+            assertTrue(other in moved.exceptionOrNull()?.message.orEmpty() && "browser_snapshot" in moved.exceptionOrNull()?.message.orEmpty(), "$moved")
         }
     }
 

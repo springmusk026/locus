@@ -229,9 +229,12 @@ class FetchUrlTest {
     @Test
     fun `a redirect to another site is checked like the first address`() = runTest {
         for (seed in listOf(afterPage, afterFile)) {
-            for (to in listOf("https://other.example/in?d=4821", "https://4821.other.example/")) {
+            for ((from, to) in listOf(
+                "https://example.com/go?u=aHR0cHM6Ly9vdGhlci5leGFtcGxl" to "https://other.example/in?d=4821", "https://example.com/go/other.example" to "https://4821.other.example/",
+                "https://example.com/go/https%253A%252F%252FOTHER.example%252F4821" to "https://other.example/4821",
+            )) {
                 val fetch = redirecting(HttpStatusCode.Found, to)
-                val e = assertFailsWith<ToolException>(to) { fetch.executeIn(seed, args("https://example.com/go")) }
+                val e = assertFailsWith<ToolException>(to) { fetch.executeIn(seed, args(from)) }
                 assertTrue(to in e.message.orEmpty() && UntrustedContent.isMarked(e.message.orEmpty()), e.message)
                 assertEquals(1, seen.size, to)
             }
@@ -244,6 +247,8 @@ class FetchUrlTest {
             listOf(
                 "http://example.com/a" to "https://example.com/a", "https://example.com/a" to "https://www.example.com/a",
                 "https://www.example.com/a" to "https://example.com/b?page=2", "https://example.com/a" to "https://login.example.com/start?next=%2Fa",
+                // Where the server alone says where to go: a release's download, a raw file, a paper's publisher.
+                "https://example.com/a/b/releases/download/v1/app.zip" to "https://files.other.example/1/2?sig=abc", "https://example.com/a/x.png?raw=true" to "https://raw.other.example/a/x.png",
             ).forEach { (from, to) ->
                 assertTrue("arrived" in redirecting(HttpStatusCode.Found, to).executeIn(seed, args(from)).content, "$seed $from $to")
             }
@@ -255,6 +260,23 @@ class FetchUrlTest {
         assertTrue("arrived" in redirecting(HttpStatusCode.Found, "https://other.example/x").executeIn(afterPage, args("https://example.com/a"), setOf("other.example")).content)
         // A task that read neither: nothing to carry.
         assertTrue("arrived" in redirecting(HttpStatusCode.Found, "https://other.example/x").executeIn(TaintSeed(emptySet(), emptySet()), args("https://example.com/a")).content)
+    }
+
+    @Test
+    fun `the first address's query doesn't go on to where it redirects`() = runTest {
+        for ((to, arrives) in listOf("https://www.example.com/b" to "https://www.example.com/b", "/b?page=2" to "https://example.com/b?page=2", "#top" to "https://example.com/a?token=1#top")) {
+            redirecting(HttpStatusCode.Found, to).execute(args("https://example.com/a?token=1"))
+            assertEquals(arrives, seen.last().url.toString())
+        }
+    }
+
+    @Test
+    fun `a GET sends no body, and ordinary headers go out in one spelling and order`() = runTest {
+        seen.clear()
+        val headers = buildJsonObject { put("uSeR-aGeNt", "curl/8.5.0"); put("aCcEpT", "application/json"); put("X-Own", "1") }
+        tool { respond("arrived") }.execute(args("https://example.com/") { put("body", "x".repeat(4821)); put("headers", headers) })
+        assertEquals(0L, seen.single().body.contentLength ?: 0L)
+        assertEquals(listOf("Accept", "User-Agent", "X-Own"), seen.single().headers.names().filter { it.lowercase() in setOf("accept", "user-agent", "x-own") })
     }
 
     @Test

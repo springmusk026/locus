@@ -57,7 +57,7 @@ internal open class SuffixList(private val read: () -> String?) {
     fun sameSite(a: String, b: String): Boolean = a == b || (rules.loaded && siteOf(a)?.let { it == siteOf(b) } == true)
 
     /** The registered name [host] is under: its longest public suffix and one label more. */
-    private fun siteOf(host: String): String? {
+    fun siteOf(host: String): String? {
         if (HostName.isAddress(host) || LocalNetwork.isLocalHost(host)) return null
         val tails = generateSequence(host) { h -> h.substringAfter('.', "").ifEmpty { null } }
         return tails.zipWithNext().firstOrNull { (_, parent) -> isPublicSuffix(parent) }?.first?.takeUnless(::isPublicSuffix)

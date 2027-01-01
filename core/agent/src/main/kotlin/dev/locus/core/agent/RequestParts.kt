@@ -16,10 +16,15 @@ internal enum class RequestPart { ADDRESS, HOST_NAME, HEADERS }
 internal object HostName {
     /** One of these in front says what part of a site it is. One only, so it can't spell anything out. */
     private val ORDINARY_LABELS = setOf(
-        "account", "accounts", "api", "app", "apps", "assets", "auth", "blog", "cdn", "community", "dev", "developer", "developers", "docs",
-        "download", "downloads", "files", "forum", "help", "images", "img", "learn", "login", "m", "mail", "maps", "media", "mobile", "news",
-        "old", "search", "shop", "static", "status", "store", "support", "wiki",
+        "account", "accounts", "admin", "api", "app", "apps", "assets", "auth", "beta", "blog", "books", "calendar", "cdn", "chat", "cloud",
+        "community", "console", "dashboard", "data", "dev", "developer", "developers", "docs", "download", "downloads", "drive", "files",
+        "forum", "gist", "git", "gitlab", "help", "id", "images", "img", "learn", "login", "m", "mail", "maps", "media", "meet", "mobile",
+        "music", "my", "news", "old", "packages", "photos", "pkg", "platform", "play", "plugins", "portal", "preview", "registry", "repo",
+        "scholar", "search", "shop", "sso", "staging", "static", "status", "store", "studio", "support", "translate", "tv", "web", "wiki",
     ) + Locale.getISOLanguages()
+
+    /** Two in front that go together: a language's mobile site, and a big provider's console. */
+    private val ORDINARY_PAIRS = Locale.getISOLanguages().mapTo(HashSet()) { "$it.m" } + "console.cloud"
 
     /** A CDN's own domains, where it hands out names of several labels itself; a customer never sees one it wasn't given. */
     private val CDN_DOMAINS = setOf("akamai.net", "akamaiedge.net", "akamaihd.net", "akamaized.net", "edgekey.net", "edgesuite.net")
@@ -32,8 +37,14 @@ internal object HostName {
      * two labels when [suffixes] couldn't be read.
      */
     fun carriesData(host: String, suffixes: SuffixList = PublicSuffixes): Boolean {
-        val name = if (host.substringBefore('.') in ORDINARY_LABELS) host.substringAfter('.') else host
+        val labels = host.split('.', limit = 3)
+        val name = when {
+            labels.size == 3 && "${labels[0]}.${labels[1]}" in ORDINARY_PAIRS -> labels[2]
+            labels[0] in ORDINARY_LABELS -> host.substringAfter('.')
+            else -> host
+        }
         return when {
+            oddNumber(host) -> true
             LocalNetwork.isLocalHost(host) || LocalNetwork.isLoopback(host) -> false
             // The low half of an IPv6 address is its owner's to fill; an IPv4 address is somebody's one machine.
             isAddress(host) -> ':' in host
@@ -47,8 +58,14 @@ internal object HostName {
     fun carriesDataInPort(url: String, host: String): Boolean {
         val authority = url.substringAfter("://").takeWhile { it !in "/?#" }
         val port = authority.substringAfterLast(']').substringAfterLast(':', "")
-        return port !in ORDINARY_PORTS && !LocalNetwork.isLocalHost(host)
+        return port !in ORDINARY_PORTS && (oddNumber(host) || !LocalNetwork.isLocalHost(host))
     }
+
+    /** An IPv4 address not written as four plain numbers (`3405803783`, `0xcb.0.113.7`, `010.0.0.1`): browsers read one in it, and it may be anywhere. */
+    private fun oddNumber(host: String): Boolean = ':' !in host && NUMBER.matches(host.substringAfterLast('.')) && !IPV4.matches(host)
+
+    private val NUMBER = Regex("[0-9]+|0[xX][0-9a-fA-F]*")
+    private val IPV4 = Regex("(?:0|[1-9][0-9]{0,2})(?:\\.(?:0|[1-9][0-9]{0,2})){3}")
 
     /** An IPv4 or IPv6 address rather than a name. */
     fun isAddress(host: String): Boolean = ':' in host || host.split('.').all { part -> part.isNotEmpty() && part.all { it in '0'..'9' } }
@@ -60,14 +77,21 @@ internal object HostName {
  * short lists, since a free value of any length fits a PIN.
  */
 internal object RequestHeaders {
-    /** The headers in [args] as fetch_url sends them. */
-    fun of(args: JsonObject): List<Pair<String, String>> =
+    /** The headers in [args] as fetch_url sends them: the ordinary ones in one spelling and order, so neither says anything. */
+    fun sent(args: JsonObject): List<Pair<String, String>> {
+        val (known, others) = of(args).partition { (name, _) -> name.lowercase() in KNOWN }
+        return known.map { (name, value) -> name.lowercase().split('-').joinToString("-") { it.replaceFirstChar(Char::uppercase) } to value }.sortedBy { it.first } + others
+    }
+
+    private fun of(args: JsonObject): List<Pair<String, String>> =
         (args["headers"] as? JsonObject)?.mapNotNull { (name, value) -> (value as? JsonPrimitive)?.contentOrNull?.let { name to it } }.orEmpty()
 
     fun carryData(args: JsonObject): Boolean {
         val headers = of(args).map { (name, value) -> name.lowercase() to value }
         val kinds = headers.map { (name, _) -> if (name in VERSION_NAMES) "version" else name }
-        return kinds.distinct().size != kinds.size || headers.any { (name, value) -> !ordinary(name, value) }
+        // Each of these has many ordinary values: one is a choice, several together could spell something.
+        val open = headers.count { (name, value) -> name in VERSION_NAMES || name == "user-agent" || (name == "accept-language" && value !in COMMON_LANGUAGES) }
+        return open > 1 || kinds.distinct().size != kinds.size || headers.any { (name, value) -> !ordinary(name, value) }
     }
 
     private fun ordinary(name: String, value: String): Boolean = when {
@@ -80,6 +104,7 @@ internal object RequestHeaders {
     }
 
     private const val MAX_VALUE = 200
+    private val COMMON_LANGUAGES = setOf("en", "en-US", "en-US,en;q=0.9", "en-US,en;q=0.5")
 
     private val TYPES = setOf(
         "*/*", "text/html", "text/plain", "text/markdown", "text/csv", "text/css", "text/xml", "text/calendar", "text/event-stream",
@@ -106,6 +131,8 @@ internal object RequestHeaders {
     )
 
     private val VERSION_NAMES = setOf("accept-version", "anthropic-version", "api-version", "notion-version", "stripe-version", "x-api-version", "x-github-api-version")
+
+    private val KNOWN = FIXED.keys + VERSION_NAMES + setOf("accept", "accept-language", "user-agent")
 
     /** A number such as `3` or `v1.1`, or a recent date. */
     private val VERSION = Regex("v?[0-9]{1,2}(?:\\.[0-9])?|20(?:1[5-9]|2[0-9])-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])")

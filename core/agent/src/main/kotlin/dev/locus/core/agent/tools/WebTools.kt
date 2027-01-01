@@ -182,7 +182,7 @@ private class FetchUrl(private val http: HttpClient, private val network: FetchN
             ?.takeIf { args.str("url").orEmpty().trim().let { u -> u.startsWith("http://") || u.startsWith("https://") } }
             ?: throw ToolException("Only http(s) URLs are supported.")
         val max = (args.int("max_chars") ?: 20_000).coerceIn(500, 200_000)
-        val extra = RequestHeaders.of(args)
+        val extra = RequestHeaders.sent(args)
         // A total limit in real time (on the IO dispatcher), so a server that trickles bytes can't hold the run.
         val fetched = try {
             withContext(Dispatchers.IO) {
@@ -224,9 +224,7 @@ private class FetchUrl(private val http: HttpClient, private val network: FetchN
                 method = HttpMethod.Get
                 body = null
             }
-            stopped(Hop(url, next, outcome.status), firstMethod, method, rule)?.let { throw ToolException(it) }
-            // A GET's body means nothing to another server.
-            if (FetchGuard.originOf(url) != FetchGuard.originOf(next) && method == HttpMethod.Get) body = null
+            stopped(Hop(start, url, next, outcome.status), firstMethod, method, rule)?.let { throw ToolException(it) }
             url = next
         }
         throw ToolException("Too many redirects (more than $MAX_REDIRECTS).")
@@ -236,13 +234,14 @@ private class FetchUrl(private val http: HttpClient, private val network: FetchN
     private suspend fun send(url: Url, method: HttpMethod, body: String?, headers: List<Pair<String, String>>): Answer =
         noRedirects.prepareRequest(url) {
             this.method = method
-            header("User-Agent", USER_AGENT)
+            if (headers.none { (k, _) -> k.equals("User-Agent", ignoreCase = true) }) header("User-Agent", USER_AGENT)
             headers.forEach { (k, v) -> header(k, v) }
-            body?.let { setBody(it) }
+            // A GET has no body. The server would still be told its length, which nobody was asked about.
+            if (method != HttpMethod.Get && method != HttpMethod.Head) body?.let { setBody(it) }
         }.execute { response ->
             val status = response.status.value
             val location = response.headers[HttpHeaders.Location]
-            if (status in REDIRECT_STATUSES && location != null) return@execute Redirect(status, URLBuilder(url).takeFrom(location).build())
+            if (status in REDIRECT_STATUSES && location != null) return@execute Redirect(status, target(url, location))
             val channel = response.bodyAsChannel()
             // Never more than the cap in memory, whatever the server sends or claims.
             val bytes = channel.readRemaining(MAX_BODY_BYTES + 1L).readByteArray()
@@ -253,7 +252,11 @@ private class FetchUrl(private val http: HttpClient, private val network: FetchN
             )
         }
 
-    private class Hop(val from: Url, val to: Url, val status: Int)
+    /** Where [location] leads from [url]. [takeFrom] alone would keep the first address's query and hand it to the next site. */
+    private fun target(url: Url, location: String): Url =
+        URLBuilder(url).apply { if (!location.startsWith("#")) encodedParameters.clear() }.takeFrom(location).build()
+
+    private class Hop(val start: Url, val from: Url, val to: Url, val status: Int)
 
     /**
      * Why [hop] isn't followed, or null. The approval of a request that changes something named one server, so such a
@@ -264,7 +267,7 @@ private class FetchUrl(private val http: HttpClient, private val network: FetchN
         val looks = method == HttpMethod.Get || method == HttpMethod.Head
         val why = when {
             !looks && !sameServer(hop.from, hop.to) -> "redirects the same ${method.value} request to another server."
-            !rule.follows(hop.from.toString(), hop.to.toString()) -> "redirects to another site, and this task has read outside content or private data."
+            !rule.follows(hop.start.toString(), hop.from.toString(), hop.to.toString()) -> "redirects to another site, and this task has read outside content or private data."
             else -> null
         }
         return why?.let { RedirectRule.stopped("The ${sent.value} request reached ${hop.from.host}, whose answer (HTTP ${hop.status}) $it", hop.to.toString()) }
