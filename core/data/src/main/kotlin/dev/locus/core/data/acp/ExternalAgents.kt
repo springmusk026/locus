@@ -180,6 +180,8 @@ class ExternalAgents @Inject constructor(
     val machines: MachineAgents,
     /** What agents are told about where they run (docs/design/external-agents.md, "What an agent is told"). */
     val briefs: AgentBriefs,
+    /** Auto in the agents' chats (docs/design/auto-mode.md, "Coding agents"). */
+    val auto: AgentAuto,
 ) {
     /** Transcripts stored within their cap, and their full texts. */
     private val transcripts = ExternalTranscriptRows(dao, fullTexts, scope)
@@ -695,6 +697,7 @@ class ExternalAgents @Inject constructor(
             savedRun = kept.of(chatId, initial),
             undoNotes = undoNotes,
             brief = { briefs.of(spec.id, where is ExternalWhere.Phone, projectId).text },
+            auto = auto.of(chatId, spec.name, where),
         )
         extras.watch(session)
         sessions[chatId] = session

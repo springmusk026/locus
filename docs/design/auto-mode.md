@@ -1,8 +1,8 @@
 # Auto: working without calling the user
 
-Status: built 2027-01-01. Not yet tried on the phone. Code: `ReviewerMode.AUTO` (core/model `Tools.kt`), `AutoMode`, `AutoReview` and `AutoCommand` (core/agent), `ReviewerPrompt.AUTO` and `ReviewContext` (core/agent `ToolReviewer.kt`), `ToolCatalog.askedByChoice` (core/data), Settings → Permissions (`PermissionsSettings.kt`), the browser's payment check (`SensitiveActions.clearance`), the chat's mode sheet and pill (`ChatControlsUi.kt`, `ComposerBar.kt`). Tests: `AutoModeTest`, `AutoCommandTest`, `SettingsViewModelTest`.
+Status: built 2027-01-01. Not yet tried on the phone. Code: `ReviewerMode.AUTO` (core/model `Tools.kt`), `AutoMode`, `AutoReview` and `AutoCommand` (core/agent), `ReviewerPrompt.AUTO` and `ReviewContext` (core/agent `ToolReviewer.kt`), `ToolCatalog.askedByChoice`, `ExternalAuto` and `AgentAuto` (core/data), Settings → Permissions (`PermissionsSettings.kt`), the browser's payment check (`SensitiveActions.clearance`), the chat's mode sheet and pill (`ChatControlsUi.kt`, `ComposerBar.kt`). Tests: `AutoModeTest`, `AutoCommandTest`, `SettingsViewModelTest`, `ExternalAutoTest`, `OnboardingViewModelTest`.
 
-With every other setting, an agent that installs a package, opens a second website or changes a page's form stops and waits for the user, sometimes dozens of times in one task. Auto is for starting a task and putting the phone away. It's one switch, for every chat, in Settings → Permissions and in a chat's mode sheet; the chat's bar shows **Auto** while it's on.
+With every other setting, an agent that installs a package, opens a second website or changes a page's form stops and waits for the user, sometimes dozens of times in one task. Auto is for starting a task and putting the phone away. It's one switch, for every chat, in Settings → Permissions, in a chat's mode sheet and in a coding agent's + sheet; picking **Autonomous** in the first-run setup turns it on ([permission profiles](permission-profiles.md)); the chat's bar shows **Auto** while it's on.
 
 ## What runs, what is checked, what asks
 
@@ -36,6 +36,20 @@ The reviewer is the model set for reviews, or the one answering the chat, a back
 
 **A stuck agent asks.** After 8 blocks in a row, or 25 in one run, the next one comes to the user.
 
+## Coding agents
+
+A coding agent ([external agents](external-agents.md)) has its own tools and its own rules about when to ask. Auto doesn't look at what it doesn't ask about; the mode picked for the agent decides that. What it does ask (`session/request_permission`), the reviewer answers while Auto is on (`ExternalAuto`, used by `ExternalPermissionDesk`):
+
+- **Only once.** It picks the agent's "allow once" or its "reject once", never a choice that lasts. A request without both, or with two ways to allow once, is the user's. Of several ways to refuse it takes the first: Codex lists the one it works on after before the one that ends its turn.
+- **The user's as before:** a plan or a change of mode, Locus's own question before a write to the agent's settings, the agent's forms and links (elicitation), and a request of which a part was too long to show.
+- **The reviewer** is the helper model the user chose, else the default model: an agent's chat has no model of Locus's. With none, or only the on-device one, the user is asked, and the card says so.
+- **What it's told:** the user's messages typed in this chat, without the passages quoted in them (the agent's words) and without those an agent replayed from an earlier session; the agent's plan; its last 12 steps, without results; and the request itself. Saved keys are taken out first. With no message of the user's to go by, they are asked.
+- **No verdict means the user is asked**, with the reason and the link to fix it, and not that the step is refused: the agent only waits. The same goes for a payment, for the 9th block in a row (a new message starts the count over), and for a turn whose reviews used up the task budget. The budget's time limit isn't counted, since that is the agent's own work.
+- **Notifications and Telegram** can't allow what the reviewer brought to the user; the card in Locus can.
+- **The chat says so:** a blocked step reads "Reviewer blocked" with the reason under it, also while the turn's steps are folded (the latest two), an allowed one says why when opened (`ExternalItem.Tool.review`). There's no "Run anyway": the agent runs its own steps, so the user tells it to go on, and the reviewer then sees that they asked. ACP's answer carries only the choice, so the agent isn't told the reason.
+
+Auto is read for each request, and again once the verdict is there, so turning it off reaches a request that is being checked. Stop answers such a request at once.
+
 ## How well it decides
 
 Measured on 2027-01-01 with `claude-haiku-5-5` at low effort, one run each; the cases are calls with the user's messages, not whole tasks.
@@ -64,8 +78,7 @@ Locus waits longer before it asks (8 in a row, not 3), because the user isn't at
 
 ## Not done
 
-- Coding agents (Claude Code, Codex and others, [external agents](external-agents.md)) still ask their own permission questions as cards.
-- Picking **Autonomous** in the first-run setup doesn't turn Auto on ([permission profiles](permission-profiles.md)).
+- The cases above are Locus's own calls; how well the reviewer judges coding agents' requests hasn't been measured.
 - Turning Auto on doesn't reach a helper that is already working.
 - An answer the user is still typing when the two minutes of a question end isn't taken; they can send it as a message.
 - Scheduled and other read-only background runs aren't changed: they propose what they may not do.

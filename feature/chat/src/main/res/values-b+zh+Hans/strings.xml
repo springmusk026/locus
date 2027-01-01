@@ -2191,7 +2191,7 @@
     <string name="agents_remove_body">它的对话会保留；在你重新添加之前，这些对话无法再启动它。</string>
     <string name="agents_explain_title">第一次与智能体对话之前</string>
     <string name="agents_explain_tools">%1$s 使用自己的工具工作。它会在你选择的文件夹中运行命令、修改文件，不经过 Locus 的审批、安全审查或规则。</string>
-    <string name="agents_explain_shown">你能看到它做了什么，回答它提出的问题，并可撤销它在手机上通过 Locus 写入的文件。</string>
+    <string name="agents_explain_shown">你能看到它做了什么，回答它提出的问题（在自动模式下，由 Locus 的安全审查器回答它的许可请求），并可撤销它在手机上通过 Locus 写入的文件。</string>
     <string name="agents_explain_keys">Locus 绝不会把你保存的密钥或密码交给它。%1$s 使用自己的登录方式。</string>
     <string name="agents_explain_stop">“停止”会结束它当前的一轮；离开对话后，它会在完成后停止。</string>
     <string name="agents_explain_continue">继续</string>
@@ -2239,6 +2239,7 @@
     <string name="external_tool_untitled">工具调用</string>
     <string name="external_working">%1$s 正在工作…</string>
     <string name="external_tool_failed">失败</string>
+    <string name="external_tool_reviewer_allowed">审查器已允许：%1$s</string>
     <string name="external_tool_terminal">它在自己的终端中运行了这个命令；输出不在这里显示。</string>
     <string name="external_notice_stopped">已停止</string>
     <string name="external_notice_refused">智能体拒绝继续</string>

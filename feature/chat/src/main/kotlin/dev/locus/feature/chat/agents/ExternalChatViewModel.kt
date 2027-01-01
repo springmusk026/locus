@@ -69,6 +69,8 @@ data class ExternalChatHeader(
     val machineCommands: Boolean = true,
     /** In a project, on a machine or in a folder that isn't the one the project is linked to: the header says where. */
     val awayFromLink: Boolean = false,
+    /** Auto is on: the reviewer answers the agent's permission questions (docs/design/auto-mode.md, "Coding agents"). */
+    val auto: Boolean = false,
 ) {
     /** On a machine that was removed from Settings: it can be read, not go on. */
     val machineGone: Boolean get() = (where as? ExternalWhere.Ssh)?.hostLabel?.isEmpty() == true
@@ -145,7 +147,7 @@ class ExternalChatViewModel @AssistedInject constructor(
             emptyFlow()
         } else {
             val rules = external.chats.map { rows -> rows.firstOrNull { it.id == chatId }?.projectId }.distinctUntilChanged().flatMapLatest(external.machines::rules)
-            combine(external.chats, conversations.observe(chatId), projects.all, rules) { rows, chat, all, machine ->
+            combine(external.chats, conversations.observe(chatId), projects.all, rules, external.auto.on) { rows, chat, all, machine, auto ->
                 val on = s.where as? ExternalWhere.Ssh
                 val row = rows.firstOrNull { it.id == chatId }
                 // Made from a Locus chat: it still has the prompt that chat was made with (an agent's own has none).
@@ -156,6 +158,7 @@ class ExternalChatViewModel @AssistedInject constructor(
                     createdAt = chat?.createdAt ?: 0,
                     machineCommands = machine.commands,
                     awayFromLink = on != null && (machine.link?.hostId != on.hostId || machine.link?.folder != on.cwd),
+                    auto = auto,
                 )
             }
         }
@@ -582,6 +585,9 @@ class ExternalChatViewModel @AssistedInject constructor(
     fun dismissQuestion(id: Long) {
         session.value?.dismissQuestion(id)
     }
+
+    /** Auto on or off, for every chat. */
+    fun setAuto(on: Boolean) = viewModelScope.launch { external.auto.set(on) }
 
     fun setMode(modeId: String) = session.value?.setMode(modeId)
 

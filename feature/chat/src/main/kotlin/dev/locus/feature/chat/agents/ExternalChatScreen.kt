@@ -227,6 +227,7 @@ private fun externalActions(
     onStopSending = { viewModel.stopSending() },
     onAnswer = { id, option -> viewModel.answer(id, option) },
     onMode = { viewModel.setMode(it) },
+    onAuto = { viewModel.setAuto(it) },
     onAuthenticate = { viewModel.authenticate(it) },
     onReconnect = { viewModel.reconnect() },
     onRetry = { viewModel.retry() },
@@ -377,7 +378,7 @@ internal fun ExternalChatScreen(
                     onToggle = { o, on -> actions.onOption(o.id, on.toString()) },
                     switchTo = rememberAgentSwitch(header, shown, others, setText, actions.onSwitch),
                     listenInAppLanguage = voiceSettings.listenInAppLanguage, currentText = { text }, onVoiceMode = voice?.opener,
-                    usage = rememberUsageCommand(header, shown.commands),
+                    usage = rememberUsageCommand(header, shown.commands), onAuto = actions.onAuto,
                     // The agent's own `/context` wins: it can say more about its context than Locus can.
                     onContext = { ui.sheet = CONTEXT_SHEET }.takeIf { shown.commands.none { it.word.equals(CONTEXT_SHEET, ignoreCase = true) } },
                 )

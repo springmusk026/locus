@@ -171,6 +171,8 @@ class ExternalAgentSession(
     private val undoNotes: UndoNotes = UndoNotes(),
     /** What the agent is told each time a session opens, when it takes such a text ([AgentBriefs]); null: nothing. */
     private val brief: suspend () -> String? = { null },
+    /** Answers the agent's permission questions while Auto is on; null: they all come to the user. */
+    auto: ExternalAuto? = null,
 ) {
     private val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]))
     private val _state = MutableStateFlow(openedWith(initial, initialQueue, hasSession = sessionId != null))
@@ -208,7 +210,7 @@ class ExternalAgentSession(
 
     /** The session/prompt running now, done when it's answered: Stop waits for this one, not the turns the queue chains after it. */
     @Volatile private var promptEnd: Job? = null
-    private val permissionDesk = ExternalPermissionDesk(_state)
+    private val permissionDesk = ExternalPermissionDesk(_state, auto) { persistSoon() }
     private val fileDesk = ExternalFileDesk(chatId, where.cwd, files, permissionDesk)
     private val terminals = ExternalTerminalDesk(_state, scope, terminalStarter, where.cwd, blockReason) { persistSoon() }
     private val replay = ExternalReplayDesk(chatId, _state)

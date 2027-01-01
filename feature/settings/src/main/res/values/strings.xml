@@ -190,7 +190,7 @@
     <string name="settings_permissions_title">Permissions</string>
     <string name="settings_permissions_auto_title">Auto</string>
     <string name="settings_permissions_auto_subtitle">Works on its own, without asking you.</string>
-    <string name="settings_permissions_auto_note">In Auto, a second AI model checks commands and anything that leaves the phone. Ordinary work runs; what could do real harm is blocked, and the agent carries on with the rest. You can still run a blocked step yourself. Payments, saved logins, your home\'s locks and doors, and tools or workflow steps you set to ask still ask; where other pages say Locus asks first, Auto\'s check decides. The model sees your messages and the agent\'s actions, never the web pages, emails or files it read. In chats on the on-device model there is no such check, so what would need one asks you. Deny always wins.</string>
+    <string name="settings_permissions_auto_note">In Auto, a second AI model checks commands and anything that leaves the phone. Ordinary work runs; what could do real harm is blocked, and the agent carries on with the rest. You can still run a blocked step yourself. Payments, saved logins, your home\'s locks and doors, and tools or workflow steps you set to ask still ask; where other pages say Locus asks first, Auto\'s check decides. The model sees your messages and the agent\'s actions, never the web pages, emails or files it read. In chats on the on-device model there is no such check, so what would need one asks you. When a coding agent such as Claude Code or Codex asks for permission, the same check answers for you, once each time; its plans, payments and what can\'t be checked still come to you. Deny always wins.</string>
     <string name="settings_permissions_auto_decides">Auto decides</string>
     <string name="settings_permissions_auto_let">Let Auto decide</string>
     <string name="settings_permissions_auto_let_done">Auto decides for them now</string>
@@ -325,7 +325,7 @@
     <string name="settings_privacy_helper_automatic">Titles, follow-up ideas, summaries and helpers go to a cheaper model at each chat\'s own provider. Chats on the on-device model use no helper.</string>
     <string name="settings_privacy_helper_chat">Titles, follow-up ideas, summaries and helpers go to each chat\'s own model. Chats on the on-device model use no helper.</string>
     <string name="settings_privacy_reviewer_title">AI safety reviewer</string>
-    <string name="settings_privacy_reviewer_body">On: the actions it checks go to the helper model you picked, or to each chat\'s own model. Chats on the on-device model aren\'t sent for review, since their actions would leave the phone: what it would check asks you instead.</string>
+    <string name="settings_privacy_reviewer_body">On: the actions it checks go to the helper model you picked, or to each chat\'s own model. Chats on the on-device model aren\'t sent for review, since their actions would leave the phone: what it would check asks you instead. In Auto, what a coding agent asks permission for goes to the helper model you picked, or to your default model, with your messages in that chat.</string>
     <string name="settings_privacy_catalog_title">Model details</string>
     <string name="settings_privacy_catalog_body">Locus downloads the public list from models.dev. Nothing about you is sent.</string>
     <string name="settings_privacy_models_sent">To see exactly what a reply sent, open its ⋯ menu → What was sent.</string>

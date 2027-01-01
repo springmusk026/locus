@@ -2747,7 +2747,7 @@
     <string name="agents_remove_body">تبقى محادثاته، ولا يمكنها تشغيله مجددًا حتى تعيد إضافته.</string>
     <string name="agents_explain_title">قبل أول محادثة لك مع وكيل</string>
     <string name="agents_explain_tools">يعمل %1$s بأدواته الخاصة. يشغّل الأوامر ويغيّر الملفات في المجلد الذي تختاره من دون موافقات Locus ولا مراجع السلامة ولا القواعد.</string>
-    <string name="agents_explain_shown">ترى ما يفعله، وتجيب عن الأسئلة التي يطرحها، ويمكنك التراجع عن الملفات التي يكتبها عبر Locus على الهاتف.</string>
+    <string name="agents_explain_shown">ترى ما يفعله، وتجيب عن الأسئلة التي يطرحها (في الوضع التلقائي يجيب مراجع السلامة في Locus عن طلبات الإذن)، ويمكنك التراجع عن الملفات التي يكتبها عبر Locus على الهاتف.</string>
     <string name="agents_explain_keys">لا يعطيه Locus مفاتيحك ولا كلمات مرورك المحفوظة أبدًا. يستخدم %1$s تسجيل الدخول الخاص به.</string>
     <string name="agents_explain_stop">ينهي «إيقاف» جولته؛ ومغادرة المحادثة توقفه بعد انتهائه.</string>
     <string name="agents_explain_continue">متابعة</string>
@@ -2795,6 +2795,7 @@
     <string name="external_tool_untitled">استدعاء أداة</string>
     <string name="external_working">يعمل %1$s الآن…</string>
     <string name="external_tool_failed">فشل</string>
+    <string name="external_tool_reviewer_allowed">سمح به المراجِع: %1$s</string>
     <string name="external_tool_terminal">شغّل هذا في طرفية خاصة به؛ لا تظهر المخرجات هنا.</string>
     <string name="external_notice_stopped">تم الإيقاف</string>
     <string name="external_notice_refused">رفض الوكيل المتابعة</string>

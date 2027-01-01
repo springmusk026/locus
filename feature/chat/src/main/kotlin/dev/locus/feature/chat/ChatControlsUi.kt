@@ -192,9 +192,7 @@ internal fun EffortSheet(provider: ChatProvider?, controls: ChatControls, onPick
 @Composable
 internal fun ModeSheet(controls: ChatControls, onPick: (ChatMode) -> Unit, onAuto: (Boolean) -> Unit, onDismiss: () -> Unit) {
     LocusSheet(title = stringResource(R.string.chat_mode_title), onDismiss = onDismiss) {
-        JoinedList {
-            piece { SwitchRow(stringResource(R.string.chat_mode_auto), checked = controls.auto, onCheckedChange = onAuto, subtitle = stringResource(R.string.chat_mode_auto_description)) }
-        }
+        JoinedList { piece { AutoRow(controls.auto, onAuto) } }
         SectionLabel(stringResource(R.string.chat_mode_subtitle))
         JoinedList {
             ChatMode.entries.forEach { m ->
@@ -207,6 +205,11 @@ internal fun ModeSheet(controls: ChatControls, onPick: (ChatMode) -> Unit, onAut
         )
     }
 }
+
+/** Auto's switch, in a chat's mode sheet and in a coding agent's + sheet. */
+@Composable
+internal fun AutoRow(on: Boolean, onChange: (Boolean) -> Unit) =
+    SwitchRow(stringResource(R.string.chat_mode_auto), checked = on, onCheckedChange = onChange, subtitle = stringResource(R.string.chat_mode_auto_description))
 
 @Composable
 internal fun EffortRow(title: String, subtitle: String?, selected: Boolean, onClick: () -> Unit) =

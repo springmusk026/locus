@@ -2372,7 +2372,7 @@
     <string name="agents_remove_body">Its chats stay; they can\'t start it again until you add it back.</string>
     <string name="agents_explain_title">Before your first agent chat</string>
     <string name="agents_explain_tools">%1$s works with its own tools. It runs commands and changes files in the folder you choose without Locus\'s approvals, safety reviewer or rules.</string>
-    <string name="agents_explain_shown">You see what it does, answer the questions it asks, and can undo the files it writes through Locus on the phone.</string>
+    <string name="agents_explain_shown">You see what it does, answer the questions it asks (in Auto, Locus\'s safety reviewer answers its permission requests), and can undo the files it writes through Locus on the phone.</string>
     <string name="agents_explain_keys">Locus never gives it your saved keys or passwords. %1$s uses its own sign-in.</string>
     <string name="agents_explain_stop">Stop ends its turn; leaving the chat stops it once it\'s done.</string>
     <string name="agents_explain_continue">Continue</string>
@@ -2422,6 +2422,7 @@
     <string name="external_tool_untitled">Tool call</string>
     <string name="external_working">%1$s is working…</string>
     <string name="external_tool_failed">Failed</string>
+    <string name="external_tool_reviewer_allowed">Reviewer allowed: %1$s</string>
     <string name="external_tool_terminal">It ran this in a terminal of its own; the output isn\'t shown here.</string>
     <string name="external_notice_stopped">Stopped</string>
     <string name="external_notice_refused">The agent refused to go on</string>

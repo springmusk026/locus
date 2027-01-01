@@ -101,6 +101,8 @@ data class ReviewAudit(
     fun prefix(preview: String): String = PREFIX + json.encodeToString(serializer(), this) + "\n" + preview
 
     companion object {
+        /** [verdict] when the reviewer said no. */
+        const val DENY = "deny"
         private const val PREFIX = "[reviewer] "
         private val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true; explicitNulls = false }
 

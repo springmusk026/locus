@@ -2684,7 +2684,7 @@ class AgentRunner @Inject constructor(
                     // From the full history: what the user typed before a compaction still counts, the summary never does.
                     trustedMessages = dev.locus.core.agent.trustedUserMessages(history, if (auto) ReviewContext.AUTO_USER_MESSAGES else ReviewContext.USER_MESSAGES),
                     // Nobody is asked instead, so a slow model gets longer.
-                    timeoutMs = if (auto) AUTO_REVIEW_TIMEOUT_MS else REVIEW_TIMEOUT_MS,
+                    timeoutMs = if (auto) dev.locus.core.agent.ReviewerSetup.AUTO_TIMEOUT_MS else REVIEW_TIMEOUT_MS,
                 )
             }
         }
@@ -3061,9 +3061,8 @@ class AgentRunner @Inject constructor(
     fun runDeferredNow(conversationId: String) = deferred.runAnyway(conversationId)
 
     private companion object {
-        /** How long a review may take before the user decides instead, and in Auto, before it is asked again or the step left out. */
+        /** How long a review may take before the user decides instead; in Auto it gets longer ([dev.locus.core.agent.ReviewerSetup.AUTO_TIMEOUT_MS]). */
         const val REVIEW_TIMEOUT_MS = 8_000L
-        const val AUTO_REVIEW_TIMEOUT_MS = 20_000L
 
         /** Why an approved plan can't start on the model picked for it: the English the notice keeps, and its words. */
         val PLAN_PROVIDER_GONE = dev.locus.core.data.auth.ProviderProblem("its provider is no longer set up", EngineText.Res(R.string.data_plan_run_provider_gone))

@@ -195,7 +195,7 @@ class AgentReplyScreenshots : ScreenshotTest() {
     /** The + sheet: photos, the camera, any file and the saved prompts, for every agent. */
     @Test
     fun attachSheet() = snap("agent-attach-sheet", variants = listOf(Variant.Light360, Variant.Dark360, Variant.Font200)) {
-        ExternalMoreSheet(options = emptyList(), pictures = true, onAttach = {}, onOption = {}, onToggle = { _, _ -> }, onDismiss = {}, onPrompts = {})
+        ExternalMoreSheet(options = emptyList(), pictures = true, onAttach = {}, onOption = {}, onToggle = { _, _ -> }, onDismiss = {}, onPrompts = {}, auto = { dev.locus.feature.chat.AutoRow(on = true) {} })
     }
 
     @Composable
@@ -227,7 +227,7 @@ class AgentReplyScreenshots : ScreenshotTest() {
     @Test
     @org.robolectric.annotation.Config(qualifiers = "+ar")
     fun attachSheetArabic() = snap("agent-attach-sheet-ar", variants = listOf(Variant.Light360)) {
-        ExternalMoreSheet(options = emptyList(), pictures = true, onAttach = {}, onOption = {}, onToggle = { _, _ -> }, onDismiss = {}, onPrompts = {})
+        ExternalMoreSheet(options = emptyList(), pictures = true, onAttach = {}, onOption = {}, onToggle = { _, _ -> }, onDismiss = {}, onPrompts = {}, auto = { dev.locus.feature.chat.AutoRow(on = true) {} })
     }
 
     /** The keyboard up: the composer above it, the dock's cards capped so the reply still shows. */

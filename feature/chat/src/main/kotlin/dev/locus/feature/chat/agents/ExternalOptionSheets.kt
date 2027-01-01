@@ -66,6 +66,8 @@ internal fun ExternalMoreSheet(
     onVoiceMode: (() -> Unit)? = null,
     /** Opens the saved prompts to pick from; null where they aren't offered. */
     onPrompts: (() -> Unit)? = null,
+    /** Auto's switch; null where it isn't offered. */
+    auto: (@Composable () -> Unit)? = null,
 ) {
     val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PHOTOS)) { onDismiss(); onAttach(it) }
     // Any file, as in a Locus chat: the agent gets a picture as a picture when it takes those, else a copy it reads.
@@ -79,6 +81,7 @@ internal fun ExternalMoreSheet(
                 piece { SheetRow(LocusIcons.Mic, stringResource(R.string.chat_composer_voice_mode), stringResource(R.string.external_voice_mode_hint), onClick = onVoiceMode) }
             }
         }
+        if (auto != null) JoinedList { piece { auto() } }
         if (pictures) {
             JoinedList {
                 piece {
