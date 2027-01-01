@@ -209,8 +209,9 @@ class SettingsRepository @Inject constructor(
     /** Every tool the user set to Ask goes back to its default (Auto's "Let Auto decide"); Allow and Deny stay. */
     suspend fun clearAskedTools() = store.updateData { it.copy(toolPolicies = it.toolPolicies.filterValues { p -> p != ToolPolicy.ASK }) }
 
-    /** Replaces every per-tool override at once, e.g. when the user picks a permission profile. */
-    suspend fun setToolPolicies(overrides: Map<String, ToolPolicy>) = store.updateData { it.copy(toolPolicies = overrides) }
+    /** Replaces every per-tool override at once, e.g. when the user picks a permission profile, and turns Auto on or off with it; [auto] null leaves it. */
+    suspend fun setToolPolicies(overrides: Map<String, ToolPolicy>, auto: Boolean? = null) =
+        store.updateData { it.copy(toolPolicies = overrides).let { s -> if (auto == null) s else s.withAuto(auto) } }
 
     /**
      * A project's permissions, sealed with the global ones (see [dev.locus.core.model.PolicySeal]);
@@ -400,12 +401,14 @@ class SettingsRepository @Inject constructor(
     suspend fun setReviewerMode(mode: dev.locus.core.model.ReviewerMode) = store.updateData { it.copy(reviewerMode = mode, reviewerModeBeforeAuto = dev.locus.core.model.ReviewerMode.OFF) }
 
     /** Auto on or off (docs/design/auto-mode.md). Off puts the reviewer back to what it was before; every tool set to Ask asks again. */
-    suspend fun setAuto(on: Boolean) = store.updateData {
+    suspend fun setAuto(on: Boolean) = store.updateData { it.withAuto(on) }
+
+    private fun AppSettings.withAuto(on: Boolean): AppSettings {
         val auto = dev.locus.core.model.ReviewerMode.AUTO
-        when {
-            on == (it.reviewerMode == auto) -> it
-            on -> it.copy(reviewerMode = auto, reviewerModeBeforeAuto = it.reviewerMode)
-            else -> it.copy(reviewerMode = it.reviewerModeBeforeAuto, reviewerModeBeforeAuto = dev.locus.core.model.ReviewerMode.OFF)
+        return when {
+            on == (reviewerMode == auto) -> this
+            on -> copy(reviewerMode = auto, reviewerModeBeforeAuto = reviewerMode)
+            else -> copy(reviewerMode = reviewerModeBeforeAuto, reviewerModeBeforeAuto = dev.locus.core.model.ReviewerMode.OFF)
         }
     }
 

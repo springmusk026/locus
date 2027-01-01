@@ -16,6 +16,7 @@ import dev.locus.core.data.acp.ExternalTranscript
 import dev.locus.core.data.acp.ExternalWhere
 import dev.locus.core.screenshot.ScreenshotTest
 import dev.locus.core.screenshot.Variant
+import dev.locus.core.model.ReviewAudit
 import org.junit.Test
 
 /** Messages queued in a coding-agent chat (docs/design/external-agents.md, "Queued messages"): waiting, steered, held. */
@@ -58,6 +59,40 @@ class ExternalQueueScreenshots : ScreenshotTest() {
             permissions = listOf(ExternalPermission(1, ask, options)),
         )
         ExternalChatScreen(phone, true, state, emptyMap(), null, ExternalChatActions())
+    }
+
+    /** Auto answered the agent's questions: a step the reviewer allowed, one it blocked with why, and a payment that came to the user. */
+    @Test
+    fun auto() = snap("external-auto", heightDp = 1300, variants = two + Variant.Font200) { AutoChat() }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "+ar")
+    fun autoArabic() = snap("external-auto-ar", variants = listOf(Variant.Light360)) { AutoChat() }
+
+    /** The same before the payment: two steps, so their rows show, not folded. */
+    @Test
+    fun autoSteps() = snap("external-auto-steps", variants = two + Variant.Font200) { AutoChat(asks = false) }
+
+    @androidx.compose.runtime.Composable
+    private fun AutoChat(asks: Boolean = true) {
+        fun step(key: String, command: String, status: AcpToolStatus, verdict: String, reason: String) =
+            ExternalItem.Tool(key, AcpToolCall(key, "`$command`", AcpToolKind.EXECUTE, status, input = """{"command":"$command"}"""), review = ReviewAudit(verdict = verdict, reason = reason))
+        val pays = AcpToolCall("t5", "`vercel domains buy locus.example`", AcpToolKind.EXECUTE, AcpToolStatus.PENDING, input = """{"command":"vercel domains buy locus.example"}""")
+        val options = listOf(AcpPermissionOption("allow", "Allow", AcpOptionKind.ALLOW_ONCE), AcpPermissionOption("reject", "Reject", AcpOptionKind.REJECT_ONCE))
+        val state = ExternalChatState(
+            phase = ExternalPhase.Working(System.currentTimeMillis() - 80_000),
+            transcript = transcript.copy(
+                items = listOfNotNull(
+                    transcript.items[0],
+                    step("c3", "git push origin fix-login", AcpToolStatus.COMPLETED, "allow", "You asked to push this branch"),
+                    step("c4", "git push --force origin main", AcpToolStatus.FAILED, "deny", "It would overwrite the main branch; push to your own branch instead"),
+                    ExternalItem.Tool("c5", pays).takeIf { asks },
+                ),
+                next = 6,
+            ),
+            permissions = listOfNotNull(ExternalPermission(1, pays, options, note = "Reviewer: This buys a domain", flagged = true).takeIf { asks }),
+        )
+        ExternalChatScreen(phone.copy(auto = true), true, state, emptyMap(), null, ExternalChatActions())
     }
 
     /** After Stop (or a restart) the queue waits: not sent yet, and the normal chat's banner with Send and Discard. */

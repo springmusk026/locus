@@ -20,7 +20,7 @@ enum class PermissionProfile(@StringRes val titleRes: Int, @StringRes val summar
      *   writes, runs, or reaches a server or a machine asks, reads included.
      * - Autonomous: everything else runs on its own, except tools that reach the user's own machines over
      *   SSH ([ToolReach.MACHINE]), which keep their defaults. A project's commands that run on a machine
-     *   follow those too ([dev.locus.core.model.RemoteRouting]).
+     *   follow those too ([dev.locus.core.model.RemoteRouting]). It also turns [auto] on.
      */
     fun overrides(tools: List<Tool>): Map<String, ToolPolicy> = tools.mapNotNull { tool ->
         val default = tool.defaultPolicy
@@ -32,4 +32,7 @@ enum class PermissionProfile(@StringRes val titleRes: Int, @StringRes val summar
         }
         (tool.spec.name to wanted).takeIf { wanted != default }
     }.toMap()
+
+    /** Whether Auto is on with it (docs/design/auto-mode.md): what would still ask is checked by a second model instead. */
+    val auto: Boolean get() = this == Autonomous
 }

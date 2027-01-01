@@ -37,6 +37,7 @@ import dev.locus.core.llm.ChatEvent
 import dev.locus.core.llm.ChatRequest
 import dev.locus.core.llm.RemoteModel
 import dev.locus.core.model.ApiFormat
+import dev.locus.core.model.AppSettings
 import dev.locus.core.model.Message
 import dev.locus.core.model.Part
 import dev.locus.core.model.ProviderConfig
@@ -45,6 +46,7 @@ import dev.locus.core.model.ProviderPreset
 import dev.locus.core.model.ProviderPresets
 import dev.locus.core.model.AzureForm
 import dev.locus.core.model.CloudForm
+import dev.locus.core.model.ReviewerMode
 import dev.locus.core.model.Role
 import dev.locus.core.model.SshAuth
 import dev.locus.core.model.SshHost
@@ -299,11 +301,18 @@ class OnboardingViewModel @Inject constructor(
     /** The profile picked and not written yet: null once it is, and the page then shows what is stored. */
     val profile: PermissionProfile? get() = pick?.profile
 
-    /** The per-tool permissions as they are stored, null until they have been read. */
-    private var stored by mutableStateOf<Map<String, ToolPolicy>?>(null)
+    /** What a profile sets: the per-tool permissions, and Auto. */
+    private data class Permissions(val policies: Map<String, ToolPolicy>, val auto: Boolean)
+
+    private val AppSettings.permissions get() = Permissions(toolPolicies, reviewerMode == ReviewerMode.AUTO)
+
+    private val PermissionProfile.permissions get() = Permissions(overrides(catalog.registry.all), auto)
+
+    /** The permissions as they are stored, null until they have been read. */
+    private var stored by mutableStateOf<Permissions?>(null)
 
     /** The profile the stored permissions match, or null when they match none (tuned by hand in Settings); a first run has none, which is Balanced (#552). */
-    private val matched: PermissionProfile? by derivedStateOf { PermissionProfile.entries.firstOrNull { it.overrides(catalog.registry.all) == stored } }
+    private val matched: PermissionProfile? by derivedStateOf { PermissionProfile.entries.firstOrNull { it.permissions == stored } }
 
     /** The saved permissions have been read: until then the step shows Balanced, as a first run would. */
     val permissionsLoaded: Boolean get() = stored != null
@@ -318,7 +327,7 @@ class OnboardingViewModel @Inject constructor(
     val replacesCustom: Boolean get() = customPermissions && profile != null
 
     init {
-        viewModelScope.launch { settings.settings.map { it.toolPolicies }.distinctUntilChanged().collect { stored = it } }
+        viewModelScope.launch { settings.settings.map { it.permissions }.distinctUntilChanged().collect { stored = it } }
         // The model can be changed in Settings meanwhile, too.
         viewModelScope.launch { settings.settings.collect { forgetOldCheck() } }
     }
@@ -346,7 +355,7 @@ class OnboardingViewModel @Inject constructor(
         val chosen = pick ?: return
         viewModelScope.launch {
             // The settings' own stream may say so a moment later: the page never shows the old ones in between.
-            stored = settings.setToolPolicies(chosen.profile.overrides(catalog.registry.all)).toolPolicies
+            stored = chosen.profile.permissions.let { settings.setToolPolicies(it.policies, it.auto) }.permissions
             if (pick === chosen) keepPick(null)
         }
     }

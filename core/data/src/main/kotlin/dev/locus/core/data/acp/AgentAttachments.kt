@@ -4,8 +4,8 @@ import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.locus.core.agent.tools.Workspace
 import dev.locus.core.data.backup.isNoSpace
+import dev.locus.core.data.repository.isImported
 import dev.locus.core.remote.RemoteFs
-import dev.locus.core.remote.RemoteSync
 import dev.locus.core.remote.SyncRules
 import dev.locus.core.remote.SshService
 import dev.locus.core.datastore.SecretStore
@@ -50,9 +50,6 @@ sealed interface AttachPlan {
 
 /** Why a file can't go to the agent; each has a message the chat shows. */
 enum class AttachRefusal {
-    /** Larger than [AgentAttachments.MAX_BYTES]. */
-    TOO_BIG,
-
     /** A key, credential or environment file, or a file holding one of the vault's values. */
     SECRET,
 
@@ -77,7 +74,6 @@ object AttachPlanner {
      * copy may be larger than that: the rest is held in memory whole.
      */
     fun plan(file: AttachFile, caps: AttachCaps, canCopy: Boolean): AttachPlan = when {
-        file.size > AgentAttachments.MAX_BYTES -> AttachPlan.Refuse(AttachRefusal.TOO_BIG)
         SyncRules.isSecretName(file.name) -> AttachPlan.Refuse(AttachRefusal.SECRET)
         file.mimeType.startsWith("image/") && caps.image && file.size <= AgentAttachments.MAX_INLINE -> AttachPlan.Image
         file.mimeType.startsWith("audio/") && caps.audio && file.size <= AgentAttachments.MAX_INLINE -> AttachPlan.Audio
@@ -110,8 +106,9 @@ sealed interface AttachResult {
 
 /**
  * Sends the files a user attached to a coding agent's message (docs/design/unified-agent-chats.md, "Attachments"):
- * each is checked (size, credentials), then goes as [AttachPlanner] says. Copies land in the session's folder, in
- * the phone's workspace or, over SSH, on the computer by SFTP.
+ * each is checked for credentials, then goes as [AttachPlanner] says. Copies land in the session's folder, in the
+ * phone's workspace or, over SSH, on the computer by SFTP; a file already in that folder is linked where it is
+ * ([inPlace]). There is no largest size: what doesn't go inside the message only needs room for its copies.
  */
 @Singleton
 class AgentAttachments(
@@ -138,14 +135,14 @@ class AgentAttachments(
     )
 
     /**
-     * Whether [file] (Locus's copy, just attached) may go at all: not too big, not a credential's name, and none of the
-     * vault's values in it as written. [blocks] checks size and name again, and scans the bytes it sends once more,
+     * Whether [file] (Locus's copy, just attached, or one [inPlace]) may go at all: not a credential's name, and none of
+     * the vault's values in it as written. [blocks] checks the name again, and scans the bytes it sends once more,
      * since the file may have changed in between. The scan catches a value pasted as is, not one shortened, encoded or
      * compressed: a guard, not a guarantee. A file that can't be read without following a link can't go at all, nor can
      * any while the saved keys can't be read.
      */
     suspend fun check(file: File, name: String): AttachRefusal? = withContext(Dispatchers.IO) {
-        named(file, name) ?: scanned(file, vault())
+        secretName(name) ?: scanned(file, vault())
     }
 
     /** Whether [file] holds one of [values] (null: they can't be read), or can't be looked into. */
@@ -156,12 +153,14 @@ class AgentAttachments(
             .fold({ holds -> AttachRefusal.SECRET.takeIf { holds } }, { AttachRefusal.NO_ROUTE })
     }
 
-    /** Too big, or a credential's name: what's checked again as a file goes. */
-    private fun named(file: File, name: String): AttachRefusal? = when {
-        file.length() > MAX_BYTES -> AttachRefusal.TOO_BIG
-        SyncRules.isSecretName(name) -> AttachRefusal.SECRET
-        else -> null
-    }
+    /**
+     * Whether [file] already is in the folder of a session running at [where], on the phone: it goes as it is, as an `@`
+     * file does, with no copy of it anywhere. Never one of Locus's own copies, which are cleared up once sent.
+     */
+    fun inPlace(where: ExternalWhere?, file: File): Boolean = where is ExternalWhere.Phone && !isImported(file) && runCatching {
+        val folder = workspace.resolveStored(where.folder.ifEmpty { "." })
+        file.isFile && file.canonicalPath.startsWith(folder.path + File.separator)
+    }.getOrDefault(false)
 
     /**
      * [files] (Locus's copies, with name and type) as blocks for an agent with [caps] running at [where], one after
@@ -178,14 +177,17 @@ class AgentAttachments(
             }
         }
 
-    /** The message with [files] went as [results]: Locus's inbox copy of each goes where the chat now shows the one in the session's folder. */
+    /**
+     * The message with [files] went as [results]: Locus's inbox copy of each goes where the chat now shows the one in the
+     * session's folder. Only such a copy: a file attached [inPlace] is the user's own.
+     */
     suspend fun sent(files: List<Pending>, results: List<AttachResult>) = withContext(Dispatchers.IO) {
         files.zip(results).forEach { (p, result) ->
-            if (result is AttachResult.Sent && result.shown.path != p.path) runCatching { FileTrees.delete(File(p.path)) }
+            if (result is AttachResult.Sent && result.shown.path != p.path && isImported(File(p.path))) runCatching { FileTrees.delete(File(p.path)) }
         }
     }
 
-    /** One attached file waiting to go: Locus's copy at [path]. */
+    /** One attached file waiting to go: Locus's copy at [path], or the user's own file [inPlace]. */
     data class Pending(val name: String, val path: String, val mimeType: String, val size: Long)
 
     /**
@@ -195,19 +197,22 @@ class AgentAttachments(
      */
     private suspend fun send(where: ExternalWhere, caps: AttachCaps, p: Pending, day: LocalDate, values: Collection<String>?): AttachResult {
         val source = File(p.path)
-        val refused = named(source, p.name) ?: AttachRefusal.KEYS_CLOSED.takeIf { values == null }
-        if (refused != null) return AttachResult.Failed(p.name, refused)
-        // On the phone a copy in the session's folder needs room beside the snapshot; what goes inside the message doesn't.
-        val copied = where is ExternalWhere.Phone && AttachPlanner.plan(AttachFile(p.name, p.mimeType, source.length(), text = false), caps, canCopy = true) == AttachPlan.Link
-        return snapshots.take(source, MAX_BYTES, copies = if (copied) 2 else 1) { shot ->
-            when {
-                // Grew past the cap since it was measured.
-                shot == null -> AttachResult.Failed(p.name, AttachRefusal.TOO_BIG)
-                shot.holds(values.orEmpty()) -> AttachResult.Failed(p.name, AttachRefusal.SECRET)
-                else -> route(where, caps, p, shot, day)
+        val refused = secretName(p.name) ?: AttachRefusal.KEYS_CLOSED.takeIf { values == null }
+        val linked = AttachPlanner.plan(AttachFile(p.name, p.mimeType, source.length(), text = false), caps, canCopy = true) == AttachPlan.Link
+        return when {
+            refused != null -> AttachResult.Failed(p.name, refused)
+            linked && inPlace(where, source) -> asItIs(p, source, values)
+            // On the phone a copy in the session's folder needs room beside the snapshot; what goes inside the message doesn't.
+            else -> snapshots.take(source, copies = if (linked && where is ExternalWhere.Phone) 2 else 1) { shot ->
+                if (shot.holds(values.orEmpty())) AttachResult.Failed(p.name, AttachRefusal.SECRET) else route(where, caps, p, shot, day)
             }
         }
     }
+
+    /** [p], the user's own [file] in the session's folder, as a link to it: scanned where it is, as the agent reads it there. */
+    private suspend fun asItIs(p: Pending, file: File, values: Collection<String>?): AttachResult =
+        scanned(file, values)?.let { AttachResult.Failed(p.name, it) }
+            ?: link(p, "${ProjectFiles.GUEST_ROOT}/${workspace.stored(file)}", file.path, file.length())
 
     /** [p], allowed to go: as its own block, a copy in the session's folder, inline text, or not at all. */
     private suspend fun route(where: ExternalWhere, caps: AttachCaps, p: Pending, shot: AttachSnapshot, day: LocalDate): AttachResult {
@@ -227,16 +232,13 @@ class AgentAttachments(
         // A full phone is said as that; a full disk on the computer is the computer refusing.
         copied.exceptionOrNull()?.let { if (where is ExternalWhere.Phone && it.isNoSpace()) throw it }
         val (agentPath, phoneCopy) = copied.getOrNull() ?: return null
-        return AttachResult.Sent(AcpPromptBlock.Link("file://$agentPath", agentPath.substringAfterLast('/'), p.mimeType, shot.size), shown(p, phoneCopy?.path ?: p.path, shot.size))
+        return link(p, agentPath, phoneCopy?.path ?: p.path, shot.size)
     }
 
     /** The vault's values; null when they can't be read, which is not the same as none. */
     private suspend fun vault(): Collection<String>? = runCatchingCancellable { vaultValues() }.getOrNull()
 
     companion object {
-        /** The largest file a chat sends to an agent, as a copy in the session's folder: as large as a synced project's files. */
-        const val MAX_BYTES = RemoteSync.MAX_FILE
-
         /** The largest picture or recording inside the message itself, as the largest a chat keeps from an agent. */
         const val MAX_INLINE = WorkspaceMediaSink.MAX_BYTES
 
@@ -251,6 +253,13 @@ class AgentAttachments(
         private const val SNAPSHOTS = "agent-files"
     }
 }
+
+/** A credential's name: refused when attached, and again as the file goes. */
+private fun secretName(name: String): AttachRefusal? = AttachRefusal.SECRET.takeIf { SyncRules.isSecretName(name) }
+
+/** [p] as a link to [agentPath], the path the agent reads it at; the bubble's chip opens [path] on the phone. */
+private fun link(p: AgentAttachments.Pending, agentPath: String, path: String, size: Long) =
+    AttachResult.Sent(AcpPromptBlock.Link("file://$agentPath", agentPath.substringAfterLast('/'), p.mimeType, size), shown(p, path, size))
 
 private fun shown(p: AgentAttachments.Pending, path: String, size: Long) =
     ExternalAttachment(p.name, path, p.mimeType, image = p.mimeType.startsWith("image/"), size = size)

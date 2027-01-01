@@ -235,7 +235,7 @@ private fun AsidePill(flags: ComposerFlags, onAsideChange: ((Boolean) -> Unit)?)
 
 /** Auto, or the chat's mode while it isn't Full: opens the sheet where both are set. */
 @Composable
-private fun ModePill(label: String, icon: ImageVector, enabled: Boolean, onClick: () -> Unit) {
+internal fun ModePill(label: String, icon: ImageVector, enabled: Boolean, onClick: () -> Unit) {
     BarPill(
         label = label,
         icon = icon,

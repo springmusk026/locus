@@ -1,5 +1,7 @@
 package dev.locus.core.data.acp
 
+import dev.locus.core.agent.ReviewerFix
+
 /** Where an external agent runs. */
 sealed interface ExternalWhere {
     /** The session's folder as the agent sees it (absolute). */
@@ -124,6 +126,11 @@ data class ExternalPermission(
     val options: List<AcpPermissionOption>,
     /** Locus's own question (a write to the agent's settings), not the agent's. */
     val fromLocus: Boolean = false,
+    /** In Auto, why it comes to the user all the same, for the card ([ExternalAuto]), and the Settings page that would change that. */
+    val note: String? = null,
+    val fix: ReviewerFix? = null,
+    /** The reviewer looked at it and didn't let it run (a payment, say): it's allowed on its card in Locus only, as Locus's own are. */
+    val flagged: Boolean = false,
 )
 
 data class ExternalChatState(
@@ -131,6 +138,8 @@ data class ExternalChatState(
     val transcript: ExternalTranscript = ExternalTranscript(),
     val modes: AcpModes? = null,
     val permissions: List<ExternalPermission> = emptyList(),
+    /** How many of the agent's permission requests Auto is checking now ([ExternalAuto]): the agent waits for each. */
+    val checking: Int = 0,
     val agent: AcpAgentInfo? = null,
     val commands: List<AcpCommand> = emptyList(),
     /** A message typed before the agent was ready, sent once it is. */
@@ -197,7 +206,7 @@ data class ExternalChatState(
      * permission or question wedged an agent, t3code #44729): then Send now stops the turn and sends instead.
      */
     val canSteer: Boolean
-        get() = working && steering != ExternalSteering.NONE && permissions.isEmpty() && questions.none { it.waiting } && (phase as? ExternalPhase.Working)?.stopping != true
+        get() = working && steering != ExternalSteering.NONE && permissions.isEmpty() && checking == 0 && questions.none { it.waiting } && (phase as? ExternalPhase.Working)?.stopping != true
 
     /** Whether Send now steers [queued] into the turn ([canSteer]; Kiro takes text only), rather than Stop & send. */
     fun steers(queued: ExternalQueued): Boolean = canSteer && (steering == ExternalSteering.STEERING || queued.blocks.isEmpty())

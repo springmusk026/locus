@@ -374,6 +374,7 @@ class TestGraph(
             fullTexts, networkSwitches, dev.locus.core.data.acp.KeptStore(File(root, "kept-agents"), io),
             dev.locus.core.data.acp.MachineAgents(ssh, settingsRepository, runs, scope),
             dev.locus.core.data.acp.AgentBriefs(settingsRepository, projects, secrets),
+            dev.locus.core.data.acp.AgentAuto(settingsRepository, reviewer, helper, directory, secrets),
         )
     }
 

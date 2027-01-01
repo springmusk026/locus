@@ -2,6 +2,7 @@ package dev.locus.feature.chat.agents
 
 import androidx.compose.ui.text.style.TextDirection
 import dev.locus.core.designsystem.directedBy
+import dev.locus.core.designsystem.directionShown
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -69,11 +70,15 @@ internal fun ExternalSteps(row: ExternalRow.Steps, live: LiveParts, extras: Tran
         firstKey = row.steps.first().key,
         line = remember(calls, resources) { workLine(resources, externalWork(calls.map { it.call }), calls.size) },
         collapsible = calls.size > SHOWN_IN_FULL,
-        failed = calls.count { it.call.status == AcpToolStatus.FAILED },
+        failed = calls.count { it.call.status == AcpToolStatus.FAILED && !it.blocked },
         anyRunning = working && calls.any { it.call.status.running },
         latestNote = (row.steps.lastOrNull { it is ExternalItem.Agent } as ExternalItem.Agent?)?.text,
         // Folded, the latest narration as the agent wrote it, two lines of it: nothing taken out of it.
         note = { n -> NarrationPreview(n) },
+        // What Auto said no to stays in sight, the latest two, as Locus's own chats keep theirs above the box.
+        folded = calls.filter { it.blocked }.takeLast(2).takeIf { it.isNotEmpty() }?.let { blocked ->
+            { Column { blocked.forEach { ExternalToolRow(it, working, live, extras) } } }
+        },
         list = {
             row.steps.forEach { step ->
                 when (step) {
@@ -118,17 +123,22 @@ private fun ExternalToolRow(item: ExternalItem.Tool, working: Boolean, live: Liv
         key = item.key,
         icon = accentFor(call.kind.toolName()).second,
         label = call.title.ifBlank { stringResource(R.string.external_tool_untitled) },
-        muted = false,
-        status = toolStatus(call, working),
-        extras = {
+        muted = item.blocked,
+        status = if (item.blocked) ToolRowStatus.Said(stringResource(R.string.chat_screen_reviewer_blocked), critical = false) else toolStatus(call, working),
+        extras = { open ->
             ToolExtras(call, working, terminals, extras.files, extras.tools)
+            // Auto answered for the user: why it said no always shows, why it said yes once the row is open.
+            item.review?.takeIf { item.blocked || open }?.let { said ->
+                val line = if (item.blocked) said.reason else stringResource(R.string.external_tool_reviewer_allowed, said.reason)
+                SupportingText(directionShown(line), Modifier.padding(start = IconSize.large + Spacing.sm, top = Spacing.xs))
+            }
             // Shortened for storage: said under the title, open or closed, so the cut output reads as such.
             ShortenedNote(item, extras.fullTexts, Modifier.padding(start = IconSize.large + Spacing.sm))
             extras.sandboxNote?.takeIf { PhoneModes.sandboxFailed(call) }?.let { SupportingText(it, Modifier.padding(start = IconSize.large + Spacing.sm, top = Spacing.xs)) }
         },
         details = if (!hasDetails) null else { { ToolDetails(call, texts, diffs) } },
         labelLines = TITLE_LINES,
-        expandable = call.title.length > LONG_TITLE,
+        expandable = call.title.length > LONG_TITLE || item.review != null,
         codeInLabel = true,
     )
 }

@@ -19,6 +19,7 @@ internal class ExternalChatActions(
     val onStopSending: () -> Unit = {},
     val onAnswer: (Long, String?) -> Unit = { _, _ -> },
     val onMode: (String) -> Unit = {},
+    val onAuto: (Boolean) -> Unit = {},
     val onAuthenticate: (String) -> Unit = {},
     val onReconnect: () -> Unit = {},
     /** Sends the message the agent answered with an error again; closes that error. */
@@ -181,9 +182,14 @@ internal class ComposerOffer(
     val listenInAppLanguage: Boolean = false,
     /** The box's text as the screen has it now, newer than the composer's until it's drawn again; null: nobody else sets it. */
     val currentText: (() -> String)? = null,
+    /** Turns Auto on or off ([ExternalChatHeader.auto]); null where it isn't offered. */
+    val onAuto: ((Boolean) -> Unit)? = null,
 ) {
     /** The + sheet has something of Locus's own to offer, whatever options the agent has. */
-    val hasMore: Boolean get() = onAttach != null || onVoiceMode != null || prompts != null
+    val hasMore: Boolean get() = onAttach != null || offersWorking || prompts != null
+
+    /** What the + sheet offers while the agent works: nothing that would change the turn under it. */
+    val offersWorking: Boolean get() = onVoiceMode != null || onAuto != null
 
     /** The box holds something to send: [text], pictures or quotes. */
     fun fills(text: String): Boolean = text.isNotBlank() || attachments.isNotEmpty() || !quotes?.quotes.isNullOrEmpty()

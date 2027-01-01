@@ -196,21 +196,21 @@ class WorkspaceRepositoryTest {
     }
 
     @Test
-    fun `a limited import refuses a credential's name before reading a byte, and stops a stream past the cap`() = runTest {
+    fun `a limited import refuses a credential's name before reading a byte, and stops a stream past the free space`() = runTest {
         val g = TestGraph(backgroundScope)
-        val limit = ImportLimit(maxBytes = 1_000, refuseName = { it == ".env" })
+        val limit = ImportLimit(freeBytes = { 1_000 }, refuseName = { it == ".env" })
         var opened = false
         val credential = assertFailsWith<AttachmentRefusedException> {
             g.workspaceRepository.importStream(".env", "text/plain", declaredSize = 10, limit = limit) { opened = true; "KEY=1".byteInputStream() }
         }
         assertEquals(AttachRefusal.SECRET, credential.why)
         assertFalse(opened, "nothing read")
-        // Said to be too big: refused before it's opened.
+        // Said to be larger than the room there is: refused before it's opened.
         assertFailsWith<AttachmentRefusedException> {
             g.workspaceRepository.importStream("movie.mp4", "video/mp4", declaredSize = 5_000_000_000, limit = limit) { opened = true; java.io.InputStream.nullInputStream() }
-        }.also { assertEquals(AttachRefusal.TOO_BIG, it.why) }
+        }.also { assertEquals(AttachRefusal.NO_SPACE, it.why) }
         assertFalse(opened)
-        // Size unknown (or wrong): the copy stops just past the cap, and nothing is left behind.
+        // Size unknown (or wrong): the copy stops where the room ends, and nothing is left behind.
         var read = 0L
         val endless = object : java.io.InputStream() {
             override fun read(): Int = 1.also { read++ }
@@ -218,10 +218,10 @@ class WorkspaceRepositoryTest {
         }
         assertFailsWith<AttachmentRefusedException> {
             g.workspaceRepository.importStream("stream.bin", "application/octet-stream", declaredSize = null, limit = limit) { endless }
-        }.also { assertEquals(AttachRefusal.TOO_BIG, it.why) }
+        }.also { assertEquals(AttachRefusal.NO_SPACE, it.why) }
         assertTrue(read < 100_000, "read $read bytes")
         assertTrue(g.workspace.resolve("inbox").listFiles().orEmpty().isEmpty(), "the part copied was removed")
-        // Within the cap it's copied as before.
+        // With room for it, it's copied as before.
         val ok = g.workspaceRepository.importStream("notes.txt", "text/plain", declaredSize = 5, limit = limit) { "hello".byteInputStream() }
         assertEquals("hello", File(ok.path).readText())
     }
@@ -229,7 +229,7 @@ class WorkspaceRepositoryTest {
     @Test
     fun `a limited import on a full phone says so, before the copy or when the space runs out, and leaves nothing`() = runTest {
         val g = TestGraph(backgroundScope)
-        val limit = ImportLimit(maxBytes = 1_000_000, freeBytes = { 999 }, refuseName = { false })
+        val limit = ImportLimit(freeBytes = { 999 }, refuseName = { false })
         var opened = false
         val full = assertFailsWith<AttachmentRefusedException> {
             g.workspaceRepository.importStream("video.mp4", "video/mp4", declaredSize = 1_000, limit = limit) { opened = true; java.io.InputStream.nullInputStream() }
@@ -274,7 +274,7 @@ class WorkspaceRepositoryTest {
     @Test
     fun `a limited import whose read fails half-way leaves no partial file, and the next one gets the plain name`() = runTest {
         val g = TestGraph(backgroundScope)
-        val limit = ImportLimit(maxBytes = 1_000_000, refuseName = { false })
+        val limit = ImportLimit(refuseName = { false })
         assertFailsWith<java.io.IOException> {
             g.workspaceRepository.importStream("report.pdf", "application/pdf", declaredSize = null, limit = limit) { failingHalfWay() }
         }
@@ -286,7 +286,7 @@ class WorkspaceRepositoryTest {
     @Test
     fun `a failed import never removes or writes into a file something else made at its name`() = runTest {
         val g = TestGraph(backgroundScope)
-        val limit = ImportLimit(maxBytes = 1_000_000, refuseName = { false })
+        val limit = ImportLimit(refuseName = { false })
         val theirs = File(g.workspace.resolve("inbox").apply { mkdirs() }, "report.pdf")
         // Another writer takes the free name while the source is being opened, and then the source fails half-way.
         assertFailsWith<java.io.IOException> {

@@ -80,8 +80,8 @@
     <string name="onboarding_profile_balanced_summary">The defaults. Looking things up and reading pages run on their own; writing files, running commands and sending anything ask first.</string>
     <string name="onboarding_profile_balanced_short">Asks before it writes files, runs commands or sends anything</string>
     <string name="onboarding_profile_autonomous_title">Autonomous</string>
-    <string name="onboarding_profile_autonomous_summary">Runs almost everything without asking. Payments, logins, sensitive clicks and commands on your SSH machines still ask, including a project\'s commands that run there, and deleted files go to the trash.</string>
-    <string name="onboarding_profile_autonomous_short">Runs almost everything without asking</string>
+    <string name="onboarding_profile_autonomous_summary">Runs almost everything without asking. Auto is on: a second AI model checks commands and anything that leaves the phone, and blocks what could do real harm. Payments and saved logins still ask, and deleted files go to the trash.</string>
+    <string name="onboarding_profile_autonomous_short">Auto: runs almost everything without asking</string>
 
     <!-- Model -->
     <string name="onboarding_provider_title">Choose a model</string>

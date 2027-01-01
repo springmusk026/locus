@@ -2193,7 +2193,7 @@
     <string name="agents_remove_body">它的对话会保留；在你重新添加之前，这些对话无法再启动它。</string>
     <string name="agents_explain_title">第一次与智能体对话之前</string>
     <string name="agents_explain_tools">%1$s 使用自己的工具工作。它会在你选择的文件夹中运行命令、修改文件，不经过 Locus 的审批、安全审查或规则。</string>
-    <string name="agents_explain_shown">你能看到它做了什么，回答它提出的问题，并可撤销它在手机上通过 Locus 写入的文件。</string>
+    <string name="agents_explain_shown">你能看到它做了什么，回答它提出的问题（在自动模式下，由 Locus 的安全审查器回答它的许可请求），并可撤销它在手机上通过 Locus 写入的文件。</string>
     <string name="agents_explain_keys">Locus 绝不会把你保存的密钥或密码交给它。%1$s 使用自己的登录方式。</string>
     <string name="agents_explain_stop">“停止”会结束它当前的一轮；离开对话后，它会在完成后停止。</string>
     <string name="agents_explain_continue">继续</string>
@@ -2241,6 +2241,7 @@
     <string name="external_tool_untitled">工具调用</string>
     <string name="external_working">%1$s 正在工作…</string>
     <string name="external_tool_failed">失败</string>
+    <string name="external_tool_reviewer_allowed">审查器已允许：%1$s</string>
     <string name="external_tool_terminal">它在自己的终端中运行了这个命令；输出不在这里显示。</string>
     <string name="external_notice_stopped">已停止</string>
     <string name="external_notice_refused">智能体拒绝继续</string>
@@ -2275,7 +2276,6 @@
     <string name="external_link_unreachable">Locus 无法打开 %1$s：这里只能打开工作区中的文件。</string>
     <string name="external_files_hint">任意文件；Locus 会把它复制到此聊天的文件夹，供智能体读取。</string>
     <string name="external_attach_title">部分文件未能附加</string>
-    <string name="external_attach_too_big">%1$s：超过 %3$d MB，太大，无法发送给 %2$s。</string>
     <string name="external_attach_secret">%1$s：看起来是密钥或凭据，Locus 不会把它发送给 %2$s。</string>
     <string name="external_attach_keys_closed">%1$s：未发送给 %2$s，因为 Locus 无法读取你已保存的密钥，不能检查其中是否包含它们。请查看 设置 → 关于与隐私 → 诊断。</string>
     <string name="external_attach_no_space">%1$s：未发送给 %2$s，因为手机没有足够的可用空间来存放所需的副本。请释放一些空间后重新附加。</string>

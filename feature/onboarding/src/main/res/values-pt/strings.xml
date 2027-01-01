@@ -63,8 +63,8 @@
     <string name="onboarding_profile_balanced_summary">Os padrões. Pesquisar e ler páginas acontece sozinho; gravar arquivos, executar comandos e enviar qualquer coisa perguntam antes.</string>
     <string name="onboarding_profile_balanced_short">Pergunta antes de gravar arquivos, executar comandos ou enviar algo</string>
     <string name="onboarding_profile_autonomous_title">Autônomo</string>
-    <string name="onboarding_profile_autonomous_summary">Executa quase tudo sem perguntar. Pagamentos, logins, cliques sensíveis e comandos nas suas máquinas SSH continuam perguntando, inclusive os comandos de um projeto que rodam lá, e arquivos excluídos vão para a lixeira.</string>
-    <string name="onboarding_profile_autonomous_short">Executa quase tudo sem perguntar</string>
+    <string name="onboarding_profile_autonomous_summary">Executa quase tudo sem perguntar. O Automático fica ativado: um segundo modelo de IA confere os comandos e tudo o que sai do telefone, e bloqueia o que poderia causar um dano real. Pagamentos e logins salvos continuam perguntando, e arquivos excluídos vão para a lixeira.</string>
+    <string name="onboarding_profile_autonomous_short">Automático: executa quase tudo sem perguntar</string>
     <string name="onboarding_provider_title">Escolha um modelo</string>
     <string name="onboarding_provider_title_saved">Seu modelo</string>
     <string name="onboarding_provider_body">O Locus conversa com o modelo de IA que você escolher, com sua própria chave. Ou rode o Gemma neste telefone, offline.</string>

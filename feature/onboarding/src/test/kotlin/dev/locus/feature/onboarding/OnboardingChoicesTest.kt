@@ -79,6 +79,8 @@ class OnboardingChoicesTest {
 
     private fun stored(g: TestGraph) = g.settingsStore.value.toolPolicies
 
+    private fun auto(g: TestGraph) = g.settingsStore.value.reviewerMode == dev.locus.core.model.ReviewerMode.AUTO
+
     private fun PermissionProfile.rules(g: TestGraph) = overrides(g.tools.registry.all)
 
     // ---- The permission profile -----------------------------------------------------------------
@@ -90,7 +92,7 @@ class OnboardingChoicesTest {
         assertEquals(profile, shownProfile, "$after: the pick shows")
         applyProfile()
         next()
-        wait("$after: $profile is stored") { stored(g) == profile.rules(g) }
+        wait("$after: $profile is stored") { stored(g) == profile.rules(g) && auto(g) == (profile == PermissionProfile.Autonomous) }
         wait("$after: $profile is shown") { shownProfile == profile && !customPermissions }
     }
 
@@ -113,6 +115,7 @@ class OnboardingChoicesTest {
             wait("$after: read at the end") { vm.permissionsLoaded }
             assertEquals(second, vm.shownProfile, after)
             assertEquals(second.rules(g), stored(g), after)
+            assertEquals(second == PermissionProfile.Autonomous, auto(g), "$after: Auto")
         }
     }
 

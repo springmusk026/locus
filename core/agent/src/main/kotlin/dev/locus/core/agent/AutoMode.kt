@@ -16,7 +16,7 @@ import kotlinx.serialization.json.JsonObject
  * reviewer, which lets ordinary work run and blocks what would do real harm. A block never waits for anyone: the agent
  * gets the reason and carries on, and the chat keeps the step with "Run anyway".
  */
-internal object AutoMode {
+object AutoMode {
     private val COMMANDS = setOf("run_command", "linux_service_start")
 
     /** How many of the agent's latest calls the reviewer is told of, and how much of each. */
@@ -28,7 +28,7 @@ internal object AutoMode {
      * ask (a confirmation of its own, outside content, a connected folder). [remote]: it runs on a machine of the user's,
      * where nothing is the phone's own: every command and every change is looked at.
      */
-    suspend fun checks(tool: Tool, args: JsonObject, asks: Boolean, remote: Boolean): Boolean {
+    internal suspend fun checks(tool: Tool, args: JsonObject, asks: Boolean, remote: Boolean): Boolean {
         val name = tool.spec.name
         return when {
             asks -> true
@@ -40,12 +40,18 @@ internal object AutoMode {
 
     /** The agent's latest calls before [callId], oldest first, for [ReviewContext.earlier]: names and arguments, never results. */
     fun earlier(transcript: List<Message>, callId: String): List<String> =
-        transcript.asReversed().asSequence().flatMap { it.toolCalls.asReversed() }.filter { it.id != callId }
-            .take(EARLIER).map { "${it.name} ${it.argumentsJson.replace(Regex("\\s+"), " ").take(EARLIER_CHARS)}" }.toList().asReversed()
+        earlier(transcript.asReversed().asSequence().flatMap { it.toolCalls.asReversed() }.filter { it.id != callId }.map { it.name to it.argumentsJson })
+
+    /** The same for [calls], latest first: each one's name and what it was called with. */
+    fun earlier(calls: Sequence<Pair<String, String>>): List<String> =
+        calls.take(EARLIER).map { (name, args) -> "$name ${args.replace(Regex("\\s+"), " ").take(EARLIER_CHARS)}" }.toList().asReversed()
 }
 
-/** The reviewer of one run in Auto: its verdicts, and what happens when there is none. */
-internal class AutoReview(private val setup: ReviewerSetup, private val clock: () -> Long) {
+/**
+ * The reviewer of one run in Auto: its verdicts, and what happens when there is none. [asksUnchecked]: without a verdict
+ * the user is asked instead of the step being left out (a coding agent's own question, which only waits for an answer).
+ */
+class AutoReview(private val setup: ReviewerSetup, private val clock: () -> Long, private val asksUnchecked: Boolean = false) {
     private var inARow = 0
     private var inRun = 0
 
@@ -59,7 +65,8 @@ internal class AutoReview(private val setup: ReviewerSetup, private val clock: (
         val tookMs = clock() - startedAt
         return when {
             verdict != null -> judged(verdict, tookMs)
-            failure != null && lasting(failure) -> needsFixing(failure, tookMs)
+            failure != null && (asksUnchecked || lasting(failure)) -> usersWithout(ReviewerTrouble.of(failure), failure, tookMs)
+            asksUnchecked -> usersWithout(ReviewerTrouble.timedOut(setup.timeoutMs), null, tookMs)
             else -> blocked(UNCHECKED, unavailable(failure, tookMs))
         }
     }
@@ -76,6 +83,7 @@ internal class AutoReview(private val setup: ReviewerSetup, private val clock: (
     private fun unavailable(e: Throwable?, tookMs: Long) =
         ReviewAudit(fallback = "unavailable: ${(e?.let { it.message ?: it::class.simpleName } ?: "no answer in time").take(WHY_CHARS)}", latencyMs = tookMs)
 
+    @Synchronized
     private fun judged(verdict: ReviewVerdict, tookMs: Long): Checked {
         val audit = ReviewAudit(
             model = verdict.model,
@@ -95,6 +103,7 @@ internal class AutoReview(private val setup: ReviewerSetup, private val clock: (
      * A step left out. An agent that is blocked again and again is stuck, and only then is the user asked: after
      * [STUCK_IN_A_ROW] in a row, or [STUCK_IN_RUN] in one run.
      */
+    @Synchronized
     private fun blocked(reason: String, audit: ReviewAudit): Checked {
         inARow++
         inRun++
@@ -102,11 +111,9 @@ internal class AutoReview(private val setup: ReviewerSetup, private val clock: (
         return if (stuck) Checked(ReviewAction.ASK, "Reviewer would block this: $reason", audit.copy(fallback = "breaker")) else Checked(ReviewAction.BLOCK, reason, audit)
     }
 
-    /** A wrong key, an empty account, a model that's gone or none at all: nothing gets checked until the user fixes it, so the card says how. */
-    private fun needsFixing(e: Throwable, tookMs: Long): Checked {
-        val (note, fix) = ReviewerTrouble.of(e)
-        return Checked(ReviewAction.ASK, note, unavailable(e, tookMs), fix)
-    }
+    /** The user is asked, with why there is no verdict and how to fix it: a wrong key, an empty account, a model that's gone or none at all. */
+    private fun usersWithout(shown: Pair<String, ReviewerFix?>, e: Throwable?, tookMs: Long) =
+        Checked(ReviewAction.ASK, shown.first, unavailable(e, tookMs), shown.second)
 
     private fun lasting(e: Throwable?) = e is ReviewerNotRunning || (e is LlmException && (e.kind in LASTING || (e.kind == LlmFailure.OTHER && e.httpStatus != null)))
 

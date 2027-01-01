@@ -3352,7 +3352,7 @@ class AgentLoop(
 
         suspend fun check(c: CallCheck, clearance: ReviewerClearance): Checked = with(c) {
             if (trusted.isEmpty()) {
-                return Checked(ReviewAction.ASK, "Reviewer skipped: there's no request from you to check this against", ReviewAudit(fallback = "no_user_message"))
+                return Checked(ReviewAction.ASK, ReviewerTrouble.NO_REQUEST, ReviewAudit(fallback = "no_user_message"))
             }
             val ctx = contextOf(c)
             auto?.let { return it.check(ctx) }

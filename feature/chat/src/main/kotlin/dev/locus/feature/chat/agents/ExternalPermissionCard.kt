@@ -49,6 +49,7 @@ import dev.locus.core.data.acp.textsBeside
 import dev.locus.core.data.acp.title
 import dev.locus.core.data.acp.words
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.SettingsLink
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.codeSpans
@@ -127,7 +128,8 @@ private fun ColumnScope.Asked(
     // Whole, with its `code` as code: what's asked is read in full before it's allowed.
     asks.words?.let { SupportingText(codeSpans(directionShown(it)), Modifier.padding(top = Spacing.xs), style = LocusType.rowSupporting.directedBy(it)) }
     asks.command?.let { ApprovalCommand(it, Modifier.padding(top = Spacing.md)) }
-    ApprovalReasons(if (permission.fromLocus) listOf(stringResource(R.string.external_permission_locus_body)) else emptyList(), shown = asks.shown)
+    ApprovalReasons(listOfNotNull(if (permission.fromLocus) stringResource(R.string.external_permission_locus_body) else null, permission.note), shown = asks.shown)
+    permission.fix?.let { fix -> SettingsLink(fix.destination, Modifier.padding(top = Spacing.xs), hint = fix.hint) }
     // With notifications off, the agent's next request would wait unseen while Locus is in the background.
     NotificationsOffLine(Modifier.padding(top = Spacing.xs))
     asks.diffs.forEach { diff ->

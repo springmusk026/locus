@@ -10,6 +10,7 @@ import dev.locus.core.model.AppSettings
 import dev.locus.core.model.ProviderPresets
 import dev.locus.core.model.SetupItem
 import dev.locus.core.model.SshAuth
+import dev.locus.core.model.ReviewerMode
 import dev.locus.core.model.ToolPolicy
 import dev.locus.core.testing.MainDispatcherRule
 import dev.locus.core.testing.ScriptedProvider
@@ -374,6 +375,27 @@ class OnboardingViewModelTest {
         settle { fresh.permissionsLoaded }
         assertEquals(PermissionProfile.Balanced, fresh.shownProfile)
         assertFalse(fresh.customPermissions)
+    }
+
+    @Test
+    fun `Autonomous turns Auto on, and Auto switched by hand is a choice of the user's own`() = runTest {
+        val g = TestGraph(backgroundScope, AppSettings(reviewerMode = ReviewerMode.REVIEW_ALL_BUT_READS))
+        val vm = vm(g)
+        settle { vm.permissionsLoaded }
+        vm.pickProfile(PermissionProfile.Autonomous)
+        vm.applyProfile()
+        settle { g.settingsStore.value.reviewerMode == ReviewerMode.AUTO }
+        assertEquals(PermissionProfile.Autonomous, vm.shownProfile)
+        // Turned off in Settings: no longer what Autonomous says, so it's kept unless a profile is picked.
+        g.settingsRepository.setAuto(false)
+        settle { vm.customPermissions }
+        assertNull(vm.shownProfile)
+        // Back on, then Balanced: Auto goes off, and the reviewer is what it was before.
+        g.settingsRepository.setAuto(true)
+        vm.pickProfile(PermissionProfile.Balanced)
+        vm.applyProfile()
+        settle { g.settingsStore.value.toolPolicies.isEmpty() }
+        assertEquals(ReviewerMode.REVIEW_ALL_BUT_READS, g.settingsStore.value.reviewerMode)
     }
 
     @Test

@@ -2425,7 +2425,7 @@
     <string name="agents_remove_body">Sus chats se conservan; no podrán iniciarlo de nuevo hasta que lo vuelvas a añadir.</string>
     <string name="agents_explain_title">Antes de tu primer chat con un agente</string>
     <string name="agents_explain_tools">%1$s trabaja con sus propias herramientas. Ejecuta comandos y cambia archivos en la carpeta que elijas sin las aprobaciones, el revisor de seguridad ni las reglas de Locus.</string>
-    <string name="agents_explain_shown">Ves lo que hace, respondes a las preguntas que te hace y puedes deshacer los archivos que escribe a través de Locus en el teléfono.</string>
+    <string name="agents_explain_shown">Ves lo que hace, respondes a las preguntas que te hace (en Automático, el revisor de seguridad de Locus responde a sus solicitudes de permiso) y puedes deshacer los archivos que escribe a través de Locus en el teléfono.</string>
     <string name="agents_explain_keys">Locus nunca le da tus claves ni contraseñas guardadas. %1$s usa su propio inicio de sesión.</string>
     <string name="agents_explain_stop">Detener termina su turno; al salir del chat se detiene cuando acaba.</string>
     <string name="agents_explain_continue">Continuar</string>
@@ -2473,6 +2473,7 @@
     <string name="external_tool_untitled">Llamada a herramienta</string>
     <string name="external_working">%1$s está trabajando…</string>
     <string name="external_tool_failed">Falló</string>
+    <string name="external_tool_reviewer_allowed">Permitido por el revisor: %1$s</string>
     <string name="external_tool_terminal">Lo ejecutó en un terminal propio; la salida no se muestra aquí.</string>
     <string name="external_notice_stopped">Detenido</string>
     <string name="external_notice_refused">El agente se negó a continuar</string>
@@ -2507,7 +2508,6 @@
     <string name="external_link_unreachable">Locus no puede abrir %1$s: aquí solo se abren archivos del espacio de trabajo.</string>
     <string name="external_files_hint">Cualquier archivo; Locus lo copia en la carpeta de este chat para que el agente lo lea.</string>
     <string name="external_attach_title">Algunos archivos no se adjuntaron</string>
-    <string name="external_attach_too_big">%1$s: más de %3$d MB, demasiado grande para enviarlo a %2$s.</string>
     <string name="external_attach_secret">%1$s: parece una clave o credencial, así que Locus no lo enviará a %2$s.</string>
     <string name="external_attach_keys_closed">%1$s: no se envió a %2$s, porque Locus no pudo leer tus claves guardadas para comprobar si aparecen en él. Consulta Ajustes → Acerca de y privacidad → Diagnóstico.</string>
     <string name="external_attach_no_space">%1$s: no se envió a %2$s, porque el teléfono no tiene suficiente espacio libre para la copia que necesita. Libera espacio y vuelve a adjuntarlo.</string>

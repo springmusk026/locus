@@ -34,7 +34,7 @@ class AcpPiecesTest {
         val script = claude.installScript()!!
         assertTrue(script.startsWith("set -e"))
         assertTrue("sha256sum -c -" in script)
-        assertTrue("f608095ad8607143fdddb5b4ddb9153c0bebe5f8a3fa1f46e50aa973fe7000bf" in script)
+        assertTrue("da0908b0f4454f705f235981ea934a2f8ec29f5083b956a4999dac47e34ee471" in script)
         assertTrue("${ExternalAgentSpec.STEP_MARK}1" in script && "${ExternalAgentSpec.STEP_MARK}2" in script)
         assertTrue(script.trimEnd().endsWith(ExternalAgentSpec.DONE_MARK + "'"))
     }
@@ -91,7 +91,7 @@ class AcpPiecesTest {
         assertTrue(launch.endsWith("}'; codex-acp"), launch)
         assertEquals("codex-acp", codex.launchCommand(ExternalWhere.Ssh("h", "mac", "/src")))
         // The version Locus installs has the mode.
-        assertEquals(codex.phoneModes?.since, AgentCatalog.CODEX_ACP.version)
+        assertTrue(!dev.locus.core.data.updates.Versions.isNewer(codex.phoneModes!!.since, AgentCatalog.CODEX_ACP.version))
     }
 
     @Test
@@ -129,8 +129,8 @@ class AcpPiecesTest {
             copilot.sha512,
         )
         assertTrue("echo \"${copilot.sha512}  " in AgentCatalog.builtIn.first { it.id == "github-copilot-cli" }.installScript()!!)
-        assertEquals("https://registry.npmjs.org/@agentclientprotocol/codex-acp/-/codex-acp-2.17.0.tgz", AgentCatalog.CODEX_ACP.tarball)
-        assertEquals("npm install -g @agentclientprotocol/codex-acp@2.17.0", AgentCatalog.builtIn.first { it.id == "codex-acp" }.desktopInstall)
+        assertEquals("https://registry.npmjs.org/@agentclientprotocol/codex-acp/-/codex-acp-2.18.0.tgz", AgentCatalog.CODEX_ACP.tarball)
+        assertEquals("npm install -g @agentclientprotocol/codex-acp@2.18.0", AgentCatalog.builtIn.first { it.id == "codex-acp" }.desktopInstall)
         // The install sheet names the package and version, not the script.
         assertEquals("@github/copilot@1.0.129", AgentCatalog.builtIn.first { it.id == "github-copilot-cli" }.phoneInstall!!.first { it.kind == InstallStep.Kind.NPM }.subject)
         assertFailsWith<IllegalArgumentException> { AgentCatalog.NpmPackage("x", "1.0.0", "sha1-abc").sha512 }
@@ -180,12 +180,12 @@ class AcpPiecesTest {
 
     @Test
     fun `each pinned download names one version for both CPUs, the version this update moved to`() {
-        // Checked 2026-12-27 against each vendor's own release page or manifest, and against the downloaded files themselves.
+        // Checked 2026-12-27 (Claude: 2027-01-01) against each vendor's own release page or manifest, and against the downloaded files themselves.
         val expected = mapOf(
             "claude-acp" to Triple(
-                "v0.119.2",
-                "f608095ad8607143fdddb5b4ddb9153c0bebe5f8a3fa1f46e50aa973fe7000bf",
-                "1dcbdc0f06caa7123a9ce8fc17dbed25965ce3e2b8ca01cc40af0ded644d0fd8",
+                "v0.120.1",
+                "da0908b0f4454f705f235981ea934a2f8ec29f5083b956a4999dac47e34ee471",
+                "bb2ce33e26b67b184c92902890e86a72692a33ba30f1789d1078b81fb86b8c0e",
             ),
             "opencode" to Triple(
                 "v2.6.7",
@@ -211,7 +211,7 @@ class AcpPiecesTest {
             val (arm, intel) = script.lines().first { it.startsWith("case ") }.split(";;").let { it[0] to it[1] }
             assertTrue(arm64 in arm && ("arm64" in arm || "aarch64" in arm) && x64 in intel, "$id: $arm / $intel")
         }
-        assertEquals("2.17.0", AgentCatalog.CODEX_ACP.version)
+        assertEquals("2.18.0", AgentCatalog.CODEX_ACP.version)
         assertEquals("1.0.129", AgentCatalog.COPILOT.version)
         assertEquals("0.74.0", AgentCatalog.GEMINI_CLI.version)
         // Codex stays off 2.14.x, which didn't start on a Node without zstd.
