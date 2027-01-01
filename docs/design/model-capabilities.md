@@ -13,6 +13,7 @@ unknown), and unknown never means no.
 |---|---|
 | `tools` | Tool (function) calling |
 | `vision` | Image input |
+| `audio` | Recordings, over the way Locus reaches the model ([audio files](audio-files.md)) |
 | `reasoning` | Thinking or reasoning effort |
 | `structuredOutput` | JSON-schema constrained output |
 | `contextWindow` | Input window in tokens, or null |
@@ -27,7 +28,7 @@ unknown), and unknown never means no.
      - `supported_parameters` is the list of parameters a model accepts. `tools` means tool calling.
        `reasoning`, `include_reasoning` or `reasoning_effort` means reasoning. `structured_outputs`
        means structured output. When the list is present, a missing entry is a known no.
-     - `architecture.input_modalities` containing `image` means vision.
+     - `architecture.input_modalities` containing `image` means vision, `audio` audio.
      - `context_length` is the window.
      - On the live list, 66 of 452 models lack `tools`.
    - Anthropic `GET /v1/models` ([docs](https://platform.claude.com/docs/en/api/models/list)) reads
@@ -44,7 +45,7 @@ unknown), and unknown never means no.
    - `tool_call`, `reasoning`, `modalities.input` and `limit.context` are present on every model,
      so their false values are a known no.
    - `structured_output` is present on 6,796 of them. Where it's missing, it's unknown.
-   - `attachment` is broader than images (it covers files), so vision comes from `modalities.input`.
+   - `attachment` is broader than images (it covers files), so vision and audio come from `modalities.input`.
 
    The cached copy used to store "no" and "unknown" alike as `false`, so `CACHE_VERSION` went to 2
    and the copy is fetched again.
@@ -61,6 +62,8 @@ unknown), and unknown never means no.
    model, so it comes from the API format and host.
 4. Otherwise **unknown**.
 
+`audio` is then No for a way that can't carry sound, whatever the sources say (`AudioInput.route`).
+
 ## What a chat needs
 
 `ModelRequirements.of(request, …)` (core/llm) reads the request:
@@ -68,9 +71,11 @@ unknown), and unknown never means no.
 - **tools** when it declares any;
 - **images** when a message it sends carries an image the adapters send inline (JPEG, PNG, GIF,
   WebP). A PDF isn't an image;
+- **audio** when the message being answered carries a recording. An earlier one goes to a model that
+  can't listen as a note;
 - **contextTokens**: the provider's own count for the latest reply that has one, plus about four
   characters a token for what came after. Without a count, the whole request is estimated. An
-  image counts 1,600 tokens.
+  image counts 1,600 tokens, a second of sound 32.
 
 The chat screen's `chatNeeds` adds the composer's attachments and text. It counts only what the
 model will see: after a compaction checkpoint, earlier images no longer count. It also asks for
@@ -81,8 +86,8 @@ model will see: after a compaction checkpoint, earlier images no longer count. I
 - `lacks`: needs the model is known not to meet;
 - `unconfirmed`: needs no source could confirm.
 
-A model is unusable only when it lacks a **hard** need: tools, vision, the context window or
-structured output.
+A model is unusable only when it lacks a **hard** need: tools, vision, audio, the context window
+or structured output.
 
 Reasoning is **soft**. A model that doesn't reason still answers, and the adapters drop effort
 settings a model rejects. So it never skips a backup or blocks a send.

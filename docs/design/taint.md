@@ -436,7 +436,7 @@ Locus remembers which files in the workspace, and in connected folders, came fro
 - A whole rewrite (`write_file`) leaves the file holding only what that run wrote: no record after a run that read nothing outside, "written after reading …" after one that did.
 - An edit never takes a record away or weakens one, since the rest of the file is still there.
 - Deleting removes it. A new file at the same path starts without one.
-- What the user adds (an attachment, an import, a file shared to Locus) has none.
+- What the user adds (an attachment, an import, a file shared to Locus) has none. An attached recording taints the run all the same: the model hears whoever speaks in it ([audio files](audio-files.md#trust)).
 
 **Where it is kept.** One JSON file beside the workspace trash in Locus's own storage (`workspace-trash.origins.json`), written atomically. No tool can name it and Linux doesn't see it. Files are known by their real path, so links and other spellings find the same record; looking one up ignores letter case and Unicode form, removing one doesn't. Files in connected folders are known by the connection and the path in it. When two connections overlap, a file is also looked up under the other one: a record counts when one path ends with the other, and a folder's record counts for all files of the other connection, since how the two lie isn't known. The storage app is asked once whether they overlap, and gets two seconds. Without an answer they count as overlapping, and it is asked again after a minute.
 
