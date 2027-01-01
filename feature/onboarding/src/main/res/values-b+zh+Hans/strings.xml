@@ -63,8 +63,8 @@
     <string name="onboarding_profile_balanced_summary">默认设置。查找信息和阅读网页会自动进行；写入文件、运行命令和发送内容会先询问。</string>
     <string name="onboarding_profile_balanced_short">写入文件、运行命令或发送内容前先询问</string>
     <string name="onboarding_profile_autonomous_title">自主</string>
-    <string name="onboarding_profile_autonomous_summary">几乎所有操作都直接运行。付款、登录、敏感点击以及在你的 SSH 主机上运行的命令（包括项目在那里运行的命令）仍会询问，删除的文件会进入回收站。</string>
-    <string name="onboarding_profile_autonomous_short">几乎所有操作都直接运行，不询问</string>
+    <string name="onboarding_profile_autonomous_summary">几乎所有操作都直接运行，不询问。自动模式已开启：第二个 AI 模型会检查命令以及任何离开手机的内容，并阻止可能造成真正损害的操作。付款和已保存的登录信息仍会询问，删除的文件会进入回收站。</string>
+    <string name="onboarding_profile_autonomous_short">自动：几乎所有操作都直接运行，不询问</string>
     <string name="onboarding_provider_title">选择模型</string>
     <string name="onboarding_provider_title_saved">你的模型</string>
     <string name="onboarding_provider_body">Locus 使用你自己的密钥与你选择的 AI 模型对话。也可以在这部手机上离线运行 Gemma。</string>

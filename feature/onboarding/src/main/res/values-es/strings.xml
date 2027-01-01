@@ -63,8 +63,8 @@
     <string name="onboarding_profile_balanced_summary">Los valores predeterminados. Buscar información y leer páginas ocurre solo; escribir archivos, ejecutar comandos y enviar algo preguntan antes.</string>
     <string name="onboarding_profile_balanced_short">Pregunta antes de escribir archivos, ejecutar comandos o enviar algo</string>
     <string name="onboarding_profile_autonomous_title">Autónomo</string>
-    <string name="onboarding_profile_autonomous_summary">Ejecuta casi todo sin preguntar. Los pagos, inicios de sesión, clics sensibles y comandos en tus equipos SSH siguen preguntando, también los comandos de un proyecto que se ejecutan allí, y los archivos eliminados van a la papelera.</string>
-    <string name="onboarding_profile_autonomous_short">Ejecuta casi todo sin preguntar</string>
+    <string name="onboarding_profile_autonomous_summary">Ejecuta casi todo sin preguntar. El modo Automático está activado: un segundo modelo de IA revisa los comandos y todo lo que sale del teléfono, y bloquea lo que podría causar un daño real. Los pagos y los inicios de sesión guardados siguen preguntando, y los archivos eliminados van a la papelera.</string>
+    <string name="onboarding_profile_autonomous_short">Automático: ejecuta casi todo sin preguntar</string>
     <string name="onboarding_provider_title">Elige un modelo</string>
     <string name="onboarding_provider_title_saved">Tu modelo</string>
     <string name="onboarding_provider_body">Locus habla con el modelo de IA que elijas, con tu propia clave. O ejecuta Gemma en este teléfono, sin conexión.</string>

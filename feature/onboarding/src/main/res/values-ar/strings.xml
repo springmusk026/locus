@@ -63,8 +63,8 @@
     <string name="onboarding_profile_balanced_summary">الإعدادات الافتراضية. البحث عن المعلومات وقراءة الصفحات يتمان تلقائيًا؛ أما كتابة الملفات وتشغيل الأوامر وإرسال أي شيء فيسأل عنها أولًا.</string>
     <string name="onboarding_profile_balanced_short">يسأل قبل كتابة الملفات أو تشغيل الأوامر أو إرسال أي شيء</string>
     <string name="onboarding_profile_autonomous_title">مستقل</string>
-    <string name="onboarding_profile_autonomous_summary">يشغّل كل شيء تقريبًا دون سؤال. لكنه يظل يسأل عن المدفوعات وعمليات تسجيل الدخول والنقرات الحساسة والأوامر على حواسيب SSH الخاصة بك، بما فيها أوامر المشروع التي تعمل هناك، وتنتقل الملفات المحذوفة إلى سلة المهملات.</string>
-    <string name="onboarding_profile_autonomous_short">يشغّل كل شيء تقريبًا دون سؤال</string>
+    <string name="onboarding_profile_autonomous_summary">يشغّل كل شيء تقريبًا دون سؤال. الوضع التلقائي مفعّل: يتحقق نموذج ذكاء اصطناعي ثانٍ من الأوامر ومن كل ما يغادر الهاتف، ويحظر ما قد يسبب ضررًا حقيقيًا. تظل المدفوعات وبيانات الدخول المحفوظة تسألك، وتنتقل الملفات المحذوفة إلى سلة المهملات.</string>
+    <string name="onboarding_profile_autonomous_short">تلقائي: يشغّل كل شيء تقريبًا دون سؤال</string>
     <string name="onboarding_provider_title">اختيار نموذج</string>
     <string name="onboarding_provider_title_saved">نموذجك</string>
     <string name="onboarding_provider_body">يتواصل Locus مع نموذج الذكاء الاصطناعي الذي تختاره، بمفتاحك الخاص. أو شغّل Gemma على هذا الهاتف دون اتصال بالإنترنت.</string>
