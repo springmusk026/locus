@@ -143,20 +143,26 @@ private fun SkillFiles(skill: AgentHome.Skill, onOpen: (String) -> Unit) = Colum
     )
     JoinedList {
         skill.files.forEach { path ->
-            piece {
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget).clickable(onClickLabel = stringResource(R.string.library_skills_read_file)) { onOpen(path) }.padding(horizontal = Spacing.lg, vertical = Spacing.sm),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-                ) {
-                    FileTypeIcon(path, isDirectory = false, size = IconSize.tileSmall)
-                    Text(path, Modifier.weight(1f), style = LocusType.code.directedBy(path))
-                    if (isScript(path)) Text(stringResource(R.string.library_skills_script_chip), style = LocusType.supporting, color = Locus.colors.onCautionContainer)
-                    RowChevron()
-                }
-            }
+            piece { SkillFileRow(path, onOpen = { onOpen(path) }) }
         }
     }
+}
+
+/** One file of a skill: its path, its [size] and what [change]d about it where that is known, and whether it is code that runs. */
+@Composable
+internal fun SkillFileRow(path: String, onOpen: () -> Unit, size: String? = null, change: String? = null) = Row(
+    Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget).clickable(onClickLabel = stringResource(R.string.library_skills_read_file), onClick = onOpen).padding(horizontal = Spacing.lg, vertical = Spacing.sm),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+) {
+    FileTypeIcon(path, isDirectory = false, size = IconSize.tileSmall)
+    Column(Modifier.weight(1f)) {
+        Text(path, style = LocusType.code.directedBy(path))
+        if (size != null) SupportingText(size)
+        if (change != null) Text(change, style = LocusType.supporting, color = Locus.colors.onCautionContainer)
+    }
+    if (isScript(path)) Text(stringResource(R.string.library_skills_script_chip), style = LocusType.supporting, color = Locus.colors.onCautionContainer)
+    RowChevron()
 }
 
 /**

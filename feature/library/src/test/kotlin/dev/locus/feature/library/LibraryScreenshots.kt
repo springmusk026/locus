@@ -1,5 +1,12 @@
 package dev.locus.feature.library
 
+import dev.locus.core.data.mcp.McpServerSkill
+import dev.locus.core.data.mcp.McpSkillDef
+import dev.locus.core.data.mcp.McpSkillFile
+import dev.locus.core.data.mcp.McpSkillList
+import dev.locus.core.model.McpSkillPin
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -778,6 +785,71 @@ class LibraryScreenshots : ScreenshotTest() {
         }
     }
 
+    private fun serverSkill(name: String, description: String, files: Map<String, Long>, problem: McpSkillDef.Problem? = null) = McpSkillDef(
+        "skill://$name/SKILL.md",
+        JsonObject(mapOf("name" to JsonPrimitive(name), "description" to JsonPrimitive(description))),
+        files.map { (path, size) -> McpSkillFile(path, "skill://$name/$path", "sha256:" + "%064x".format(size), size) },
+        problem,
+    )
+
+    private val pdfForms = serverSkill("pdf-forms", "Fill in PDF forms and read them back. Use when the user has a form to complete.", linkedMapOf("SKILL.md" to 4_829L, "references/FORMS.md" to 12_400L, "scripts/fill.py" to 2_100L))
+
+    private fun shownSkill(def: McpSkillDef, state: McpServerSkill.State, pin: McpSkillPin? = null) = McpServerSkill(def.uri, def.name, def, pin, state)
+
+    private fun skillPin(files: Map<String, String>) = McpSkillPin("sha256:aa", "sha256:here", "pdf-forms", files = files)
+
+    /** One file changed since the approval, one is new and one is gone. */
+    private val changedSkill = shownSkill(pdfForms, McpServerSkill.State.CHANGED, skillPin(mapOf("SKILL.md" to "0".repeat(12), "references/FORMS.md" to "ffff", "LICENSE.txt" to "ffff")))
+
+    private val skillsInEachState = listOf(
+        shownSkill(pdfForms, McpServerSkill.State.APPROVED, skillPin(emptyMap())),
+        changedSkill.copy(uri = "skill://invoices/SKILL.md", label = "invoices"),
+        shownSkill(serverSkill("release-notes", "Write release notes from merged pull requests.", mapOf("SKILL.md" to 1_900L)), McpServerSkill.State.NEW),
+        shownSkill(serverSkill("live-report", "Build this week's report.", emptyMap(), McpSkillDef.Problem.DYNAMIC), McpServerSkill.State.UNUSABLE),
+    )
+
+    private fun skillsList(list: McpSkillList): @androidx.compose.runtime.Composable () -> Unit = {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            androidx.compose.foundation.layout.Column(Modifier.padding(Spacing.lg)) {
+                SkillChangesBanner(list, onReview = {})
+                ServerSkillsList(list, onOpen = {}, onRetry = {})
+            }
+        }
+    }
+
+    @Test
+    fun serverSkills() = snap("library-server-skills", heightDp = 1100, content = skillsList(McpSkillList(McpSkillList.Phase.READY, skillsInEachState, offered = true)))
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "+ar")
+    fun serverSkillsArabic() = snap("library-server-skills-arabic", heightDp = 1100, content = skillsList(McpSkillList(McpSkillList.Phase.READY, skillsInEachState, offered = true)))
+
+    @Test
+    fun serverSkillsFailed() = snap(
+        "library-server-skills-failed", heightDp = 800,
+        content = skillsList(McpSkillList(McpSkillList.Phase.FAILED, skillsInEachState.take(1), "Could not connect to mcp.example.com: timeout", offered = true)),
+    )
+
+    @Test
+    fun serverSkillsNone() = snap("library-server-skills-none", heightDp = 500, content = skillsList(McpSkillList(McpSkillList.Phase.READY, offered = true)))
+
+    private fun skillSheet(view: ServerSkillView): @androidx.compose.runtime.Composable () -> Unit = { ServerSkillSheet(view, onRead = {}, onApprove = {}, onWithdraw = {}, onDismiss = {}) }
+
+    @Test
+    fun serverSkillNew() = snap("library-server-skill-new", heightDp = 1100, content = skillSheet(ServerSkillView(shownSkill(pdfForms, McpServerSkill.State.NEW), "Files", FetchedFile("references/FORMS.md"))))
+
+    @Test
+    fun serverSkillChanged() = snap("library-server-skill-changed", heightDp = 1500, content = skillSheet(ServerSkillView(changedSkill, "Files", newer = true)))
+
+    @Test
+    fun serverSkillUnusable() = snap("library-server-skill-unusable", heightDp = 700, content = skillSheet(ServerSkillView(skillsInEachState.last(), "Files")))
+
+    @Test
+    fun serverSkillFileFailed() = snap(
+        "library-server-skill-file-failed", heightDp = 1300,
+        content = skillSheet(ServerSkillView(skillsInEachState.first(), "Files", FetchedFile("SKILL.md", dev.locus.core.designsystem.UiText.Res(R.string.library_serverskills_file_differs)))),
+    )
+
     /** After a restore: two tools the backup had a record of, and one it had none of. All of them whole. */
     private val restoredTools by lazy {
         val same = dev.locus.core.data.mcp.McpToolDef("list_teams", "List the workspace's teams.", schema("page" to "Which page"), null)
@@ -1228,7 +1300,7 @@ class LibraryScreenshots : ScreenshotTest() {
     private fun LocalServers(vararg entries: ConnectorEntry) {
         val ui = androidx.compose.runtime.remember {
             fun <T> state() = androidx.compose.runtime.mutableStateOf<T?>(null)
-            ConnectorsTabState(state(), state(), state(), state(), state())
+            ConnectorsTabState(state(), state(), state(), state(), state(), state())
         }
         val actions = androidx.compose.runtime.remember { main.own(LibraryViewModel(TestGraph(scope).library)).connectorActions() }
         val view = ConnectorsView(entries.toList(), emptyMap())

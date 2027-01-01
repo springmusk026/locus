@@ -168,6 +168,9 @@ class LibraryViewModel @Inject constructor(private val repository: LibraryReposi
     /** MCP tools waiting for approval, by connector id (docs/design/mcp-connectors.md, "Tool pinning"). */
     val pendingTools: StateFlow<Map<String, List<dev.locus.core.data.mcp.PendingTool>>> get() = repository.pendingTools
 
+    /** The skills MCP servers provide, on each connector's page. */
+    internal val serverSkills = ServerSkillsModel(repository.serverSkills, viewModelScope) { act(UiText.Res(R.string.library_serverskills_save_failed), it) }
+
     /** MCP servers whose last tool listing stopped before the end, and why: said on the server's row. */
     val partToolLists: StateFlow<Map<String, dev.locus.core.data.mcp.McpListing.Partial>> get() = repository.partToolLists
 
@@ -457,8 +460,8 @@ class LibraryViewModel @Inject constructor(private val repository: LibraryReposi
     /** A memory topic's name as Library shows it. */
     private fun label(topic: String) = topic.replace('-', ' ')
 
-    private companion object {
-        const val PREVIEW_BYTES = 64 * 1024
+    internal companion object {
+        private const val PREVIEW_BYTES = 64 * 1024
 
         /** UTF-8 text without NUL bytes is shown (the first 64 KB); anything else counts as binary. */
         fun textOf(bytes: ByteArray): String? {

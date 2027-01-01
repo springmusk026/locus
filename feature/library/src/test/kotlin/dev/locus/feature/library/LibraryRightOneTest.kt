@@ -101,7 +101,7 @@ class LibraryRightOneTest {
     private fun showConnectors(entries: List<ConnectorEntry>, waiting: List<PendingTool> = emptyList()): LibraryViewModel {
         val vm = main.own(LibraryViewModel(TestGraph(scope).library))
         show {
-            val ui = remember { ConnectorsTabState(mutableStateOf(null), mutableStateOf(null), mutableStateOf(null), mutableStateOf(null), mutableStateOf(null)) }
+            val ui = remember { ConnectorsTabState(mutableStateOf(null), mutableStateOf(null), mutableStateOf(null), mutableStateOf(null), mutableStateOf(null), mutableStateOf(null)) }
             val view = ConnectorsView(entries, if (waiting.isEmpty()) emptyMap() else mapOf(inUse.id to waiting))
             ConnectorsPage(view, ui, onAddingMcp = {}, vm.connectorActions())
             ConnectorHost(view, ui, onAddingMcp = {}, vm.connectorActions())
