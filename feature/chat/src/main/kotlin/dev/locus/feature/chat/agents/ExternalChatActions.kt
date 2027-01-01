@@ -179,8 +179,8 @@ internal class ComposerOffer(
     val usage: UsageCommand? = null,
     /** Passages quoted from the agent's replies, above the box (docs/design/quote-reply.md); null for none. */
     val quotes: dev.locus.feature.chat.ComposerQuotes? = null,
-    /** Dictation listens in Locus's language (Settings → Voice), else in the recognizer's own. */
-    val listenInAppLanguage: Boolean = false,
+    /** Settings → Voice: how dictation listens. */
+    val voice: dev.locus.core.model.VoiceSettings = dev.locus.core.model.VoiceSettings(),
     /** The box's text as the screen has it now, newer than the composer's until it's drawn again; null: nobody else sets it. */
     val currentText: (() -> String)? = null,
     /** Turns Auto on or off ([ExternalChatHeader.auto]); null where it isn't offered. */

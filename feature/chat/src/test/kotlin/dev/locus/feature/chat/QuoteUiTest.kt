@@ -23,6 +23,9 @@ import dev.locus.core.designsystem.LocusFeedback
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.markdown.rememberMathText
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.awaitCancellation
 import org.junit.After
 import org.junit.Before
@@ -33,9 +36,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
-import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertTrue
 
 /** A long press shows the platform's magnifier, which has no surface to close under Robolectric: none is drawn here. */
 @Suppress("UnusedParameter") // The platform's signatures.
@@ -185,5 +185,30 @@ class QuoteUiTest {
 
     private companion object {
         const val TOOLBAR_MS = 5_000L
+    }
+
+    @Test
+    fun `Read from here reads from the selected paragraph, past code and a table`() {
+        val toolbar = Toolbar()
+        val asked = mutableListOf<ReadFrom>()
+        val markdown = "# Title\n\nFirst **one**. More.\n\n```\ncode\n```\n\n| A | B |\n|---|---|\n| c | d |\n\n- an item\n- Deploying\n\nLast."
+        host.show {
+            CompositionLocalProvider(LocalTextContextMenuToolbarProvider provides toolbar) { AssistantText(markdown, onReadFrom = { asked += it }) }
+        }
+        compose.onNodeWithText("Deploying").performTouchInput { longClick() }
+        compose.waitUntil(TOOLBAR_MS) { toolbar.data != null }
+        val items = assertNotNull(toolbar.data).data().components.filterIsInstance<TextContextMenuItem>()
+        assertTrue(items.none { it.label == "Quote" })
+        compose.runOnUiThread { items.single { it.label == "Read from here" }.onClick(object : TextContextMenuSession { override fun close() = Unit }) }
+        compose.waitForIdle()
+        val spoken = { text: String -> SpokenText.of(SpeechText.prepare(text), "a secret") }
+        val text = spoken(markdown)
+        assertEquals("Deploying. Last.", text.pieces(asked.single().sentence(text, spoken), 100, joined = true).joinToString(" ") { it.text })
+    }
+
+    @Test
+    fun `a selection in code alone has no place to read from`() {
+        val code = buildAnnotatedString { withAnnotation(QuoteText.CODE, "") { append("val x = 1") } }
+        assertEquals(null, ReadFrom.of("```\nval x = 1\n```", listOf(code)))
     }
 }

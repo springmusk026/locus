@@ -88,7 +88,7 @@ internal fun ExternalComposer(
     val attach = rememberComposerAttach(offer.onAttach ?: { CompletableDeferred(0) })
     val sync = remember { ComposerTextSync() }
     val box = rememberComposerTextState(text, sync, onTextChange)
-    val dictation = rememberComposerDictation(DictationBox(box, sync, offer.currentText, onTextChange), offer.listenInAppLanguage)
+    val dictation = rememberComposerDictation(offer.voice, DictationBox(box, sync, offer.currentText, onTextChange)::insert)
     val flags = dev.locus.feature.chat.agentComposerFlags(
         enabled, state.busy, filled = offer.fills(text.ifBlank { dictation.partial }), attach.importing > 0, dictation.available, dictation.listening,
     )

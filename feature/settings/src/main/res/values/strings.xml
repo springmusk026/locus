@@ -137,6 +137,7 @@
     <string name="settings_find_say_status">progress, announce, speak</string>
     <string name="settings_find_interrupt">barge in, stop talking, cut off, microphone</string>
     <string name="settings_find_listen_language">speech recognition, dictation, accent, transcription</string>
+    <string name="settings_find_listen_app">speech recognizer, offline, microphone, speech to text</string>
     <string name="settings_find_when_to_send">pause, silence, cuts me off, thinking time</string>
     <string name="settings_find_calendar">events, appointments, meetings, Google Calendar</string>
     <string name="settings_find_reminder_timing">alarm, exact, late, reminders</string>
@@ -364,7 +365,7 @@
     <string name="settings_privacy_agents_body">Claude, Codex, Kiro and the others run in Linux on this phone or on your machine over SSH. Only when you start one, it sends your prompts and the files it reads to its own vendor, under its own sign-in. It gets your project\'s instructions only if you allow that in a chat with it. Locus gives them none of your keys.</string>
     <string name="settings_privacy_agents_custom">your own: %1$s</string>
     <string name="settings_privacy_voice_title">Speech to text</string>
-    <string name="settings_privacy_voice_body">Voice mode and dictation in the message box use the phone\'s on-device recognizer when it has one; otherwise they ask the phone\'s speech service to work offline, and that service may still send the audio to its provider. Where neither works, dictation opens the phone\'s own speech app, which may send the audio to its provider. Read aloud uses the phone\'s text-to-speech.</string>
+    <string name="settings_privacy_voice_body">Voice mode and dictation in the message box use the phone\'s on-device recognizer when it has one; otherwise they ask the phone\'s speech service to work offline, and that service may still send the audio to its provider. Where neither works, dictation opens the phone\'s own speech app, which may send the audio to its provider. A speech app you choose in Voice takes their place. Read aloud uses the phone\'s text-to-speech.</string>
     <string name="settings_privacy_notices_title">Notifications on a watch or glasses</string>
     <string name="settings_privacy_notices_body">A finished notification holds the start of the reply. A watch or glasses you connect to this phone may show it or read it out. Google\'s audio glasses read notifications out with Gemini Live. A locked chat\'s notification says none of it.</string>
     <string name="settings_privacy_locus_section">Locus itself</string>
@@ -473,6 +474,11 @@
     <string name="settings_voice_language_app_title">The same as Locus</string>
     <string name="settings_voice_language_app_subtitle">The language Locus is shown in. If the phone says it can\'t recognize it, Locus listens in the phone\'s language.</string>
     <string name="settings_voice_language_note">For voice mode and for the microphone in the message box.</string>
+    <string name="settings_voice_app_title">Speech app</string>
+    <string name="settings_voice_app_auto_title">Automatic</string>
+    <string name="settings_voice_app_auto_subtitle">On this phone when it can, otherwise the phone\'s own recognizer.</string>
+    <string name="settings_voice_app_gone">Not on this phone any more. Voice mode and dictation don\'t listen until you choose another.</string>
+    <string name="settings_voice_app_note">The app you choose hears what you say in voice mode and dictation. Locus asks it to stay offline; what it does with your voice is up to that app.</string>
     <string name="settings_voice_pause_title">When to send</string>
     <string name="settings_voice_pause_quick_title">When I pause</string>
     <string name="settings_voice_pause_quick_subtitle">As soon as the phone\'s speech recognizer hears a pause. Quickest, but it can cut you off.</string>
@@ -487,9 +493,9 @@
     <string name="settings_voice_status_subtitle">A short spoken status while tools run, like “Working on it. Running a command.”</string>
     <string name="settings_voice_interrupt_title">Interrupt by speaking</string>
     <string name="settings_voice_interrupt_subtitle">Talk over Locus to stop it and be heard. Turn off if it keeps hearing itself on the speaker; tapping always works.</string>
-    <string name="settings_voice_note_on_device">Speech recognition: on this phone (Android\'s on-device recognizer). No audio is kept, and the microphone is on only while voice mode or the message box shows “Microphone on”. Approvals can be answered by voice only for actions set to Ask; payments, anything after Locus read outside content, and anything the safety reviewer flags need a tap.</string>
-    <string name="settings_voice_note_service">Speech recognition: the phone\'s speech recognizer, asked to stay offline; it may use its own service when it can\'t. No audio is kept, and the microphone is on only while voice mode or the message box shows “Microphone on”. Approvals can be answered by voice only for actions set to Ask; payments, anything after Locus read outside content, and anything the safety reviewer flags need a tap.</string>
-    <string name="settings_voice_note_none">No audio is kept, and the microphone is on only while voice mode or the message box shows “Microphone on”. Approvals can be answered by voice only for actions set to Ask; payments, anything after Locus read outside content, and anything the safety reviewer flags need a tap.</string>
+    <string name="settings_voice_note_on_device">Speech recognition: on this phone (Android\'s on-device recognizer). Locus keeps no audio, and the microphone is on only while Locus shows “Microphone on”. Approvals can be answered by voice only for actions set to Ask; payments, anything after Locus read outside content, and anything the safety reviewer flags need a tap.</string>
+    <string name="settings_voice_note_service">Speech recognition: the phone\'s speech recognizer, asked to stay offline; it may use its own service when it can\'t. Locus keeps no audio, and the microphone is on only while Locus shows “Microphone on”. Approvals can be answered by voice only for actions set to Ask; payments, anything after Locus read outside content, and anything the safety reviewer flags need a tap.</string>
+    <string name="settings_voice_note_none">Locus keeps no audio, and the microphone is on only while Locus shows “Microphone on”. Approvals can be answered by voice only for actions set to Ask; payments, anything after Locus read outside content, and anything the safety reviewer flags need a tap.</string>
 
     <!-- Settings → Automation -->
     <string name="settings_automation_title">Automation</string>

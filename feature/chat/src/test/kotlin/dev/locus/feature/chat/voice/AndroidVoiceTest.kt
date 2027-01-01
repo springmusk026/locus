@@ -16,6 +16,13 @@ import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import androidx.test.core.app.ApplicationProvider
 import dev.locus.core.model.VoiceSettings
+import java.util.concurrent.TimeUnit
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotSame
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -27,13 +34,6 @@ import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowSpeechRecognizer
 import org.robolectric.shadows.ShadowTextToSpeech
-import java.util.concurrent.TimeUnit
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertIs
-import kotlin.test.assertNotSame
-import kotlin.test.assertSame
-import kotlin.test.assertTrue
 
 /** Voice mode's Android side against Robolectric's recognizer, voice and audio focus, with the real [VoiceSession]. */
 @RunWith(RobolectricTestRunner::class)
@@ -377,5 +377,64 @@ class AndroidVoiceTest {
         s.focusGained()
         assertIs<VoicePhase.Listening>(s.phase.value)
         focus.abandon()
+    }
+
+    // ---- the app that listens
+
+    private fun installed(packageName: String): String {
+        val service = ComponentName(packageName, "$packageName.Listener")
+        shadowOf(context.packageManager).run {
+            addOrUpdateService(
+                ServiceInfo().apply {
+                    this.packageName = packageName
+                    name = service.className
+                    exported = true
+                    applicationInfo = ApplicationInfo().apply { this.packageName = packageName }
+                },
+            )
+            addIntentFilterForService(service, IntentFilter(RecognitionService.SERVICE_INTERFACE))
+        }
+        return service.flattenToShortString()
+    }
+
+    @Test
+    fun `a chosen app listens, offline first, and no other takes over when it can't`() {
+        ears.app = installed("com.example.dictation")
+        val s = session()
+        s.start()
+        idle()
+        assertFalse(ears.engine.value.onDevice)
+        assertTrue(recognizer.lastRecognizerIntent.getBooleanExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false))
+        fail(SpeechRecognizer.ERROR_NETWORK)
+        assertFalse(recognizer.lastRecognizerIntent.hasExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE))
+        fail(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS)
+        assertEquals(words.appNoMicrophone, assertIs<VoicePhase.Failed>(s.phase.value).message)
+    }
+
+    @Test
+    fun `a chosen app that is gone isn't replaced by another`() {
+        val before = ShadowSpeechRecognizer.getLatestSpeechRecognizer()
+        ears.app = "com.example.gone/.Listener"
+        val s = session()
+        s.start()
+        idle()
+        assertEquals(words.appGone, assertIs<VoicePhase.Failed>(s.phase.value).message)
+        assertSame(before, ShadowSpeechRecognizer.getLatestSpeechRecognizer())
+    }
+
+    @Test
+    fun `another app chosen takes over from the next time on`() {
+        ears.listen()
+        idle()
+        val first = ShadowSpeechRecognizer.getLatestSpeechRecognizer()
+        ears.cancel()
+        ears.app = installed("com.example.dictation")
+        assertTrue(shadowOf(first).isDestroyed)
+        ears.listen()
+        idle()
+        assertNotSame(first, ShadowSpeechRecognizer.getLatestSpeechRecognizer())
+        ears.cancel()
+        ears.app = ""
+        assertTrue(ears.engine.value.onDevice)
     }
 }

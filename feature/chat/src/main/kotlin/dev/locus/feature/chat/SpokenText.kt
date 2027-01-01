@@ -29,6 +29,24 @@ internal class SpokenText private constructor(private val sentences: List<Senten
     /** The start of the paragraph after [sentence]'s; null in the last. */
     fun forward(sentence: Int): Int? = startOf(paragraphOf(sentence) + 1).takeIf { it >= 0 }
 
+    /**
+     * The sentence [words] begin in, in the paragraph nearest to paragraph [near] that has them; the start of [near] itself
+     * when none close by does. Only letters and digits count: the reader says no syntax, and ends lines with a stop.
+     */
+    fun find(words: String, near: Int): Int {
+        val wanted = letters(words).take(WORDS)
+        val at = near.coerceIn(0, (paragraphs - 1).coerceAtLeast(0))
+        val found = if (wanted.isEmpty()) null else (0..REACH).flatMap { listOf(at + it, at - it) }.firstNotNullOfOrNull { sentenceWith(wanted, it) }
+        return found ?: startOf(at).coerceAtLeast(0)
+    }
+
+    private fun sentenceWith(wanted: String, paragraph: Int): Int? {
+        val inIt = sentences.withIndex().filter { it.value.paragraph == paragraph }.map { it.index to letters(it.value.text) }
+        val offset = inIt.joinToString("") { it.second }.indexOf(wanted)
+        var end = 0
+        return if (offset < 0) null else inIt.firstOrNull { end += it.second.length; offset < end }?.first
+    }
+
     private fun startOf(paragraph: Int): Int = sentences.indexOfFirst { it.paragraph == paragraph }
 
     /**
@@ -73,6 +91,12 @@ internal class SpokenText private constructor(private val sentences: List<Senten
         )
 
         private val LINES = Regex("\\n+")
+
+        /** How much of a selection is looked for, and how many paragraphs away: a paragraph written over several lines is several here. */
+        private const val WORDS = 40
+        private const val REACH = 20
+
+        private fun letters(text: String): String = text.filter { it.isLetterOrDigit() }.lowercase()
     }
 }
 

@@ -39,8 +39,11 @@ internal data class ComposerFlags(
     /** The + sheet, model, thinking, tools and mode controls: off while the agent works. */
     val controlsEnabled: Boolean get() = enabled && !running
 
-    /** The box holds something, so Send has the mic's place: the mic stands beside it, to add to what's there. The strip has Stop while it listens. */
-    val micBesideSend: Boolean get() = canSend && canListen && !running && !listening
+    /**
+     * The box holds something, so Send has the mic's place: the mic stands beside it, to add to what's there. So it does
+     * beside Send or Stop while the agent waits for an answer. The strip has Stop while it listens.
+     */
+    val micBesideSend: Boolean get() = canListen && !listening && if (running) enabled && answering else canSend
 }
 
 /**

@@ -1840,6 +1840,7 @@ private fun AssistantRow(item: ChatItem.Assistant, state: RowState, own: RowOwn,
             whatWasSentKept = { actions.sentKept(item.key) },
             reading = actions.readAloud.reads(item.key),
             onReadAloud = { actions.readAloud.toggle(item.key, item.text) },
+            onReadFrom = if (actions.readAloud.available) ({ actions.readAloud.start(item.key, item.text, it) }) else null,
             // The task this reply belongs to: the first receipt after it (a finished task has one).
             onSaveWorkflow = actions.workflows.saveFromTask?.let { save ->
                 own.taskId?.let { id -> { save(id) } }
@@ -2085,7 +2086,7 @@ private fun ChatComposer(state: ChatUiState, ui: ChatScreenState, index: Transcr
             state.provider, state.providers, state.controls, state.connectors, state.picker,
             taskMeter = state.run.budget?.takeIf { state.run.running },
             agents = dock.agents, backups = dock.backups?.choice,
-            listenInAppLanguage = state.voice.listenInAppLanguage,
+            voice = state.voice,
         ),
         actions = remember(controls, dock.onAttach, dock.onRemoveAttachment, dock.onRemovePick, dock.onCompact, dock.workflows, dock.onVoiceMode, dock.agentActions, dock.moveDraft, ui.editingAny, dock.backups?.set) {
             ComposerActions(
@@ -2567,8 +2568,8 @@ private fun TurnEndRow(turn: TurnBranch, onRegenerate: (String) -> Unit, onSwitc
 
 /** A reply in another chat of this module (an external agent's): read only, with Copy and Read aloud. */
 @Composable
-internal fun ArchivedReplyText(text: String, reading: Boolean, onReadAloud: () -> Unit, report: ReplyRef? = null) =
-    AssistantText(text, archive = true, reading = reading, onReadAloud = onReadAloud, report = report)
+internal fun ArchivedReplyText(text: String, reading: Boolean, onReadAloud: () -> Unit, report: ReplyRef? = null, onReadFrom: ((ReadFrom) -> Unit)? = null) =
+    AssistantText(text, archive = true, reading = reading, onReadAloud = onReadAloud, onReadFrom = onReadFrom, report = report)
 
 /**
  * A reply, with quiet actions under it: copy, regenerate, a menu (read aloud, fork, what was sent;
@@ -2600,6 +2601,8 @@ internal fun AssistantText(
     whatWasSentKept: () -> Boolean = { true },
     reading: Boolean = false,
     onReadAloud: () -> Unit = {},
+    /** Reads it aloud from where a selection begins; null where there is no reader. */
+    onReadFrom: ((ReadFrom) -> Unit)? = null,
     /** Save the task this reply ended as a workflow; null when that isn't offered. */
     onSaveWorkflow: (() -> Unit)? = null,
     /** The model that wrote this answer, where the turn has alternatives: a compact label above it. */
@@ -2686,7 +2689,7 @@ internal fun AssistantText(
     }
     Column {
         if (model != null) AnswerModelLabel(model, readOnly = compare?.second == true)
-        if (text.isNotBlank()) AssistantMarkdown(text, quotable = true)
+        if (text.isNotBlank()) AssistantMarkdown(text, quotable = true, onReadFrom = onReadFrom)
         ReplyPicturesView(pictures, chatId = reporting?.conversationId)
         if (compare != null && !archive) KeepAnswerRow(compare, enabled = branchEnabled, onKeep = onKeep)
         fallbackNote?.let {

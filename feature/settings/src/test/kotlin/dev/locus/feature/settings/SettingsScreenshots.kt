@@ -1338,6 +1338,26 @@ class SettingsScreenshots : ScreenshotTest() {
         }
     }
 
+    /** An app chosen to listen, and one that is gone. */
+    @Test
+    fun voiceApp() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val pm = org.robolectric.Shadows.shadowOf(context.packageManager)
+        fun app(name: String, label: String) = android.content.pm.ServiceInfo().apply {
+            packageName = name
+            this.name = "$name.Listener"
+            exported = true
+            applicationInfo = android.content.pm.ApplicationInfo().apply { packageName = name; nonLocalizedLabel = label }
+        }
+        listOf(app("com.example.dictation", "Offline dictation"), app("com.example.speech", "Speech Services")).forEach {
+            pm.installPackage(android.content.pm.PackageInfo().apply { packageName = it.packageName; applicationInfo = it.applicationInfo })
+            pm.addOrUpdateService(it)
+            pm.addIntentFilterForService(android.content.ComponentName(it.packageName, it.name), android.content.IntentFilter(android.speech.RecognitionService.SERVICE_INTERFACE))
+        }
+        snap("settings-voice-app", heightDp = 2600) { VoiceSettingsPage(VoiceSettings(recognizer = "com.example.dictation/.Listener"), onBack = {}, onChange = {}) }
+        snap("settings-voice-app-gone", heightDp = 2600) { VoiceSettingsPage(VoiceSettings(recognizer = "com.example.gone/.Listener"), onBack = {}, onChange = {}) }
+    }
+
     @Test
     fun voiceNoRecognizer() {
         org.robolectric.shadows.ShadowSpeechRecognizer.setIsOnDeviceRecognitionAvailable(false)

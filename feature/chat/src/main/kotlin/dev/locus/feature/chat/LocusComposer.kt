@@ -80,6 +80,7 @@ import dev.locus.core.model.ChatMode
 import dev.locus.core.model.Effort
 import dev.locus.core.model.ModelNames
 import dev.locus.core.model.Part
+import dev.locus.core.model.VoiceSettings
 
 /** What the composer's controls show: the model, its per-chat settings, and what the sheets list. */
 @Immutable
@@ -99,8 +100,8 @@ internal data class ComposerSettings(
     val home: Boolean = false,
     /** The chat's backup models (docs/design/fallbacks.md, "Per project and chat"); null where it uses none or on home. */
     val backups: ChatBackupChoice? = null,
-    /** Dictation listens in Locus's language (Settings → Voice), else in the recognizer's own. */
-    val listenInAppLanguage: Boolean = false,
+    /** Settings → Voice: how dictation listens. */
+    val voice: VoiceSettings = VoiceSettings(),
 )
 
 /** What the composer can change. Shared by a chat (applies to it) and home (applies to the chat it starts). */
@@ -227,7 +228,7 @@ internal fun LocusComposer(
     // The box's text and cursor: `@` at the cursor searches the chat's files, and dictated words land there.
     val sync = remember { ComposerTextSync() }
     val box = rememberComposerTextState(text, sync, onTextChange)
-    val dictation = rememberComposerDictation(DictationBox(box, sync, actions.currentText, onTextChange), settings.listenInAppLanguage)
+    val dictation = rememberComposerDictation(settings.voice, DictationBox(box, sync, actions.currentText, onTextChange)::insert)
     val asking = composerAsking(text, aside, hasAside = onAsideChange != null)
     // While the chat is being turned into an agent's, Send waits: nothing goes to Locus meanwhile.
     // Files don't go with a message to a running task or a side question, so those needn't wait for them.

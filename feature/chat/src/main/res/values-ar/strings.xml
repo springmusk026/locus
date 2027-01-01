@@ -1292,6 +1292,9 @@
     <string name="chat_readaloud_forward">تقدّم فقرة واحدة</string>
     <string name="chat_readaloud_speed">سرعة القراءة: %1$s</string>
     <string name="chat_readaloud_close">إيقاف القراءة بصوت عالٍ</string>
+    <string name="chat_readaloud_from_here">القراءة من هنا</string>
+    <string name="chat_readaloud_controls_title">Locus يقرأ</string>
+    <string name="chat_readaloud_channel_note">عناصر التحكم في الرد الذي يُقرأ بصوت عالٍ</string>
     <string name="chat_readaloud_open_chat">فتح المحادثة</string>
     <string name="chat_receipt_show_details">عرض تفاصيل التشغيل</string>
     <string name="chat_receipt_task">المهمة: %1$s</string>
@@ -1635,7 +1638,7 @@
     <string name="chat_checks_on_host">على %1$s</string>
     <string name="chat_voice_title">الوضع الصوتي</string>
     <string name="chat_voice_mic_on">الميكروفون مفعّل</string>
-    <string name="chat_voice_note">%1$s لا يُحتفظ بأي صوت.</string>
+    <string name="chat_voice_note">%1$s لا يحتفظ Locus بأي صوت.</string>
     <string name="chat_voice_end">إنهاء الوضع الصوتي</string>
     <string name="chat_voice_try_again">إعادة المحاولة</string>
     <string name="chat_voice_allow_settings">السماح من الإعدادات</string>
@@ -2589,6 +2592,8 @@
     <string name="chat_voice_say_list_join">%1$s، %2$s</string>
     <string name="chat_voice_say_list_last">%1$s، أو %2$s</string>
     <string name="chat_voice_say_no_recognizer">لا توجد على هذا الهاتف خدمة للتعرّف على الكلام. ثبّت واحدة (مثل Speech Services by Google)، ثم انقر لإعادة المحاولة.</string>
+    <string name="chat_voice_say_app_gone">لم يعد تطبيق التعرّف على الكلام المختار في الإعدادات ← الصوت على هذا الهاتف. اختر تطبيقًا آخر هناك، ثم انقر لإعادة المحاولة.</string>
+    <string name="chat_voice_say_app_no_microphone">لا يُسمح لتطبيق التعرّف على الكلام المختار في الإعدادات ← الصوت باستخدام الميكروفون. اسمح له بذلك في إعدادات Android، ثم انقر لإعادة المحاولة.</string>
     <string name="chat_voice_say_could_not_start">تعذّر بدء التعرّف على الكلام. انقر لإعادة المحاولة.</string>
     <string name="chat_voice_say_needs_connection">يحتاج التعرّف على الكلام إلى اتصال الآن. تحقق منه، ثم انقر لإعادة المحاولة.</string>
     <string name="chat_voice_say_service_busy">خدمة الكلام مشغولة. انتظر لحظة، ثم انقر لإعادة المحاولة.</string>

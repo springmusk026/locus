@@ -1133,6 +1133,9 @@
     <string name="chat_readaloud_forward">Avançar um parágrafo</string>
     <string name="chat_readaloud_speed">Velocidade da leitura: %1$s</string>
     <string name="chat_readaloud_close">Parar a leitura em voz alta</string>
+    <string name="chat_readaloud_from_here">Ler a partir daqui</string>
+    <string name="chat_readaloud_controls_title">O Locus está lendo</string>
+    <string name="chat_readaloud_channel_note">Controles da resposta lida em voz alta</string>
     <string name="chat_readaloud_open_chat">Abrir o chat</string>
     <string name="chat_receipt_show_details">Mostrar detalhes da execução</string>
     <string name="chat_receipt_task">Tarefa: %1$s</string>
@@ -1430,7 +1433,7 @@
     <string name="chat_checks_on_host">Em %1$s</string>
     <string name="chat_voice_title">Modo de voz</string>
     <string name="chat_voice_mic_on">Microfone ativado</string>
-    <string name="chat_voice_note">%1$s Nenhum áudio é guardado.</string>
+    <string name="chat_voice_note">%1$s O Locus não guarda nenhum áudio.</string>
     <string name="chat_voice_end">Encerrar modo de voz</string>
     <string name="chat_voice_try_again">Tentar de novo</string>
     <string name="chat_voice_allow_settings">Permitir nas configurações</string>
@@ -2277,6 +2280,8 @@
     <string name="chat_voice_say_list_join">%1$s, %2$s</string>
     <string name="chat_voice_say_list_last">%1$s ou %2$s</string>
     <string name="chat_voice_say_no_recognizer">Este telefone não tem reconhecimento de fala. Instale um (como o Speech Services by Google) e toque para tentar de novo.</string>
+    <string name="chat_voice_say_app_gone">O app de reconhecimento de fala escolhido em Configurações → Voz não está mais neste telefone. Escolha outro lá e toque para tentar de novo.</string>
+    <string name="chat_voice_say_app_no_microphone">O app de reconhecimento de fala escolhido em Configurações → Voz não tem permissão para usar o microfone. Permita nas configurações do Android e toque para tentar de novo.</string>
     <string name="chat_voice_say_could_not_start">Não foi possível iniciar o reconhecimento de fala. Toque para tentar de novo.</string>
     <string name="chat_voice_say_needs_connection">O reconhecimento de fala precisa de conexão agora. Verifique e toque para tentar de novo.</string>
     <string name="chat_voice_say_service_busy">O serviço de fala está ocupado. Aguarde um momento e toque para tentar de novo.</string>
