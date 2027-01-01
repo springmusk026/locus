@@ -156,6 +156,9 @@ class OnDeviceEngines @Inject constructor(
     /** Which reply has shown nothing since its model was loaded; its chat says so and offers Stop. */
     val firstToken = FirstTokenWatch(background)
 
+    /** Ends a reply at Stop also when its native call hangs. */
+    internal val stoppable = StoppableReplies(background, tracker.status.map { it.loading }, onLeft = firstToken::over)
+
     /** The agent runs still going that used the loaded model ([ModelRun]): it isn't idle meanwhile ([IdleUnloader]). */
     private val runHolds = RunHolds()
 
@@ -394,12 +397,15 @@ class OnDeviceEngines @Inject constructor(
      * agent run that is between steps simply loads it again for its next step. Explicit unloads (Settings, a delete,
      * Try GPU again) don't wait for the runs holding it ([RunHolds]): only [IdleUnloader] does.
      */
-    suspend fun unload(): Boolean = withContext(dispatcher) {
-        if (!lock.tryLock()) return@withContext false
+    suspend fun unload(): Boolean {
+        // Asked before the engine's thread is, which a reply that hangs may be blocking.
+        if (!lock.tryLock()) return false
         try {
-            closeLoaded()
-            tracker.unloaded()
-            true
+            withContext(dispatcher) {
+                closeLoaded()
+                tracker.unloaded()
+            }
+            return true
         } finally {
             lock.unlock()
         }
@@ -410,11 +416,19 @@ class OnDeviceEngines @Inject constructor(
      * [BENCH_DECODE] decode tokens, GPU first and CPU if that fails. The chat engine is unloaded first
      * so two copies never share the memory. The result stays in memory on the phone.
      */
+    suspend fun runBenchmark(modelId: String): BenchmarkResult {
+        // Said before the engine's thread is asked, which a reply that hangs may be blocking.
+        if (lock.isLocked) throw busyReplying()
+        return benchmarkNow(modelId)
+    }
+
+    private fun busyReplying() = LlmException("A reply is being generated on this phone. Try again when it finishes.")
+
     @OptIn(ExperimentalApi::class)
-    suspend fun runBenchmark(modelId: String): BenchmarkResult = withContext(dispatcher) {
+    private suspend fun benchmarkNow(modelId: String): BenchmarkResult = withContext(dispatcher) {
         val model = models.model(modelId) ?: throw LlmException("Unknown on-device model $modelId.")
         if (!models.isReady(modelId)) throw LlmException("${model.name} isn't downloaded yet.")
-        if (!lock.tryLock()) throw LlmException("A reply is being generated on this phone. Try again when it finishes.")
+        if (!lock.tryLock()) throw busyReplying()
         tracker.benchmarkStarted()
         try {
             closeLoaded()
@@ -712,7 +726,7 @@ internal class OnDeviceChatModel(private val engines: OnDeviceEngines, private v
                 }
             }
         }
-    }.flowOn(engines.dispatcher)
+    }.flowOn(engines.dispatcher).let(engines.stoppable::of)
 
     /**
      * LiteRT-LM's own token counts and rates for the turn, when the runtime records them (it may only

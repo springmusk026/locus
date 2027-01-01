@@ -1,14 +1,15 @@
 package dev.locus.core.agent
 
 import dev.locus.core.agent.integrations.SiteSafety
+import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * Crafted text can't make the scrubber rescan (#685): every pattern is linear, so 200 KB of the worst input for each
- * costs a few milliseconds, and long keys don't overflow a small thread stack.
+ * Crafted text can't make the scrubber rescan (#685): every pattern is linear on the worst input for each, and long keys
+ * don't overflow a small thread stack.
  */
 class SecretScrubberTimingTest {
     private val scrubber = SecretScrubber()
@@ -20,7 +21,7 @@ class SecretScrubberTimingTest {
 
     /** The worst case of each pattern, old and new: runs with no end, names repeated, starts repeated. */
     private val adversarial = mapOf(
-        FLOOR to repeatTo("The quick brown fox jumps over the lazy dog. "),
+        "plain prose" to repeatTo("The quick brown fox jumps over the lazy dog. "),
         "JWT start without dots" to repeatTo("eyJaaaaaaaa-"),
         "BEGIN without END" to repeatTo("-----BEGIN PRIVATE KEY-----\n"),
         "BEGIN alone" to repeatTo("-----BEGIN "),
@@ -45,67 +46,77 @@ class SecretScrubberTimingTest {
         "URL userinfo without @" to repeatTo("x://a:"),
     )
 
+    /** Every pattern the scrubber, the deploy guard and the Activity log run. */
+    private val patterns = (SecretScrubber.RULES + SiteSafety.FILE_SHAPES + AuditRedactor.QUERY_SECRET + AuditRedactor.URL_PASSWORD).distinctBy { it.pattern }
+
+    /**
+     * Counted, not timed: how often a pattern reads a character is the same on every machine, however busy. Four times the
+     * text takes a linear pattern about four times the reads, and one that rescans sixteen times.
+     */
     @Test
-    fun `200 KB of crafted text is scrubbed in well under a second`() {
-        // Warmed up on a slice of every input, so the JIT has compiled the matcher before anything is timed.
-        for (text in adversarial.values) {
-            runCatching {
-                scrubber.scrub(text.take(WARM_UP))
-                audit.text(text.take(WARM_UP))
-                SiteSafety.tokenAt(text.take(WARM_UP))
+    fun `no pattern rescans crafted text`() {
+        val slow = adversarial.flatMap { (name, text) ->
+            patterns.mapNotNull { pattern ->
+                // A pattern that recurses per repetition overflows the stack instead of finishing: reported, not thrown.
+                val growth = runCatching { growth(text, pattern) }
+                "$name: ${growth.getOrElse { it::class.simpleName }} times the reads in ${pattern.pattern.take(PATTERN_SHOWN)}".takeIf { growth.isFailure || growth.getOrThrow() > GROWTH }
             }
         }
-        // Shared CI runners are several times slower than a laptop: each input is held to a multiple of plain prose's
-        // time on the same machine, never less than LIMIT_MS. The quadratic inputs took 50x the floor and more (#685). One
-        // over the limit is only slow when it also grows faster than its text: a busy machine alone can pass a fixed time.
-        val floor = millis { scrubber.scrub(adversarial.getValue(FLOOR)) }.coerceAtLeast(1)
-        val limit = maxOf(LIMIT_MS, floor * FLOOR_FACTOR)
-        val report = StringBuilder("limit $limit ms (plain prose $floor ms)\n")
-        val slow = mutableListOf<String>()
-        for ((name, text) in adversarial) {
-            // A pattern that recurses per repetition overflows the stack instead of finishing: reported, not thrown.
-            val times = runCatching { millis { scrubber.scrub(text) } to maxOf(millis { SiteSafety.tokenAt(text) }, millis { audit.text(text) }) }
-            val (scrub, site) = times.getOrDefault(Long.MAX_VALUE to Long.MAX_VALUE)
-            report.append(times.fold({ "$name: scrub $scrub ms, deploy guard / Activity log $site ms\n" }, { "$name: ${it::class.simpleName}\n" }))
-            if (maxOf(scrub, site) >= limit && (times.isFailure || rescans(text))) slow += name
-        }
-        // Every time is reported before any is checked, so a slow run shows them all.
-        println("SecretScrubber timings (200 KB each):\n$report")
-        assertTrue(slow.isEmpty(), "too slow: $slow\n$report")
+        assertEquals(emptyList(), slow)
     }
 
-    /** Four times the text takes a linear pattern about four times as long, and one that rescans sixteen times. */
-    private fun rescans(text: String): Boolean =
-        grows(text) { scrubber.scrub(it) } || grows(text) { SiteSafety.tokenAt(it) } || grows(text) { audit.text(it) }
+    private fun growth(text: String, pattern: Regex): Long =
+        reads(text, pattern) / reads(text.take(text.length / SMALLER), pattern).coerceAtLeast(1)
 
-    private fun grows(text: String, work: (String) -> Unit): Boolean {
-        fun nanos(input: String): Long = System.nanoTime().let { started ->
-            work(input)
-            System.nanoTime() - started
+    /** How many characters [pattern] reads to find all its matches in [text]. */
+    private fun reads(text: String, pattern: Regex): Long {
+        var reads = 0L
+        val counted = object : CharSequence by text {
+            override fun get(index: Int): Char = text[index].also { reads++ }
+            override fun toString() = text
         }
-        val quarter = text.take(text.length / 4)
-        // Compiled before anything counts, and measured in turns, so both sizes meet the same machine.
-        repeat(RETRIES) { work(quarter) }
-        // A busy machine can slow all of the first turns: what still looks slow is measured on, and rescans every time.
-        val times = mutableListOf<Pair<Long, Long>>()
-        fun slow() = times.minOf { it.first } > GROWTH * times.minOf { it.second }
-        while (times.size < RETRIES || times.size < MOST_RETRIES && slow()) times += nanos(text) to nanos(quarter)
-        return slow()
+        pattern.findAll(counted).count()
+        return reads
+    }
+
+    /**
+     * The rest of the work (the guard, split keys, replacing) has no characters to count, so it takes the thread's own
+     * processor time, which doesn't run while other programs have the processor. What looks slow is measured again.
+     */
+    @Test
+    fun `scrubbing crafted text takes time in line with its length`() {
+        val works = mapOf<String, (String) -> Any?>("scrub" to scrubber::scrub, "deploy guard" to SiteSafety::tokenAt, "Activity log" to audit::text)
+        val slow = adversarial.flatMap { (name, text) -> works.filterValues { rescans(text, it) }.keys.map { "$name: $it" } }
+        assertEquals(emptyList(), slow)
+    }
+
+    private fun rescans(text: String, work: (String) -> Any?): Boolean {
+        val quarter = text.take(text.length / SMALLER)
+        var whole = Long.MAX_VALUE
+        var part = Long.MAX_VALUE
+        repeat(MOST_TURNS) {
+            part = minOf(part, processorTime { work(quarter) })
+            whole = minOf(whole, processorTime { work(text) })
+            if (whole <= GROWTH * part) return false
+        }
+        return true
+    }
+
+    private fun processorTime(block: () -> Unit): Long {
+        val thread = ManagementFactory.getThreadMXBean()
+        val started = thread.currentThreadCpuTime
+        block()
+        return thread.currentThreadCpuTime - started
     }
 
     @Test
-    fun `text that takes a pattern quadratic time is told from text that is only long`() {
+    fun `a pattern that rescans is told from one that only reads a long text`() {
         // No digit ever follows, so every start reads to the end of the text.
         val quadratic = Regex("a+[0-9]")
         val text = "a".repeat(QUADRATIC_SIZE)
-        assertTrue(grows(text) { quadratic.find(it) })
-        assertFalse(grows(repeatTo("basic password: ")) { scrubber.scrub(it) })
-    }
-
-    private inline fun millis(block: () -> Unit): Long {
-        val started = System.nanoTime()
-        block()
-        return (System.nanoTime() - started) / 1_000_000
+        assertTrue(growth(text, quadratic) > GROWTH)
+        assertTrue(rescans(text) { quadratic.find(it) })
+        assertTrue(growth(text, Regex("(?<!a)a++[0-9]")) <= GROWTH)
     }
 
     @Test
@@ -156,16 +167,15 @@ class SecretScrubberTimingTest {
 
     private companion object {
         const val SIZE = 200_000
-        const val WARM_UP = 20_000
-        const val LIMIT_MS = 500L
-        const val FLOOR_FACTOR = 10L
+
+        /** How much smaller the text is that each is compared with. */
+        const val SMALLER = 4
 
         /** Between a linear pattern's 4 and a quadratic one's 16. */
         const val GROWTH = 8L
-        const val RETRIES = 5
-        const val MOST_RETRIES = 25
+        const val MOST_TURNS = 25
         const val QUADRATIC_SIZE = 8_000
-        const val FLOOR = "plain prose (the floor)"
+        const val PATTERN_SHOWN = 60
         const val SMALL_STACK = 256L * 1024
     }
 }

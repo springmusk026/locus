@@ -69,6 +69,7 @@
     <string name="chat_error_field_owned">The field %2$s you added to %1$s\'s requests is one Locus sets itself, so nothing was sent. Remove it in Settings → Models and network, under Extra request fields.</string>
     <string name="chat_error_imported_model_deleted">This imported model was deleted. Pick another model for this chat.</string>
     <string name="chat_error_model_being_deleted">This model is being deleted. Pick another model for this chat.</string>
+    <string name="chat_error_model_not_responding">The model on this phone isn\'t responding: an earlier reply was stopped and still holds on to it. Pick another model that runs online, or open Locus\'s page in Android\'s settings, tap Force stop and open Locus again.</string>
     <string name="chat_error_model_too_large">%1$s needs about %2$s GB of memory and this phone has %3$s GB. Android would stop Locus while loading it. Pick a smaller model or quantisation.</string>
     <string name="chat_error_model_out_of_memory">Not enough memory to load %1$s with %2$sK of context. Close other apps, use a smaller quantisation, or pick another model.</string>
     <string name="chat_error_model_arch_unsupported">Locus\'s llama.cpp can\'t run %1$s (architecture “%2$s”). Pick another model for this chat.</string>

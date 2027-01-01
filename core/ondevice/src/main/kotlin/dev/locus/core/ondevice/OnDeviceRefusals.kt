@@ -13,6 +13,9 @@ internal object OnDeviceRefusals {
 
     fun beingDeleted(): LlmException = refusal(LlmErrorText(LlmErrorText.Kind.MODEL_BEING_DELETED))
 
+    /** A reply that was stopped still holds the engine ([StoppableReplies]). */
+    fun notResponding(): LlmException = refusal(LlmErrorText(LlmErrorText.Kind.MODEL_NOT_RESPONDING))
+
     fun tooLarge(name: String, needBytes: Long, memory: DeviceMemory): LlmException = refusal(tooLargeText(name, needBytes, memory))
 
     /** Also what Settings says before a model like that is loaded ([dev.locus.core.ondevice.gguf.GgufMemory.warning]). */

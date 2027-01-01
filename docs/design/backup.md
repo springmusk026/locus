@@ -147,7 +147,7 @@ Since #906 only the patterns that could match run. Old and new, in turns in one 
 | A word like "key" or "token" 1 in 60 (4 runs each) | 18.8 to 20.9 s | 1.6 to 2.1 s | 23.1 to 25.3 s | 6.0 to 6.9 s | 4.0 to 4.6 s |
 | Such a word 1 in 400 (2 runs each) | 16.3 to 16.7 s | 1.4 s | 20.7 to 21.2 s | 5.7 to 5.9 s | 4.0 to 4.2 s |
 
-The cleaned databases were the same byte for byte. Made-up text is kind to this: it has names such as "token" but almost never one with `=` after it. This repository's own 3,352 source and doc files (30 million characters) took 12.0 to 12.9 s before and 2.3 to 2.4 s now, with the same result. The table below is from before #906 and hasn't been measured again; neither has a phone.
+The cleaned databases were the same byte for byte. Made-up text is kind to this: it has names such as "token" but almost never one with `=` after it. This repository's own 3,352 source and doc files (30 million characters) took 12.0 to 12.9 s before and 2.3 to 2.4 s now, with the same result. The table below is from before #906. With 1,000 chats of the same made-up kind (an 87 MB database, a key in 1 chat in 50; the same Mac, 2027-01-01, twice each way with the same times), the cleaning took 12.6 s with every pattern and 1.3 s with the guard, and the whole backup 15.8 s and 4.5 s; with the keys it takes 3.0 s. Not measured on a phone.
 
 Measured 2026-12-23 with `NoKeysBackupBenchTest` (off by default; `LOCUS_BACKUP_BENCH=1`): 5,000 made-up chats of 20 messages, a 436 MB database, a vault of 15 values, on a Mac (Apple M5, 10 cores, Java 21, a 512 MB heap). Not measured on a phone, which is slower.
 

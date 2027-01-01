@@ -4,7 +4,7 @@ A model on the phone can take minutes before its first word, and until 2026-12 t
 "Thinking" for as long as that took. Now, once a loaded model has shown nothing for **90 seconds**,
 the chat shows "No reply from the model yet" above the composer, with Stop and Switch model. It is part of #984.
 
-Code: `FirstTokenWatch` and `EngineStatusTracker.reply` (core/ondevice), `ModelSilentBanner` and
+Code: `FirstTokenWatch`, `EngineStatusTracker.reply` and `StoppableReplies` (core/ondevice), `ModelSilentBanner` and
 `ChatViewModel.modelSilent` (feature/chat).
 
 ## Rules
@@ -30,6 +30,23 @@ Code: `FirstTokenWatch` and `EngineStatusTracker.reply` (core/ondevice), `ModelS
   ends on the user's message.
 - TalkBack reads the title once through the chat's status line, wherever focus is.
 
+## A call that never returns
+
+A native call that hangs can't be ended from outside, and Stop used to wait for it: the chat stayed "stopping", and every
+later on-device reply waited for the engine without a word, until Locus was force-stopped
+([a report of such a hang](https://github.com/google-ai-edge/LiteRT-LM/issues/5289)). `StoppableReplies` runs each reply
+of both engines apart from the chat's run, so:
+
+- **Stop frees the chat** after 5 seconds at most, also for a scheduled run or a helper that ran out of time. The notice
+  goes with it. An engine that lets go sooner, as they do between two tokens, is waited for as before.
+- **The engine stays taken.** A second copy of the model beside the hanging one could need more memory than the phone has.
+- **A later on-device reply waits 90 seconds from that Stop**, since an engine may still be reading a long prompt. Then
+  it's refused, and so is every one after it at once: the model isn't responding, pick one that runs online or force stop
+  Locus (`MODEL_NOT_RESPONDING`, with Switch model).
+- If the call returns after all, the engine is free again. Time a model takes to load doesn't count.
+- Unloading, deleting or speed-testing a model in Settings finds it in use at once, instead of waiting for the engine's
+  thread, which the hanging call may be blocking.
+
 ## Why 90 seconds
 
 Before the first token the phone reads the prompt, so the wait is about the prompt's tokens divided by the
@@ -52,6 +69,6 @@ seconds is about 4,600 tokens. So on a slow phone a healthy model can pass the l
 
 - Telling a model that is writing a long call from one that does nothing. For GGUF models the bridge could report the first
   token; that means rebuilding the native library (`tools/build-llama.sh`) and trying it on a phone.
-- Not tried on a phone yet, neither the limit nor a really hung engine. Stop asks the engine to end; whether a native
-  call that hangs lets go is unknown, and the notice doesn't promise it.
+- Not tried on a phone yet, neither the limit nor a really hung engine: `StoppableRepliesTest` uses a pretend one.
+- A load that hangs. Stop frees the chat then too, but a later reply waits, because a slow load looks the same.
 - Voice mode keeps saying it is thinking; the notice is in the chat under it.

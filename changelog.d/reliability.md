@@ -1,0 +1,3 @@
+### Fixed
+- **A tall formula in a sentence has room.** A fraction or a root inside a sentence ran into the lines above and below it. Its line now grows to hold it, in paragraphs, headings, lists, quotes, tables and thoughts, and in previews of Markdown files. The other lines keep their height. Not tried on a phone yet. (#896)
+- **Stop also works when a model on the phone hangs.** If the model stopped answering altogether, Stop could wait for it without end, and every later reply from a model on the phone did too. Now the chat is free again after a few seconds. If the model still doesn't let go, the next reply says so after a minute and a half at most, and offers to switch the model. Not tried on a phone yet. (#984)
