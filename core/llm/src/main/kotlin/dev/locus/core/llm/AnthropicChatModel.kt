@@ -186,7 +186,10 @@ class AnthropicChatModel(
         val probing: Boolean,
         val thinking: Boolean,
         val fast: Boolean,
-    )
+    ) {
+        /** Whether a 400 may be about one of them, so its body is read. */
+        val any: Boolean get() = perMessage || strictSent || binding || thinking || fast
+    }
 
     /**
      * Whether [response] calls for the request once more ([Retry]), else [Retry.NONE] for the caller to read or fail on.
@@ -198,13 +201,13 @@ class AnthropicChatModel(
      */
     private suspend fun retryFor(response: HttpResponse, r: Refusable): Retry {
         val status = response.status.value
-        val reads = (r.perMessage || r.strictSent || r.binding || r.thinking || r.fast) && status == 400
-        val refusal = if (reads) runCatching { response.bodyAsText() }.getOrDefault("") else null
+        val refusal = if (r.any && status == 400) runCatching { response.bodyAsText() }.getOrDefault("") else null
         return when {
             !r.reauthorized && staleToken(status) -> Retry.TOKEN
             // "If you'd prefer to fall back to standard speed rather than wait for fast mode capacity" (FastSpeed).
-            r.fast && (status == HTTP_TOO_MANY || status == HTTP_OVERLOADED) -> Retry.NORMAL_SPEED.also { FastSpeed.rest(config) }
+            r.fast && status in NO_ROOM -> Retry.NORMAL_SPEED.also { FastSpeed.rest(config) }
             refusal == null -> Retry.NONE
+            r.fast && FastSpeed.refuses(config, refusal) -> Retry.NORMAL_SPEED
             else -> refusalRetry(refusal, r) ?: throw AnthropicFailures.http(400, refusal.take(2000), response.retryAfterMs(), wireModel, cloud)
         }
     }
@@ -213,7 +216,6 @@ class AnthropicChatModel(
     private fun refusalRetry(refusal: String, r: Refusable): Retry? = when {
         r.binding && ThinkingBinding.refuses(refusal, r.rung) -> Retry.CLIMB.takeIf { r.rung.next != null }
         r.probing && !ContextOverflow.matches(null, refusal) -> Retry.CLIMB
-        r.fast && FastSpeed.refuses(config, refusal) -> Retry.NORMAL_SPEED
         r.thinking && ChosenThinking.refuses(refusal) -> Retry.UNASKED
         r.perMessage && refusesPerMessageEffort(refusal) -> Retry.OLD_WAY.also { MidChatEffort.reject(config) }
         r.strictSent && StrictFallback.refuses(refusal) -> Retry.LOOSE
@@ -732,8 +734,9 @@ class AnthropicChatModel(
         const val CONTEXT_WINDOW_EXCEEDED = "model_context_window_exceeded"
 
         private const val HTTP_UNAUTHORIZED = 401
-        private const val HTTP_TOO_MANY = 429
-        private const val HTTP_OVERLOADED = 529
+
+        /** Too many requests, and overloaded. */
+        private val NO_ROOM = setOf(429, 529)
 
         /**
          * Whether [model] at [baseUrl] compacts long chats itself (server-side), so Locus needn't: never on Bedrock or

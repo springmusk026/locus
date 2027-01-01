@@ -124,7 +124,7 @@ class OpenAiChatModel(
         var strictContent = EmptyContent.strict(request.messages)
 
         /** Whether [body] names something the request can change, changed for the next attempt; false: it's the error it is. */
-        fun next(body: String, strictSent: Boolean, reasoningSent: Boolean): Boolean = dropOptional(body, reasoningSent) || reshape(body, strictSent)
+        fun next(body: String, strictSent: Boolean, reasoningSent: Boolean): Boolean = dropOptional(body, reasoningSent) || refusesFast(body) || reshape(body, strictSent)
 
         /** The strict content shape, or the request without strict schemas; false when [body] blames neither. */
         private fun reshape(body: String, strictSent: Boolean): Boolean {
@@ -146,12 +146,13 @@ class OpenAiChatModel(
                 reasoningSent && ChatReasoning.refuses(body) -> withReasoning = false.also { reject(RejectedFields.Field.REASONING_REPLAY) }
                 // Not an error about reasoning sent back, whose field names start the same way.
                 withEffort && refusesEffort(body) -> withEffort = false.also { reject(RejectedFields.Field.EFFORT, level) }
-                FastSpeed.sent(config, fields) && FastSpeed.refuses(config, body) -> Unit
                 withCache && FieldRefusal.names(body, CACHE_FIELDS) -> withCache = false.also { reject(RejectedFields.Field.CACHE) }
                 else -> return false
             }
             return true
         }
+
+        private fun refusesFast(body: String) = FastSpeed.sent(config, fields) && FastSpeed.refuses(config, body)
 
         private fun refusesEffort(body: String) = refusesReasoningField(body) && !ChatReasoning.named(body)
 
