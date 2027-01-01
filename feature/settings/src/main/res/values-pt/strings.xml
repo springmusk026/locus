@@ -323,7 +323,7 @@
     <string name="settings_privacy_title">Para onde vão seus dados</string>
     <string name="settings_privacy_intro">O Locus não tem servidor nem conta. Isto é tudo o que pode sair deste telefone com suas configurações atuais: para onde vai e quando. Toque em uma linha para mudar.</string>
     <string name="settings_privacy_models_section">Modelos de IA</string>
-    <string name="settings_privacy_models_note">Quando um chat responde, o modelo dele recebe as mensagens do chat, os arquivos e imagens que você anexa, os resultados das ferramentas e as instruções e memórias que o agente carrega.</string>
+    <string name="settings_privacy_models_note">Quando um chat responde, o modelo dele recebe as mensagens do chat, os arquivos, imagens e gravações que você anexa (as gravações como som, se o modelo conseguir ouvir), os resultados das ferramentas e as instruções e memórias que o agente carrega.</string>
     <string name="settings_privacy_models_none_title">Nenhum modelo ainda</string>
     <string name="settings_privacy_models_none_body">Nada é enviado até você adicionar um.</string>
     <string name="settings_privacy_models_on_phone">Roda neste telefone</string>

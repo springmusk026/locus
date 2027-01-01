@@ -125,12 +125,13 @@ class ModelPickerTest {
         val opus = rows.getValue(ModelRef("a", "claude-opus-5-5"))
         assertEquals("Claude Opus 5.5", opus.title)
         // The provider's window wins over the catalogue's.
-        assertEquals(ModelCapabilities(Support.YES, Support.YES, Support.YES, Support.UNKNOWN, 1_000_000, CacheStyle.EXPLICIT), opus.caps)
+        assertEquals(ModelCapabilities(Support.YES, Support.YES, Support.YES, Support.UNKNOWN, 1_000_000, CacheStyle.EXPLICIT, audio = Support.NO), opus.caps)
         assertEquals(listOf("1M", "Tools", "Vision", "Reasoning"), capabilityChips(testResources, opus.caps))
         val gemini = rows.getValue(ModelRef("r", "google/gemini-3-pro"))
         assertEquals("Gemini 3 Pro", gemini.title)
         // The catalogue doesn't say whether it reasons; the built-in rule for Gemini 3 does.
-        assertEquals(ModelCapabilities(Support.YES, Support.YES, Support.YES, Support.UNKNOWN, 1_048_576), gemini.caps)
+        assertEquals(ModelCapabilities(Support.YES, Support.YES, Support.YES, Support.UNKNOWN, 1_048_576, audio = Support.YES), gemini.caps)
+        assertEquals(listOf("1M", "Tools", "Vision", "Audio", "Reasoning"), capabilityChips(testResources, gemini.caps))
         // No listed name: the sheet humanises the id as the pill does, with no vendor path.
         assertEquals("GPT-5", rows.getValue(ModelRef("r", "openai/gpt-5")).title)
     }

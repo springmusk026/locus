@@ -1522,7 +1522,7 @@ class ChatViewModel @AssistedInject constructor(
         // The quotes go with it: they count toward the context too.
         val needs = (picker.needs ?: return null).let { it.copy(contextTokens = it.contextTokens + (text.length + quotesText(spoken).length + 3) / 4) }
         val byId = state.providers.associateBy { it.id }
-        val current = capabilitiesOf(byId[provider.id] ?: provider, provider.model, picker.lists, picker.catalog)
+        val current = capabilitiesOf(byId[provider.id] ?: provider, provider.model, picker.lists, picker.catalog).forRecordings(state.pendingAttachments, provider, provider.model)
         val refs = (picker.favorites + picker.recents + picker.backups + state.providers.map { ModelRef(it.id, it.model) })
             .distinct()
             .filterNot { it.providerId == provider.id && it.model == provider.model }
@@ -1531,7 +1531,7 @@ class ChatViewModel @AssistedInject constructor(
             val title = (picker.lists[p.id] as? ModelList.Loaded)?.models?.firstOrNull { it.id == ref.model }?.displayName?.takeIf { it != ref.model }
                 ?: picker.catalog?.lookup(p.baseUrl, p.format, ref.model)?.name
                 ?: ref.model
-            Triple(ref, title, capabilitiesOf(p, ref.model, picker.lists, picker.catalog))
+            Triple(ref, title, capabilitiesOf(p, ref.model, picker.lists, picker.catalog).forRecordings(state.pendingAttachments, p, ref.model))
         }
         // The provider's saved name goes beside the title on screen, worded there (providerName).
         return sendWarning(needs, current, provider.model, candidates, text)?.let { w -> w.copy(suggestionProvider = w.suggestion?.let { byId[it.providerId]?.name }, spoken = spoken) }

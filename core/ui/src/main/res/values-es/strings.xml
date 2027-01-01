@@ -763,6 +763,7 @@
     <string name="ui_models_browser_filter_yours">Tus modelos</string>
     <string name="ui_models_browser_filter_tools">Herramientas</string>
     <string name="ui_models_browser_filter_vision">Visión</string>
+    <string name="ui_models_browser_filter_audio">Audio</string>
     <string name="ui_models_browser_filter_long">Contexto largo</string>
     <string name="ui_models_browser_filter_free">Gratis</string>
     <string name="ui_models_browser_loading">Cargando los modelos del proveedor…</string>

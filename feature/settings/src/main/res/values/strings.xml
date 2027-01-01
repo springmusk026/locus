@@ -309,7 +309,7 @@
     <string name="settings_privacy_title">Where your data goes</string>
     <string name="settings_privacy_intro">Locus has no server and no account. This is everything that can leave this phone with your settings as they are now: where it goes, and when. Tap a row to change it.</string>
     <string name="settings_privacy_models_section">AI models</string>
-    <string name="settings_privacy_models_note">When a chat replies, its model gets the chat\'s messages, the files and images you attach, tool results, and the instructions and memories the agent loads.</string>
+    <string name="settings_privacy_models_note">When a chat replies, its model gets the chat\'s messages, the files, images and recordings you attach (a recording as sound, when the model can listen), tool results, and the instructions and memories the agent loads.</string>
     <string name="settings_privacy_models_none_title">No model yet</string>
     <string name="settings_privacy_models_none_body">Nothing is sent until you add one.</string>
     <string name="settings_privacy_models_on_phone">Runs on this phone</string>

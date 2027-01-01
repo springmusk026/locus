@@ -803,6 +803,7 @@
     <string name="ui_models_browser_filter_yours">نماذجك</string>
     <string name="ui_models_browser_filter_tools">الأدوات</string>
     <string name="ui_models_browser_filter_vision">الرؤية</string>
+    <string name="ui_models_browser_filter_audio">صوت</string>
     <string name="ui_models_browser_filter_long">سياق طويل</string>
     <string name="ui_models_browser_filter_free">مجاني</string>
     <string name="ui_models_browser_loading">جارٍ تحميل نماذج المزوّد…</string>

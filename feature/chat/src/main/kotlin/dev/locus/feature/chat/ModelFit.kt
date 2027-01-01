@@ -4,6 +4,7 @@ import dev.locus.core.ui.providerName
 import android.content.res.Resources
 import androidx.annotation.StringRes
 import dev.locus.core.data.repository.ModelList
+import dev.locus.core.llm.AudioInput
 import dev.locus.core.llm.ChatRequest
 import dev.locus.core.llm.Fit
 import dev.locus.core.llm.ModelCapabilities
@@ -16,6 +17,7 @@ import dev.locus.core.model.Effort
 import dev.locus.core.model.Message
 import dev.locus.core.model.ModelRef
 import dev.locus.core.model.Part
+import dev.locus.core.model.sound
 
 /**
  * What this chat's next request needs from a model (docs/design/model-capabilities.md): tools once the
@@ -23,7 +25,8 @@ import dev.locus.core.model.Part
  * [dev.locus.core.data.repository.ChatOnlyRule]), vision when the context the model sees or the message
  * being written carries an image, room for the context so far, and reasoning when the chat chose a
  * thinking effort of its own. [messages] is the shown branch; only what's after the last compaction
- * checkpoint is sent. A chat-only chat needs no tools at all (the caller clears it).
+ * checkpoint is sent, and audio only for a recording in [pending]: a model that can't listen reads an earlier one as a
+ * note. A chat-only chat needs no tools at all (the caller clears it).
  */
 internal fun chatNeeds(messages: List<Message>, pending: List<Part> = emptyList(), chosenEffort: Effort? = null): ModelRequirements {
     val sent = dev.locus.core.agent.Compaction.modelContext(messages)
@@ -31,7 +34,7 @@ internal fun chatNeeds(messages: List<Message>, pending: List<Part> = emptyList(
         ChatRequest(system = "", messages = sent, tools = emptyList()),
         reasoning = chosenEffort != null && chosenEffort != Effort.OFF,
         pending = pending,
-    ).copy(tools = messages.isNotEmpty())
+    ).copy(tools = messages.isNotEmpty(), audio = pending.any { it is Part.Attachment && it.sound != null })
 }
 
 /**
@@ -40,8 +43,9 @@ internal fun chatNeeds(messages: List<Message>, pending: List<Part> = emptyList(
  */
 internal fun ModelRequirements.withComposer(pending: List<Part.Attachment>, chosenEffort: Effort?, text: String = ""): ModelRequirements = copy(
     images = images || pending.any(ModelRequirements::isImage),
-    contextTokens = contextTokens + pending.sumOf { if (ModelRequirements.isImage(it)) ModelRequirements.IMAGE_TOKENS else 50 } + (text.length + 3) / 4,
+    contextTokens = contextTokens + pending.sumOf { if (ModelRequirements.isImage(it)) ModelRequirements.IMAGE_TOKENS else 50 + AudioInput.contextTokens(it) } + (text.length + 3) / 4,
     reasoning = chosenEffort != null && chosenEffort != Effort.OFF,
+    audio = pending.any { it.sound != null },
 )
 
 /** What [id] of [p] can do, from the provider's list, the catalogue (when on) and the built-in rules. */
@@ -83,6 +87,10 @@ internal data class SendWarning(
         // The title already names the model.
         val reason = fitReason(resources, fit).orEmpty().replaceFirstChar { it.uppercase() }
         val suggested = suggestionText(resources)
+        // Only the recording is the matter: the message would go, with the file instead of its sound.
+        if (fit.lacks.filter { it.hard } == listOf(Need.AUDIO)) {
+            return suggested?.let { resources.getString(R.string.chat_sendwarning_audio_suggest, it) } ?: resources.getString(R.string.chat_sendwarning_audio_choose)
+        }
         return if (suggested != null) {
             resources.getString(R.string.chat_sendwarning_body_suggest, reason, suggested)
         } else {
@@ -119,6 +127,7 @@ internal fun sendWarning(
 private fun Need.labelRes(): Int = when (this) {
     Need.TOOLS -> R.string.chat_fit_need_tools
     Need.VISION -> R.string.chat_fit_need_vision
+    Need.AUDIO -> R.string.chat_fit_need_audio
     Need.CONTEXT -> R.string.chat_fit_need_context
     Need.REASONING -> R.string.chat_fit_need_reasoning
     Need.STRUCTURED_OUTPUT -> R.string.chat_fit_need_structured
@@ -175,19 +184,21 @@ private val CONTEXT_WINDOW = Regex("""^context too small \(([^,()]+), needs ~([^
 private fun Need.lackingRes(): Int = when (this) {
     Need.TOOLS -> R.string.chat_fit_lacks_tools
     Need.VISION -> R.string.chat_fit_lacks_vision
+    Need.AUDIO -> R.string.chat_fit_lacks_audio
     Need.CONTEXT -> R.string.chat_fit_lacks_context
     Need.REASONING -> R.string.chat_fit_lacks_reasoning
     Need.STRUCTURED_OUTPUT -> R.string.chat_fit_lacks_structured
 }
 
 /**
- * The sheet's compact chips for what a model is known to do: its window ("200K"), then Tools, Vision
+ * The sheet's compact chips for what a model is known to do: its window ("200K"), then Tools, Vision, Audio
  * and Reasoning when known yes. A "no" or unknown shows no chip; for this chat the row says more.
  */
 internal fun capabilityChips(resources: Resources, caps: ModelCapabilities): List<String> = listOfNotNull(
     caps.contextWindow?.let { Fit.tokensLabel(it) },
     resources.getString(R.string.chat_modelsheet_chip_tools).takeIf { caps.tools == Support.YES },
     resources.getString(R.string.chat_modelsheet_chip_vision).takeIf { caps.vision == Support.YES },
+    resources.getString(R.string.chat_modelsheet_chip_audio).takeIf { caps.audio == Support.YES },
     resources.getString(R.string.chat_modelsheet_chip_reasoning).takeIf { caps.reasoning == Support.YES },
 )
 

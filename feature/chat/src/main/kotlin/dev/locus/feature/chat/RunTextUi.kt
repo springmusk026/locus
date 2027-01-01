@@ -534,21 +534,25 @@ internal fun receiptOutside(resources: Resources, r: TaskReceipt): String = reso
     r.outsideContent.map { label -> TaskReceipts.OutsideSource.ofLabel(label)?.let { resources.getString(outsideWords(it)) } ?: label },
 )
 
-private fun outsideWords(source: TaskReceipts.OutsideSource): Int = when (source) {
-    TaskReceipts.OutsideSource.WEB_SEARCH -> R.string.chat_receipt_source_web_search
-    TaskReceipts.OutsideSource.WEB_PAGES -> R.string.chat_receipt_source_web_pages
-    TaskReceipts.OutsideSource.WIKIPEDIA -> R.string.chat_receipt_source_wikipedia
-    TaskReceipts.OutsideSource.CONNECTORS -> R.string.chat_receipt_source_connectors
-    TaskReceipts.OutsideSource.EMAIL -> R.string.chat_receipt_source_email
-    TaskReceipts.OutsideSource.GITHUB -> R.string.chat_receipt_source_github
-    TaskReceipts.OutsideSource.COMMAND_OUTPUT -> R.string.chat_receipt_source_command_output
-    TaskReceipts.OutsideSource.REMOTE_MACHINES -> R.string.chat_receipt_source_remote_machines
-    TaskReceipts.OutsideSource.HELPER_REPORTS -> R.string.chat_receipt_source_helper_reports
-    TaskReceipts.OutsideSource.MEMORY_NOTES -> R.string.chat_receipt_source_memory_notes
-    TaskReceipts.OutsideSource.QUOTED_REPLIES -> R.string.chat_receipt_source_quoted_replies
-    TaskReceipts.OutsideSource.EARLIER_CHATS -> R.string.chat_receipt_source_earlier_chats
-    TaskReceipts.OutsideSource.FILES -> R.string.chat_receipt_source_files
-}
+private fun outsideWords(source: TaskReceipts.OutsideSource): Int = OUTSIDE_WORDS.getValue(source)
+
+/** Every source has its words (RunTextUiTest checks each). */
+private val OUTSIDE_WORDS = mapOf(
+    TaskReceipts.OutsideSource.WEB_SEARCH to R.string.chat_receipt_source_web_search,
+    TaskReceipts.OutsideSource.WEB_PAGES to R.string.chat_receipt_source_web_pages,
+    TaskReceipts.OutsideSource.WIKIPEDIA to R.string.chat_receipt_source_wikipedia,
+    TaskReceipts.OutsideSource.CONNECTORS to R.string.chat_receipt_source_connectors,
+    TaskReceipts.OutsideSource.EMAIL to R.string.chat_receipt_source_email,
+    TaskReceipts.OutsideSource.GITHUB to R.string.chat_receipt_source_github,
+    TaskReceipts.OutsideSource.COMMAND_OUTPUT to R.string.chat_receipt_source_command_output,
+    TaskReceipts.OutsideSource.REMOTE_MACHINES to R.string.chat_receipt_source_remote_machines,
+    TaskReceipts.OutsideSource.HELPER_REPORTS to R.string.chat_receipt_source_helper_reports,
+    TaskReceipts.OutsideSource.MEMORY_NOTES to R.string.chat_receipt_source_memory_notes,
+    TaskReceipts.OutsideSource.QUOTED_REPLIES to R.string.chat_receipt_source_quoted_replies,
+    TaskReceipts.OutsideSource.EARLIER_CHATS to R.string.chat_receipt_source_earlier_chats,
+    TaskReceipts.OutsideSource.FILES to R.string.chat_receipt_source_files,
+    TaskReceipts.OutsideSource.RECORDINGS to R.string.chat_receipt_source_recordings,
+)
 
 /**
  * The receipt in one line ([TaskReceipts.summary]) in the user's language:

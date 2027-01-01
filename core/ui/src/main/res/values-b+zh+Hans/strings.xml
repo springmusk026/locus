@@ -735,6 +735,7 @@
     <string name="ui_models_browser_filter_yours">你的模型</string>
     <string name="ui_models_browser_filter_tools">工具</string>
     <string name="ui_models_browser_filter_vision">视觉</string>
+    <string name="ui_models_browser_filter_audio">音频</string>
     <string name="ui_models_browser_filter_long">长上下文</string>
     <string name="ui_models_browser_filter_free">免费</string>
     <string name="ui_models_browser_loading">正在加载提供商的模型…</string>
