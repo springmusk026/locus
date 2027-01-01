@@ -100,7 +100,7 @@ class AnthropicChatModel(
                 if (retry != Retry.NONE) return@execute
                 AnthropicFailures.throwIfFailed(response, wireModel, cloud)
                 if (loose) emit(ChatEvent.StrictOff)
-                val acc = StreamAccumulator()
+                val acc = StreamAccumulator(ReplyBilling(config))
                 // Once message_delta gave the stop reason, a failure (the reply discarded or over the window, an
                 // error event, the connection lost) reports the whole bill first (#858).
                 reportingBill(acc::bill) {
@@ -476,7 +476,7 @@ class AnthropicChatModel(
     internal fun taskBudgetFor(request: ChatRequest): Long? =
         request.taskBudget?.takeIf { firstParty && it >= MIN_TASK_BUDGET && TASK_BUDGET_MODELS.any { m -> model == m } }
 
-    private inner class StreamAccumulator {
+    private inner class StreamAccumulator(private val billing: ReplyBilling) {
         private val blocks = sortedMapOf<Int, BlockBuilder>()
 
         /** The reply's stop reason as sent, null until `message_delta` has one ([AnthropicFailures.discarded]). */
@@ -497,14 +497,20 @@ class AnthropicChatModel(
         private fun mergeUsage(u: JsonObject?) {
             if (u == null) return
             usage = JsonObject((usage ?: JsonObject(emptyMap())) + u.filterValues { it !is kotlinx.serialization.json.JsonNull })
+            billing.seen(null, servedTier(u))
         }
+
+        /** [u]'s counts with what their price needs: the tier, and the asked model when another one answered. */
+        private fun billed(u: JsonObject) = billing.mark(usageOf(u), u)
 
         fun handle(event: JsonObject): ChatEvent? {
             when (event.string("type")) {
                 "message_start" -> {
-                    mergeUsage((event["message"] as? JsonObject)?.get("usage") as? JsonObject)
+                    val message = event["message"] as? JsonObject
+                    billing.seen(message?.string("model"), null)
+                    mergeUsage(message?.get("usage") as? JsonObject)
                     // The input is billed from here on, even if the stream breaks before the end (#529).
-                    return usage?.let { ChatEvent.UsageSoFar(usageOf(it)) }
+                    return usage?.let { ChatEvent.UsageSoFar(billed(it)) }
                 }
                 "content_block_start" -> {
                     val index = event.int("index") ?: return null
@@ -624,11 +630,11 @@ class AnthropicChatModel(
                 // Anthropic bills thinking as output: `output_tokens` already includes it ([usageOf] reads how much).
                 // Top-level usage covers only the attempt that produced the turn (server-side fallback included);
                 // a server-side summary written on the way is billed in `usage.iterations` only.
-                usage = usage?.let(::usageOf)?.let { u -> compaction?.let { u.copy(serverCompaction = it) } ?: u },
+                usage = usage?.let(::billed)?.let { u -> compaction?.let { u.copy(serverCompaction = it) } ?: u },
                 refusalDetail = stopDetails?.let { details ->
                     listOfNotNull(details.string("category"), details.string("explanation")).joinToString(": ").ifEmpty { null }
                 },
-                servedModel = served?.model,
+                servedModel = served?.model ?: billing.servedModel,
                 declinedAttempts = declined(blocks.values.map { it.build() }),
                 callCutOff = callCutOff(),
             )
@@ -856,6 +862,15 @@ private fun usageOf(u: JsonObject): dev.locus.core.model.TokenUsage {
         reasoning = thinking.coerceIn(0, output.coerceAtLeast(0)), cacheWrite1h = write1h.coerceIn(0, write),
     )
 }
+
+/**
+ * What a reply's usage says it ran on, as its price is listed: `fast` for fast mode, whose `usage.speed` "shows whether the
+ * request ran at `"fast"` or `"standard"` speed" (platform.claude.com/docs/en/build-with-claude/fast-mode), else its
+ * `service_tier`. Anthropic's Priority Tier is capacity bought ahead (platform.claude.com/docs/en/api/service-tiers), not
+ * a dearer price per token as elsewhere, so it has a name of its own here. Both pages read 2027-01-01.
+ */
+private fun servedTier(u: JsonObject): String? =
+    if (u.string("speed") == "fast") "fast" else u.string("service_tier")?.let { if (it == "priority") "commitment" else it }
 
 /**
  * Refusal categories billed even when the model declined before any output (as of 2026-09; see
