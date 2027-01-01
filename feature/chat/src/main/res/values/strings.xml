@@ -2457,7 +2457,6 @@
     <string name="external_link_unreachable">Locus can\'t open %1$s: only files in the workspace open here.</string>
     <string name="external_files_hint">Any file; Locus copies it into this chat\'s folder for the agent to read.</string>
     <string name="external_attach_title">Some files weren\'t attached</string>
-    <string name="external_attach_too_big">%1$s: over %3$d MB, too big to send to %2$s.</string>
     <string name="external_attach_secret">%1$s: looks like a key or credential, so Locus won\'t send it to %2$s.</string>
     <string name="external_attach_keys_closed">%1$s: not sent to %2$s, because Locus couldn\'t read your saved keys to check it for them. See Settings → About and privacy → Diagnostics.</string>
     <string name="external_attach_no_space">%1$s: not sent to %2$s, because the phone doesn\'t have enough free space for the copy it needs. Free some space and attach it again.</string>

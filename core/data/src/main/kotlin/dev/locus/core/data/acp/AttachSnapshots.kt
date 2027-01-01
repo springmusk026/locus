@@ -24,19 +24,20 @@ internal class AttachSnapshots(private val dir: File, private val files: Attachm
     private val clean: File by lazy { dir.also { FileTrees.delete(it) } }
 
     /**
-     * Copies [source], read without following a link, and runs [block] with the copy; with null when it is over [max]
-     * bytes, whatever its size was before. The copy is gone when this returns, throws or is cancelled. Throws
-     * [NoSpaceException] when the phone hasn't room for [copies] of it.
+     * Copies [source], read without following a link, and runs [block] with the copy. The copy is gone when this returns,
+     * throws or is cancelled. Throws [NoSpaceException] when the phone hasn't room for [copies] of it, also when it grew
+     * since it was measured.
      */
-    suspend fun <T> take(source: File, max: Long, copies: Int, block: suspend (AttachSnapshot?) -> T): T {
+    suspend fun <T> take(source: File, copies: Int, block: suspend (AttachSnapshot) -> T): T {
         // The cache can be cleared at any time, so the folder is made for each one.
         clean.mkdirs()
-        if (source.length() * copies > freeBytes(clean)) throw NoSpaceException()
+        val room = freeBytes(clean) / copies
+        if (source.length() > room) throw NoSpaceException()
         val copy = File.createTempFile("file", ".tmp", clean)
         try {
             val context = currentCoroutineContext()
-            val size = files.read(source) { input -> copy.outputStream().use { copyCapped(StoppableInput(input, context), it, max) } }
-            return block(size?.let { AttachSnapshot(copy, it, context) })
+            val size = files.read(source) { input -> copy.outputStream().use { copyCapped(StoppableInput(input, context), it, room) } }
+            return block(AttachSnapshot(copy, size ?: throw NoSpaceException(), context))
         } finally {
             copy.delete()
         }

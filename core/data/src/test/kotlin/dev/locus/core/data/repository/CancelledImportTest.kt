@@ -47,7 +47,7 @@ class CancelledImportTest {
         val repo = WorkspaceRepository(context, Workspace(File(root, "workspace").apply { mkdirs() }, File(root, "trash")), Dispatchers.IO)
         val inbox = File(root, "workspace/inbox")
         suspend fun until(what: String, check: () -> Boolean) = withTimeout(10_000) { while (!check()) delay(5) }.also { assertTrue(check(), what) }
-        val limits = listOf(null, ImportLimit(1_000) { false })
+        val limits = listOf(null, ImportLimit { false })
         limits.forEach { limit ->
             val stalled = Stalled()
             val uri = Uri.parse("content://cloud/report-$limit.bin")
@@ -70,5 +70,28 @@ class CancelledImportTest {
             assertEquals("mine", File(inbox, name).readText())
             File(inbox, name).delete()
         }
+    }
+
+    @Test
+    fun `a file picked from the workspace that is in place isn't copied, and dropping it leaves it there`() = runBlocking<Unit> {
+        // Under another name, so Robolectric doesn't start the real provider: only its address matters here.
+        val context = object : android.content.ContextWrapper(RuntimeEnvironment.getApplication()) {
+            override fun getPackageName() = "test.locus"
+        }
+        val root = Files.createTempDirectory("import").toFile()
+        val repo = WorkspaceRepository(context, Workspace(File(root, "workspace").apply { mkdirs() }, File(root, "trash")), Dispatchers.IO)
+        val own = File(root, "workspace/app/demo.bin").apply { parentFile!!.mkdirs(); writeText("the user's own") }
+        val uri = android.provider.DocumentsContract.buildDocumentUri("${context.packageName}.workspace", "app/demo.bin")
+        shadowOf(context.contentResolver).registerInputStream(uri, "the user's own".byteInputStream())
+        val kept = repo.importAttachment(uri, limit = ImportLimit(inPlace = { it == own.canonicalFile }) { false })
+        assertEquals(own.canonicalPath, kept.path)
+        repo.discardImported(kept)
+        assertEquals("the user's own", own.readText())
+        // Somewhere else than the session's folder: a copy, as any other file, and that one goes when it's dropped.
+        val copy = repo.importAttachment(uri, limit = ImportLimit { false })
+        assertEquals("inbox", File(copy.path).parentFile?.name)
+        repo.discardImported(copy)
+        assertEquals(emptyList(), File(root, "workspace/inbox").list().orEmpty().toList())
+        assertEquals("the user's own", own.readText())
     }
 }
