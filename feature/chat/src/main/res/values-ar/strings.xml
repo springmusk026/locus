@@ -923,7 +923,7 @@
     <string name="chat_composer_placeholder_plan">صِف المهمة؛ يضع Locus خطة أولًا</string>
     <string name="chat_composer_panel_open">مفتوح</string>
     <string name="chat_composer_panel_closed">مغلق</string>
-    <string name="chat_composer_more">المزيد من الخيارات</string>
+    <string name="chat_composer_more">إضافة وإعداد</string>
     <string name="chat_composer_aside">جانبي</string>
     <string name="chat_composer_aside_description">سؤال جانبي: يُجاب عنه على حدة، وتستمر المهمة</string>
     <string name="chat_composer_on">مفعّل</string>
@@ -2774,7 +2774,7 @@
     <string name="agents_status_desktop_only">عبر SSH فقط</string>
     <string name="agents_status_not_installed">غير مثبّت</string>
     <string name="agents_status_installed">مثبّت</string>
-    <string name="agents_status_needs_sign_in">يلزم تسجيل الدخول</string>
+    <string name="agents_status_needs_sign_in">يلزم الدخول</string>
     <string name="agents_status_ready">جاهز</string>
     <string name="agents_status_ready_free">جاهز · نماذج مجانية</string>
     <string name="agents_free_models">نماذج مجانية</string>
@@ -2853,7 +2853,7 @@
     <string name="agents_install_output">المخرجات</string>
     <string name="agents_output_show_all">عرض الكل</string>
     <string name="agents_output_show_less">عرض أقل</string>
-    <string name="external_more">خيارات إضافية</string>
+    <string name="external_more">قائمة المحادثة</string>
     <string name="external_reconnect">إعادة الاتصال</string>
     <string name="external_delete">حذف المحادثة</string>
     <string name="external_delete_title">هل تريد حذف هذه المحادثة؟</string>

@@ -12,9 +12,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
-import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
@@ -111,7 +109,7 @@ class AgentPromptsUiTest {
     }
 
     /** The composer's +; the chat's own menu, at the top, has the same words. */
-    private fun openMore() = tap(compose.onAllNodesWithContentDescription("More options").onLast())
+    private fun openMore() = tap(compose.onNodeWithContentDescription("Add and set up"))
 
     private fun assertBox(text: String) {
         assertEquals(text, box.fetchSemanticsNode().config.getOrNull(SemanticsProperties.EditableText)?.text)

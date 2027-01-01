@@ -66,6 +66,7 @@ class WidgetWordsTest {
         assertEquals("$0.42", UsageWords.figure(res, UsageFigure.Spend(0.4213)))
         assertEquals("$1.50+", UsageWords.figure(res, UsageFigure.Spend(1.5, floor = true)))
         assertEquals("<$0.01", UsageWords.figure(res, UsageFigure.Spend(0.004)))
+        assertEquals("$0.00+", UsageWords.figure(res, UsageFigure.Spend(0.004, floor = true)), "at least that much isn't under a cent")
         assertEquals("1.2M tokens", UsageWords.figure(res, UsageFigure.Tokens(1_200_000)))
         assertEquals("950 tokens", UsageWords.figure(res, UsageFigure.Tokens(950)))
         assertEquals("1 token", UsageWords.tokens(res, 1))

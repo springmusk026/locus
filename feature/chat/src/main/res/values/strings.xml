@@ -783,7 +783,7 @@
     <string name="chat_composer_placeholder_plan">Describe the task; Locus plans first</string>
     <string name="chat_composer_panel_open">Open</string>
     <string name="chat_composer_panel_closed">Closed</string>
-    <string name="chat_composer_more">More options</string>
+    <string name="chat_composer_more">Add and set up</string>
     <string name="chat_composer_aside">Aside</string>
     <string name="chat_composer_aside_description">Side question: answered apart, the task keeps going</string>
     <string name="chat_composer_on">On</string>
@@ -2475,7 +2475,7 @@
     <string name="agents_install_output">Output</string>
     <string name="agents_output_show_all">Show all</string>
     <string name="agents_output_show_less">Show less</string>
-    <string name="external_more">More options</string>
+    <string name="external_more">Chat menu</string>
     <string name="external_reconnect">Reconnect</string>
     <string name="external_delete">Delete chat</string>
     <string name="external_delete_title">Delete this chat?</string>

@@ -722,7 +722,7 @@
     <string name="chat_composer_placeholder_plan">描述任务；Locus 会先制定计划</string>
     <string name="chat_composer_panel_open">已打开</string>
     <string name="chat_composer_panel_closed">已关闭</string>
-    <string name="chat_composer_more">更多选项</string>
+    <string name="chat_composer_more">添加与设置</string>
     <string name="chat_composer_aside">插问</string>
     <string name="chat_composer_aside_description">插问：单独回答，任务继续进行</string>
     <string name="chat_composer_on">开</string>
@@ -2292,7 +2292,7 @@
     <string name="agents_install_output">输出</string>
     <string name="agents_output_show_all">全部显示</string>
     <string name="agents_output_show_less">收起</string>
-    <string name="external_more">更多选项</string>
+    <string name="external_more">对话菜单</string>
     <string name="external_reconnect">重新连接</string>
     <string name="external_delete">删除对话</string>
     <string name="external_delete_title">删除此对话？</string>

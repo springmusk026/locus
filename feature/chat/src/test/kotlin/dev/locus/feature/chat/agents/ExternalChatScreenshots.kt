@@ -1,5 +1,6 @@
 package dev.locus.feature.chat.agents
 
+import androidx.compose.runtime.Composable
 import dev.locus.core.data.acp.AcpAuthMethod
 import dev.locus.core.data.acp.AcpCommand
 import dev.locus.core.data.acp.AcpConfigChoice
@@ -30,6 +31,7 @@ import dev.locus.core.data.acp.ExternalTranscript
 import dev.locus.core.data.acp.ExternalWhere
 import dev.locus.core.data.repository.TrackedChange
 import dev.locus.core.screenshot.ScreenshotTest
+import dev.locus.core.screenshot.Step
 import dev.locus.core.screenshot.Variant
 import org.junit.Test
 
@@ -90,6 +92,15 @@ class ExternalChatScreenshots : ScreenshotTest() {
 
     @Test
     fun permission() = snap("external-permission", heightDp = 1200, variants = two + Variant.Font200) {
+        Asks()
+    }
+
+    /** In a window of 520dp (half a screen) the answers stay in reach. The step gives the card the time to take its form for the height. */
+    @Test
+    fun permissionShort() = snapAfter("external-permission-short", listOf(Step.Act {}), heightDp = 520, variants = two + Variant.Font200) { Asks() }
+
+    @Composable
+    private fun Asks() {
         val ask = AcpToolCall("t6", "rm -rf node_modules && npm install", AcpToolKind.EXECUTE, AcpToolStatus.PENDING, input = """{"command":"rm -rf node_modules && npm install","description":"Install the packages afresh","cwd":"/workspace/shop","run_in_background":true,"env":{}}""")
         val options = listOf(
             AcpPermissionOption("allow", "Allow", AcpOptionKind.ALLOW_ONCE),

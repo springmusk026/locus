@@ -29,6 +29,9 @@ import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusIcons
+import dev.locus.core.designsystem.isLargeFont
+import dev.locus.core.designsystem.Tone
+import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.SectionNote
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
@@ -124,6 +127,7 @@ private fun RememberedCard(rules: List<RememberedApproval>, onRevoke: (String) -
                     title = rememberedTitle(LocalResources.current, rule),
                     subtitle = rememberedSubtitle(LocalResources.current, rule, System.currentTimeMillis()),
                     titleMaxLines = 3,
+                    subtitleMaxLines = 2,
                     leading = { ShapedIcon(icon) },
                     trailing = {
                         TextButton(onClick = {
@@ -331,22 +335,21 @@ private fun PermissionGroup(accent: Accent, tools: List<ToolRow>, auto: Boolean,
             subtitleMaxLines = 2,
             onClick = { expanded = !expanded },
             leading = { ShapedIcon(accentFor(tools.first().name).second) },
-            trailing = {
-                Icon(
-                    LocusIcons.Disclosure,
-                    contentDescription = stringResource(if (expanded) R.string.settings_permissions_collapse else R.string.settings_permissions_expand),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.rotate(disclosureTurn(expanded)),
-                )
-            },
+            trailing = { OpenArrow(expanded) },
         )
         AnimatedVisibility(expanded) {
-            Column(Modifier.padding(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            Column(Modifier.padding(bottom = Spacing.md)) {
                 val shared = tools.map { it.policy.takeUnless { _ -> auto && it.autoDecides } }.distinct().singleOrNull()
                 val all = stringResource(R.string.settings_permissions_all_tools, tools.size)
-                Text(all, style = LocusType.label)
-                ChoiceRow(all, policyLabels(), selected = shared?.ordinal ?: -1, onSelect = { i -> tools.forEach { onSetPolicy(it, ToolPolicy.entries[i]) } }, onCard = true)
-                tools.forEach { tool -> ToolPolicyRow(tool, auto && tool.autoDecides, onSetPolicy) }
+                // One tool's choices are open at a time.
+                var open by rememberSaveable { mutableStateOf<String?>(null) }
+                Column(Modifier.padding(horizontal = Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    Text(all, style = LocusType.label)
+                    ChoiceRow(all, policyLabels(), selected = shared?.ordinal ?: -1, onSelect = { i -> tools.forEach { onSetPolicy(it, ToolPolicy.entries[i]) } }, onCard = true)
+                }
+                tools.forEach { tool ->
+                    ToolPolicyRow(tool, auto && tool.autoDecides, tool.name == open, { open = tool.name.takeIf { it != open } }, onSetPolicy)
+                }
             }
         }
     }
@@ -381,11 +384,52 @@ internal fun policySummary(total: Int, counts: Map<ToolPolicy, Int>, byAuto: Int
         } + listOfNotNull(byAuto.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.settings_permissions_count_auto, it, it) }),
     )
 
+/**
+ * One tool and what it may do, as a quiet word; only Ask and Deny have a colour. A tap opens the three choices under it.
+ * At a large font [ChoiceRow] is such a row itself, so it stands under the name as it is.
+ */
 @Composable
-private fun ToolPolicyRow(tool: ToolRow, byAuto: Boolean, onSetPolicy: (ToolRow, ToolPolicy) -> Unit) {
-    Column(Modifier.padding(top = Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-        Text(tool.name, style = LocusType.mono)
-        if (byAuto) SupportingText(stringResource(R.string.settings_permissions_auto_decides))
-        ChoiceRow(tool.name, policyLabels(), selected = if (byAuto) -1 else tool.policy.ordinal, onSelect = { onSetPolicy(tool, ToolPolicy.entries[it]) }, onCard = true)
+private fun ToolPolicyRow(tool: ToolRow, byAuto: Boolean, open: Boolean, onOpen: () -> Unit, onSetPolicy: (ToolRow, ToolPolicy) -> Unit) {
+    val auto = if (byAuto) stringResource(R.string.settings_permissions_auto_decides) else null
+    val name = AnnotatedString(tool.name, LocusType.mono.toSpanStyle())
+    val large = isLargeFont()
+    ListRow(
+        title = name,
+        subtitle = auto,
+        subtitleMaxLines = 3,
+        titleMaxLines = 2,
+        onClick = onOpen.takeUnless { large },
+        trailing = if (large) null else ({ PolicyState(tool.policy.takeUnless { byAuto }, open) }),
+    )
+    AnimatedVisibility(open || large) {
+        ChoiceRow(
+            tool.name,
+            policyLabels(),
+            selected = if (byAuto) -1 else tool.policy.ordinal,
+            onSelect = { onSetPolicy(tool, ToolPolicy.entries[it]); if (open) onOpen() },
+            modifier = Modifier.padding(horizontal = Spacing.lg),
+            onCard = true,
+        )
     }
 }
+
+/** What a tool may do ([policy], null while Auto decides) and the arrow that opens its choices. */
+@Composable
+private fun PolicyState(policy: ToolPolicy?, open: Boolean) {
+    when (policy) {
+        null -> Unit
+        ToolPolicy.ALLOW -> SupportingText(policyLabels()[policy.ordinal], style = LocusType.label)
+        ToolPolicy.ASK -> LocusChip(policyLabels()[policy.ordinal], tone = Tone.Caution)
+        ToolPolicy.DENY -> LocusChip(policyLabels()[policy.ordinal], tone = Tone.Critical)
+    }
+    OpenArrow(open)
+}
+
+/** The arrow of a row that opens in place. */
+@Composable
+private fun OpenArrow(open: Boolean) = Icon(
+    LocusIcons.Disclosure,
+    contentDescription = stringResource(if (open) R.string.settings_permissions_collapse else R.string.settings_permissions_expand),
+    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+    modifier = Modifier.rotate(disclosureTurn(open)),
+)

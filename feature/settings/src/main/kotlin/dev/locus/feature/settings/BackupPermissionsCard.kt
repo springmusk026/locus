@@ -1,6 +1,10 @@
 package dev.locus.feature.settings
 
 import android.content.res.Resources
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import dev.locus.core.designsystem.SectionNote
+import dev.locus.core.designsystem.Spacing
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -15,11 +19,20 @@ import dev.locus.core.designsystem.SwitchRow
 /**
  * The restore preview's block about what a backup allows without asking (docs/design/backup.md, "Permissions in a
  * backup"): what there is, one switch that restores it too, and what this version can't restore. Not there at
- * all when the backup has nothing of the kind.
+ * all when the backup has nothing of the kind. What the switch leaves out is said under the card.
  */
 @Composable
 internal fun BackupPermissionsCard(permissions: BackupPermissions, on: Boolean, onChange: (Boolean) -> Unit) {
     if (permissions.isEmpty) return
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        PermissionPieces(permissions, on, onChange)
+        // Under the card, at its full width: beside the switch these lines made a column of twenty.
+        if (permissions.items.isNotEmpty()) SectionNote(stringResource(R.string.settings_backup_allows_note))
+    }
+}
+
+@Composable
+private fun PermissionPieces(permissions: BackupPermissions, on: Boolean, onChange: (Boolean) -> Unit) {
     val allowed = permissions.items.isNotEmpty()
     JoinedList {
         if (allowed) {

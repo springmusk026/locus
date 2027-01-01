@@ -150,6 +150,18 @@ class ApprovalAnswersTest {
     }
 
     @Test
+    fun `TalkBack's Show the rest puts the keyboard away too`() {
+        shown = request(command = (1..40).joinToString("\n") { "echo step $it" })
+        show(pinned = true, height = 420.dp)
+        val rest = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions)).fetchSemanticsNode()
+            .config[SemanticsActions.CustomActions].first { it.label == "Show the rest" }
+        scenario!!.onActivity { rest.action() }
+        compose.waitForIdle()
+        assertFalse(keyboardOpen)
+        assertEquals(emptyList(), calls)
+    }
+
+    @Test
     fun `every new card starts at Once, whatever the last one was allowed for`() {
         show()
         compose.onNodeWithText("Once").assertIsSelected()

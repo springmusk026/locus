@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Dp
@@ -137,7 +138,7 @@ class DockInsetsTest {
 
     @Test
     @Config(qualifiers = "w360dp-h640dp-mdpi")
-    fun `under the reading bar and over the keyboard, a tall approval leaves the composer its height`() {
+    fun `while a reply is read aloud, over the keyboard, a tall approval leaves the composer its height`() {
         var waiting by mutableStateOf(false)
         val bar = ReadAloudBarState("Trip to Lisbon", paragraph = 3, paragraphs = 12)
         show {
@@ -155,6 +156,18 @@ class DockInsetsTest {
         compose.waitForIdle()
         assertTrue(height() >= alone, "the composer is squeezed from $alone to ${height()}")
         assertAboveKeyboard("with an approval")
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-mdpi")
+    fun `the reading bar makes way for a keyboard on a low screen, and is back after it`() {
+        show { ReadAloudFrame(ReadAloudBarState("Trip to Lisbon", paragraph = 3, paragraphs = 12), ReadAloudBarActions()) {} }
+        compose.onNodeWithContentDescription("Stop reading aloud").assertExists()
+        raiseKeyboard()
+        compose.onNodeWithContentDescription("Stop reading aloud").assertDoesNotExist()
+        scenario!!.onActivity { ViewCompat.dispatchApplyWindowInsets(host!!, WindowInsetsCompat.Builder().build()) }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Stop reading aloud").assertExists()
     }
 
     private companion object {

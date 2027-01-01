@@ -324,12 +324,15 @@ private val AcpCommand.slashed: String get() = SLASH + word
 
 private const val SLASH = "/"
 
-/** The box's hint: who it's for, or, while the agent works, that what's sent now goes when it's done. */
 /** Send while there's text (it queues while the agent works), else Stop while something runs; nothing while it stops. */
 private fun sendFlags(flags: ComposerFlags, state: ExternalChatState): ComposerFlags {
     val stopping = (state.phase as? ExternalPhase.Working)?.stopping == true
     return flags.copy(running = state.busy && !flags.canSend, enabled = flags.enabled && (!stopping || flags.canSend))
 }
 
+/**
+ * The box's hint: who it's for, or, while the agent works, that what's sent now goes when it's done. While it waits for an
+ * answer it isn't at work, and the short hint leaves its request the height.
+ */
 private val ExternalChatState.placeholder: Int
-    get() = if (working) R.string.external_composer_busy else R.string.external_composer_placeholder
+    get() = if (working && permissions.isEmpty()) R.string.external_composer_busy else R.string.external_composer_placeholder

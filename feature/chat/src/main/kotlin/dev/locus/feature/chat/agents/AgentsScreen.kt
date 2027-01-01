@@ -367,7 +367,7 @@ private fun AgentListRow(row: AgentRow, where: AgentWhere, plan: QuotaView?, now
                         text,
                         style = LocusType.supporting,
                         color = if (quotaTone == Tone.Neutral) MaterialTheme.colorScheme.onSurfaceVariant else quotaTone.color(),
-                        maxLines = 2,
+                        maxLines = if (large) LARGE_FONT_LINES else 2,
                     )
                 }
                 if (large) status()
@@ -382,3 +382,6 @@ private val READY_THERE = setOf(MachineAgentState.Status.READY, MachineAgentStat
 
 /** The share of the screen the loading state takes, so its spinner sits in the middle. */
 private const val LOADING_HEIGHT = 0.6f
+
+/** Lines for a plan's tightest limit at a large font: read whole. */
+private const val LARGE_FONT_LINES = 4

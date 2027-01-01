@@ -947,7 +947,8 @@
     <string name="settings_backup_workspace_estimating">The agent\'s files and chat attachments · Working out the size…</string>
     <string name="settings_backup_workspace_subtitle">The agent\'s files and chat attachments</string>
     <string name="settings_backup_vault_title">Include keys and passwords</string>
-    <string name="settings_backup_vault_subtitle">API keys, sign-ins, saved logins, SSH and connector secrets. When this is off, you enter them again after restoring. In the backup, Locus also replaces the keys it recognises in chats, Activity, memory and settings with a label such as [secret]. Keys it doesn\'t recognise stay, and so do keys in workspace files and pictures.</string>
+    <string name="settings_backup_vault_subtitle">API keys, sign-ins, saved logins, SSH and connector secrets. When this is off, you enter them again after restoring.</string>
+    <string name="settings_backup_vault_note">Without them, Locus also replaces the keys it recognises in chats, Activity, memory and settings with a label such as [secret]. Keys it doesn\'t recognise stay, and so do keys in workspace files and pictures.</string>
     <string name="settings_backup_keys_warning_title">Keys go in the file</string>
     <string name="settings_backup_keys_warning_text">They\'re encrypted with your backup password, but anyone who has the file and the password can use your accounts. Keep the password somewhere safe, or leave this off.</string>
     <string name="settings_backup_now_title">Back up now</string>
@@ -999,7 +1000,8 @@
     <string name="settings_backup_restore_confirm">Restore and restart</string>
     <string name="settings_backup_allows_title">This backup allows without asking</string>
     <string name="settings_backup_allows_switch">Also restore these permissions</string>
-    <string name="settings_backup_allows_switch_text">When this is off, tools ask as usual. Remembered answers, added coding agents, SSH links and proxies are left out. The safety reviewer, tasks, tasks from other apps, Telegram and instructions for coding agents stay off until you turn them on. Rules, connector tools and connectors that run a command wait for your review. Connected folders are read-only, and no provider uses the certificates until you choose them. What the backup blocks or asks about is always restored. Proxies and certificates already in use on this phone stay in use.</string>
+    <string name="settings_backup_allows_switch_text">When this is off, tools ask as usual.</string>
+    <string name="settings_backup_allows_note">When it is off, remembered answers, added coding agents, SSH links and proxies are left out. The safety reviewer, tasks, tasks from other apps, Telegram and instructions for coding agents stay off until you turn them on. Rules, connector tools and connectors that run a command wait for your review. Connected folders are read-only, and no provider uses the certificates until you choose them.\n\nWhat the backup blocks or asks about is always restored. Proxies and certificates already in use on this phone stay in use.</string>
     <string name="settings_backup_allows_auto">Auto: works in every chat without asking you</string>
     <string name="settings_backup_allows_reviewer">The safety reviewer may answer for you</string>
     <string name="settings_backup_allows_automation">Other apps may start tasks</string>

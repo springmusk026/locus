@@ -218,8 +218,8 @@ val CardPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.md)
  * The one list row: optional leading tile, a title, a secondary line, and a trailing slot for a
  * status, value or chevron. 56dp minimum so every list has the same rhythm.
  *
- * With [enabled] false the row can't be tapped, TalkBack says it's disabled, and its content fades
- * to [Emphasis.disabled].
+ * With [enabled] false the row can't be tapped, TalkBack says it's disabled, and its [title], [leading] and
+ * [trailing] fade to [Emphasis.disabled]. What is under the title stays as it is: there a row says why it's off.
  *
  * With [selected] the row's item is the one open beside the list ([ListDetailPanes]): the row sits on the
  * scheme's secondary container, clipped by the card it's in, and TalkBack says it's selected.
@@ -272,17 +272,17 @@ fun ListRow(
                     else -> Modifier
                 },
             )
-            .padding(horizontal = Spacing.lg, vertical = Spacing.md)
-            .alpha(if (enabled) 1f else Emphasis.disabled),
+            .padding(horizontal = Spacing.lg, vertical = Spacing.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val fade = Modifier.alpha(if (enabled) 1f else Emphasis.disabled)
         if (leading != null) {
-            leading()
+            Row(fade, verticalAlignment = Alignment.CenterVertically) { leading() }
             Box(Modifier.width(Spacing.md))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
             val style = if (strong) LocusType.rowTitleStrong else LocusType.rowTitle
-            Text(title, Modifier.rowTitle(), style = style.directedBy(title), maxLines = rowTitleLines(titleMaxLines), overflow = TextOverflow.Ellipsis)
+            Text(title, fade.rowTitle(), style = style.directedBy(title), maxLines = rowTitleLines(titleMaxLines), overflow = TextOverflow.Ellipsis)
             if (subtitle != null) {
                 Text(
                     subtitle,
@@ -297,7 +297,7 @@ fun ListRow(
         if (trailing != null) {
             Box(Modifier.width(Spacing.sm))
             Row(
-                Modifier.atMostShare(TRAILING_SHARE),
+                fade.atMostShare(TRAILING_SHARE),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                 content = trailing,

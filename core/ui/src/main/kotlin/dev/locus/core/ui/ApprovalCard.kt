@@ -101,7 +101,7 @@ fun ApprovalCard(
             onAnswer = { allowed -> inView.still.answer { answer(allowed) } },
             onRemember = { choice -> inView.still.answer { rememberChoice(choice) } },
             openReason, opensHere, toggleDetails,
-            showRest = if (inView.whole) null else inView::showMore,
+            showRest = if (inView.whole) null else inView::showRest,
         ),
     )
     ApprovalFrame(

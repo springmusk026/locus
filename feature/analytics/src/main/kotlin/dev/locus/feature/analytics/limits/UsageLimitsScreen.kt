@@ -9,7 +9,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -25,6 +24,7 @@ import dev.locus.core.designsystem.EmptyState
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.InlineSpinner
 import dev.locus.core.designsystem.LoadingState
+import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusListScreen
 import dev.locus.core.designsystem.LocusType
@@ -49,6 +49,7 @@ import dev.locus.feature.analytics.R
 fun UsageLimitsRoute(
     onBack: () -> Unit,
     onOpenInsights: () -> Unit,
+    onOpenAgents: () -> Unit,
     providerName: (android.content.res.Resources, String) -> String = { _, name -> name },
     firstProvider: String? = null,
     firstAgent: String? = null,
@@ -57,7 +58,7 @@ fun UsageLimitsRoute(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val resources = LocalContext.current.resources
-    UsageLimitsScreen(state, onBack, viewModel::refresh, onOpenInsights, providerName = { providerName(resources, it) }, firstProvider, firstAgent, agentHost)
+    UsageLimitsScreen(state, onBack, viewModel::refresh, onOpenInsights, onOpenAgents, providerName = { providerName(resources, it) }, firstProvider, firstAgent, agentHost)
 }
 
 @Composable
@@ -66,6 +67,7 @@ internal fun UsageLimitsScreen(
     onBack: () -> Unit,
     onRefresh: () -> Unit,
     onOpenInsights: () -> Unit,
+    onOpenAgents: () -> Unit = {},
     providerName: (String) -> String = { it },
     firstProvider: String? = null,
     firstAgent: String? = null,
@@ -83,7 +85,7 @@ internal fun UsageLimitsScreen(
             report.isEmpty -> item(key = "empty") {
                 EmptyState(stringResource(R.string.limits_empty_title), stringResource(R.string.limits_empty_body), Modifier.fillParentMaxHeight(LOADING_HEIGHT), icon = LocusIcons.Gauge) { SettingsLink(SettingsDestination.Models) }
             }
-            else -> content(state, providerName, firstProvider, firstAgent, agentHost)
+            else -> content(state, providerName, firstProvider, firstAgent, agentHost, onOpenAgents)
         }
         item(key = "insights") {
             MainButton(stringResource(R.string.limits_open_insights), onOpenInsights, Modifier.fillMaxWidth().padding(top = Spacing.md), tonal = true)
@@ -96,7 +98,7 @@ private const val LOADING_HEIGHT = 0.7f
 
 private val UsageLimitsReport.isEmpty: Boolean get() = providers.isEmpty() && agents.isEmpty()
 
-private fun LazyListScope.content(state: UsageLimitsUiState, providerName: (String) -> String, firstProvider: String?, firstAgent: String?, agentHost: String?) {
+private fun LazyListScope.content(state: UsageLimitsUiState, providerName: (String) -> String, firstProvider: String?, firstAgent: String?, agentHost: String?, onOpenAgents: () -> Unit) {
     val report = state.report ?: return
     // The chat's own; none when the page has nothing for it (a model on this phone).
     val (chatProviders, providers) = report.providers.partition { it.providerId == firstProvider }
@@ -104,7 +106,7 @@ private fun LazyListScope.content(state: UsageLimitsUiState, providerName: (Stri
     val top = state.headline
     // The plan whose limit the top card is about: its link is the card's button, so it isn't on the plan's own card too.
     val plan = report.providers.firstOrNull { it.plan && it.hit != null && top is LimitHeadline.Reached && it.name == top.name }
-    if (top != null) item(key = "headline") { HeadlineCard(top, state.now, providerName, plan = plan != null) }
+    if (top != null) item(key = "headline") { HeadlineCard(top, state.now, providerName, plan = plan != null, onOpenAgents) }
     val providerCard: @Composable (ProviderLimitsRow) -> Unit = {
         ProviderLimitsCard(it, report.pricesOn, state.now, providerName(it.name), Modifier.padding(bottom = Spacing.md), linked = it === plan)
     }
@@ -140,22 +142,27 @@ private fun RefreshAction(refreshing: Boolean, enabled: Boolean, onRefresh: () -
 }
 
 /**
- * The limit closest to stopping work, on top: whose it is and how it stands, filled only once it's near or reached. A
- * reached one ends in what the person can do: see the ChatGPT [plan]'s usage, or go to Models for another provider.
+ * The limit closest to stopping work, on top: whose it is and how it stands, filled only once it's near or reached. Then it
+ * ends in what the person can do: see the ChatGPT [plan]'s usage, or go to where another model or coding agent is chosen.
  */
 @Composable
-private fun HeadlineCard(h: LimitHeadline, now: Long, providerName: (String) -> String, plan: Boolean) {
+private fun HeadlineCard(h: LimitHeadline, now: Long, providerName: (String) -> String, plan: Boolean, onOpenAgents: () -> Unit) {
     val context = LocalContext.current
     val uri = LocalUriHandler.current
+    val settings = Locus.settings
     val tone = LimitWords.headlineTone(h)
     val named = LimitWords.named(h, providerName)
-    val toModels = tone == Tone.Critical && !plan && h !is LimitHeadline.Window
-    StateSurface(tone, quietEnd = toModels) {
+    StateSurface(tone) {
         Column(Modifier.semantics(mergeDescendants = true) {}) {
             StateHeader(named.name, tone, label = HeadlineWords.label(context, h), icon = LocusIcons.Gauge)
             HeadlineWords.line(context, named, now)?.let { Text(it, Modifier.padding(top = Spacing.md), style = LocusType.rowTitle) }
         }
-        if (plan) MainButton(stringResource(R.string.limits_plan_open), { uri.openUri(ChatGptErrors.USAGE_URL) }, Modifier.fillMaxWidth().padding(top = Spacing.lg), icon = LocusIcons.OpenExternal)
-        if (toModels) SettingsLink(SettingsDestination.Models, Modifier.align(Alignment.CenterHorizontally))
+        val button = Modifier.fillMaxWidth().padding(top = Spacing.lg)
+        when {
+            tone == Tone.Neutral -> Unit
+            plan -> MainButton(stringResource(R.string.limits_plan_open), { uri.openUri(ChatGptErrors.USAGE_URL) }, button, icon = LocusIcons.OpenExternal)
+            h is LimitHeadline.Window -> MainButton(stringResource(R.string.limits_other_agent), onOpenAgents, button)
+            else -> MainButton(stringResource(R.string.limits_other_model), { settings?.open(SettingsDestination.Models) }, button)
+        }
     }
 }

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -40,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,7 +50,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -152,12 +156,13 @@ private fun barState(viewModel: ReadAloudViewModel): ReadAloudBarState? {
 /**
  * [content] under the reading bar. The bar takes its own room at the top, under the status bar, and the screen below it
  * starts where it ends: so it never lies over a screen, and stays away from the bottom, where the composer, the
- * keyboard and the waiting banner are.
+ * keyboard and the waiting banner are. Where the keyboard leaves only a few lines ([keyboardLeavesRoom]) the bar makes way
+ * for them: the reading goes on, and the bar is back with the keyboard gone.
  */
 @Composable
 internal fun ReadAloudFrame(state: ReadAloudBarState?, actions: ReadAloudBarActions, content: @Composable () -> Unit) {
     val shown = remember { MutableTransitionState(state != null) }
-    shown.targetState = state != null
+    shown.targetState = state != null && keyboardLeavesRoom()
     // The last one stays while the bar leaves, so it doesn't go blank on the way.
     val last = remember { arrayOf(state) }
     if (state != null) last[0] = state
@@ -174,6 +179,21 @@ internal fun ReadAloudFrame(state: ReadAloudBarState?, actions: ReadAloudBarActi
         }
     }
 }
+
+/** Over an open keyboard, the window still has the height for the bar, a chat's header, its message box and some of the chat. */
+@Composable
+private fun keyboardLeavesRoom(): Boolean {
+    val density = LocalDensity.current
+    val window = LocalWindowInfo.current
+    val ime = WindowInsets.ime
+    val leaves by remember(density, window, ime) {
+        derivedStateOf { ime.getBottom(density).let { it == 0 || window.containerSize.height - it >= with(density) { LeastRoom.roundToPx() } } }
+    }
+    return leaves
+}
+
+/** The height the bar asks for over a keyboard: a window 800dp high has it, one of 640dp doesn't. */
+private val LeastRoom = Sizes.touchTarget * 9
 
 /**
  * What is read, back and forward by paragraph, pause, speed and close, in one row. On a narrow screen or at a large font

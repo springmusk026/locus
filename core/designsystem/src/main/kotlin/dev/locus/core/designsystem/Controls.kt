@@ -78,7 +78,7 @@ fun SwitchRow(
             .toggleable(value = checked, enabled = enabled && !busy, role = Role.Switch, onValueChange = { haptics.toggle(it); onCheckedChange(it) })
             .then(if (busyState != null) Modifier.semantics { stateDescription = busyState } else Modifier),
         subtitle = subtitle,
-        titleMaxLines = 2,
+        titleMaxLines = 3,
         // A switch's subtitle says what it does; it wraps instead of being cut off.
         subtitleMaxLines = Int.MAX_VALUE,
         enabled = enabled,

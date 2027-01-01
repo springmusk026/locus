@@ -2875,7 +2875,8 @@ internal fun ToolStepRow(
                 modifier = Modifier.padding(start = Spacing.sm).weight(1f),
                 style = LocusType.rowSupporting,
                 color = if (muted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                maxLines = if (expanded) Int.MAX_VALUE else labelLines,
+                // At a large font one line has no room for the file a step read.
+                maxLines = if (expanded) Int.MAX_VALUE else if (largeFont()) maxOf(labelLines, 2) else labelLines,
                 overflow = TextOverflow.Ellipsis,
             )
             when (status) {

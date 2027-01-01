@@ -110,16 +110,22 @@ fun moneyAmount(locale: Locale, amount: Double, currency: String, fractionDigits
 /** The language [resources] are in: what money and dates follow. */
 private val Resources.locale: Locale get() = configuration.locales[0]
 
-/** "$0.42", "$12.50", "<$0.01" under a cent, "$0.00" for nothing; in the app's language (the core's `RunBudget.usd` in English). */
-fun usdText(resources: Resources, amount: Double): String = when {
+/**
+ * "$0.42", "$12.50", "<$0.01" under a cent, "$0.00" for nothing; in the app's language (the core's `RunBudget.usd` in
+ * English). For a [floor], words around it say it was at least that much, which "under a cent" would deny: "$0.00".
+ */
+fun usdText(resources: Resources, amount: Double, floor: Boolean = false): String = when {
     amount <= 0.0 -> usdAmount(resources.locale, 0.0)
-    amount < 0.01 -> resources.getString(R.string.designsystem_money_under, usdAmount(resources.locale, 0.01))
+    amount < 0.01 && !floor -> resources.getString(R.string.designsystem_money_under, usdAmount(resources.locale, 0.01))
     else -> usdAmount(resources.locale, amount)
 }
 
+/** A floor, when a part of it had no known price: "$1.20+", "$0.00+" under a cent. */
+fun usdAtLeast(resources: Resources, amount: Double): String = resources.getString(R.string.designsystem_money_or_more, usdText(resources, amount, floor = true))
+
 /**
- * An estimate: "≈$0.04", "<$0.01", "≈$1.20+" when some requests had no price ([partial], a floor, which
- * "under a cent" would deny: "≈$0.00+"); in the app's language (the core's `HelperSpend.costLabel` in English).
+ * An estimate: "≈$0.04", "<$0.01", "≈$1.20+" when some requests had no price ([partial], a floor, as [usdText] writes
+ * it: "≈$0.00+"); in the app's language (the core's `HelperSpend.costLabel` in English).
  */
 fun usdEstimate(resources: Resources, usd: Double, partial: Boolean): String {
     val amount = if (usd > 0 && usd < 0.01 && !partial) {

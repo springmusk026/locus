@@ -164,6 +164,12 @@ class AgentsScreenshots : ScreenshotTest() {
         AgentsScreen(state.copy(agents = listOf(AgentRow(spec("claude-acp"), AgentPhoneStatus.NOT_INSTALLED))), null, null, AgentsActions(), initialSheet = "details:claude-acp")
     }
 
+    /** At a large font how the agent stands on each machine is under the machine's name, in full. */
+    @Test
+    fun machinesLargeFont() = snap("agents-sheet-machines", heightDp = 2600, variants = listOf(Variant.Font200)) {
+        AgentsScreen(state, null, null, AgentsActions(), initialSheet = "details:claude-acp")
+    }
+
     @Test
     fun codexSignIn() = snap("agents-sheet-codex-sign-in", heightDp = 1400, variants = two) {
         AgentsScreen(state, null, null, AgentsActions(), initialSheet = "details:codex-acp")
