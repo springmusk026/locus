@@ -30,8 +30,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.locus.core.data.backup.BackupArchive
-import dev.locus.core.data.backup.BackupManifest
+import dev.locus.core.backup.BackupArchive
+import dev.locus.core.backup.BackupManifest
 import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.IconTile

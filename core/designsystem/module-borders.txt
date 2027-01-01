@@ -7,6 +7,7 @@
 app androidTestImplementation core:browser
 app androidTestImplementation core:testing
 app implementation core:agent
+app implementation core:backup
 app implementation core:data
 app implementation core:designsystem
 app implementation core:linux
@@ -31,6 +32,12 @@ bench testImplementation core:llm
 bench testImplementation core:testing
 
 core:agent api core:llm
+
+core:backup implementation core:agent
+core:backup implementation core:data
+core:backup implementation core:database
+core:backup implementation core:datastore
+core:backup testImplementation core:testing
 
 core:browser api core:agent
 
@@ -94,6 +101,7 @@ feature:browser implementation core:browser
 feature:browser implementation core:ui
 
 feature:chat implementation core:agent
+feature:chat implementation core:backup
 feature:chat implementation core:browser
 feature:chat implementation core:integrations
 feature:chat implementation core:linux
@@ -117,6 +125,7 @@ feature:onboarding implementation core:remote
 feature:onboarding implementation core:ui
 
 feature:settings implementation core:agent
+feature:settings implementation core:backup
 feature:settings implementation core:browser
 feature:settings implementation core:integrations
 feature:settings implementation core:linux

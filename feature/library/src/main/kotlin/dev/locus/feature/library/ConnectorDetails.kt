@@ -16,7 +16,7 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.agent.home.Connector
-import dev.locus.core.data.backup.LeftOutOfBackup
+import dev.locus.core.data.restore.LeftOutOfBackup
 import dev.locus.core.data.connectors.ConnectorTemplates
 import dev.locus.core.data.mcp.HomeAssistantSafety
 import dev.locus.core.data.repository.ConnectorEntry

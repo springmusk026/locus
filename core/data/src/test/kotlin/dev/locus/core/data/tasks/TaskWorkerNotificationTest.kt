@@ -7,6 +7,7 @@ import dev.locus.core.data.lock.LockedNotifications
 import dev.locus.core.data.tasks.TaskWorkerFixture.Companion.TASK
 import dev.locus.core.testing.ScriptedProvider
 import dev.locus.core.testing.ScriptedProvider.script
+import dev.locus.core.testing.inRealTime
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
@@ -47,7 +48,7 @@ class TaskWorkerNotificationTest {
             ScriptedProvider.text("I proposed writing notes/plan.md."),
         )
 
-        f.worker(input).doWork()
+        inRealTime { f.worker(input).doWork() }
 
         assertEquals(1, f.graph.database.proposalRows.size)
         assertTrue(f.results().isEmpty(), f.results().map { it.texts() }.toString())

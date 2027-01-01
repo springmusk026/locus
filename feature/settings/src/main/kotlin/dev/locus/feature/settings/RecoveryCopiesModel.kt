@@ -1,10 +1,10 @@
 package dev.locus.feature.settings
 
 import android.net.Uri
-import dev.locus.core.data.backup.RecoveryCopy
-import dev.locus.core.data.backup.RecoveryCopyMissingException
-import dev.locus.core.data.backup.RecoveryCopyNotSavedException
-import dev.locus.core.data.backup.RecoveryCopyTargetNotEmptyException
+import dev.locus.core.backup.RecoveryCopy
+import dev.locus.core.backup.RecoveryCopyMissingException
+import dev.locus.core.backup.RecoveryCopyNotSavedException
+import dev.locus.core.backup.RecoveryCopyTargetNotEmptyException
 import dev.locus.core.designsystem.UiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope

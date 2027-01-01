@@ -26,6 +26,7 @@ import dev.locus.core.linux.LinuxStatus
 import dev.locus.core.linux.SystemCarry
 import dev.locus.core.linux.UpdatePlan
 import dev.locus.core.testing.TestGraph
+import dev.locus.core.testing.testWorker
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest

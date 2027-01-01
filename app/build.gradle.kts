@@ -280,6 +280,7 @@ dependencies {
         implementation(libs.guava)
     }
     implementation(projects.core.data)
+    implementation(projects.core.backup)
     implementation(projects.core.agent)
     implementation(projects.core.linux)
     implementation(projects.core.designsystem)

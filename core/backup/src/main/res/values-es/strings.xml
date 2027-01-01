@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Automatic backups (AutoBackupNotifier, docs/design/backup.md) -->
+    <string name="backup_channel_name">Copias de seguridad</string>
+    <string name="backup_channel_description">Cuando falla una copia de seguridad automática</string>
+    <string name="backup_auto_failed_title">La copia de seguridad automática falló</string>
+    <string name="backup_auto_folder_lost">Locus ya no puede abrir la carpeta de copias. Vuelve a elegirla en Ajustes → Copia de seguridad y restauración.</string>
+    <string name="backup_auto_key_lost">La contraseña de copia guardada ya no se puede leer, así que las copias automáticas se detuvieron. Vuelve a escribirla en Ajustes → Copia de seguridad y restauración.</string>
+    <string name="backup_auto_password_needed">No hay ninguna contraseña de copia guardada. Escríbela en Ajustes → Copia de seguridad y restauración.</string>
+    <string name="backup_auto_failed_text">No se pudo escribir la última copia automática.</string>
+    <string name="backup_auto_key_unavailable">El almacén de claves del teléfono no estaba listo, así que la copia automática no se hizo. Locus lo intentará en la próxima copia.</string>
+    <string name="backup_auto_out_of_time">Android detuvo la copia automática porque tardaba demasiado. Tus copias anteriores se conservan y Locus lo intentará más tarde.</string>
+</resources>

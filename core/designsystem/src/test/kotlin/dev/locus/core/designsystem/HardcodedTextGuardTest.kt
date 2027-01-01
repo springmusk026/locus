@@ -83,8 +83,8 @@ class HardcodedTextGuardTest {
 /** The hardcoded-text count, separate from the test so its patterns can be checked on strings. */
 internal object HardcodedText {
 
-    /** The modules with UI text: the app, every feature, and the core modules that draw screens. */
-    private val coreModules = listOf("core/designsystem", "core/ui", "core/browser", "core/markdown", "core/terminal")
+    /** The modules with UI text: the app, every feature, and the core modules that draw screens or hold a notification's text only. */
+    private val coreModules = listOf("core/designsystem", "core/ui", "core/browser", "core/markdown", "core/terminal", "core/backup")
 
     /**
      * A literal (not `""`) that opens straight after a text API, on the same line. A Button's label is

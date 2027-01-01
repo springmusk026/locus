@@ -24,7 +24,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import dev.locus.core.data.backup.RecoveryCopy
+import dev.locus.core.backup.RecoveryCopy
 import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.ConfirmSheet

@@ -1,7 +1,7 @@
 package dev.locus.feature.settings
 
 import androidx.compose.runtime.Composable
-import dev.locus.core.data.backup.BackupEstimate
+import dev.locus.core.backup.BackupEstimate
 import dev.locus.core.model.AutoBackupOutcome
 import dev.locus.core.screenshot.ScreenshotTest
 import org.junit.Test

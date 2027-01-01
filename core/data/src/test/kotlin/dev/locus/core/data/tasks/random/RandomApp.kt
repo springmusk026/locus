@@ -23,9 +23,9 @@ import dev.locus.core.data.tasks.RunRetention
 import dev.locus.core.data.tasks.ScheduledRun
 import dev.locus.core.data.tasks.TaskRepository
 import dev.locus.core.data.tasks.TaskWorker
-import dev.locus.core.data.tasks.testWorker
 import dev.locus.core.llm.FixedDeviceConditions
 import dev.locus.core.testing.TestProcess
+import dev.locus.core.testing.testWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin

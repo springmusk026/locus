@@ -5,8 +5,8 @@ import android.util.Log
 import dev.locus.core.agent.home.AgentHome
 import dev.locus.core.data.attention.AttentionNotifier
 import dev.locus.core.data.attention.RunFinishedWatch
-import dev.locus.core.data.backup.AutoBackups
-import dev.locus.core.data.backup.BackupManager
+import dev.locus.core.backup.AutoBackups
+import dev.locus.core.backup.BackupManager
 import dev.locus.core.data.device.Reminders
 import dev.locus.core.data.di.ApplicationScope
 import dev.locus.core.data.diagnostics.DiagnosticsRepository

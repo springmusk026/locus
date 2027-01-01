@@ -1,6 +1,5 @@
 package dev.locus.core.data
 
-import dev.locus.core.data.backup.autoBackupName
 import dev.locus.core.remote.SftpLimits
 import dev.locus.core.data.tasks.RunTitles
 import org.junit.After
@@ -12,7 +11,7 @@ import java.util.Locale
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** What leaves the screen keeps 0-9 while the app is in Arabic: file names and what the model is told. */
+/** What leaves the screen keeps 0-9 while the app is in Arabic: file sizes and what the model is told. */
 class ArabicDigitsTest {
     private val before = Locale.getDefault()
     private val arabic = Locale.forLanguageTag("ar-EG")
@@ -21,9 +20,8 @@ class ArabicDigitsTest {
 
     @After fun restore() = Locale.setDefault(before)
 
-    @Test fun `a backup's file name and a copied file's size`() {
+    @Test fun `a copied file's size`() {
         assertEquals("٥", "%d".format(5), "this Java writes Arabic digits, or the test proves nothing")
-        assertEquals("locus-auto-20260101-000000.locusbackup", autoBackupName(1_767_225_600_000))
         assertEquals("1.5 MB", SftpLimits.size(1_572_864))
         assertEquals("2.0 KB", SftpLimits.size(2_048))
     }

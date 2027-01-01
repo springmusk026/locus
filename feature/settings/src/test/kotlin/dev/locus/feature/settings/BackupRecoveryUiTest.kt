@@ -12,7 +12,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
-import dev.locus.core.data.backup.RecoveryCopy
+import dev.locus.core.backup.RecoveryCopy
 import dev.locus.core.designsystem.LocusTheme
 import org.junit.After
 import org.junit.Before

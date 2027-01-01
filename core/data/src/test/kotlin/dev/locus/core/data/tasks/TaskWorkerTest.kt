@@ -10,6 +10,7 @@ import dev.locus.core.model.DeviceState
 import dev.locus.core.model.ThermalLevel
 import dev.locus.core.testing.ScriptedProvider
 import dev.locus.core.testing.ScriptedProvider.script
+import dev.locus.core.testing.postedTexts
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Test

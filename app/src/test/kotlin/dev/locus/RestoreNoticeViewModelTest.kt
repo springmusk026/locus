@@ -2,8 +2,8 @@ package dev.locus
 
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
-import dev.locus.core.data.backup.RestoreFailure
-import dev.locus.core.data.backup.RestoreNotices
+import dev.locus.core.backup.RestoreFailure
+import dev.locus.core.backup.RestoreNotices
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.testing.MainDispatcherRule
 import dev.locus.core.testing.ViewModelHost

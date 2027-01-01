@@ -13,7 +13,7 @@ import dev.locus.core.model.TrustedCertificate
  * which extra headers to send, which proxy (and whose credentials), and which extra CAs to trust.
  * Holds names only, never secret values, so it is safe to log, compare and use as a cache key.
  */
-internal data class NetworkPlan(
+data class NetworkPlan(
     /** Usable extra header names, as the user typed them. */
     val headerNames: List<String> = emptyList(),
     val allowAuthOverride: Boolean = false,

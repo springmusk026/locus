@@ -3,10 +3,10 @@ package dev.locus.core.data.updates
 import android.app.Application
 import androidx.work.ListenableWorker.Result
 import dev.locus.core.data.R
-import dev.locus.core.data.tasks.postedTexts
-import dev.locus.core.data.tasks.testWorker
 import dev.locus.core.testing.FakeUpdatePlatform
 import dev.locus.core.testing.TestGraph
+import dev.locus.core.testing.postedTexts
+import dev.locus.core.testing.testWorker
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode

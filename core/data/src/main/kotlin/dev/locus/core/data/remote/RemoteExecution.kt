@@ -100,7 +100,7 @@ class RemoteExecution @Inject constructor(
     private val vault: SecretStore,
     @ApplicationContext context: Context,
 ) : RemoteBackend {
-    private val stateDir = File(context.filesDir, dev.locus.core.data.backup.PendingRestore.REMOTE_SYNC_DIR)
+    private val stateDir = File(context.filesDir, dev.locus.core.data.restore.RestoreFiles.REMOTE_SYNC_DIR)
     private val tmpRoot = File(context.cacheDir, "remote-sync")
     private val locks = ConcurrentHashMap<String, Mutex>()
 

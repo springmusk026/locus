@@ -13,6 +13,7 @@ import dev.locus.core.model.ToolPolicy
 import dev.locus.core.testing.ScriptedProvider
 import dev.locus.core.testing.ScriptedProvider.script
 import dev.locus.core.testing.TestGraph
+import dev.locus.core.testing.inRealTime
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.test.TestScope
@@ -43,13 +44,17 @@ class ProposalApprovalTest {
         fun approvedAudits() = graph.database.auditRows.count { it.toolName == "write_file" && it.decision == ApprovalDecision.USER_APPROVED.name }
     }
 
+    /** The task's run, with its limit in real time: the tools it calls look at files on a real thread. */
+    private suspend fun TestGraph.runTask(): ScheduledRun.Result? = inRealTime {
+        ScheduledRun(tasks, conversations, settingsRepository, runner, secrets).run("t", "w1", runNow = false, stopReason = { 0 }, notify = { _, _, _ -> })
+    }
+
     /** A scheduled task whose run writes a file: proposed, not written. */
     private suspend fun TestScope.proposed(): Fixture {
         val g = TestGraph(backgroundScope, settings)
         g.database.scheduledTaskDao.upsert(ScheduledTaskEntity("t", "Morning plan", "Write my plan", 60, true, 0, null, null, null))
         g.script(ScriptedProvider.toolCall("call-1", "write_file", args), ScriptedProvider.text("I proposed writing notes/plan.md."))
-        val run = ScheduledRun(g.tasks, g.conversations, g.settingsRepository, g.runner, g.secrets)
-        assertEquals(ScheduledRun.Result.DONE, run.run("t", "w1", runNow = false, stopReason = { 0 }, notify = { _, _, _ -> }))
+        assertEquals(ScheduledRun.Result.DONE, g.runTask())
         return Fixture(g)
     }
 
@@ -80,7 +85,7 @@ class ProposalApprovalTest {
             ScriptedProvider.toolCall("call-2", "device_timer", """{"seconds":0}"""),
             ScriptedProvider.text("I proposed a timer."),
         )
-        ScheduledRun(g.tasks, g.conversations, g.settingsRepository, g.runner, g.secrets).run("t", "w1", runNow = false, stopReason = { 0 }, notify = { _, _, _ -> })
+        g.runTask()
         val p = g.proposals.get(g.database.proposalRows.single().id)!!
         assertEquals("Ask Clock for a timer: 10 minutes", p.summary)
         val decisions = g.conversations.history(p.conversationId).flatMap { it.toolResults }.map { it.decision }
@@ -96,7 +101,7 @@ class ProposalApprovalTest {
             ScriptedProvider.toolCall("call-2", "device_directions", """{"place":"the station","navigate":true}"""),
             ScriptedProvider.text("I proposed both."),
         )
-        ScheduledRun(g.tasks, g.conversations, g.settingsRepository, g.runner, g.secrets).run("t", "w1", runNow = false, stopReason = { 0 }, notify = { _, _, _ -> })
+        g.runTask()
         val summaries = g.database.proposalRows.map { g.proposals.get(it.id)!!.summary }.toSet()
         assertEquals(setOf("Ask the music app to play “ABBA”", "Ask the maps app for turn-by-turn directions to the station"), summaries)
     }
@@ -106,7 +111,7 @@ class ProposalApprovalTest {
         val g = TestGraph(backgroundScope, settings)
         g.database.scheduledTaskDao.upsert(ScheduledTaskEntity("t", "Commute", "Show the station", 60, true, 0, null, null, null))
         g.script(ScriptedProvider.toolCall("call-1", "device_directions", """{"place":"the station"}"""), ScriptedProvider.text("I proposed it."))
-        ScheduledRun(g.tasks, g.conversations, g.settingsRepository, g.runner, g.secrets).run("t", "w1", runNow = false, stopReason = { 0 }, notify = { _, _, _ -> })
+        g.runTask()
         val p = g.proposals.get(g.database.proposalRows.single().id)!!
         assertEquals("Map: the station", p.summary)
         g.runner.approveProposal(p.id)

@@ -12,7 +12,7 @@
 The layering follows Google's guide (UI layer → data layer; no domain layer until it earns its place):
 
 - **UI**: one `ViewModel` per screen exposing a single `uiState: StateFlow`, built with `stateIn(WhileSubscribed(5_000))` and collected with `collectAsStateWithLifecycle`. Screens are stateless composables that take state and callbacks.
-- **Data**: repositories in `core/data` over Room, DataStore and the workspace. `AgentRunner` is an app-scoped singleton that owns agent runs, so a run outlives the screen that started it.
+- **Data**: repositories in `core/data` over Room, DataStore and the workspace. `AgentRunner` is an app-scoped singleton that owns agent runs, so a run outlives the screen that started it. `core/backup`, above it, saves and restores all of it.
 - **Agent and LLM**: `core/agent` and `core/llm` are pure Kotlin/JVM modules with no Android dependency, so the loop and adapters are unit-tested on the JVM. So are `core/remote`, SSH and folder sync, and `core/integrations`, the outside services.
 
 ## Modules
@@ -29,6 +29,7 @@ feature/browser      Full-screen live browser and takeover
 feature/library      Memory, skills, workflows, connectors and helper agents
 feature/tasks        Scheduled tasks
 core/data            Repositories, AgentRunner, foreground service, sign-ins, DocumentsProvider, remote execution
+core/backup          Backup and restore: the encrypted file, automatic backups, the steps of a restore
 core/database        Room: conversations, messages, audit log, usage events
 core/datastore       Settings and encrypted secrets (DataStore + Tink)
 core/agent           Agent loop, policies, reviewer, sub-agents, tools (pure Kotlin)

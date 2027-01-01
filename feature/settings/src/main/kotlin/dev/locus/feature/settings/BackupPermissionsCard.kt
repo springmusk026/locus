@@ -4,8 +4,8 @@ import android.content.res.Resources
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import dev.locus.core.data.backup.BackupPermissions
-import dev.locus.core.data.backup.PermissionKind
+import dev.locus.core.backup.BackupPermissions
+import dev.locus.core.backup.PermissionKind
 import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.ListRow

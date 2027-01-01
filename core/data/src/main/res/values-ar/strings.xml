@@ -462,16 +462,6 @@
 
     <string name="data_shortcut_chat_generic">محادثة Locus</string>
     <string name="data_shortcut_chat_deleted">حُذفت هذه المحادثة</string>
-    <!-- Automatic backups (AutoBackupNotifier, docs/design/backup.md) -->
-    <string name="data_notif_channel_backups">النسخ الاحتياطية</string>
-    <string name="data_notif_channel_backups_description">عند فشل نسخة احتياطية تلقائية</string>
-    <string name="data_auto_backup_failed_title">فشلت النسخة الاحتياطية التلقائية</string>
-    <string name="data_auto_backup_folder_lost">لم يعد بإمكان Locus فتح مجلد النسخ الاحتياطية. اختره مجددًا في الإعدادات ← النسخ الاحتياطي والاستعادة.</string>
-    <string name="data_auto_backup_key_lost">لم تعد قراءة كلمة مرور النسخ الاحتياطية المحفوظة ممكنة، لذلك توقفت النسخ الاحتياطية التلقائية. أدخلها مجددًا في الإعدادات ← النسخ الاحتياطي والاستعادة.</string>
-    <string name="data_auto_backup_password_needed">لا توجد كلمة مرور محفوظة للنسخ الاحتياطية. أدخلها في الإعدادات ← النسخ الاحتياطي والاستعادة.</string>
-    <string name="data_auto_backup_failed_text">تعذّرت كتابة آخر نسخة احتياطية تلقائية.</string>
-    <string name="data_auto_backup_key_unavailable">لم يكن مخزن مفاتيح الهاتف جاهزًا، لذلك لم يتم إنشاء النسخة الاحتياطية التلقائية. يعيد Locus المحاولة عند النسخة الاحتياطية التالية.</string>
-    <string name="data_auto_backup_out_of_time">أوقف Android النسخة الاحتياطية التلقائية لأنها استغرقت وقتًا طويلًا. نسخك الاحتياطية السابقة محفوظة، ويعيد Locus المحاولة لاحقًا.</string>
     <string name="data_notif_packages_done">أُعيد تثبيت الحزم</string>
     <plurals name="data_notif_packages_failed">
         <item quantity="zero">تعذّر تثبيت %1$d حزمة</item>

@@ -31,8 +31,8 @@ import dev.locus.core.data.agent.AgentService
 import dev.locus.core.data.agent.OpenChatLink
 import dev.locus.core.data.agent.RunState
 import dev.locus.core.data.attention.AttentionNotifier
-import dev.locus.core.data.backup.BackupManager
-import dev.locus.core.data.backup.PendingRestore
+import dev.locus.core.backup.BackupManager
+import dev.locus.core.backup.PendingRestore
 import dev.locus.core.data.di.ApplicationScope
 import dev.locus.core.data.diagnostics.DiagnosticsRepository
 import dev.locus.core.data.integrity.PolicyIntegrity

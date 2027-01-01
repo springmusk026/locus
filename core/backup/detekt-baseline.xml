@@ -1,0 +1,42 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:BackupArchive.kt:BackupArchive$name.isEmpty() || name.startsWith("/") || '\\' in name || '\u0000' in name</ID>
+    <ID>ComplexCondition:BackupCrypto.kt:BackupCrypto$header.format &lt; 1 || header.kdf != KDF || header.cipher != CIPHER || header.iterations !in MIN_ITERATIONS..MAX_ITERATIONS</ID>
+    <ID>CyclomaticComplexMethod:BackupArchive.kt:BackupArchive$fun extract: ExtractedBackup</ID>
+    <ID>CyclomaticComplexMethod:PendingRestore.kt:PendingRestore$private fun swap: Boolean</ID>
+    <ID>LongMethod:BackupArchive.kt:BackupArchive$fun extract: ExtractedBackup</ID>
+    <ID>LoopWithTooManyJumpStatements:BackupArchive.kt:BackupArchive$while</ID>
+    <ID>MagicNumber:BackupArchive.kt:BackupArchive$0xff</ID>
+    <ID>MagicNumber:BackupArchive.kt:BackupArchive$10</ID>
+    <ID>MagicNumber:BackupArchive.kt:BackupArchive$1024</ID>
+    <ID>MagicNumber:BackupArchive.kt:BackupArchive$1024L</ID>
+    <ID>MagicNumber:BackupArchive.kt:BackupArchive$16</ID>
+    <ID>MagicNumber:BackupArchive.kt:BackupArchive$24</ID>
+    <ID>MagicNumber:BackupArchive.kt:BackupArchive$500</ID>
+    <ID>MagicNumber:BackupArchive.kt:BackupArchive$60</ID>
+    <ID>MagicNumber:BackupArchive.kt:BackupArchive$61</ID>
+    <ID>MagicNumber:BackupArchive.kt:BackupArchive$62</ID>
+    <ID>MagicNumber:BackupArchive.kt:BackupArchive$63</ID>
+    <ID>MagicNumber:BackupArchive.kt:BackupArchive$8</ID>
+    <ID>MagicNumber:BackupCrypto.kt:BackupCrypto$16</ID>
+    <ID>MagicNumber:BackupCrypto.kt:BackupCrypto$24</ID>
+    <ID>MagicNumber:BackupCrypto.kt:BackupCrypto$4</ID>
+    <ID>MagicNumber:BackupCrypto.kt:BackupCrypto$8</ID>
+    <ID>MagicNumber:BackupManager.kt:BackupManager$1024</ID>
+    <ID>MagicNumber:BackupManager.kt:BackupManager$256</ID>
+    <ID>NestedBlockDepth:BackupArchive.kt:BackupArchive$fun extract: ExtractedBackup</ID>
+    <ID>NestedBlockDepth:BackupArchive.kt:BackupArchive$fun write</ID>
+    <ID>ReturnCount:PendingRestore.kt:PendingRestore$fun failure: RestoreFailure?</ID>
+    <ID>ThrowsCount:BackupArchive.kt:BackupArchive$fun checkVersions</ID>
+    <ID>ThrowsCount:BackupArchive.kt:BackupArchive$fun extract: ExtractedBackup</ID>
+    <ID>ThrowsCount:BackupCrypto.kt:BackupCrypto$fun open: Opened</ID>
+    <ID>ThrowsCount:BackupCrypto.kt:BackupCrypto$fun unlock: Key</ID>
+    <ID>TooGenericExceptionCaught:BackupManager.kt:BackupManager$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:BackupManager.kt:BackupManager$e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:PendingRestore.kt:PendingRestore$e: Exception</ID>
+    <ID>TooManyFunctions:BackupManager.kt:BackupManager</ID>
+    <ID>TooManyFunctions:PendingRestore.kt:PendingRestore</ID>
+  </CurrentIssues>
+</SmellBaseline>

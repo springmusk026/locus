@@ -16,6 +16,7 @@ import dev.locus.core.testing.ScriptedProvider
 import dev.locus.core.testing.ScriptedProvider.script
 import dev.locus.core.testing.TestGraph
 import dev.locus.core.testing.ViewModelHost
+import dev.locus.core.testing.inRealTime
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -56,8 +57,10 @@ class NeedsYouHomeTest {
         val g = TestGraph(backgroundScope, settings)
         g.database.scheduledTaskDao.upsert(ScheduledTaskEntity("t", "Morning plan", "Write my plan", 60, true, 0, null, null, null))
         g.script(ScriptedProvider.toolCall("call-1", "write_file", """{"path":"notes/plan.md","content":"Buy milk"}"""), ScriptedProvider.text("I proposed notes/plan.md."))
-        ScheduledRun(g.tasks, g.conversations, g.settingsRepository, g.runner, g.secrets)
-            .run("t", "w1", runNow = false, stopReason = { 0 }, notify = { _, _, _ -> })
+        inRealTime {
+            ScheduledRun(g.tasks, g.conversations, g.settingsRepository, g.runner, g.secrets)
+                .run("t", "w1", runNow = false, stopReason = { 0 }, notify = { _, _, _ -> })
+        }
         val lock = AppLock.forTest(g.settingsRepository, DeviceSecurity { true }, backgroundScope)
         val needsYou = NeedsYou.forTest(g.runner, g.proposals, g.tasks, g.conversations, g.receipts, lock, clock = { g.proposalClock })
         val vm = host.add(
