@@ -310,6 +310,8 @@ private class Type(browser: AgentBrowser) : BrowserTool(browser) {
     override suspend fun reviewerClearance(args: JsonObject) =
         if (args.bool("submit") == true) SensitiveActions.clearance(browser.inspect(ref(args))?.copy(submits = true)) else ReviewerClearance.REVIEWER
 
+    override suspend fun precheck(args: JsonObject) = super.precheck(args) ?: if (args.bool("submit") == true) missing(ref(args)) else null
+
     override suspend fun run(args: JsonObject): ToolResult {
         val text = args.str("text").orEmpty()
         // Fails closed (no facts, no typing), and the page refuses if it changed since this check.
@@ -457,6 +459,9 @@ private class PressKey(browser: AgentBrowser) : BrowserTool(browser) {
     private fun key(args: JsonObject) = BrowserArgs.key(args.str("key").orEmpty())
         ?: throw ToolException("Unsupported key '${args.str("key")}'. Use ${BrowserArgs.SUPPORTED_KEYS}.")
 
+    override suspend fun precheck(args: JsonObject) =
+        super.precheck(args) ?: if (browser.current().dialog != null) "The page's dialog is open and takes no keys. Answer it with browser_dialog." else null
+
     override suspend fun mustConfirm(args: JsonObject): String? {
         return SensitiveActions.keyGate(key(args), browser.inspectFocused(), browser.host())
     }
@@ -595,7 +600,10 @@ private class Dialog(browser: AgentBrowser) : BrowserTool(browser) {
     }
 
     override suspend fun reviewerClearance(args: JsonObject) =
-        browser.current().dialog?.let { SensitiveActions.dialogClearance(it.message) } ?: ReviewerClearance.REVIEWER
+        browser.current().dialog?.let { SensitiveActions.dialogClearance(it.message, args.bool("accept") == true) } ?: ReviewerClearance.REVIEWER
+
+    override suspend fun reviewText(args: JsonObject) =
+        describe(args) + browser.current().dialog?.let { " The page asks: “${pageLabel(message(it.message), PAGE_MESSAGE_CHARS)}”" }.orEmpty()
 
     /** What the page asks, where the reason doesn't quote all of it. */
     override suspend fun preview(args: JsonObject): ApprovalPreview {

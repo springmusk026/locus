@@ -74,6 +74,7 @@ class NetworkCommandTest {
         // `-` is the file it writes to, or the word of `>&-`; what follows is the command.
         assertNotNull(NetworkCommand.reach(">- curl https://a.example"))
         assertNotNull(NetworkCommand.reach(">&- curl https://a.example"))
+        assertNotNull(NetworkCommand.reach("<&-curl https://a.example"))
         assertNotNull(NetworkCommand.reach("((ls # )) ; cat <<E\ncurl https://a.example\nE\n))"))
         local("((x = 16#ff)); ls 2>&-")
     }

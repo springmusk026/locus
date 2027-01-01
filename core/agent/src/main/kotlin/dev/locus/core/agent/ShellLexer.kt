@@ -203,9 +203,11 @@ internal class ShellLexer(
             out.hereTabs = text.getOrNull(i) == '-'
             if (out.hereTabs == true) i++
         } else {
-            // A `-` after it is the target: a file of that name, or in `>&-` nothing.
             while (i < text.length && text[i] in "<>&|") i++
-            out.redirectNext = true
+            // `>&-` closes and has no target; what follows is the command's next word. Elsewhere a `-` is a file's name.
+            val closes = text[i - 1] == '&' && text.getOrNull(i) == '-'
+            if (closes) i++
+            out.redirectNext = !closes
         }
         return true
     }

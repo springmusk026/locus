@@ -2688,19 +2688,19 @@ class AgentLoop(
     private suspend fun autoDecides(c: CallCheck): Boolean {
         val review = c.review
         return review?.auto != null && !askedByChoice(c.tool) &&
-            withContext(ChatScope.element(limits.project)) { c.tool.reviewerClearance(c.args) } != ReviewerClearance.USER_ONLY &&
+            withContext(c.scope) { c.tool.reviewerClearance(c.args) } != ReviewerClearance.USER_ONLY &&
             (review.setup.reviewer !is NoReviewer || !AutoMode.checks(c.tool, c.args, asks = false, remote = machineOf(c) is CallMachine.Remote))
     }
 
     /** Taint's gate, after the user's policy: a background run that has read outside content is refused. */
     private suspend fun taintGate(c: CallCheck): Authorized? = with(c) {
+        // With the call's context: a browser call's page (Tool.reviewerClearance, Tool.pageAction) is the calling chat's own.
+        scope = callContext(conversationId, call.id, transcript, review, taint) + ChatScope.element(limits.project)
         userPolicy(c)
         // Once the run has read outside content, calls that could carry data out or persist instructions
         // need a person (or the reviewer, told why); see Taint and docs/design/taint.md.
         // A site the user allowed for the rest of this task ("Allow this site"): the two address gates below
         // (taint's and disclosure's) don't ask again for it. Nothing else is lifted.
-        // With the call's context: a browser call's page host (Tool.pageAction) is the calling chat's own page.
-        scope = callContext(conversationId, call.id, transcript, review, taint) + ChatScope.element(limits.project)
         siteAllowed = basePolicy != ToolPolicy.DENY && withContext(scope) { taint.siteAllowed(tool, args) }
         taintText = if (basePolicy == ToolPolicy.DENY || siteAllowed) null else withContext(scope) { taint.reasonText(tool, args) }
         taintReason = taintText?.english
@@ -2877,7 +2877,7 @@ class AgentLoop(
     /** The reviewer, where it covers the call, then the user where the call still asks. */
     private suspend fun FlowCollector<AgentEvent>.decide(c: CallCheck): Authorized? = with(c) {
         // Whether the reviewer's "allow" may run an asking call without the user (Tool.reviewerClearance).
-        val clearance = if (policy == ToolPolicy.ASK) withContext(ChatScope.element(limits.project)) { tool.reviewerClearance(args) } else ReviewerClearance.REVIEWER
+        val clearance = if (policy == ToolPolicy.ASK) withContext(scope) { tool.reviewerClearance(args) } else ReviewerClearance.REVIEWER
         // A resumed parked call isn't reviewed again: the card the user answered showed the reviewer's note. The run's
         // reviewer still covers everything else, a helper this call starts included.
         val answered = parkedReply.get()?.takeIf { it.step.callId == call.id }
@@ -3341,7 +3341,7 @@ class AgentLoop(
                 plan = reviewPlan(transcript),
                 toolName = tool.spec.name,
                 risk = tool.risk,
-                summary = tool.describe(args) + if (auto != null) machineName(c)?.let { " (on the user's machine $it)" }.orEmpty() else "",
+                summary = (if (auto != null) withContext(scope) { tool.reviewText(args) } else tool.describe(args)) + if (auto != null) machineName(c)?.let { " (on the user's machine $it)" }.orEmpty() else "",
                 confirmReason = confirmReason,
                 argumentsJson = if (auto != null) ReviewContext.autoArgs(call.argumentsJson) else ReviewContext.truncateArgs(call.argumentsJson),
                 auto = auto != null,

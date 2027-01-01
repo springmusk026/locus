@@ -121,7 +121,10 @@ object SensitiveActions {
     }
 
     private val PAYS = Regex(SensitiveWords.PAYS, RegexOption.IGNORE_CASE)
-    private val AMOUNT = Regex(SensitiveWords.AMOUNT)
+    private val PAYS_QUESTION = Regex(SensitiveWords.PAYS_QUESTION, RegexOption.IGNORE_CASE)
+
+    /** Choosing one of these pays nothing: "Pay with card" as a radio button. */
+    private val CHOICES = setOf("radio", "checkbox", "tab", "switch", "option")
 
     /**
      * Who may clear acting on [f]: a payment is always the user's own yes ([ReviewerClearance.USER_ONLY]), in Auto too,
@@ -130,13 +133,13 @@ object SensitiveActions {
     fun clearance(f: ElementFacts?): ReviewerClearance =
         if (f == null || !f.verified || pays(f)) ReviewerClearance.USER_ONLY else ReviewerClearance.REVIEWER
 
-    /** [clearance] for answering a page's question. */
-    fun dialogClearance(message: String): ReviewerClearance =
-        if (PAYS.containsMatchIn(message) || AMOUNT.containsMatchIn(message)) ReviewerClearance.USER_ONLY else ReviewerClearance.REVIEWER
+    /** [clearance] for answering a page's question; saying no to it pays nothing. */
+    fun dialogClearance(message: String, accept: Boolean): ReviewerClearance =
+        if (accept && PAYS_QUESTION.containsMatchIn(message)) ReviewerClearance.USER_ONLY else ReviewerClearance.REVIEWER
 
     private fun acts(f: ElementFacts) = OUTWARD.containsMatchIn(f.label) || PAYS.containsMatchIn(f.label)
 
-    private fun pays(f: ElementFacts) = PAYS.containsMatchIn(f.label) || (f.formHasPayment && f.submits)
+    private fun pays(f: ElementFacts) = (f.role !in CHOICES && PAYS.containsMatchIn(f.label)) || (f.formHasPayment && f.submits)
 
     /** A tap or click on [f]. */
     fun click(f: ElementFacts, host: String): String? = when {
@@ -170,8 +173,10 @@ object SensitiveActions {
     }
 
     /** Accepting a JavaScript confirm() whose text describes an outward action. */
-    fun dialog(type: String, message: String, accept: Boolean): String? =
-        if (accept && type == "confirm" && (OUTWARD.containsMatchIn(message) || dialogClearance(message) == ReviewerClearance.USER_ONLY)) "The page asks: “${pageLabel(message, PAGE_MESSAGE_CHARS)}”" else null
+    fun dialog(type: String, message: String, accept: Boolean): String? {
+        val acts = OUTWARD.containsMatchIn(message) || PAYS_QUESTION.containsMatchIn(message)
+        return if (accept && type == "confirm" && acts) "The page asks: “${pageLabel(message, PAGE_MESSAGE_CHARS)}”" else null
+    }
 
     /**
      * Why the agent may not type [text] into [f], or null when it may. Fails closed: with no facts (the

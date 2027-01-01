@@ -20,6 +20,7 @@ import dev.locus.core.model.Role
 import dev.locus.core.model.ToolPolicy
 import dev.locus.core.model.ToolRisk
 import dev.locus.core.model.ToolSpec
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -40,7 +41,9 @@ class AutoModeTest {
         override val spec = ToolSpec(name, "test", ObjectSchema().string("path", "p").build())
         override fun describe(args: JsonObject) = "${spec.name} ${args.str("path")}"
         override suspend fun mustConfirm(args: JsonObject) = confirm
-        override suspend fun reviewerClearance(args: JsonObject) = clearance
+        var judgedIn: String? = null
+        override suspend fun reviewText(args: JsonObject) = "the card's words"
+        override suspend fun reviewerClearance(args: JsonObject) = clearance.also { judgedIn = currentCoroutineContext()[ToolCallContext]?.conversationId }
         override suspend fun execute(args: JsonObject): ToolResult = ToolResult("ok").also { runs++ }
     }
 
@@ -102,6 +105,17 @@ class AutoModeTest {
         assertEquals(1, tool.runs)
         assertTrue(ran.asked.isEmpty() && reviewer.seen.isEmpty())
         assertEquals(listOf(ApprovalDecision.AUTO_ALLOWED), ran.store.decisions)
+    }
+
+    @Test
+    fun `a call is judged in its own chat, by the words the user would read`() = runTest {
+        for (policy in listOf(ToolPolicy.ASK, ToolPolicy.ALLOW)) {
+            val reviewer = says(Verdict.ALLOW)
+            val tool = FakeTool("browser_click", confirm = "The button says “Go”")
+            run(tool, reviewer, policy)
+            assertEquals("c", tool.judgedIn)
+            assertEquals("the card's words", reviewer.seen.single().summary)
+        }
     }
 
     @Test

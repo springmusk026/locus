@@ -57,21 +57,43 @@ object SensitiveWords {
         ),
     )
 
-    /** A button that pays, and not one that only leads there ("Checkout", "Add to cart"): always the user's own tap. */
-    val PAYS: String = anyOf(
-        words(
-            "pay (?:now|with|by)", "buy (?:now|with|it now)", "purchase now", "donate now", "place (?:my |your |the )?order", "order now",
-            "confirm (?:and )?(?:pay|payment|purchase|order)", "complete (?:my |your |the )?(?:order|purchase|payment)", "start (?:my |your )?(?:paid )?subscription",
-            "pagar (?:ahora|agora|con|com)", "paga ahora", "comprar (?:ahora|agora|ya|j[aá])", "finalizar (?:la |a )?compra", "finalizar (?:el |o )?pedido", "realizar pedido", "hacer pedido",
-            "fazer pedido", "fechar pedido", "confirmar (?:el |o |la |a )?(?:pago|pagamento|compra|pedido)",
-        ),
-        anywhere("立即支付", "确认支付", "確認支付", "去支付", "立即付款", "确认付款", "確認付款", "立即购买", "立即購買", "买单", "買單", "提交订单", "提交訂單", "确认订单", "確認訂單", "ادفع الآن", "إتمام الدفع", "إتمام الشراء", "اشتر الآن", "تأكيد الطلب", "تأكيد الدفع"),
-        // One word, alone or with the amount: not "Payment methods", "Purchase history" or "Pay monthly".
-        "^[^\\p{L}]*(?:pay|purchase|donate|buy|pagar|paga|donar|doar|支付|付款|捐款|ادفع)(?=[^\\p{L}]*$|[^\\p{L}]*\\d|\\s+[a-z]{3}\\s?\\d)",
+    /** A sum of money: a currency's sign, code or name beside a number. */
+    val AMOUNT: String = anyOf(
+        "$WORD_START(?:[a-z]{0,3}\\p{Sc}|(?:usd|eur|gbp|inr|npr|jpy|cny|rmb|brl|mxn|ars|clp|cop|pen|aed|sar|egp|cad|aud|chf|rs\\.?|kr\\.?|s/))\\s?\\d",
+        "\\d\\s?(?:\\p{Sc}|元|块|塊|圆|ريال|درهم|جنيه|دينار|دولار|يورو)",
+        "\\d\\s?(?:usd|eur|gbp|inr|npr|jpy|cny|rmb|brl|mxn|ars|clp|cop|pen|aed|sar|egp|cad|aud|chf|kr|dollars?|d[oó]lares|euros?|pesos|reais|rupees|pounds)$WORD_END",
     )
 
-    /** A sum of money in a page's question. */
-    const val AMOUNT: String = "\\p{Sc}\\s?\\d|\\d\\s?\\p{Sc}"
+    /** What makes a payment phrase the name of a page or an explanation: "Complete order history", "How to pay with …". */
+    private const val NOT_HOW = "(?<!how to )(?<!c[oó]mo )"
+    private const val NOT_ABOUT = "(?![\\s,]+(?:history|details?|methods?|options?|status|info\\p{L}*|open|pay later)(?!\\p{L}))"
+
+    /** A button that pays, and not one that only leads there ("Checkout", "Add to cart"): always the user's own tap. */
+    val PAYS: String = anyOf(
+        NOT_HOW + words(
+            "pay (?:now|with|by|securely)", "(?:and|&) pay", "(?:proceed|continue) to pay", "buy (?:now|with|it now)", "purchase now", "donate now",
+            "(?:place|submit|complete|confirm) (?:my |your |the |this )?order", "order now", "(?:complete|confirm) (?:my |your |the )?purchase", "renew (?:my |your )?subscription",
+            "(?:make|authori[sz]e|process|submit|send|approve|complete|confirm) (?:a |my |your |the )?payment", "start (?:my |your )?(?:paid )?subscription",
+        ) + NOT_ABOUT,
+        NOT_HOW + words(
+            "[ye] pagar", "pagar (?:ahora|agora|con|com)", "paga ahora", "comprar (?:ahora|agora|ya|j[aá])", "fechar pedido", "tramitar pedido",
+            "(?:realizar|hacer|completar|autorizar|finalizar|procesar|efetuar|fazer|concluir|processar|confirmar) (?:el |la |o |a )?(?:pago|pagamento|compra|pedido)",
+        ),
+        anywhere(
+            "立即(?:支付|付款|购买|購買|抢购|搶購|订购|訂購|开通|開通|续费|續費|下单|下單)", "(?:确认|確認)(?:并|並)?(?:支付|付款|购买|購買|订单|訂單|下单|下單)", "去支付", "买单", "買單", "提交订单", "提交訂單",
+            "دفع الآن", "ادفع ب", "(?:إتمام|أكمل|تأكيد) (?:عملية )?(?:الدفع|الشراء|الطلب)", "اشتر[يِ]? الآن", "شراء الآن", "اطلب الآن",
+        ),
+        // One word, alone or with the amount: not "Payment methods", "Purchase history" or "Pay monthly".
+        "^[^\\p{L}]*(?:pay|purchase|donate|buy|pagar|paga|donar|doar|支付|付款|充值|捐款|ادفع|دفع|الدفع)[^\\p{L}]*$",
+        "^[^\\p{L}]*(?:pay|purchase|donate|buy|tip|rent|renew|top up|pagar|paga|donar|doar|支付|付款|充值|捐款|ادفع|دفع)(?: for| por)?\\s*(?:$AMOUNT|\\d+\\s?(?:$AMOUNT))",
+    )
+
+    /** A page's question about paying, where the word alone is enough: a question isn't the name of a page. */
+    val PAYS_QUESTION: String = anyOf(
+        PAYS, AMOUNT,
+        words("pay", "purchase", "buy", "be charged", "pagar", "comprar", "cobrar\\p{L}*"),
+        anywhere("支付", "付款", "购买", "購買", "扣款", "الدفع", "الشراء"),
+    )
 
     /** A button that signs in (asked only on a page with a password field). */
     val LOGIN: String = anyOf(
