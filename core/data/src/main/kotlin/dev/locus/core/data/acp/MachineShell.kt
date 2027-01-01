@@ -2,7 +2,7 @@ package dev.locus.core.data.acp
 
 import dev.locus.core.agent.ToolException
 import dev.locus.core.data.mcp.LocalLaunch
-import dev.locus.core.data.ssh.SshService
+import dev.locus.core.remote.SshService
 import dev.locus.core.model.SshHost
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope

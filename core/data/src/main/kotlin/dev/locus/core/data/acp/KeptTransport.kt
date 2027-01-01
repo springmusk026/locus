@@ -1,6 +1,6 @@
 package dev.locus.core.data.acp
 
-import dev.locus.core.data.ssh.SshRefusedException
+import dev.locus.core.remote.SshRefusedException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
@@ -42,7 +42,7 @@ internal interface KeptChannel {
 
 /** The machine a kept run is on. */
 internal fun interface KeptMachine {
-    /** Connects and attaches to the run's output from byte [from] on, for as long as [use] runs. Throws as [dev.locus.core.data.ssh.SshService.withClient] does. */
+    /** Connects and attaches to the run's output from byte [from] on, for as long as [use] runs. Throws as [dev.locus.core.remote.SshService.withClient] does. */
     suspend fun attach(from: Long, use: suspend (KeptChannel) -> Unit)
 }
 

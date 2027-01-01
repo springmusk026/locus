@@ -31,7 +31,7 @@ source: `python3 tools/check_tests_ran.py unit` (or `screenshots`, or `device`) 
 
 `unitTests` runs every module's JVM unit tests. The convention plugins (`build-logic`) register it in
 each module: an Android module's `testDebugUnitTest` (never the release unit tests), a plain Kotlin
-module's `test` (`:core:agent`, `:core:llm`, `:core:model`). A new module that applies a `locus.*`
+module's `test` (`:core:agent`, `:core:llm`, `:core:model`, `:core:remote`). A new module that applies a `locus.*`
 convention plugin is covered without a list to update; CI, the release workflow and
 `tools/update-verification-metadata.sh` all run this name. One module: `./gradlew :app:unitTests`. One test class: `./gradlew :core:data:testDebugUnitTest --tests '*VaultIsolationTest*'`.
 
@@ -106,8 +106,8 @@ and Compose classes are left out (`build-logic/.../Kover.kt`). The HTML report s
 coverage is in the XML and the summary. CI builds the report from its test run and uploads it as
 the `coverage` artifact, then runs `./gradlew :koverVerifyUnit`, which fails when the merged line
 coverage is under `KOVER_MIN_LINE_COVERAGE` in `Kover.kt` (59%; it was 59.6% on 2026-11-27), or
-when core/agent, core/data or core/linux falls under its own floor (`KOVER_MODULE_MIN_LINE_COVERAGE`:
-93%, 76% and 53%). Raise the bounds as coverage grows; docs/design/ci.md, "Coverage bound".
+when core/agent, core/data, core/linux or core/remote falls under its own floor
+(`KOVER_MODULE_MIN_LINE_COVERAGE`: 93%, 76%, 53% and 75%). Raise the bounds as coverage grows; docs/design/ci.md, "Coverage bound".
 
 ### Numbers
 

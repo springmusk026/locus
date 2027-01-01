@@ -1,0 +1,41 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:SftpTransfer.kt:SftpTransfer$next &lt; end &amp;&amp; queue.size &lt; IN_FLIGHT &amp;&amp; (next &lt; sizeEnd || queue.isEmpty())</ID>
+    <ID>CyclomaticComplexMethod:RemoteSync.kt:RemoteSync$fun scanLocal: LocalScan</ID>
+    <ID>CyclomaticComplexMethod:RemoteSync.kt:RemoteSync$suspend fun down: Pair&lt;SyncState, SyncReport&gt;</ID>
+    <ID>CyclomaticComplexMethod:RemoteSync.kt:RemoteSync$suspend fun scanRemote: RemoteScan</ID>
+    <ID>CyclomaticComplexMethod:RemoteSync.kt:RemoteSync$suspend fun up: Pair&lt;SyncState, SyncReport&gt;</ID>
+    <ID>CyclomaticComplexMethod:SftpTransfer.kt:SftpTransfer$suspend fun read: Long</ID>
+    <ID>CyclomaticComplexMethod:SshService.kt:SftpDownload$private suspend fun folder: ToolResult</ID>
+    <ID>CyclomaticComplexMethod:SshService.kt:SftpUpload$override suspend fun execute: ToolResult</ID>
+    <ID>CyclomaticComplexMethod:SshService.kt:SshService$suspend fun &lt;T&gt; withClient: T</ID>
+    <ID>LongMethod:RemoteSync.kt:RemoteSync$suspend fun down: Pair&lt;SyncState, SyncReport&gt;</ID>
+    <ID>LoopWithTooManyJumpStatements:RemoteSync.kt:RemoteSync$for</ID>
+    <ID>LoopWithTooManyJumpStatements:SftpTransfer.kt:SftpTransfer$while</ID>
+    <ID>MagicNumber:RemoteFs.kt:SftpFs$0b001_001_001</ID>
+    <ID>MagicNumber:RemoteFs.kt:SftpFs$0b110_100_100</ID>
+    <ID>MagicNumber:RemoteFs.kt:SftpFs$0b111_101_101</ID>
+    <ID>MagicNumber:RemoteFs.kt:SftpFs$0b111_111_111</ID>
+    <ID>MagicNumber:RemoteSync.kt:RemoteSync$1024</ID>
+    <ID>MagicNumber:RemoteSync.kt:RemoteSync$256</ID>
+    <ID>MagicNumber:SshService.kt:SftpLimits$1000.0</ID>
+    <ID>MagicNumber:SshService.kt:SftpLimits$1024</ID>
+    <ID>MagicNumber:SshService.kt:SftpLimits$1024.0</ID>
+    <ID>MagicNumber:SshService.kt:SftpUpload$1024</ID>
+    <ID>MagicNumber:SshService.kt:SftpUpload$256</ID>
+    <ID>NestedBlockDepth:RemoteSync.kt:RemoteSync$suspend fun scanRemote: RemoteScan</ID>
+    <ID>ReturnCount:RemoteSync.kt:RemoteSync$fun local: File?</ID>
+    <ID>ReturnCount:SftpFsUploadTest.kt:SftpFsUploadTest.&lt;no name provided&gt;$override suspend fun rename: SftpResult&lt;Unit&gt;</ID>
+    <ID>ReturnCount:SftpFsUploadTest.kt:SftpFsUploadTest.FakeSftp$override suspend fun rename: SftpResult&lt;Unit&gt;</ID>
+    <ID>ReturnCount:SyncRules.kt:SyncRules$fun skip: Skip?</ID>
+    <ID>ReturnCount:SyncRules.kt:SyncRules.Companion$fun containsSecret: Boolean</ID>
+    <ID>ReturnCount:SyncRules.kt:SyncRules.Companion$fun isSecretName: Boolean</ID>
+    <ID>ThrowsCount:SshService.kt:SftpUpload$override suspend fun execute: ToolResult</ID>
+    <ID>TooGenericExceptionCaught:RemoteFs.kt:SftpFs$e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:SftpTransfer.kt:SftpTransfer$e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:SshService.kt:SftpDownload$e: Throwable</ID>
+    <ID>TooManyFunctions:RemoteFs.kt:SftpFs : RemoteFs</ID>
+  </CurrentIssues>
+</SmellBaseline>

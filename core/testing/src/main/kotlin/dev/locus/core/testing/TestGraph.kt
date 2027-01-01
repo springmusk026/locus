@@ -29,7 +29,7 @@ import dev.locus.core.data.repository.ToolCatalog
 import dev.locus.core.data.repository.UsageLog
 import dev.locus.core.data.repository.WorkspaceRepository
 import dev.locus.core.data.script.SandboxScriptEngine
-import dev.locus.core.data.ssh.SshService
+import dev.locus.core.remote.SshService
 import dev.locus.core.data.tasks.DailySlot
 import dev.locus.core.data.tasks.DailySlots
 import dev.locus.core.data.tasks.TaskRepository
@@ -236,7 +236,7 @@ class TestGraph(
         replyPictures = dev.locus.core.data.mcp.ReplyPictureStore(currentDecoder, connectorImages),
     )
     val library = LibraryRepository(home, secrets, mcp, mcpSignIn, linux, httpClient, secretResolver, context, io, daos.conversationDao, daos.projectDao, keyOrigins, scope)
-    val ssh = SshService(settingsRepository)
+    val ssh = SshService(dev.locus.core.data.repository.SavedSshMachines(settingsRepository))
     /** Saved site logins, in the vault (docs/design/browser.md, "Saved logins"). */
     val siteLogins = dev.locus.core.data.logins.SiteLoginStore(secrets)
     val browser = AgentBrowser(context, workspace, siteLogins, browserPages)

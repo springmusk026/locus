@@ -4,10 +4,10 @@ import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.locus.core.agent.tools.Workspace
 import dev.locus.core.data.backup.isNoSpace
-import dev.locus.core.data.remote.RemoteFs
-import dev.locus.core.data.remote.RemoteSync
-import dev.locus.core.data.remote.SyncRules
-import dev.locus.core.data.ssh.SshService
+import dev.locus.core.remote.RemoteFs
+import dev.locus.core.remote.RemoteSync
+import dev.locus.core.remote.SyncRules
+import dev.locus.core.remote.SshService
 import dev.locus.core.datastore.SecretStore
 import dev.locus.core.datastore.valuesOrThrow
 import dev.locus.core.model.FileTrees

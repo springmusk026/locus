@@ -5,8 +5,8 @@ import dev.locus.core.data.agent.ExternalRuns
 import dev.locus.core.data.di.ApplicationScope
 import dev.locus.core.data.repository.ProjectRepository
 import dev.locus.core.data.repository.SettingsRepository
-import dev.locus.core.data.ssh.SshRefusedException
-import dev.locus.core.data.ssh.SshService
+import dev.locus.core.remote.SshRefusedException
+import dev.locus.core.remote.SshService
 import dev.locus.core.model.AppSettings
 import dev.locus.core.model.CustomAgent
 import dev.locus.core.model.ProjectRemote

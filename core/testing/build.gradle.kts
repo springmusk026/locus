@@ -18,6 +18,7 @@ dependencies {
     api(projects.core.browser)
     api(projects.core.linux)
     api(projects.core.ondevice)
+    api(projects.core.remote)
     api(projects.core.database)
     api(projects.core.datastore)
     api(libs.junit)

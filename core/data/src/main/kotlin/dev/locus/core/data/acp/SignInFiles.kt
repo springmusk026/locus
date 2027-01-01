@@ -1,6 +1,6 @@
 package dev.locus.core.data.acp
 
-import dev.locus.core.data.remote.SyncRules
+import dev.locus.core.remote.SyncRules
 
 /**
  * Key and sign-in files in Locus's Linux, which are never copied out of it for a chat to show ([AgentFileResolver]): what

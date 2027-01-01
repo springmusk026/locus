@@ -12,6 +12,7 @@ dependencies {
     implementation(projects.core.linux)
     implementation(projects.core.llm)
     implementation(projects.core.ondevice)
+    implementation(projects.core.remote)
     implementation(projects.core.ui)
     implementation(projects.core.markdown)
     implementation(libs.markdown.renderer.m3)

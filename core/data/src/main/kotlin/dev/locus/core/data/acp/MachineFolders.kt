@@ -1,9 +1,9 @@
 package dev.locus.core.data.acp
 
 import dev.locus.core.agent.ToolException
-import dev.locus.core.data.remote.RemoteEntry
-import dev.locus.core.data.remote.RemoteSync
-import dev.locus.core.data.ssh.SshService
+import dev.locus.core.remote.RemoteEntry
+import dev.locus.core.remote.RemoteSync
+import dev.locus.core.remote.SshService
 import org.connectbot.sshlib.SftpClient
 import org.connectbot.sshlib.SftpResult
 import javax.inject.Inject
@@ -39,7 +39,7 @@ class MachineFolders @Inject constructor(private val ssh: SshService) {
     private suspend fun list(sftp: SftpClient, asked: String, home: String): MachineFolder {
         // The real path, so a link shows where it leads and "up" goes where the machine goes.
         val path = sftp.realpath(asked).orThrow(asked)
-        val entries = dev.locus.core.data.remote.SftpFs(sftp).list(path) ?: throw ToolException("$path isn't there any more.")
+        val entries = dev.locus.core.remote.SftpFs(sftp).list(path) ?: throw ToolException("$path isn't there any more.")
         var links = 0
         val folders = entries.filter { e ->
             RemoteSync.isSafeName(e.name) && e.name.none { it.isISOControl() } && when (e.kind) {

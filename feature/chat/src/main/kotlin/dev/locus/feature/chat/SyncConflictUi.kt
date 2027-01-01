@@ -9,7 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import dev.locus.core.data.remote.SyncConflict
+import dev.locus.core.remote.SyncConflict
 import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.Tone
 import kotlinx.coroutines.flow.Flow

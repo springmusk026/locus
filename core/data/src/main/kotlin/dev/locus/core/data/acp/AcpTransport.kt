@@ -291,7 +291,7 @@ class StreamTransport(
 
 /**
  * An agent on one of the user's machines: an SSH exec channel whose stdin and stdout are the ACP
- * stdio ([dev.locus.core.data.ssh.SshService.withClient] keeps the connection open around it). Built
+ * stdio ([dev.locus.core.remote.SshService.withClient] keeps the connection open around it). Built
  * from plain functions so tests need no SSH server. The first line that announces the agent's program
  * ([RemoteProgram.MARK]) is taken out of the stream and kept as [program].
  */

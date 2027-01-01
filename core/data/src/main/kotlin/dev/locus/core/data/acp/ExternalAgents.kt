@@ -6,7 +6,7 @@ import dev.locus.core.data.di.ApplicationScope
 import dev.locus.core.data.repository.ChangeRepository
 import dev.locus.core.data.repository.ProjectRepository
 import dev.locus.core.data.repository.SettingsRepository
-import dev.locus.core.data.ssh.SshService
+import dev.locus.core.remote.SshService
 import dev.locus.core.database.ConversationDao
 import dev.locus.core.database.ConversationEntity
 import dev.locus.core.database.ExternalAgentChatDao

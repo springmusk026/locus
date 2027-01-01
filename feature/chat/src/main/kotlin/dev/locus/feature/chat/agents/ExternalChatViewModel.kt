@@ -400,7 +400,7 @@ class ExternalChatViewModel @AssistedInject constructor(
      * (the inbox is the agent's to read); the dock says which and why. Completes with how many couldn't be read.
      */
     fun attach(uris: List<android.net.Uri>): Deferred<Int> = viewModelScope.async {
-        val limit = dev.locus.core.data.repository.ImportLimit(dev.locus.core.data.acp.AgentAttachments.MAX_BYTES, refuseName = dev.locus.core.data.remote.SyncRules::isSecretName)
+        val limit = dev.locus.core.data.repository.ImportLimit(dev.locus.core.data.acp.AgentAttachments.MAX_BYTES, refuseName = dev.locus.core.remote.SyncRules::isSecretName)
         val refused = mutableListOf<Pair<String, dev.locus.core.data.acp.AttachRefusal>>()
         val (added, failed) = importEach(uris, { a -> a?.let { workspace.discardImported(it) } }) { uri ->
             try {

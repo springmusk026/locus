@@ -1,7 +1,7 @@
 package dev.locus.core.data.acp
 
 import dev.locus.core.agent.ToolException
-import dev.locus.core.data.ssh.SshRefusedException
+import dev.locus.core.remote.SshRefusedException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext

@@ -1,6 +1,6 @@
 package dev.locus.core.data.acp
 
-import dev.locus.core.data.remote.SyncRules
+import dev.locus.core.remote.SyncRules
 import dev.locus.core.data.repository.AttachmentFiles
 import dev.locus.core.data.repository.copyCapped
 import dev.locus.core.model.FileTrees
