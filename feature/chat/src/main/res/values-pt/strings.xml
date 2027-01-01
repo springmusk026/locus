@@ -69,6 +69,7 @@
     <string name="chat_error_field_owned">O campo %2$s que você adicionou às solicitações de %1$s é definido pelo próprio Locus, então nada foi enviado. Remova-o em Configurações → Modelos e rede, em Campos extras da solicitação.</string>
     <string name="chat_error_imported_model_deleted">Este modelo importado foi excluído. Escolha outro modelo para este chat.</string>
     <string name="chat_error_model_being_deleted">Este modelo está sendo excluído. Escolha outro modelo para este chat.</string>
+    <string name="chat_error_model_not_responding">O modelo neste telefone não está respondendo: uma resposta anterior foi interrompida e ainda o ocupa. Escolha outro modelo que funcione on-line ou abra a página do Locus nas configurações do Android, toque em Forçar parada e abra o Locus de novo.</string>
     <string name="chat_error_model_too_large">%1$s precisa de cerca de %2$s GB de memória e este celular tem %3$s GB. O Android fecharia o Locus ao carregá-lo. Escolha um modelo ou uma quantização menores.</string>
     <string name="chat_error_model_out_of_memory">Não há memória suficiente para carregar %1$s com um contexto de %2$sK. Feche outros apps, use uma quantização menor ou escolha outro modelo.</string>
     <string name="chat_error_model_arch_unsupported">O llama.cpp do Locus não consegue executar %1$s (arquitetura “%2$s”). Escolha outro modelo para este chat.</string>

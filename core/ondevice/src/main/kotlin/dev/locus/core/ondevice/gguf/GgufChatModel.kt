@@ -177,7 +177,7 @@ internal class GgufChatModel(private val engines: OnDeviceEngines, private val m
             )
             engines.kvEnd(kv, KvTurnEnd(reply.stop, stoppedHot = hot, hasCalls = calls.isNotEmpty(), cachedTokens = reply.promptTokens + reply.generatedTokens))
         }
-    }.flowOn(engines.dispatcher)
+    }.flowOn(engines.dispatcher).let(engines.stoppable::of)
 
     /** Thrown from the sink to end a generation whose Stop the native cancel flag missed. */
     private class StopRequested : RuntimeException("stopped")
