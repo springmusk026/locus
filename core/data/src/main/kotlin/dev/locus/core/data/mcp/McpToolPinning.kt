@@ -5,9 +5,12 @@ import dev.locus.core.agent.ToolCallContext
 import dev.locus.core.agent.tools.LineDiff
 import dev.locus.core.database.ConversationDao
 import dev.locus.core.model.AppSettings
+import dev.locus.core.model.ApprovalScopeKind
+import dev.locus.core.model.ExactCall
 import dev.locus.core.model.HiddenText
 import dev.locus.core.model.McpToolPin
 import dev.locus.core.model.McpToolPins
+import dev.locus.core.model.RememberedApproval
 import io.modelcontextprotocol.kotlin.sdk.types.Tool as McpTool
 import java.security.MessageDigest
 import javax.inject.Inject
@@ -307,6 +310,13 @@ class McpToolPinStore @Inject constructor(
     suspend fun forget(server: String) {
         last = store.updateData { s -> s.copy(mcpToolPins = McpPinning.forget(s.mcpToolPins, server)) }.mcpToolPins
         _pending.update { it - server }
+    }
+
+    /** Drops the remembered approvals of [server]'s calls ([ExactCall]); the next one asks again. */
+    suspend fun forgetCalls(server: String) {
+        fun of(r: RememberedApproval) = r.kind == ApprovalScopeKind.VALUE && ExactCall.read(r.value)?.connector.let { it == null || it == server }
+        if (store.data.first().rememberedApprovals.none(::of)) return
+        store.updateData { s -> s.copy(rememberedApprovals = s.rememberedApprovals.filterNot(::of)) }
     }
 
     /**

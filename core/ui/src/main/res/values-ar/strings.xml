@@ -28,6 +28,8 @@
     <string name="ui_approval_reason_placeholder">لا ترسل إليهم بريدًا، استخدم Slack</string>
     <string name="ui_approval_allow_in_chat">السماح بـ %1$s في هذه المحادثة</string>
     <string name="ui_approval_always_allow">السماح دائمًا بـ %1$s</string>
+    <string name="ui_approval_exact_call">%1$s بالقيم %2$s تمامًا</string>
+    <string name="ui_approval_exact_call_empty">%1$s دون أي قيم</string>
     <string name="ui_approval_asked_by">بطلب من %1$s</string>
     <string name="ui_approval_site_for_task">السماح بـ %1$s لبقية هذه المهمة</string>
     <string name="ui_approval_once">مرة واحدة</string>

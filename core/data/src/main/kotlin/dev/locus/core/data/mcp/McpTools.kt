@@ -1,5 +1,6 @@
 package dev.locus.core.data.mcp
 
+import dev.locus.core.agent.ApprovalScope
 import dev.locus.core.agent.JsonSchemas
 import dev.locus.core.agent.ObjectSchema
 import dev.locus.core.agent.ReviewerClearance
@@ -324,6 +325,8 @@ class McpClients @Inject constructor(
      */
     fun trusted(id: String): Boolean = home.connector(id)?.let { McpTemplates.official(it) != null } ?: false
 
+    fun connector(id: String): Connector? = home.connector(id)
+
     /** [id]'s name as the user sees it in Library ("Home Assistant"), or the id made readable when it's gone. */
     fun displayName(id: String): String = home.connector(id)?.takeIf { it.name.isNotBlank() }?.shownName ?: McpNames.humanize(id)
 
@@ -339,6 +342,8 @@ class McpClients @Inject constructor(
         _health.update { h -> h.copy(working = h.working - id, failing = h.failing - id, generation = h.generation + 1) }
         lockOf(id).withLock { disconnect(id) }
         local.stop(id, "Stopped: its settings changed")
+        // Another key or account may be behind the same address now: what the user allowed was for the one before.
+        pins.forgetCalls(id)
     }
 }
 
@@ -494,6 +499,17 @@ private class McpCall(private val clients: McpClients) : Tool {
     override suspend fun reviewerClearance(args: JsonObject): ReviewerClearance =
         if (homeReason(args) != null) ReviewerClearance.USER_ONLY else ReviewerClearance.REVIEWER
 
+    /** This tool, as the user approved it, with exactly these values ([McpExactCalls]); null for what must be asked every time. */
+    override suspend fun rememberScope(args: JsonObject): ApprovalScope? {
+        val connector = clients.connector(args.str("connector").orEmpty())
+        val tool = find(args.str("connector").orEmpty(), args.str("tool").orEmpty())
+        // Anything else in the call isn't on the card's line, so it can't be part of a rule either.
+        val whole = args.keys.all { it in PARTS } && (args["arguments"] ?: JsonObject(emptyMap())) is JsonObject
+        if (connector == null || tool == null || !whole) return null
+        val allowed = homeReason(args) == null && McpExactCalls.allowed(tool.name, risk(args))
+        return if (allowed) McpExactCalls.scope(connector, tool, args.arguments(), describe(args)) { clients.scrub(connector.id, it) } else null
+    }
+
     private fun homeReason(args: JsonObject): String? =
         clients.homeAssistantRules(args.str("connector").orEmpty())?.let { HomeAssistantSafety.reason(it, args.str("tool").orEmpty(), args.arguments()) }
 
@@ -557,7 +573,7 @@ private class McpCall(private val clients: McpClients) : Tool {
     }
 
     override suspend fun execute(args: JsonObject): ToolResult {
-        val arguments = (args["arguments"] as? JsonObject).orEmpty()
+        val arguments = args.arguments()
         val id = args.str("connector").orEmpty()
         val name = args.str("tool").orEmpty()
 
@@ -608,7 +624,10 @@ private class McpCall(private val clients: McpClients) : Tool {
         )
     }
 
-    private fun JsonObject?.orEmpty() = this ?: JsonObject(emptyMap())
+    private companion object {
+        /** All a call is made of ([spec]). */
+        val PARTS = setOf("connector", "tool", "arguments")
+    }
 }
 
 /**

@@ -1472,6 +1472,10 @@ class AgentLoop(
         const val MOVED = "Not run: the user approved this call, but where the project's commands run has changed since their card was shown. " +
             "Call it again if it's still needed, so the user sees where it would run now."
 
+        /** What a call reads that a rule for exactly its values let through, when its tool changed before it ran. */
+        const val EXACT_CHANGED = "Not run: the connector's tool changed after the remembered approval was checked. Call it again if it's still " +
+            "needed, so the user is asked."
+
         /** Shown on the approval card of a call the on-device adapter rebuilt from unparsed text (AssistantTurn.repairedCallIds). */
         const val REPAIRED_CALL_REASON =
             "Rebuilt call: the on-device model's tool call was malformed and Locus reconstructed it from the text, " +
@@ -2627,6 +2631,9 @@ class AgentLoop(
         var escalated: String? = null
         var reasonTexts: List<dev.locus.core.model.ApprovalLineText> = emptyList()
         var confirmReason: String? = null
+
+        /** The part of [confirmReason] that is the tool's own ([Tool.mustConfirm]). */
+        var ownReason: String? = null
         var flags: Set<ApprovalFlag> = emptySet()
         lateinit var policy: ToolPolicy
         var approvals: ApprovalMemory? = null
@@ -2768,6 +2775,7 @@ class AgentLoop(
                 text to (text?.english ?: tool.mustConfirm(args))
             }
         }
+        this.ownReason = ownReason
         // The reasons the card can word in the user's language; any other line shows as it is.
         reasonTexts = listOfNotNull(ownText, taintText ?: disclosureText, typingText)
         // A call rebuilt from text the model runtime couldn't parse may be page text posing as a call: it asks
@@ -2822,7 +2830,8 @@ class AgentLoop(
         // Allow: never over a Deny or read-only, never where something else made the call ask (a forced
         // confirmation, taint, a loaded skill, a workflow's approval point), and never for a call that
         // leaves the phone. The chat's and project's limits already ran above. See docs/design/remembered-approvals.md.
-        val approvals = config.approvals?.takeIf { !limits.readOnly && basePolicy == ToolPolicy.ASK && confirmReason == null }
+        // The one exception is a connector call with exactly the remembered values, which may answer its tool's own question ([onlyItsOwn]).
+        val approvals = config.approvals?.takeIf { !limits.readOnly && (if (confirmReason == null) basePolicy == ToolPolicy.ASK else onlyItsOwn(c)) }
         c.approvals = approvals
         // Where the chat's project sets this tool to Ask or Deny itself, no rule applies and none is offered.
         projectAsks = approvals != null && !approvals.offers(tool.spec.name)
@@ -2833,6 +2842,16 @@ class AgentLoop(
         toolScope = if (memory == null || offPhone) null else withContext(scope) { tool.rememberScope(args) }
         remembered = if (memory == null || offPhone) null else memory.match(tool.spec.name, args) ?: toolScope?.let { memory.matchScope(it) }
         hit = remembered
+    }
+
+    /**
+     * Whether the tool's own confirmation is all that makes the call ask, and the tool lets a rule for exactly this call
+     * answer it ([ApprovalScopeKind.VALUE]). Outside content, private data, a skill, a workflow or a repaired call each add
+     * a reason of their own, and then nothing remembered applies.
+     */
+    private suspend fun onlyItsOwn(c: CallCheck): Boolean = with(c) {
+        basePolicy != ToolPolicy.DENY && confirmReason == ownReason && flags == setOf(ApprovalFlag.MUST_CONFIRM) &&
+            withContext(scope) { tool.rememberScope(args) }?.kind == ApprovalScopeKind.VALUE
     }
 
     private fun commandRuleTainted(c: CallCheck) = with(c) {
@@ -2974,7 +2993,10 @@ class AgentLoop(
         // (A rule's call the reviewer then cleared counts too: the rule is what let it skip the user.)
         val path = if (rememberedFolder) withContext(ChatScope.element(limits.project)) { tool.indirectTarget(args) } else null
         val place = approvedPlace
+        // A connector's tool may have changed while a reviewer looked at a call a rule for exactly these values let through.
+        val rule = remembered?.takeIf { it.kind == ApprovalScopeKind.VALUE && decision != ApprovalDecision.USER_APPROVED }
         when {
+            rule != null && withContext(scope) { tool.rememberScope(args) }?.value != rule.value -> EXACT_CHANGED
             path != null -> "Not run: the path changed after the remembered approval was checked. $path Ask the user before writing there."
             // The project may have been given another machine while the card waited. A new call gets a new card, never the same
             // one: an old notification's button would answer it.
@@ -3014,6 +3036,7 @@ class AgentLoop(
             projectAsks -> "This project is set to ask for this every time, so it can't be remembered here."
             offPhone -> "It runs on another machine, so Locus asks every time."
             indirect != null -> "Its path goes through a link or ends up elsewhere, so it can't be remembered."
+            derived?.kind == ApprovalScopeKind.VALUE -> "This chat has read outside content, so a connector call can't be remembered here."
             derived == null -> ApprovalScopes.whyNot(tool.spec.name, args)?.replaceFirstChar { it.uppercase() }
             else -> "This chat has read outside content (from ${taint.outside.sorted().take(NOTE_SOURCES).joinToString()}), so only " +
                 "${scopeNoun(derived.kind)} you named in your message can be remembered."
@@ -3104,6 +3127,7 @@ class AgentLoop(
         ApprovalScopeKind.SITE -> "a site"
         ApprovalScopeKind.RECIPIENT -> "a recipient"
         ApprovalScopeKind.CALENDAR -> "a calendar"
+        ApprovalScopeKind.VALUE -> "a call"
     }
 
     /** The approval card's line for a write a remembered folder rule would cover by name, asked because the real path differs. */
@@ -3256,6 +3280,8 @@ class AgentLoop(
          */
         fun named(scope: ApprovalScope): Boolean {
             if (outside.isEmpty()) return true
+            // Naming some of a connector call's values isn't asking for exactly that call.
+            if (scope.kind == dev.locus.core.model.ApprovalScopeKind.VALUE) return false
             val key = when (scope.kind) {
                 dev.locus.core.model.ApprovalScopeKind.SITE -> scope.value.substringAfter("://").substringBefore(':')
                 else -> scope.value

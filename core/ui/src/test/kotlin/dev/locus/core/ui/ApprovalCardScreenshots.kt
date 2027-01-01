@@ -17,10 +17,13 @@ import dev.locus.core.designsystem.Spacing
 import dev.locus.core.model.ApprovalLineText
 import dev.locus.core.model.ApprovalPhrase
 import dev.locus.core.model.ApprovalScopeKind
+import dev.locus.core.model.ExactCall
 import dev.locus.core.model.ToolRisk
 import dev.locus.core.screenshot.ScreenshotTest
 import dev.locus.core.screenshot.Step
 import dev.locus.core.screenshot.Variant
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Test
 
 /**
@@ -156,6 +159,15 @@ class ApprovalCardScreenshots : ScreenshotTest() {
     /** A connector's call: a row for each argument the line leaves out, a token named and not printed. */
     @Test
     fun connector() = snap("approval-card-connector", heightDp = HEIGHT) { Card(connectorRequest) }
+
+    /** A connector's call allowed always: the line names every value the answer holds for. */
+    @Test
+    fun connectorExact() = snapAfter("approval-card-connector-exact", listOf(Step.Tap("Always")), heightDp = HEIGHT, variants = Variant.look - Variant.Font200) {
+        val call = ExactCall("notes", "", "add_note", "", JsonObject(mapOf("title" to JsonPrimitive("Milk"), "list" to JsonPrimitive("Groceries"))))
+        val scope = ApprovalScope("mcp_call", ApprovalScopeKind.VALUE, call.value, "Notes · Add note")
+        val asked = request("mcp_call", "Notes · Add note", """{"server":"notes","tool":"add_note","arguments":{"title":"Milk","list":"Groceries"}}""", risk = ToolRisk.NETWORK)
+        Card(asked.copy(remember = RememberOffer(scope, always = true)))
+    }
 
     /** A command with characters that can't be seen: written out where they stand, and a warning. */
     @Test

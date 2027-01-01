@@ -245,7 +245,7 @@
     <string name="settings_permissions_tools_note">«سماح»: تُنفَّذ الأداة بدون سؤال. «سؤال»: يُعرض عليك كل إجراء أولًا. «رفض»: تُحظر الأداة.</string>
     <string name="settings_permissions_always_ask_note">بعض الإجراءات، مثل النقرات الحساسة في المتصفح، تسأل دائمًا بغض النظر عن هذه الإعدادات.</string>
     <string name="settings_permissions_remembered_section">الإجابات المحفوظة</string>
-    <string name="settings_permissions_remembered_note">الإجابات التي أعطيتها باختيار «هذه المحادثة» أو «دائمًا» في بطاقة موافقة. تشمل كل إجابة أداة واحدة وموقعًا أو مجلدًا أو مستلمًا أو أمرًا واحدًا. تستمر «دائمًا» لمدة 30 يومًا. وتبقى الغلبة للرفض وحدود المشاريع والمدفوعات والمراجع.</string>
+    <string name="settings_permissions_remembered_note">الإجابات التي أعطيتها باختيار «هذه المحادثة» أو «دائمًا» في بطاقة موافقة. تشمل كل إجابة أداة واحدة وموقعًا أو مجلدًا أو مستلمًا أو أمرًا واحدًا، أو استدعاء موصل واحدًا بالقيم نفسها تمامًا. تستمر «دائمًا» لمدة 30 يومًا. وتبقى الغلبة للرفض وحدود المشاريع والمدفوعات والمراجع.</string>
     <string name="settings_permissions_remembered_empty_title">لا توجد إجابات محفوظة</string>
     <string name="settings_permissions_remembered_empty_subtitle">كل إجراء مضبوط على «سؤال» يسألك.</string>
     <string name="settings_permissions_revoke">إبطال</string>

@@ -2,7 +2,10 @@ package dev.locus.feature.settings
 
 import dev.locus.core.designsystem.InlineCode
 import dev.locus.core.model.ApprovalScopeKind
+import dev.locus.core.model.ExactCall
 import dev.locus.core.model.RememberedApproval
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Test
 import kotlin.test.assertEquals
 import android.content.Context
@@ -32,6 +35,14 @@ class RememberedRowsTest {
             "Change events in your calendar",
             rememberedTitle(res, RememberedApproval("7", dev.locus.core.model.DeviceIntegrations.CALENDAR_UPDATE, ApprovalScopeKind.CALENDAR, "12")).text,
         )
+    }
+
+    @Test
+    fun `a connector call is named with every value it covers`() {
+        val call = ExactCall("github", "", "create_issue", "", JsonObject(mapOf("title" to JsonPrimitive("Bug"))))
+        fun title(c: ExactCall) = rememberedTitle(res, RememberedApproval("1", "mcp_call", ApprovalScopeKind.VALUE, c.value)).text
+        assertEquals("github · create_issue with exactly {\"title\":\"Bug\"}", title(call))
+        assertEquals("github · create_issue without any values", title(call.copy(arguments = JsonObject(emptyMap()))))
     }
 
     @Test

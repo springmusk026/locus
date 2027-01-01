@@ -15,6 +15,7 @@ import dev.locus.core.designsystem.directionShown
 import dev.locus.core.designsystem.isolated
 import dev.locus.core.designsystem.leftToRight
 import dev.locus.core.model.ApprovalScopeKind
+import dev.locus.core.model.ExactCall
 
 /*
  * How long the approval card may allow something and what it shows of a command (docs/design/remembered-approvals.md,
@@ -116,7 +117,8 @@ internal fun allowChoiceLabel(choice: ApprovalAnswer, request: ApprovalRequest):
 private fun scopeText(res: Int, scope: ApprovalScope): AnnotatedString {
     // One string with the scope as its argument, so a translation can move it; the marker shows where it landed.
     val text = stringResource(res, SCOPE_MARKER)
-    val label = LocalResources.current.leftToRight(directionShown(scope.label))
+    val call = if (scope.kind == ApprovalScopeKind.VALUE) ExactCall.read(scope.value) else null
+    val label = call?.let { exactCallText(LocalResources.current, scope.label, it) } ?: LocalResources.current.leftToRight(directionShown(scope.label))
     val at = text.indexOf(SCOPE_MARKER)
     return buildAnnotatedString {
         if (at < 0) {
@@ -127,6 +129,13 @@ private fun scopeText(res: Int, scope: ApprovalScope): AnnotatedString {
         if (scope.kind == ApprovalScopeKind.COMMAND) withStyle(InlineCode) { append(label) } else append(label)
         append(text.substring(at + SCOPE_MARKER.length))
     }
+}
+
+/** A connector call a rule covers, every value as it is sent: "GitHub · Create issue with exactly {"title":"Bug"}". */
+fun exactCallText(resources: Resources, name: String, call: ExactCall): String {
+    val shown = resources.isolated(directionShown(name))
+    if (call.arguments.isEmpty()) return resources.getString(R.string.ui_approval_exact_call_empty, shown)
+    return resources.getString(R.string.ui_approval_exact_call, shown, resources.leftToRight(directionShown(call.arguments.toString())))
 }
 
 private const val SCOPE_MARKER = "\uFFFC"

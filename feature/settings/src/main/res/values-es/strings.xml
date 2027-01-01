@@ -218,7 +218,7 @@
     <string name="settings_permissions_tools_note">Permitir se ejecuta sin preguntar. Preguntar te muestra cada acción antes. Rechazar bloquea la herramienta.</string>
     <string name="settings_permissions_always_ask_note">Algunas acciones, como los clics sensibles en el navegador, siempre preguntan sin importar estos ajustes.</string>
     <string name="settings_permissions_remembered_section">Recordadas</string>
-    <string name="settings_permissions_remembered_note">Respuestas que diste con “Este chat” o “Siempre” en una tarjeta de aprobación. Cada una cubre una herramienta y un sitio, carpeta, destinatario o comando. “Siempre” dura 30 días. Rechazar, los límites del proyecto, los pagos y el revisor siguen prevaleciendo.</string>
+    <string name="settings_permissions_remembered_note">Respuestas que diste con “Este chat” o “Siempre” en una tarjeta de aprobación. Cada una cubre una herramienta y un sitio, carpeta, destinatario o comando, o una llamada a un conector con exactamente los mismos valores. “Siempre” dura 30 días. Rechazar, los límites del proyecto, los pagos y el revisor siguen prevaleciendo.</string>
     <string name="settings_permissions_remembered_empty_title">Nada recordado</string>
     <string name="settings_permissions_remembered_empty_subtitle">Toda acción en Preguntar te consulta.</string>
     <string name="settings_permissions_revoke">Revocar</string>

@@ -209,7 +209,7 @@
     <string name="settings_permissions_tools_note">Allow runs without asking. Ask shows you each action first. Deny blocks the tool.</string>
     <string name="settings_permissions_always_ask_note">Some actions, like sensitive clicks in the browser, always ask regardless of these settings.</string>
     <string name="settings_permissions_remembered_section">Remembered</string>
-    <string name="settings_permissions_remembered_note">Answers you gave with “This chat” or “Always” on an approval card. Each covers one tool and one site, folder, recipient or command. “Always” lasts 30 days. Deny, project limits, payments and the reviewer still win.</string>
+    <string name="settings_permissions_remembered_note">Answers you gave with “This chat” or “Always” on an approval card. Each covers one tool and one site, folder, recipient or command, or one connector call with exactly the same values. “Always” lasts 30 days. Deny, project limits, payments and the reviewer still win.</string>
     <string name="settings_permissions_remembered_empty_title">Nothing remembered</string>
     <string name="settings_permissions_remembered_empty_subtitle">Every action set to Ask asks you.</string>
     <string name="settings_permissions_revoke">Revoke</string>
