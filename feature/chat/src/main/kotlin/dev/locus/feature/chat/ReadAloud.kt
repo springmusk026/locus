@@ -82,12 +82,21 @@ internal class ReadAloud(
     val place = ReadingPlace()
 
     private val system = ReadAloudSystemVoice(context, scope)
-    private val focus by lazy { VoiceFocus(context, quietWhenUnplugged = true, gained = { if (waiting) go(ask = false) }) { transient -> interrupted(transient) } }
+    private val focus by lazy {
+        val back = {
+            away = false
+            if (waiting) go(ask = false)
+        }
+        VoiceFocus(context, quietWhenUnplugged = true, gained = back, lost = ::soundTaken)
+    }
 
     private val screen = mutableStateOf(true)
 
     /** Paused by the user off screen, with the sound kept: Android 15+ wouldn't give it back there for the lock screen's play. */
     private var held = false
+
+    /** A call, or another app for a moment, has the sound; it comes back by itself. */
+    private var away = false
 
     /**
      * Whether Locus is on screen. Android 17 lets it start no sound from elsewhere without a service, so the own voice stops
@@ -159,7 +168,14 @@ internal class ReadAloud(
 
     /** Goes on from the sentence it was paused in. */
     fun resume() {
-        if (reading != null && paused) go()
+        if (reading == null || !paused) return
+        if (away && !onScreen) {
+            // Android wouldn't give the sound there, and nothing is read over a call: it goes on after.
+            held = false
+            waiting = true
+        } else {
+            go()
+        }
     }
 
     /** To another sentence ([ReadingPlace.back], [ReadingPlace.forward]); a paused reply stays paused there. */
@@ -193,6 +209,12 @@ internal class ReadAloud(
         own?.tryAgain()
     }
 
+    /** What is [held] stays so for a moment's loss: the sound comes back, and is given back once Locus is open. */
+    private fun soundTaken(transient: Boolean) {
+        away = transient
+        if (!held || !transient) interrupted(transient)
+    }
+
     /** Pauses: something else has the sound now ([transient]: for a moment), or the user wants quiet. */
     private fun interrupted(transient: Boolean) {
         if (reading == null) return
@@ -201,7 +223,10 @@ internal class ReadAloud(
         // What the user paused doesn't go on by itself.
         waiting = transient && !held
         held = false
-        if (!transient) focus.abandon()
+        if (!transient) {
+            away = false
+            focus.abandon()
+        }
     }
 
     /**
@@ -215,7 +240,10 @@ internal class ReadAloud(
         val has = held
         held = false
         // During a call this pauses it at once ([interrupted]).
-        if (ask && !has) focus.request()
+        if (ask && !has) {
+            away = false
+            focus.request()
+        }
         if (!paused) job = scope.launch { read(settleMs) }
     }
 

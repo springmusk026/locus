@@ -469,6 +469,40 @@ class ReadAloudTest {
         focus(AudioManager.AUDIOFOCUS_GAIN)
         assertTrue(aloud.paused)
         assertEquals(emptyList(), said)
+        // The sound came back with the call's end, for the lock screen's play, and is given back in Locus.
+        assertNull(audio.lastAbandonedAudioFocusRequest)
+        aloud.onScreen = true
+        assertTrue(aloud.paused)
+        assertNotNull(audio.lastAbandonedAudioFocusRequest)
+    }
+
+    @Test
+    fun `opened during a call, a reply paused off screen gives the sound back too`() {
+        read()
+        aloud.onScreen = false
+        aloud.pause()
+        focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        aloud.onScreen = true
+        assertTrue(aloud.paused)
+        assertNotNull(audio.lastAbandonedAudioFocusRequest)
+    }
+
+    @Test
+    fun `play on the lock screen during a call waits for its end`() {
+        read()
+        aloud.onScreen = false
+        aloud.pause()
+        focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        val before = audio.lastAudioFocusRequest
+        aloud.resume()
+        aloud.resume()
+        idle()
+        assertTrue(aloud.paused)
+        assertEquals(emptyList(), said)
+        focus(AudioManager.AUDIOFOCUS_GAIN)
+        waitUntil { said.isNotEmpty() }
+        assertFalse(aloud.paused)
+        assertSame(before, audio.lastAudioFocusRequest)
     }
 
     @Test

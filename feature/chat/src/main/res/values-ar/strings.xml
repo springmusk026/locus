@@ -957,7 +957,7 @@
     <string name="chat_dictation_hint">يمكنك التحدث الآن. تُكتب كلماتك في المربع، ولا بأس بالتوقف قليلًا.</string>
     <string name="chat_dictation_finishing">جارٍ التقاط كلماتك الأخيرة…</string>
     <string name="chat_dictation_interrupted">توقف الإملاء لأن تطبيقًا آخر يحتاج إلى الصوت أو الميكروفون. تم الاحتفاظ بما قلته.</string>
-    <string name="chat_dictation_needs_mic">يحتاج الإملاء إلى الميكروفون. لا يستمع Locus إلا ما دام يعرض «الميكروفون مفعّل»، ولا يحتفظ بأي صوت.</string>
+    <string name="chat_dictation_needs_mic">يحتاج الإملاء إلى الميكروفون. لا يستمع Locus إلا ما دام يعرض «الميكروفون مفعّل»، ولا يحتفظ بأي صوت من الميكروفون.</string>
     <string name="chat_dictation_phone_screen">استخدام الإملاء في الهاتف</string>
     <string name="chat_composer_voice_mode">الوضع الصوتي</string>
     <string name="chat_composer_send_aside">طرح سؤال جانبي: يُجاب عنه على حدة، ولا يُضاف إلى المحادثة</string>
@@ -1638,7 +1638,7 @@
     <string name="chat_checks_on_host">على %1$s</string>
     <string name="chat_voice_title">الوضع الصوتي</string>
     <string name="chat_voice_mic_on">الميكروفون مفعّل</string>
-    <string name="chat_voice_note">%1$s لا يحتفظ Locus بأي صوت.</string>
+    <string name="chat_voice_note">%1$s لا يحتفظ Locus بأي صوت من الميكروفون.</string>
     <string name="chat_voice_end">إنهاء الوضع الصوتي</string>
     <string name="chat_voice_try_again">إعادة المحاولة</string>
     <string name="chat_voice_allow_settings">السماح من الإعدادات</string>
@@ -1652,7 +1652,7 @@
     <string name="chat_voice_deny">رفض</string>
     <string name="chat_voice_allow">سماح</string>
     <string name="chat_voice_needs_mic">يحتاج الوضع الصوتي إلى الميكروفون</string>
-    <string name="chat_voice_privacy">لا يستمع Locus إلا أثناء عرض هذه الشاشة «الميكروفون مفعّل»، وفقط ما دام Locus مفتوحًا. يُحوَّل الكلام إلى نص (على الهاتف عندما يكون ذلك ممكنًا)؛ ولا يُحتفظ بأي صوت.</string>
+    <string name="chat_voice_privacy">لا يستمع Locus إلا أثناء عرض هذه الشاشة «الميكروفون مفعّل»، وفقط ما دام Locus مفتوحًا. يُحوَّل الكلام إلى نص (على الهاتف عندما يكون ذلك ممكنًا)؛ ولا يُحتفظ بأي صوت من الميكروفون.</string>
     <string name="chat_voice_allow_mic">السماح بالميكروفون</string>
     <string name="chat_voice_not_now">ليس الآن</string>
     <string name="chat_voice_listening">جارٍ الاستماع…</string>

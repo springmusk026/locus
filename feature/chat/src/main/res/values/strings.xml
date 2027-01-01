@@ -813,7 +813,7 @@
     <string name="chat_dictation_hint">Speak. Your words go in the box, and pauses are fine.</string>
     <string name="chat_dictation_finishing">Getting your last words…</string>
     <string name="chat_dictation_interrupted">Dictation stopped because another app needs the sound or the microphone. What you said is kept.</string>
-    <string name="chat_dictation_needs_mic">Dictation needs the microphone. Locus listens only while it shows “Microphone on”, and keeps no audio.</string>
+    <string name="chat_dictation_needs_mic">Dictation needs the microphone. Locus listens only while it shows “Microphone on”, and keeps no audio from the microphone.</string>
     <string name="chat_dictation_phone_screen">Use the phone\'s dictation</string>
     <string name="chat_composer_voice_mode">Voice mode</string>
     <string name="chat_composer_send_aside">Ask side question: answered apart, not added to the chat</string>
@@ -1395,7 +1395,7 @@
     <!-- VoiceModeScreen -->
     <string name="chat_voice_title">Voice mode</string>
     <string name="chat_voice_mic_on">Microphone on</string>
-    <string name="chat_voice_note">%1$s Locus keeps no audio.</string>
+    <string name="chat_voice_note">%1$s Locus keeps no audio from the microphone.</string>
     <string name="chat_voice_end">End voice mode</string>
     <string name="chat_voice_try_again">Try again</string>
     <string name="chat_voice_allow_settings">Allow in settings</string>
@@ -1409,7 +1409,7 @@
     <string name="chat_voice_deny">Deny</string>
     <string name="chat_voice_allow">Allow</string>
     <string name="chat_voice_needs_mic">Voice mode needs the microphone</string>
-    <string name="chat_voice_privacy">Locus listens only while this screen shows “Microphone on”, and only while Locus is open. Speech becomes text (on the phone when it can); no audio is kept.</string>
+    <string name="chat_voice_privacy">Locus listens only while this screen shows “Microphone on”, and only while Locus is open. Speech becomes text (on the phone when it can); no audio from the microphone is kept.</string>
     <string name="chat_voice_allow_mic">Allow microphone</string>
     <string name="chat_voice_not_now">Not now</string>
     <string name="chat_voice_listening">Listening…</string>

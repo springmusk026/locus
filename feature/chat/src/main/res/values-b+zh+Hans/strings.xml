@@ -751,7 +751,7 @@
     <string name="chat_dictation_hint">请说话。你的话会写入输入框，中间可以停顿。</string>
     <string name="chat_dictation_finishing">正在获取最后几句话…</string>
     <string name="chat_dictation_interrupted">听写已停止，因为其他应用需要使用声音或麦克风。你说的内容已保留。</string>
-    <string name="chat_dictation_needs_mic">听写需要使用麦克风。Locus 只在显示“麦克风已开启”时收听，且不保存任何音频。</string>
+    <string name="chat_dictation_needs_mic">听写需要使用麦克风。Locus 只在显示“麦克风已开启”时收听，且不保存麦克风的任何音频。</string>
     <string name="chat_dictation_phone_screen">使用手机自带的听写</string>
     <string name="chat_composer_voice_mode">语音模式</string>
     <string name="chat_composer_send_aside">插问：单独回答，不加入对话</string>
@@ -1281,7 +1281,7 @@
     <string name="chat_checks_on_host">在 %1$s 上</string>
     <string name="chat_voice_title">语音模式</string>
     <string name="chat_voice_mic_on">麦克风已开启</string>
-    <string name="chat_voice_note">%1$s Locus 不会保留任何音频。</string>
+    <string name="chat_voice_note">%1$s Locus 不会保留麦克风的任何音频。</string>
     <string name="chat_voice_end">结束语音模式</string>
     <string name="chat_voice_try_again">重试</string>
     <string name="chat_voice_allow_settings">在设置中允许</string>
@@ -1295,7 +1295,7 @@
     <string name="chat_voice_deny">拒绝</string>
     <string name="chat_voice_allow">允许</string>
     <string name="chat_voice_needs_mic">语音模式需要使用麦克风</string>
-    <string name="chat_voice_privacy">只有此屏幕显示“麦克风已开启”且 Locus 处于打开状态时，Locus 才会收听。语音会转换为文字（尽可能在手机上完成）；不会保留任何音频。</string>
+    <string name="chat_voice_privacy">只有此屏幕显示“麦克风已开启”且 Locus 处于打开状态时，Locus 才会收听。语音会转换为文字（尽可能在手机上完成）；不会保留麦克风的任何音频。</string>
     <string name="chat_voice_allow_mic">允许使用麦克风</string>
     <string name="chat_voice_not_now">暂不</string>
     <string name="chat_voice_listening">正在聆听…</string>

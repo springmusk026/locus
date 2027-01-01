@@ -252,7 +252,7 @@ While a reply is read, `ReadAloudControls` has Android's own `MediaSession` and 
 
 - Notifications of a media session [need no notification permission](https://developer.android.com/develop/ui/views/notifications/notification-permission) on Android 13+. From there on the buttons come from the session's `PlaybackState`; before, from the notification's actions.
 - A headset's buttons go to [the app with a session that last played sound itself](https://developer.android.com/media/legacy/media-buttons) (Android 8+). The phone's voice plays in its engine's app, so Locus plays a tenth of a second of silence when a reading begins. That this is enough is unproven: it needs a phone.
-- Android 15+ gives audio focus off screen only to an app with a foreground service. So a pause from the lock screen keeps the focus, and other apps' music stays quiet until the reading goes on, ends, or Locus is opened again. After another app took the sound, going on from the lock screen may read without it.
+- Android 15+ gives audio focus off screen only to an app with a foreground service. So a pause from the lock screen keeps the focus, and other apps' music stays quiet until the reading goes on, ends, or Locus is opened again. A call in between changes nothing: the focus comes back after it, and Play pressed during the call waits for its end. After another app took the sound, going on from the lock screen may read without it.
 - The own voice doesn't play off screen (above). Paused there and continued from the lock screen, the reply goes on in the phone's voice.
 - **Lock Locus and locked chats**: a reply paused off screen then goes on only from Locus, after its lock; the lock screen and a headset can only stop it. Otherwise whoever holds the phone could have a private chat read to them.
 - **No promise behind a locked screen.** Without a foreground service Android may freeze or end Locus at any time. The phone's voice then stops at the latest after what it has queued, and the notification stays until it is swiped away or Locus is opened. Reading on for certain needs `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, its declaration in Play and the owner's yes.
@@ -358,7 +358,7 @@ A match is said as the app's word for "a secret" (`agent_voice_secret`, also in 
 
 - On-device recognition is preferred: the on-device recognizer when the phone has one, otherwise the system recognizer asked to stay offline. The screen always names the engine. "On-device recognition" says speech becomes text on the phone. For the system recognizer it gives the recognizer app's name and says it may use its own service.
 - A speech app the user chose hears them instead, and no other when it can't ([The app that listens](#the-app-that-listens)).
-- No audio is stored. Locus never records. The recognizer holds the microphone and Locus receives only text, which goes into the chat like typed text.
+- No audio from the microphone is stored. Locus never records. The recognizer holds the microphone and Locus receives only text, which goes into the chat like typed text.
 - The microphone is on only in the Listening phase, shown by "Microphone on" (and by Android's own privacy indicator). Nothing listens in the background.
 - `RECORD_AUDIO` is asked for the first time voice mode opens.
 

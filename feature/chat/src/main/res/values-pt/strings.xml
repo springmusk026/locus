@@ -843,7 +843,7 @@
     <string name="chat_dictation_hint">Fale. Suas palavras vão para a caixa, e você pode fazer pausas.</string>
     <string name="chat_dictation_finishing">Captando suas últimas palavras…</string>
     <string name="chat_dictation_interrupted">O ditado parou porque outro app precisa do som ou do microfone. O que você disse foi mantido.</string>
-    <string name="chat_dictation_needs_mic">O ditado precisa do microfone. O Locus só escuta enquanto mostra “Microfone ativado” e não guarda áudio.</string>
+    <string name="chat_dictation_needs_mic">O ditado precisa do microfone. O Locus só escuta enquanto mostra “Microfone ativado” e não guarda áudio do microfone.</string>
     <string name="chat_dictation_phone_screen">Usar o ditado do telefone</string>
     <string name="chat_composer_voice_mode">Modo de voz</string>
     <string name="chat_composer_send_aside">Fazer pergunta paralela: respondida à parte, sem entrar no chat</string>
@@ -1433,7 +1433,7 @@
     <string name="chat_checks_on_host">Em %1$s</string>
     <string name="chat_voice_title">Modo de voz</string>
     <string name="chat_voice_mic_on">Microfone ativado</string>
-    <string name="chat_voice_note">%1$s O Locus não guarda nenhum áudio.</string>
+    <string name="chat_voice_note">%1$s O Locus não guarda nenhum áudio do microfone.</string>
     <string name="chat_voice_end">Encerrar modo de voz</string>
     <string name="chat_voice_try_again">Tentar de novo</string>
     <string name="chat_voice_allow_settings">Permitir nas configurações</string>
@@ -1447,7 +1447,7 @@
     <string name="chat_voice_deny">Negar</string>
     <string name="chat_voice_allow">Permitir</string>
     <string name="chat_voice_needs_mic">O modo de voz precisa do microfone</string>
-    <string name="chat_voice_privacy">O Locus só escuta enquanto esta tela mostra “Microfone ativado”, e só enquanto o Locus está aberto. A fala vira texto (no telefone quando possível); nenhum áudio é guardado.</string>
+    <string name="chat_voice_privacy">O Locus só escuta enquanto esta tela mostra “Microfone ativado”, e só enquanto o Locus está aberto. A fala vira texto (no telefone quando possível); nenhum áudio do microfone é guardado.</string>
     <string name="chat_voice_allow_mic">Permitir microfone</string>
     <string name="chat_voice_not_now">Agora não</string>
     <string name="chat_voice_listening">Ouvindo…</string>
