@@ -60,7 +60,7 @@ data class SentView(
 
     /** The request's estimated cost ([dev.locus.core.model.RequestCost]), as receipts and Insights price it. */
     sealed interface Cost {
-        data class Known(val usd: Double, val rough: Boolean = false, val charged: Boolean = false) : Cost
+        data class Known(val usd: Double, val rough: Boolean = false, val charged: Boolean = false, val atLeast: Boolean = false) : Cost
 
         /** Model details (models.dev), where the prices come from, are switched off. */
         data object PricesOff : Cost

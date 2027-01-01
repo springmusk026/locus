@@ -806,7 +806,7 @@
     <string name="settings_fields_none">None</string>
     <string name="settings_fields_add">Add fields</string>
     <string name="settings_fields_note">Added to the JSON of every request to this provider, also for titles, summaries and helpers. Values are encrypted like keys and never shown again.</string>
-    <string name="settings_fields_cost_note">Some fields change what a request costs, such as a service tier. Locus\'s cost figures don\'t know about them.</string>
+    <string name="settings_fields_cost_note">Some fields change what a request costs, such as a service tier. Locus counts a tier when the reply names it, at the tier\'s own price where models.dev lists one. Other fields aren\'t counted.</string>
     <string name="settings_fields_json">JSON object</string>
     <string name="settings_fields_json_hint">Paste or type the fields your provider or gateway documents.</string>
     <string name="settings_fields_placeholders">In a text value, %1$s becomes an id made up for each chat and %2$s the version of Locus.</string>

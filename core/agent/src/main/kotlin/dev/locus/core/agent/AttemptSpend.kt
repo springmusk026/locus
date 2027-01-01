@@ -23,13 +23,14 @@ import dev.locus.core.model.TokenUsage
  * `response.incomplete` with `usage: null`): it is estimated.
  */
 internal class AttemptSpend {
-    private class Report(val event: ChatEvent.UsageSoFar, val chars: Int)
+    private class Report(val event: ChatEvent.UsageSoFar, val chars: Int, val pictures: Boolean)
 
     private val reports = mutableListOf<Report>()
 
     /** Whether the request after the last final report started answering, and how much it streamed. */
     private var started = false
     private var chars = 0
+    private var pictures = false
 
     fun seen(event: ChatEvent) {
         when (event) {
@@ -38,18 +39,22 @@ internal class AttemptSpend {
             is ChatEvent.ReasoningDelta -> started(event.text.length)
             is ChatEvent.ToolCallStarted -> started(event.name.length)
             // Billed, though how much a picture costs isn't known before the usage comes.
-            is ChatEvent.Picture -> started(0)
+            is ChatEvent.Picture -> {
+                pictures = true
+                started(0)
+            }
             is ChatEvent.Completed, ChatEvent.StrictOff -> Unit
         }
     }
 
     private fun report(event: ChatEvent.UsageSoFar) {
         val open = reports.lastOrNull()?.takeIf { !it.event.final }
-        val report = Report(event, chars)
+        val report = Report(event, chars, pictures)
         if (event.final && open != null) reports[reports.lastIndex] = report else reports += report
         if (event.final) {
             started = false
             chars = 0
+            pictures = false
         }
     }
 
@@ -65,7 +70,7 @@ internal class AttemptSpend {
     fun billed(request: ChatRequest): List<Billed> {
         val open = reports.lastOrNull()?.takeIf { !it.event.final }
         val closed = if (open != null) reports.dropLast(1) else reports
-        val streamed = UsageEstimate.of(request, chars)
+        val streamed = UsageEstimate.of(request, chars, pictures)
         val last = when {
             open != null -> listOf(raised(open.event.usage, streamed))
             started -> listOf(Billed(streamed, reported = null))
@@ -86,7 +91,7 @@ internal class AttemptSpend {
     /** [report]'s request as billed: its usage, or an estimate when it reported no figures; a final one's models too. */
     private fun bills(report: Report, request: ChatRequest): List<Billed> {
         val e = report.event
-        val streamed = UsageEstimate.of(request, report.chars)
+        val streamed = UsageEstimate.of(request, report.chars, report.pictures)
         val own = when {
             noFigures(e.usage) -> Billed(streamed, reported = null)
             e.partial -> raised(e.usage, streamed)
@@ -96,11 +101,15 @@ internal class AttemptSpend {
     }
 
     /** A report of a request that broke before its end, raised to what streamed: the output beyond the report is estimated. */
-    private fun raised(usage: TokenUsage, streamed: TokenUsage): Billed = when {
-        noFigures(usage) -> Billed(streamed, reported = null)
-        // More streamed than the report counted: its charge, if any, doesn't cover the whole request either.
-        streamed.output > usage.output -> Billed(usage.copy(output = streamed.output, chargedUsd = null), reported = usage)
-        else -> Billed(usage)
+    private fun raised(usage: TokenUsage, streamed: TokenUsage): Billed {
+        // A picture that came after the report isn't in its counts.
+        val own = usage.copy(imageOutput = usage.imageOutput ?: streamed.imageOutput)
+        return when {
+            noFigures(usage) -> Billed(streamed, reported = null)
+            // More streamed than the report counted: its charge, if any, doesn't cover the whole request either.
+            streamed.output > usage.output -> Billed(own.copy(output = streamed.output, chargedUsd = null), reported = usage)
+            else -> Billed(own)
+        }
     }
 
     private fun noFigures(usage: TokenUsage) = usage.input == 0 && usage.output == 0

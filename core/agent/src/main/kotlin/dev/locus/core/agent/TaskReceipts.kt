@@ -378,7 +378,7 @@ object TaskReceipts {
     /** The sum of [prices] (null: unknown), a floor when some are missing; null when none is known. */
     private fun costOf(prices: List<RequestCost?>): ReceiptCost? =
         if (prices.all { it == null }) null else ReceiptCost(
-            prices.sumOf { it?.usd ?: 0.0 }, partial = prices.any { it == null }, rough = prices.any { it?.rough == true },
+            prices.sumOf { it?.usd ?: 0.0 }, partial = prices.any { it == null || it.atLeast }, rough = prices.any { it?.rough == true },
             charged = ChargedPart.of(prices.count { it?.charged == true }, prices.size),
         )
 
@@ -468,7 +468,7 @@ object TaskReceipts {
 
     private fun costSource(cost: ReceiptCost): String = when (cost.charged) {
         ChargedPart.ALL -> "charged by OpenRouter"
-        else -> (if (cost.rough) "rough " else "") + "estimate from models.dev prices" + if (cost.charged == ChargedPart.SOME) ", with what OpenRouter charged" else ""
+        else -> (if (cost.partial) "at least; " else "") + (if (cost.rough) "rough " else "") + "estimate from models.dev prices" + if (cost.charged == ChargedPart.SOME) ", with what OpenRouter charged" else ""
     }
 
     /** For a scheduled run's notification, under its answer (which already says why it failed): the [summary]. */

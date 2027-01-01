@@ -386,6 +386,14 @@ internal fun budgetChargedNote(resources: Resources, m: BudgetMeter): String? = 
     else -> resources.getString(R.string.chat_budget_cost_part_charged)
 }
 
+/** That the cost is a floor because a part of it has no price, or else that it's rough, for the budget sheet; null when neither. */
+internal fun budgetPriceNote(resources: Resources, m: BudgetMeter): String? = when {
+    m.costUsd == null -> null
+    m.costPartial -> resources.getString(R.string.chat_budget_cost_at_least)
+    m.costRough -> resources.getString(R.string.chat_budget_cost_rough)
+    else -> null
+}
+
 /** "About 12k of these tokens are Locus's estimate, …", for the budget sheet; null when every figure was reported. */
 internal fun budgetEstimatedNote(resources: Resources, m: BudgetMeter): String? =
     m.estimatedTokens.takeIf { it > 0 }?.let { resources.getString(R.string.chat_budget_tokens_estimated, RunBudget.compactTokens(it)) }

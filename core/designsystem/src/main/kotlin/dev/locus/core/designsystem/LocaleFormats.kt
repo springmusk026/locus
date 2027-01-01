@@ -118,11 +118,11 @@ fun usdText(resources: Resources, amount: Double): String = when {
 }
 
 /**
- * An estimate: "≈$0.04", "<$0.01", "≈$1.20+" when some requests had no price ([partial], a floor); in
- * the app's language (the core's `HelperSpend.costLabel` in English).
+ * An estimate: "≈$0.04", "<$0.01", "≈$1.20+" when some requests had no price ([partial], a floor, which
+ * "under a cent" would deny: "≈$0.00+"); in the app's language (the core's `HelperSpend.costLabel` in English).
  */
 fun usdEstimate(resources: Resources, usd: Double, partial: Boolean): String {
-    val amount = if (usd > 0 && usd < 0.01) {
+    val amount = if (usd > 0 && usd < 0.01 && !partial) {
         resources.getString(R.string.designsystem_money_under, usdAmount(resources.locale, 0.01))
     } else {
         resources.getString(R.string.designsystem_money_about, usdAmount(resources.locale, usd.coerceAtLeast(0.0)))

@@ -108,12 +108,32 @@ data class ModelPrice(
     val tiers: List<PriceTier> = emptyList(),
     /** Not quite what the request pays: worked out from a listed price, or by a rule that may not fit ([RequestCost.rough]). */
     val rough: Boolean = false,
+    /** The price of output that is pictures, where the provider charges another one than [output]; null when it isn't known. */
+    val imageOutput: Double? = null,
+    /** The prices on other service tiers, by the name a reply gives its tier ([TokenUsage.serviceTier]): `priority`, `flex`, `fast`. */
+    val tierPrices: Map<String, ModelPrice> = emptyMap(),
 ) {
     /** Every price at [factor] times this one; [rough] when it's only close to what is paid. */
     fun times(factor: Double, rough: Boolean = false): ModelPrice = ModelPrice(
         input * factor, output * factor, cacheRead?.times(factor), cacheWrite?.times(factor),
         over200k?.times(factor), tiers.map { it.copy(price = it.price.times(factor)) }, this.rough || rough,
+        imageOutput?.times(factor), tierPrices.mapValues { (_, price) -> price.times(factor, rough) },
     )
+
+    /**
+     * The price [usage] pays on the tier its reply named, or null when none is listed for it. `fast` and `priority` are
+     * one tier (OpenAI uses both names). Tier prices are listed without steps by prompt length, so over this price's
+     * first step it's worked out: the step's prices, as many times higher or lower as the tier's are below it.
+     */
+    fun onTier(usage: TokenUsage): ModelPrice? {
+        val names = if (usage.serviceTier in FAST) FAST else setOfNotNull(usage.serviceTier)
+        val tier = names.firstNotNullOfOrNull { tierPrices[it] }
+        val long = usage.input > (priceStep ?: Int.MAX_VALUE) && input > 0
+        return if (tier != null && long) times(tier.input / input, rough = true) else tier
+    }
+
+    /** Whether [usage] has pictures this price is too low for: no price for them, or no count of their tokens. */
+    fun missesPictures(usage: TokenUsage): Boolean = usage.imageOutput != null && output > 0 && (imageOutput == null || usage.imageOutput == 0)
 
     /**
      * Where the price first goes up, in prompt tokens (a request whose prompt is over it pays more), or
@@ -156,12 +176,22 @@ data class ModelPrice(
             writeShort = (write - write1h - write12h) * (p.cacheWrite ?: p.input),
             write1h = write1h * p.input * ONE_HOUR_WRITE,
             write12h = write12h * p.input * TWELVE_HOUR_WRITE,
-            output = usage.output.coerceAtLeast(0) * p.output,
+            output = outputCost(usage, p),
         )
+    }
+
+    /** The output at [p]'s prices, the part that is pictures at the price of pictures when there is one. */
+    private fun outputCost(usage: TokenUsage, p: ModelPrice): Double {
+        val output = usage.output.coerceAtLeast(0)
+        val pictures = (usage.imageOutput ?: 0).coerceIn(0, output)
+        return (output - pictures) * p.output + pictures * (p.imageOutput ?: imageOutput ?: p.output)
     }
 
     private companion object {
         const val LONG_CONTEXT = 200_000
+
+        /** The names of the tier that answers faster for a higher price: Claude's `speed`, OpenAI's `service_tier`. */
+        val FAST = setOf("fast", "priority")
 
         /** A 1-hour cache write's price, as a multiple of base input (Anthropic prompt caching). */
         const val ONE_HOUR_WRITE = 2.0

@@ -21,7 +21,7 @@ data class BudgetMeter(
     val timeLimitMs: Long?,
     /** Why a cost limit set for this task doesn't apply, or null. */
     val costUnavailable: String? = null,
-    /** Some requests (a helper on another model) had no price, so the cost is a lower bound. */
+    /** Some requests (a helper on another model), or a part of one ([RequestCost.atLeast]), had no price, so the cost is a lower bound. */
     val costPartial: Boolean = false,
     /**
      * Some requests' cache writes, and so their cost, are Locus's estimate from the prompt size (Gemini 4, which
@@ -101,7 +101,8 @@ class RunBudget(
         synchronized(lock) {
             tokens += counted
             estimatedTokens += estimated
-            if (spent != null) cost += spent.usd else costPartial = true
+            cost += spent?.usd ?: 0.0
+            if (spent == null || spent.atLeast) costPartial = true
             if (spent?.rough == true) costRough = true
             requests++
             if (spent?.charged == true) chargedRequests++

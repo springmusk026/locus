@@ -2017,10 +2017,10 @@ class AgentLoop(
                     ?.let { Part.Reasoning(it, (thinkingUntil ?: clock()) - (thinkingFrom ?: clock())) }
                 // A turn that arrives in one piece (no deltas) has its first token when it completes.
                 val timing = Timing((firstAt ?: doneAt) - sentAt, doneAt - sentAt)
-                return Streamed(turn, kept, timing, UsageEstimate.reply(request, turn, reasoning.length), pictures.part)
+                return Streamed(turn, kept, timing, UsageEstimate.reply(request, turn, reasoning.length, pictures.part != null), pictures.part)
             } catch (e: CancellationException) {
                 // A stop just after the reply ended: its own usage, since the requests before it were counted already.
-                val cutOff = completed?.let { BilledReply(it, UsageEstimate.reply(request, it)).bills } ?: spend.billed(request)
+                val cutOff = completed?.let { BilledReply(it, UsageEstimate.reply(request, it, pictures = pictures.part != null)).bills } ?: spend.billed(request)
                 billStopped(cutOff, serving.servedBy, budget)
                 throw e
             } catch (failure: LlmException) {

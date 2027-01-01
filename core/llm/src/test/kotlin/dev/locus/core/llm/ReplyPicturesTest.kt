@@ -199,4 +199,31 @@ class ReplyPicturesTest {
         val e = assertFailsWith<LlmException> { chat("data: " + "x".repeat(StreamLimits.Default.lineBytes + 1) + "\n\n").events() }
         assertFalse(e.retryable)
     }
+
+    @Test
+    fun `Gemini says how much of the output was pictures, and without the split the count is left open`() = runTest {
+        fun usage(details: String) = """{"candidates":[{"content":{"parts":[${inline("Q0FU")}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":10,"candidatesTokenCount":1200$details}}"""
+        val split = ""","candidatesTokensDetails":[{"modality":"TEXT","tokenCount":80},{"modality":"IMAGE","tokenCount":1120}]"""
+        suspend fun counted(chunk: String) = gemini(sse(null to chunk)).events().turn().usage!!.let { it.output to it.imageOutput }
+        assertEquals(1_200 to 1_120, counted(usage(split)))
+        assertEquals(1_200 to 0, counted(usage("")))
+        assertEquals(1_200 to null, counted(usage("").replace(inline("Q0FU"), """{"text":"Hi"}""")))
+    }
+
+    @Test
+    fun `Chat Completions and Responses count pictures too, or say that one came without a count`() = runTest {
+        fun chunk(delta: String, details: String) = sse(
+            null to """{"choices":[{"delta":$delta,"finish_reason":"stop"}]}""",
+            null to """{"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":1200$details}}""",
+            null to "[DONE]",
+        )
+        val image = """{"images":[{"image_url":{"url":"data:image/png;base64,Q0FU"}}]}"""
+        suspend fun counted(delta: String, details: String = "") = chat(chunk(delta, details)).events().turn().usage!!.imageOutput
+        assertEquals(1_120, counted(image, ""","completion_tokens_details":{"image_tokens":1120}"""))
+        assertEquals(0, counted(image))
+        assertEquals(null, counted("""{"content":"Hi"}""", ""","completion_tokens_details":{"image_tokens":0}"""))
+        // The tool's pictures are billed beside the model's own tokens, which is all that `usage` counts.
+        val done = """{"type":"response.completed","response":{"status":"completed","output":[${call("ig_1", "Q0FU")}],"usage":{"input_tokens":10,"output_tokens":50}}}"""
+        assertEquals(0, responses(sse("response.completed" to done)).events().turn().usage!!.imageOutput)
+    }
 }

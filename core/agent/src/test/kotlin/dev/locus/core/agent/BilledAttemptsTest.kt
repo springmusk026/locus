@@ -54,6 +54,18 @@ class BilledAttemptsTest {
     private fun done(text: String = "Done.", usage: TokenUsage? = TokenUsage(1_000, 100)) =
         ChatEvent.Completed(AssistantTurn(text, emptyList(), StopReason.END_TURN, ApiFormat.OPENAI_CHAT, null, usage = usage))
 
+    private val picture = ChatEvent.Picture("Q0FU")
+    private fun billed(vararg events: ChatEvent) = AttemptSpend().apply { events.forEach(::seen) }.billed(ChatRequest("", listOf(user), emptyList())).map { it.usage.imageOutput }
+
+    @Test
+    fun `a picture of a request that broke off is said to be without a count, unless the provider gave one`() {
+        assertEquals(listOf<Int?>(0), billed(picture), "nothing reported")
+        assertEquals(listOf<Int?>(0), billed(ChatEvent.UsageSoFar(TokenUsage(100, 1)), picture), "it came after the report")
+        assertEquals(listOf<Int?>(1_120), billed(picture, ChatEvent.UsageSoFar(TokenUsage(100, 1_200, imageOutput = 1_120), final = true, partial = true)))
+        // The next request of the attempt has none.
+        assertEquals(listOf(0, null), billed(picture, ChatEvent.UsageSoFar(TokenUsage(0, 0), final = true), ChatEvent.TextDelta("hi")))
+    }
+
     private var ids = 0
     private fun loop(model: ChatModel, budget: RunBudget?, tools: List<Tool> = emptyList(), compaction: CompactionSetup? = null, store: Store = Store()) = AgentLoop(
         model, ToolRegistry(tools), { ToolPolicy.ALLOW }, { true }, store,

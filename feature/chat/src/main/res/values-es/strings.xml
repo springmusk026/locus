@@ -403,6 +403,7 @@
     <string name="chat_budget_limits">Límites: %1$s</string>
     <string name="chat_budget_writes_estimated">Incluye escrituras en la caché de Gemini que Locus estima por el tamaño del prompt, porque Google no las informa.</string>
     <string name="chat_budget_cost_rough">El costo es aproximado: no se conoce el precio exacto de alguna solicitud.</string>
+    <string name="chat_budget_cost_at_least">El costo es al menos este: no se conocen todos los precios.</string>
     <string name="chat_budget_cost_charged">El costo es lo que OpenRouter dice que cobró.</string>
     <string name="chat_budget_cost_part_charged">El costo incluye lo que OpenRouter dice que cobró. El resto es una estimación.</string>
     <string name="chat_budget_tokens_estimated">Unos %1$s de estos tokens son una estimación de Locus, porque el proveedor no informó del uso.</string>
@@ -1142,6 +1143,7 @@
     <string name="chat_receipt_cost_estimate">%1$s · estimación con precios de models.dev</string>
     <string name="chat_receipt_cost_estimate_gemini">%1$s · estimación con precios de models.dev, con las escrituras en la caché de Gemini estimadas por el tamaño del prompt porque Google no las informa</string>
     <string name="chat_receipt_cost_rough">%1$s · aproximado, porque no se conoce el precio exacto de alguna solicitud</string>
+    <string name="chat_receipt_cost_at_least">%1$s · al menos este importe, porque no se conocen todos los precios</string>
     <string name="chat_receipt_cost_charged">%1$s · cobrado por OpenRouter</string>
     <string name="chat_receipt_cost_part_charged">%1$s · incluye lo que cobró OpenRouter</string>
     <string name="chat_receipt_files">Archivos</string>

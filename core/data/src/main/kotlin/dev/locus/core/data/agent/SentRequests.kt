@@ -109,6 +109,6 @@ internal fun sentCost(settings: AppSettings, catalog: ModelCatalogIndex?, asked:
         !settings.modelCatalog -> SentView.Cost.PricesOff
         catalog == null -> SentView.Cost.NotLoaded
         cost == null -> SentView.Cost.NoPrice(model)
-        else -> SentView.Cost.Known(cost.usd, cost.rough)
+        else -> SentView.Cost.Known(cost.usd, cost.rough, atLeast = cost.atLeast)
     }
 }

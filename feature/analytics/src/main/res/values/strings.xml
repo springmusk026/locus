@@ -149,6 +149,7 @@
     <string name="analytics_cost_note_priced">From models.dev list prices; your provider\'s bill may differ.</string>
     <string name="analytics_cost_note_gemini_writes">Gemini cache writes are priced from Locus\'s estimate of them, made from the prompt size, because Google doesn\'t report them.</string>
     <string name="analytics_cost_note_rough">Some of the spend is rough: the exact price of some requests isn\'t known.</string>
+    <string name="analytics_cost_note_at_least">Some requests cost more than is counted here, because not every price is known: a picture in a reply, or a faster service tier.</string>
     <string name="analytics_cost_note_charged">This is what OpenRouter says it charged.</string>
     <string name="analytics_cost_note_part_charged">Where OpenRouter says what it charged, that amount counts instead of an estimate.</string>
     <string name="analytics_locked_chat">Locked chat</string>

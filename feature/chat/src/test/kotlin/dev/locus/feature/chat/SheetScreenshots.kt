@@ -154,12 +154,16 @@ class SheetScreenshots : ScreenshotTest() {
     @Test
     fun budgetCostCharged() = snap("sheet-budget-cost-charged", heightDp = 1250) { BudgetCost(dev.locus.core.model.ChargedPart.ALL, rough = false) }
 
+    /** A reply's pictures had no price: the cost is a floor. */
+    @Test
+    fun budgetCostFloor() = snap("sheet-budget-cost-floor", heightDp = 1250) { BudgetCost(dev.locus.core.model.ChargedPart.NONE, rough = true, partial = true) }
+
     @androidx.compose.runtime.Composable
-    private fun BudgetCost(charged: dev.locus.core.model.ChargedPart, rough: Boolean) {
+    private fun BudgetCost(charged: dev.locus.core.model.ChargedPart, rough: Boolean, partial: Boolean = false) {
         val own = TaskBudget(costUsd = 1.5)
         BudgetSheet(
             Fx.controls.copy(defaultBudget = TaskBudget(tokens = 500_000), disabledTools = TaskBudget.withOverride(emptySet(), own)), onSet = {}, onDismiss = {},
-            meter = BudgetMeter(tokens = 182_000, tokenLimit = null, costUsd = 0.84, costLimit = 1.5, elapsedMs = 252_000, timeLimitMs = null, costRough = rough, costCharged = charged),
+            meter = BudgetMeter(tokens = 182_000, tokenLimit = null, costUsd = 0.84, costLimit = 1.5, elapsedMs = 252_000, timeLimitMs = null, costPartial = partial, costRough = rough, costCharged = charged),
         )
     }
 
@@ -432,6 +436,11 @@ class SheetScreenshots : ScreenshotTest() {
     @Test
     fun sentCost() = snap("sheet-what-was-sent-cost", heightDp = 1400) {
         WhatWasSentSheet(SentState.Ready(routedView.copy(cost = SentView.Cost.Known(0.087))), onDismiss = {})
+    }
+
+    @Test
+    fun sentCostFloor() = snap("sheet-what-was-sent-cost-floor", heightDp = 1400) {
+        WhatWasSentSheet(SentState.Ready(routedView.copy(cost = SentView.Cost.Known(0.087, atLeast = true))), onDismiss = {})
     }
 
     @Test
