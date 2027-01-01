@@ -11,7 +11,7 @@ set -euo pipefail
 
 # The release people update from. Move it on after each release; the pre-release checks name it themselves
 # (tools/prerelease.sh --previous).
-FROM_TAG="${LOCUS_PRERELEASE_PREVIOUS:-v0.6.1}"
+FROM_TAG="${LOCUS_PRERELEASE_PREVIOUS:-v0.7.0}"
 BUILD_TOOLS=36.1.0
 REPO="${GITHUB_REPOSITORY:-springmusk026/locus}"
 
