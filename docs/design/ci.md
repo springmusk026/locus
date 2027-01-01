@@ -82,6 +82,8 @@ Measured on 2027-01-01, from the JUnit reports of a full run on a Mac and the jo
 `unit-tests` is the longest job (20 to 27 minutes; `lint` 4 to 14, `screenshots` 7 to 19). Gradle runs the modules
 side by side, but a module's own tests run one after another in one process, so `:core:data` ends alone, about 220
 seconds after the last other module. What makes `:core:data` faster makes the job faster; elsewhere it hardly shows.
+So `:core:data` alone runs its tests in two processes at once (`maxParallelForks`): 116 seconds instead of 202 for the
+same 3,213 tests on a Mac. Three took 105, not worth the memory of another process.
 
 Its time was mostly waiting: real scripts that sleep, commands with a `sleep 2` in them, and limits of seconds that a
 test sat through. Those now wait for a fifth of the time, or for a file (`BriskSleep`, docs/TESTING.md, "How the tests are built"); every test still checks what it did. Seconds, before in the full run and after in a run of these classes alone,
