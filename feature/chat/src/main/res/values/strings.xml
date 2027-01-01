@@ -401,7 +401,6 @@
     <string name="chat_mode_title">Chat mode</string>
     <string name="chat_mode_subtitle">What Locus may change in this chat.</string>
     <string name="chat_mode_hint">A mode only narrows: the tools menu and your tool permissions still apply, and risky steps still ask. Helpers follow the chat\'s mode. Tool permissions are in</string>
-    <string name="chat_controls_selected">Selected</string>
     <string name="chat_tools_title">Tools for this chat</string>
     <string name="chat_tools_none_title">No tools in this chat</string>
     <string name="chat_tools_none_empty">This chat\'s model is too small, or not built, to use tools, so it will only chat. Pick a model marked Tools in the model sheet before you send, and the chat gets its tools.</string>
@@ -1967,7 +1966,6 @@
     <string name="chat_publish_title">Publish as a web page</string>
     <string name="chat_publish_subtitle">A static page on your own hosting account. Nothing goes through a Locus server.</string>
     <string name="chat_publish_where">Where</string>
-    <string name="chat_publish_selected">Selected</string>
     <string name="chat_publish_none_title">Nowhere to publish yet</string>
     <string name="chat_publish_none_body">Pages go to your own Netlify, Cloudflare or Vercel account. Add a token for one of them, then come back.</string>
     <string name="chat_publish_none_hint">Set one up in</string>
@@ -2383,7 +2381,6 @@
     <string name="agents_start_where">Runs on</string>
     <string name="agents_start_no_phone_build">No build for the phone</string>
     <string name="agents_start_computer_note">%1$s works in the project\'s synced folder on %2$s.</string>
-    <string name="agents_selected">Selected</string>
     <string name="agents_custom_add_title">Add a custom agent</string>
     <string name="agents_custom_edit_title">Edit custom agent</string>
     <string name="agents_custom_subtitle">Any program that speaks the Agent Client Protocol on its input and output.</string>

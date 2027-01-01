@@ -120,7 +120,6 @@ import dev.locus.core.browser.HandOver
 import dev.locus.core.designsystem.rememberLocalNetworkGate
 import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.CodeTextStyle
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusIcons
@@ -2265,7 +2264,6 @@ private fun StepsGroup(steps: List<ChatItem>, activeTool: String?) {
         list = {
             shown.forEach { StepRow(it, running = it is ChatItem.ToolCall && running(it)) }
             if (reads.isNotEmpty()) MemoryReadRow(reads)
-            if (groups.isNotEmpty() && (shown.isNotEmpty() || reads.isNotEmpty())) GroupDivider(inset = Spacing.md)
             Checks(groups)
         },
     )
@@ -3261,7 +3259,6 @@ private fun LivePanel(
             }
             IconButton(onClick = onClose) { Icon(LocusIcons.Close, contentDescription = stringResource(R.string.chat_screen_close_panel), modifier = Modifier.size(IconSize.medium)) }
         }
-        GroupDivider(inset = 0.dp)
         when (kind) {
             LivePanelKind.Terminal -> TerminalLog(state, Modifier.fillMaxSize())
             LivePanelKind.Browser -> if (browserView != null && state.browserHasPage) {

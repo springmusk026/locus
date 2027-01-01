@@ -52,14 +52,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.locus.core.data.images.PixelBox
 import dev.locus.core.data.images.decodeCovering
-import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.ComposerSizes
 import dev.locus.core.designsystem.CountBadge
 import dev.locus.core.designsystem.Emphasis
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.IconTile
-import dev.locus.core.designsystem.Insets
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusIcons
@@ -270,10 +268,7 @@ internal fun LocusComposer(
         // A soft shadow lifts it off the content scrolling underneath.
         modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.sm).floatingSurface(),
     ) {
-        if (dock != null) {
-            dock()
-            dev.locus.core.designsystem.GroupDivider(inset = Spacing.lg)
-        }
+        dock?.invoke()
         ComposerPending(attachments, picked, actions, importing = attach.importing, onCancelImport = attach.cancel)
         ComposerQuoteCards(quotes, focus)
         // `/btw` is a chat's command: shown where side questions are, so it's found the same way.
@@ -566,86 +561,88 @@ private fun MoreSheet(
 ) {
     LocusSheet(title = stringResource(R.string.chat_composer_options), onDismiss = onDismiss) {
         if (onVoiceMode != null) {
-            CardGroup {
-                SheetRow(LocusIcons.Mic, stringResource(R.string.chat_composer_voice_mode), stringResource(R.string.chat_composer_voice_mode_hint), onClick = onVoiceMode)
+            JoinedList {
+                piece { SheetRow(LocusIcons.Mic, stringResource(R.string.chat_composer_voice_mode), stringResource(R.string.chat_composer_voice_mode_hint), onClick = onVoiceMode) }
             }
         }
-        CardGroup {
-            SheetRow(LocusIcons.Image, stringResource(R.string.chat_composer_photos), stringResource(R.string.chat_composer_photos_hint), onClick = onPickPhotos)
-            GroupDivider(inset = Insets.iconRow)
-            SheetRow(LocusIcons.Camera, stringResource(R.string.chat_composer_camera), stringResource(R.string.chat_composer_camera_hint), onClick = onTakePhoto)
-            GroupDivider(inset = Insets.iconRow)
-            SheetRow(LocusIcons.File, stringResource(R.string.chat_composer_files), stringResource(R.string.chat_composer_files_hint), onClick = onPickFiles)
+        JoinedList {
+            piece { SheetRow(LocusIcons.Image, stringResource(R.string.chat_composer_photos), stringResource(R.string.chat_composer_photos_hint), onClick = onPickPhotos) }
+            piece { SheetRow(LocusIcons.Camera, stringResource(R.string.chat_composer_camera), stringResource(R.string.chat_composer_camera_hint), onClick = onTakePhoto) }
+            piece { SheetRow(LocusIcons.File, stringResource(R.string.chat_composer_files), stringResource(R.string.chat_composer_files_hint), onClick = onPickFiles) }
             if (onPrompts != null) {
-                GroupDivider(inset = Insets.iconRow)
-                SheetRow(LocusIcons.Prompt, stringResource(R.string.chat_composer_prompts), stringResource(R.string.chat_composer_prompts_hint), onClick = onPrompts)
+                piece { SheetRow(LocusIcons.Prompt, stringResource(R.string.chat_composer_prompts), stringResource(R.string.chat_composer_prompts_hint), onClick = onPrompts) }
             }
             if (onWorkflows != null) {
-                GroupDivider(inset = Insets.iconRow)
-                SheetRow(LocusIcons.Play, stringResource(R.string.chat_composer_workflow), stringResource(R.string.chat_composer_workflow_hint), onClick = onWorkflows)
+                piece { SheetRow(LocusIcons.Play, stringResource(R.string.chat_composer_workflow), stringResource(R.string.chat_composer_workflow_hint), onClick = onWorkflows) }
             }
             if (onMoveDraft != null) {
-                GroupDivider(inset = Insets.iconRow)
-                SheetRow(LocusIcons.Chats, stringResource(R.string.chat_draft_move_row), stringResource(R.string.chat_draft_move_row_hint), onClick = onMoveDraft) { RowChevron() }
+                piece { SheetRow(LocusIcons.Chats, stringResource(R.string.chat_draft_move_row), stringResource(R.string.chat_draft_move_row_hint), onClick = onMoveDraft) { RowChevron() } }
             }
         }
-        CardGroup {
+        JoinedList {
             if (onSetTemporary != null) {
-                SwitchRow(
-                    title = stringResource(R.string.chat_temporary_title),
-                    checked = controls.temporary,
-                    onCheckedChange = onSetTemporary,
-                    subtitle = stringResource(R.string.chat_temporary_switch_subtitle),
-                    icon = LocusIcons.EyeOff,
-                )
-                GroupDivider(inset = Insets.iconRow)
+                piece {
+                    SwitchRow(
+                        title = stringResource(R.string.chat_temporary_title),
+                        checked = controls.temporary,
+                        onCheckedChange = onSetTemporary,
+                        subtitle = stringResource(R.string.chat_temporary_switch_subtitle),
+                        icon = LocusIcons.EyeOff,
+                    )
+                }
             }
-            SwitchRow(
-                title = stringResource(R.string.chat_composer_plan_mode),
-                checked = controls.planMode,
-                onCheckedChange = { onSetPlanMode(it) },
-                subtitle = stringResource(R.string.chat_composer_plan_hint),
-                icon = LocusIcons.Note,
-            )
-            GroupDivider(inset = Insets.iconRow)
-            SheetRow(
-                LocusIcons.Shield,
-                stringResource(R.string.chat_composer_mode_row, stringResource(controls.mode.labelRes)),
-                stringResource(controls.mode.descriptionRes),
-                onClick = onMode,
-            ) { RowChevron() }
-            GroupDivider(inset = Insets.iconRow)
-            SheetRow(
-                LocusIcons.Gauge,
-                stringResource(R.string.chat_composer_budget),
-                budgetSubtitle(LocalResources.current, controls),
-                onClick = onBudget,
-            ) { RowChevron() }
+            piece {
+                SwitchRow(
+                    title = stringResource(R.string.chat_composer_plan_mode),
+                    checked = controls.planMode,
+                    onCheckedChange = { onSetPlanMode(it) },
+                    subtitle = stringResource(R.string.chat_composer_plan_hint),
+                    icon = LocusIcons.Note,
+                )
+            }
+            piece {
+                SheetRow(
+                    LocusIcons.Shield,
+                    stringResource(R.string.chat_composer_mode_row, stringResource(controls.mode.labelRes)),
+                    stringResource(controls.mode.descriptionRes),
+                    onClick = onMode,
+                ) { RowChevron() }
+            }
+            piece {
+                SheetRow(
+                    LocusIcons.Gauge,
+                    stringResource(R.string.chat_composer_budget),
+                    budgetSubtitle(LocalResources.current, controls),
+                    onClick = onBudget,
+                ) { RowChevron() }
+            }
             // Which backup models this chat may switch to (docs/design/fallbacks.md, "Per project and chat").
             if (backups != null) {
-                GroupDivider(inset = Insets.iconRow)
-                SheetRow(LocusIcons.Regenerate, stringResource(R.string.chat_backup_title), chatBackupSummary(backups), onClick = onBackups) { RowChevron() }
+                piece { SheetRow(LocusIcons.Regenerate, stringResource(R.string.chat_backup_title), chatBackupSummary(backups), onClick = onBackups) { RowChevron() } }
             }
             // Compare models: the next message also goes to a second model, which only reads.
             if (onCompare != null) {
-                GroupDivider(inset = Insets.iconRow)
-                SheetRow(
-                    LocusIcons.Layers,
-                    stringResource(R.string.chat_compare_row),
-                    controls.compare?.let { stringResource(R.string.chat_compare_row_on, it.label) } ?: stringResource(R.string.chat_compare_row_hint),
-                    onClick = onCompare,
-                ) { RowChevron() }
+                piece {
+                    SheetRow(
+                        LocusIcons.Layers,
+                        stringResource(R.string.chat_compare_row),
+                        controls.compare?.let { stringResource(R.string.chat_compare_row_on, it.label) } ?: stringResource(R.string.chat_compare_row_hint),
+                        onClick = onCompare,
+                    ) { RowChevron() }
+                }
             }
         }
         if (onCompact != null) {
-            CardGroup {
-                SheetRow(
-                    LocusIcons.Compact,
-                    stringResource(R.string.chat_composer_summarise),
-                    stringResource(if (canCompact) R.string.chat_composer_summarise_hint else R.string.chat_composer_summarise_unavailable),
-                    enabled = canCompact,
-                    onClick = onCompact,
-                )
+            JoinedList {
+                piece {
+                    SheetRow(
+                        LocusIcons.Compact,
+                        stringResource(R.string.chat_composer_summarise),
+                        stringResource(if (canCompact) R.string.chat_composer_summarise_hint else R.string.chat_composer_summarise_unavailable),
+                        enabled = canCompact,
+                        onClick = onCompact,
+                    )
+                }
             }
         }
         SectionNote(stringResource(R.string.chat_composer_options_note))
@@ -703,7 +700,7 @@ internal fun SlashSuggestions(
 
 /**
  * The lists that open over the text box (`/` and `@`): rows on the composer's own surface, scrolling
- * past [ComposerSizes.suggestions] so a long list never pushes the box off screen, then a divider.
+ * past [ComposerSizes.suggestions] so a long list never pushes the box off screen.
  */
 @Composable
 internal fun ComposerSuggestionList(tag: String, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
@@ -714,7 +711,6 @@ internal fun ComposerSuggestionList(tag: String, content: @Composable androidx.c
                 Modifier.heightIn(max = ComposerSizes.suggestions).verticalScroll(androidx.compose.foundation.rememberScrollState()),
                 content = content,
             )
-            GroupDivider(inset = Spacing.lg)
         }
     }
 }

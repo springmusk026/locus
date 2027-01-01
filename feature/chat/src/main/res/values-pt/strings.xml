@@ -425,7 +425,6 @@
     <string name="chat_mode_title">Modo do chat</string>
     <string name="chat_mode_subtitle">O que o Locus pode alterar neste chat.</string>
     <string name="chat_mode_hint">Um modo só restringe: o menu de ferramentas e suas permissões de ferramentas continuam valendo, e passos arriscados continuam perguntando. Os ajudantes seguem o modo do chat. As permissões de ferramentas ficam em</string>
-    <string name="chat_controls_selected">Selecionado</string>
     <string name="chat_tools_title">Ferramentas deste chat</string>
     <string name="chat_tools_none_title">Sem ferramentas neste chat</string>
     <string name="chat_tools_none_empty">O modelo deste chat é pequeno demais, ou não foi feito, para usar ferramentas, então ele só conversa. Escolha um modelo marcado com Ferramentas na folha de modelos antes de enviar e o chat terá suas ferramentas.</string>
@@ -2029,7 +2028,6 @@
     <string name="chat_publish_title">Publicar como página da web</string>
     <string name="chat_publish_subtitle">Uma página estática na sua própria conta de hospedagem. Nada passa por um servidor do Locus.</string>
     <string name="chat_publish_where">Onde</string>
-    <string name="chat_publish_selected">Selecionado</string>
     <string name="chat_publish_none_title">Ainda não há onde publicar</string>
     <string name="chat_publish_none_body">As páginas vão para a sua própria conta da Netlify, Cloudflare ou Vercel. Adicione um token de uma delas e volte.</string>
     <string name="chat_publish_none_hint">Configure uma em</string>
@@ -2434,7 +2432,6 @@
     <string name="agents_start_where">Roda em</string>
     <string name="agents_start_no_phone_build">Sem versão para o telefone</string>
     <string name="agents_start_computer_note">%1$s trabalha na pasta sincronizada do projeto em %2$s.</string>
-    <string name="agents_selected">Selecionado</string>
     <string name="agents_custom_add_title">Adicionar um agente personalizado</string>
     <string name="agents_custom_edit_title">Editar agente personalizado</string>
     <string name="agents_custom_subtitle">Qualquer programa que fale o Agent Client Protocol pela entrada e pela saída.</string>

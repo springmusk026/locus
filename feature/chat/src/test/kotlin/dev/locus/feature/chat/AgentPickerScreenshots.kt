@@ -69,7 +69,18 @@ class AgentPickerScreenshots : ScreenshotTest() {
 
     /** Home with machines: some agents have a place already, the rest ask; the server button changes it. */
     @Test
-    fun places() = snap("sheet-model-agents-places", heightDp = 1700, variants = two + Variant.Font200) {
+    fun places() = placesSheet("")
+
+    /** Long names of the two kinds, and right to left with English agent names. */
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "+es")
+    fun placesSpanish() = placesSheet("-es")
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "+ar")
+    fun placesArabic() = placesSheet("-ar")
+
+    private fun placesSheet(language: String) = snap("sheet-model-agents-places$language", heightDp = 1700, variants = two + Variant.Font200) {
         sheet(data.copy(project = null, where = anywhere, home = true, chosen = "claude-acp", chosenPlace = AgentPlace("h1", "/Users/sam/garden-app")), first = true)
     }
 

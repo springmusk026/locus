@@ -6,7 +6,6 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -20,19 +19,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import dev.locus.core.data.acp.AcpConfigOption
 import dev.locus.core.data.acp.AcpModes
 import dev.locus.core.data.acp.AcpSessionInfo
 import dev.locus.core.data.acp.ExternalUsage
-import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.EmptyState
 import dev.locus.core.designsystem.ErrorState
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.InlineSpinner
-import dev.locus.core.designsystem.Insets
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.LoadingState
-import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
@@ -80,35 +75,33 @@ internal fun ExternalMoreSheet(
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved -> onDismiss(); attachShot(context, saved, shot, onAttach) }
     LocusSheet(title = stringResource(R.string.chat_composer_options), onDismiss = onDismiss) {
         if (onVoiceMode != null) {
-            CardGroup {
-                SheetRow(LocusIcons.Mic, stringResource(R.string.chat_composer_voice_mode), stringResource(R.string.external_voice_mode_hint), onClick = onVoiceMode)
+            JoinedList {
+                piece { SheetRow(LocusIcons.Mic, stringResource(R.string.chat_composer_voice_mode), stringResource(R.string.external_voice_mode_hint), onClick = onVoiceMode) }
             }
         }
         if (pictures) {
-            CardGroup {
-                SheetRow(LocusIcons.Image, stringResource(R.string.chat_composer_photos), stringResource(R.string.chat_composer_photos_hint), onClick = {
-                    photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                })
-                GroupDivider(inset = Insets.iconRow)
-                SheetRow(LocusIcons.Camera, stringResource(R.string.chat_composer_camera), stringResource(R.string.chat_composer_camera_hint), onClick = { takePhoto(context, shot, camera) })
-                GroupDivider(inset = Insets.iconRow)
-                SheetRow(LocusIcons.File, stringResource(R.string.chat_composer_files), stringResource(R.string.external_files_hint), onClick = { documents.launch(arrayOf("*/*")) })
+            JoinedList {
+                piece {
+                    SheetRow(LocusIcons.Image, stringResource(R.string.chat_composer_photos), stringResource(R.string.chat_composer_photos_hint), onClick = {
+                        photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    })
+                }
+                piece { SheetRow(LocusIcons.Camera, stringResource(R.string.chat_composer_camera), stringResource(R.string.chat_composer_camera_hint), onClick = { takePhoto(context, shot, camera) }) }
+                piece { SheetRow(LocusIcons.File, stringResource(R.string.chat_composer_files), stringResource(R.string.external_files_hint), onClick = { documents.launch(arrayOf("*/*")) }) }
                 if (onPrompts != null) {
-                    GroupDivider(inset = Insets.iconRow)
-                    PromptsRow(onPrompts)
+                    piece { PromptsRow(onPrompts) }
                 }
             }
         } else if (onPrompts != null) {
-            CardGroup { PromptsRow(onPrompts) }
+            JoinedList { piece { PromptsRow(onPrompts) } }
         }
         if (options.isNotEmpty()) {
-            CardGroup {
-                options.forEachIndexed { i, o ->
-                    if (i > 0) GroupDivider(inset = Insets.iconRow)
+            JoinedList {
+                options.forEach { o ->
                     if (o.boolean) {
-                        SwitchRow(title = o.name, checked = o.on, onCheckedChange = { onToggle(o, it) }, subtitle = o.description, icon = LocusIcons.Settings)
+                        piece { SwitchRow(title = o.name, checked = o.on, onCheckedChange = { onToggle(o, it) }, subtitle = o.description, icon = LocusIcons.Settings) }
                     } else {
-                        SheetRow(LocusIcons.Settings, o.name, o.currentName, onClick = { onOption(o) }) { RowChevron() }
+                        piece { SheetRow(LocusIcons.Settings, o.name, o.currentName, onClick = { onOption(o) }) { RowChevron() } }
                     }
                 }
             }
@@ -128,10 +121,9 @@ internal fun OptionSheet(option: AcpConfigOption, onPick: (String) -> Unit, onDi
     LocusSheet(title = option.name, subtitle = option.description, onDismiss = onDismiss) {
         option.choices.groupBy { it.group }.forEach { (group, choices) ->
             if (group != null) SupportingText(group, style = LocusType.label)
-            LocusCard(contentPadding = PaddingValues(0.dp)) {
-                choices.forEachIndexed { i, c ->
-                    if (i > 0) GroupDivider(inset = Spacing.md)
-                    EffortRow(c.name, c.description, selected = c.value == option.current) { onPick(c.value) }
+            JoinedList {
+                choices.forEach { c ->
+                    piece { EffortRow(c.name, c.description, selected = c.value == option.current) { onPick(c.value) } }
                 }
             }
         }
@@ -144,10 +136,9 @@ internal fun OptionSheet(option: AcpConfigOption, onPick: (String) -> Unit, onDi
 @Composable
 internal fun ExternalModeSheet(modes: AcpModes, onPick: (String) -> Unit, onDismiss: () -> Unit) {
     LocusSheet(title = stringResource(R.string.external_mode_title), onDismiss = onDismiss) {
-        LocusCard(contentPadding = PaddingValues(0.dp)) {
-            modes.available.forEachIndexed { i, m ->
-                if (i > 0) GroupDivider(inset = Spacing.md)
-                EffortRow(m.name, m.description, selected = m.id == modes.current) { onPick(m.id) }
+        JoinedList {
+            modes.available.forEach { m ->
+                piece { EffortRow(m.name, m.description, selected = m.id == modes.current) { onPick(m.id) } }
             }
         }
     }
@@ -225,14 +216,12 @@ internal fun UsageSheet(
         if (noSplit) SectionNote(stringResource(R.string.chat_context_external_note))
         val cost = usage?.cost
         if (cost != null) {
-            GroupDivider(inset = 0.dp)
             Column {
                 SupportingText(stringResource(R.string.external_usage_cost), style = LocusType.label)
                 Text(formatCost(cost, usage.currency), style = LocusType.rowTitle)
             }
         }
         if (plan.view != null) {
-            if (usage != null) GroupDivider(inset = 0.dp)
             PlanSection(agentName, plan.view, plan.now, onRefresh = onRefreshQuota, onTerminal = onTerminal, chatCredits = plan.chatCredits)
         }
         if (limits != null) UsageLink(limits, beforeOpen = onDismiss)

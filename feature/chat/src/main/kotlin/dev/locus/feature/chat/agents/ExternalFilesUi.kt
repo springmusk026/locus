@@ -58,7 +58,7 @@ internal fun ReplyFiles(row: ExternalRow.Reply, files: Map<String, ExternalFileV
 @Composable
 internal fun ToolFiles(callId: String, made: List<ExternalFile>, files: Map<String, ExternalFileView>, modifier: Modifier = Modifier) {
     val list = remember(made, files) { distinctFiles(made.map { chatFileOf(fileKey(it), it.name, if (it.stored) "" else it.path, files[fileKey(it)]) }) }
-    ChatFilesGroup(list, "tool-files:$callId", modifier)
+    ChatFilesGroup(list, "tool-files:$callId", modifier, onCard = true)
 }
 
 /** What the user sent with a message, as the normal chat's bubble shows it ([dev.locus.feature.chat.SentAttachments]). */

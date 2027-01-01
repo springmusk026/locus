@@ -488,7 +488,6 @@
     <string name="chat_mode_title">وضع المحادثة</string>
     <string name="chat_mode_subtitle">ما يمكن لتطبيق Locus تغييره في هذه المحادثة.</string>
     <string name="chat_mode_hint">الوضع يضيّق فقط: تظل قائمة الأدوات وأذونات أدواتك سارية، وتظل الخطوات الخطرة تطلب موافقتك. يتبع المساعدون الفرعيون وضع المحادثة. تجد أذونات الأدوات في</string>
-    <string name="chat_controls_selected">محدد</string>
     <string name="chat_tools_title">أدوات هذه المحادثة</string>
     <string name="chat_tools_none_title">لا أدوات في هذه المحادثة</string>
     <string name="chat_tools_none_empty">نموذج هذه المحادثة أصغر من أن يستخدم الأدوات، أو غير مصمَّم لذلك، لذا سيكتفي بالدردشة. اختر نموذجًا عليه علامة «أدوات» من قائمة النماذج قبل الإرسال، فتحصل المحادثة على أدواتها.</string>
@@ -2338,7 +2337,6 @@
     <string name="chat_publish_title">نشر كصفحة ويب</string>
     <string name="chat_publish_subtitle">صفحة ثابتة على حساب الاستضافة الخاص بك. لا يمر أي شيء عبر خادم تابع لتطبيق Locus.</string>
     <string name="chat_publish_where">مكان النشر</string>
-    <string name="chat_publish_selected">محدّد</string>
     <string name="chat_publish_none_title">لا يوجد مكان للنشر بعد</string>
     <string name="chat_publish_none_body">تُنشر الصفحات على حسابك الخاص في Netlify أو Cloudflare أو Vercel. أضف رمز دخول لأحدها، ثم ارجع إلى هنا.</string>
     <string name="chat_publish_none_hint">أعدّ واحدًا في</string>
@@ -2758,7 +2756,6 @@
     <string name="agents_start_where">يعمل على</string>
     <string name="agents_start_no_phone_build">لا توجد نسخة للهاتف</string>
     <string name="agents_start_computer_note">يعمل %1$s في مجلد المشروع المتزامن على %2$s.</string>
-    <string name="agents_selected">محدّد</string>
     <string name="agents_custom_add_title">إضافة وكيل مخصّص</string>
     <string name="agents_custom_edit_title">تعديل الوكيل المخصّص</string>
     <string name="agents_custom_subtitle">أي برنامج يدعم بروتوكول Agent Client Protocol عبر مدخلاته ومخرجاته.</string>

@@ -8,9 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,6 +34,7 @@ import dev.locus.core.data.acp.ExternalAgentSpec
 import dev.locus.core.designsystem.CodeSurface
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
@@ -62,40 +61,42 @@ internal fun DeviceCode(url: String, code: String) {
     val scope = rememberCoroutineScope()
     val copied = rememberCopyFeedback()
     val clipLabel = stringResource(R.string.signin_clip_code)
-    SectionLabel(stringResource(R.string.signin_step_code))
-    // The code on its own line, as large as fits, so it reads at a glance when typed on another screen; Copy under it.
-    CodeSurface(Modifier.fillMaxWidth()) {
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.md),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-        ) {
-            val spoken = stringResource(R.string.signin_code_spoken, code.toList().joinToString(" "))
-            SelectionContainer {
-                Text(
-                    code,
-                    style = LocusType.heroFigure,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.semantics { contentDescription = spoken },
-                )
-            }
-            TextButton(
-                onClick = {
-                    scope.launch {
-                        clipboard.setClipEntry(ClipEntry(android.content.ClipData.newPlainText(clipLabel, code)))
-                        copied.copied()
-                    }
-                },
-                modifier = Modifier.heightIn(min = Sizes.touchTarget),
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+        SectionLabel(stringResource(R.string.signin_step_code))
+        // The code on its own line, as large as fits, so it reads at a glance when typed on another screen; Copy under it.
+        CodeSurface(Modifier.fillMaxWidth()) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.md),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
             ) {
-                Icon(if (copied.shown) LocusIcons.Check else LocusIcons.Copy, contentDescription = null, Modifier.padding(end = Spacing.xs))
-                Text(stringResource(if (copied.shown) R.string.signin_code_copied else R.string.signin_copy_code))
+                val spoken = stringResource(R.string.signin_code_spoken, code.toList().joinToString(" "))
+                SelectionContainer {
+                    Text(
+                        code,
+                        style = LocusType.heroFigure,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.semantics { contentDescription = spoken },
+                    )
+                }
+                TextButton(
+                    onClick = {
+                        scope.launch {
+                            clipboard.setClipEntry(ClipEntry(android.content.ClipData.newPlainText(clipLabel, code)))
+                            copied.copied()
+                        }
+                    },
+                    modifier = Modifier.heightIn(min = Sizes.touchTarget),
+                ) {
+                    Icon(if (copied.shown) LocusIcons.Check else LocusIcons.Copy, contentDescription = null, Modifier.padding(end = Spacing.xs))
+                    Text(stringResource(if (copied.shown) R.string.signin_code_copied else R.string.signin_copy_code))
+                }
             }
         }
+        SectionLabel(stringResource(R.string.signin_step_open))
+        OpenPage(url, primary = true)
+        WorkingStatusLine(stringResource(R.string.signin_waiting_browser))
     }
-    SectionLabel(stringResource(R.string.signin_step_open))
-    OpenPage(url, primary = true)
-    WorkingStatusLine(stringResource(R.string.signin_waiting_browser))
 }
 
 /** Paste-back: open the page; it ends with a code that goes into the box. */
@@ -120,9 +121,7 @@ internal fun PasteBack(url: String, signIn: AgentSignIn, actions: SignInActions)
         if (signIn.submitted) {
             WorkingStatusLine(stringResource(R.string.signin_checking_code))
         } else {
-            Button(onClick = send, enabled = code.isNotBlank(), modifier = Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget)) {
-                Text(stringResource(R.string.signin_paste_submit))
-            }
+            MainButton(stringResource(R.string.signin_paste_submit), send, Modifier.fillMaxWidth(), enabled = code.isNotBlank())
         }
     }
 }
@@ -131,20 +130,8 @@ internal fun PasteBack(url: String, signIn: AgentSignIn, actions: SignInActions)
 @Composable
 internal fun OpenPage(url: String, primary: Boolean) {
     val uri = LocalUriHandler.current
-    val label = stringResource(R.string.signin_open, hostOf(url))
-    val modifier = Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget)
     val open = { runCatching { uri.openUri(url) }; Unit }
-    if (primary) {
-        Button(onClick = open, modifier = modifier) {
-            Icon(LocusIcons.OpenExternal, contentDescription = null, Modifier.padding(end = Spacing.sm))
-            Text(label, maxLines = 2)
-        }
-    } else {
-        OutlinedButton(onClick = open, modifier = modifier) {
-            Icon(LocusIcons.OpenExternal, contentDescription = null, Modifier.padding(end = Spacing.sm))
-            Text(label, maxLines = 2)
-        }
-    }
+    MainButton(stringResource(R.string.signin_open, hostOf(url)), open, Modifier.fillMaxWidth(), icon = LocusIcons.OpenExternal, tonal = !primary)
 }
 
 /** "auth.openai.com" from a sign-in link, for its button. */

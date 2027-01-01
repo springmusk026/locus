@@ -9,10 +9,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.locus.core.designsystem.CardGroup
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconTile
-import dev.locus.core.designsystem.Insets
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
@@ -68,14 +66,16 @@ internal fun MoveDraftSheetContent(targets: List<DraftTarget>?, onPick: (String?
         subtitle = stringResource(R.string.chat_draft_move_subtitle),
         onDismiss = onDismiss,
     ) {
-        CardGroup {
-            ListRow(
-                title = stringResource(R.string.chat_draft_move_new),
-                subtitle = stringResource(R.string.chat_draft_move_new_hint),
-                subtitleMaxLines = 2,
-                onClick = { onPick(null) },
-                leading = { IconTile(LocusIcons.Add) },
-            )
+        JoinedList {
+            piece {
+                ListRow(
+                    title = stringResource(R.string.chat_draft_move_new),
+                    subtitle = stringResource(R.string.chat_draft_move_new_hint),
+                    subtitleMaxLines = 2,
+                    onClick = { onPick(null) },
+                    leading = { IconTile(LocusIcons.Add) },
+                )
+            }
         }
         when {
             targets == null -> SectionNote(stringResource(R.string.chat_draft_move_loading))
@@ -94,10 +94,9 @@ private fun DraftTargetList(targets: List<DraftTarget>, query: String, onQueryCh
         return
     }
     SectionLabel(stringResource(if (query.isBlank()) R.string.chat_draft_move_recent else R.string.chat_draft_move_matching))
-    CardGroup {
-        shown.forEachIndexed { i, t ->
-            if (i > 0) GroupDivider(inset = Insets.iconRow)
-            DraftTargetRow(t, onClick = { onPick(t.id) })
+    JoinedList {
+        shown.forEach { t ->
+            piece { DraftTargetRow(t, onClick = { onPick(t.id) }) }
         }
     }
     // A locked chat asks for the phone's lock before the draft moves into it.

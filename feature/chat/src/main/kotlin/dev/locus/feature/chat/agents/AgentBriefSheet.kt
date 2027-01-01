@@ -9,7 +9,7 @@ import dev.locus.core.data.acp.ExternalAgents
 import dev.locus.core.data.acp.ExternalWhere
 import dev.locus.core.data.repository.ConversationRepository
 import dev.locus.core.designsystem.Banner
-import dev.locus.core.designsystem.CardGroup
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SupportingText
@@ -74,13 +74,15 @@ internal fun AgentBriefSheet(agent: String, brief: AgentBrief?, refused: Boolean
 private fun InstructionsSwitch(agent: String, brief: AgentBrief, onChange: (Boolean) -> Unit) {
     val project = brief.projectName ?: return
     if (brief.instructions == AgentBrief.Instructions.NONE) return Says(stringResource(R.string.external_brief_no_instructions, project))
-    CardGroup {
-        SwitchRow(
-            title = stringResource(R.string.external_brief_switch),
-            checked = brief.instructions != AgentBrief.Instructions.OFF,
-            onCheckedChange = onChange,
-            subtitle = stringResource(R.string.external_brief_switch_body, project, agent),
-            error = if (brief.instructions == AgentBrief.Instructions.UNCHECKED) stringResource(R.string.external_brief_unchecked) else null,
-        )
+    JoinedList {
+        piece {
+            SwitchRow(
+                title = stringResource(R.string.external_brief_switch),
+                checked = brief.instructions != AgentBrief.Instructions.OFF,
+                onCheckedChange = onChange,
+                subtitle = stringResource(R.string.external_brief_switch_body, project, agent),
+                error = if (brief.instructions == AgentBrief.Instructions.UNCHECKED) stringResource(R.string.external_brief_unchecked) else null,
+            )
+        }
     }
 }

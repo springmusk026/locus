@@ -36,7 +36,7 @@ internal fun HandoffLine(item: ExternalItem.Handoff, agentName: String, onOpenCh
         val still = if (item.mayStillRun) stringResource(if (item.from) R.string.continue_on_from_may_run else R.string.continue_on_to_may_run, agentName, place) else null
         Banner(
             listOfNotNull(stringResource(body, agentName), still).joinToString("\n\n"),
-            if (item.mayStillRun) Tone.Caution else Tone.Info,
+            if (item.mayStillRun) Tone.Caution else Tone.Neutral,
             title = stringResource(if (item.from) R.string.continue_on_from_title else R.string.continue_on_to_title, place),
             actionsBelow = true,
         ) {

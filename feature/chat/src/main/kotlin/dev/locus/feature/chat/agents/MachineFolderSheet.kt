@@ -21,10 +21,8 @@ import dev.locus.core.data.acp.MachineFolder
 import dev.locus.core.data.acp.MachineFolders
 import dev.locus.core.remote.SshRefusedException
 import dev.locus.core.designsystem.Banner
-import dev.locus.core.designsystem.CardGroup
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconTile
-import dev.locus.core.designsystem.Insets
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusIcons
@@ -157,16 +155,17 @@ internal fun MachineFolderSheet(machine: AgentMachine, state: FolderUi, onDismis
 private fun FolderList(folder: MachineFolder, enabled: Boolean, onOpen: (String) -> Unit) {
     val parent = folder.parent
     if (parent != null || folder.folders.isNotEmpty()) {
-        CardGroup {
+        JoinedList {
             if (parent != null) {
-                ListRow(
-                    title = stringResource(R.string.agents_folder_up), subtitle = parent, onClick = { onOpen(parent) }, enabled = enabled,
-                    leading = { IconTile(LocusIcons.Back) },
-                )
+                piece {
+                    ListRow(
+                        title = stringResource(R.string.agents_folder_up), subtitle = parent, onClick = { onOpen(parent) }, enabled = enabled,
+                        leading = { IconTile(LocusIcons.Back) },
+                    )
+                }
             }
-            folder.folders.forEachIndexed { i, name ->
-                if (i > 0 || parent != null) GroupDivider(inset = Insets.iconRow)
-                ListRow(title = name, onClick = { onOpen(folder.child(name)) }, enabled = enabled, leading = { IconTile(LocusIcons.Folder) }, trailing = { RowChevron() })
+            folder.folders.forEach { name ->
+                piece { ListRow(title = name, onClick = { onOpen(folder.child(name)) }, enabled = enabled, leading = { IconTile(LocusIcons.Folder) }, trailing = { RowChevron() }) }
             }
         }
     }

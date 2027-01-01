@@ -425,7 +425,6 @@
     <string name="chat_mode_title">Modo del chat</string>
     <string name="chat_mode_subtitle">Qué puede cambiar Locus en este chat.</string>
     <string name="chat_mode_hint">Un modo solo restringe: el menú de herramientas y tus permisos de herramientas siguen aplicándose, y los pasos de riesgo siguen preguntando. Los ayudantes siguen el modo del chat. Los permisos de herramientas están en</string>
-    <string name="chat_controls_selected">Seleccionado</string>
     <string name="chat_tools_title">Herramientas de este chat</string>
     <string name="chat_tools_none_title">Sin herramientas en este chat</string>
     <string name="chat_tools_none_empty">El modelo de este chat es demasiado pequeño, o no está preparado, para usar herramientas, así que solo conversará. Elige un modelo marcado con Herramientas en la hoja de modelos antes de enviar y el chat tendrá sus herramientas.</string>
@@ -2029,7 +2028,6 @@
     <string name="chat_publish_title">Publicar como página web</string>
     <string name="chat_publish_subtitle">Una página estática en tu propia cuenta de alojamiento. Nada pasa por un servidor de Locus.</string>
     <string name="chat_publish_where">Dónde</string>
-    <string name="chat_publish_selected">Seleccionado</string>
     <string name="chat_publish_none_title">Aún no hay dónde publicar</string>
     <string name="chat_publish_none_body">Las páginas van a tu propia cuenta de Netlify, Cloudflare o Vercel. Añade un token de una de ellas y vuelve.</string>
     <string name="chat_publish_none_hint">Configura una en</string>
@@ -2434,7 +2432,6 @@
     <string name="agents_start_where">Se ejecuta en</string>
     <string name="agents_start_no_phone_build">Sin versión para el teléfono</string>
     <string name="agents_start_computer_note">%1$s trabaja en la carpeta sincronizada del proyecto en %2$s.</string>
-    <string name="agents_selected">Seleccionado</string>
     <string name="agents_custom_add_title">Añadir un agente personalizado</string>
     <string name="agents_custom_edit_title">Editar agente personalizado</string>
     <string name="agents_custom_subtitle">Cualquier programa que hable el Agent Client Protocol por su entrada y su salida.</string>

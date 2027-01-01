@@ -367,7 +367,6 @@
     <string name="chat_mode_title">对话模式</string>
     <string name="chat_mode_subtitle">Locus 在此对话中可以更改的内容。</string>
     <string name="chat_mode_hint">模式只会收紧限制：工具菜单和你的工具权限仍然有效，有风险的步骤仍会询问。助手遵循对话的模式。工具权限位于</string>
-    <string name="chat_controls_selected">已选择</string>
     <string name="chat_tools_title">此对话的工具</string>
     <string name="chat_tools_none_title">此对话没有工具</string>
     <string name="chat_tools_none_empty">此对话的模型太小，或不支持使用工具，因此只能聊天。发送前请在模型面板中选择标有“工具”的模型，对话就会有工具。</string>
@@ -1807,7 +1806,6 @@
     <string name="chat_publish_title">发布为网页</string>
     <string name="chat_publish_subtitle">一个放在你自己托管账号上的静态网页。不经过任何 Locus 服务器。</string>
     <string name="chat_publish_where">发布到</string>
-    <string name="chat_publish_selected">已选择</string>
     <string name="chat_publish_none_title">还没有可发布的位置</string>
     <string name="chat_publish_none_body">网页会发布到你自己的 Netlify、Cloudflare 或 Vercel 账号。先为其中一个添加令牌，然后再回来。</string>
     <string name="chat_publish_none_hint">前往设置</string>
@@ -2202,7 +2200,6 @@
     <string name="agents_start_where">运行位置</string>
     <string name="agents_start_no_phone_build">没有手机版本</string>
     <string name="agents_start_computer_note">%1$s 在 %2$s 上该项目的同步文件夹中工作。</string>
-    <string name="agents_selected">已选择</string>
     <string name="agents_custom_add_title">添加自定义智能体</string>
     <string name="agents_custom_edit_title">编辑自定义智能体</string>
     <string name="agents_custom_subtitle">任何通过输入和输出使用 Agent Client Protocol 的程序。</string>

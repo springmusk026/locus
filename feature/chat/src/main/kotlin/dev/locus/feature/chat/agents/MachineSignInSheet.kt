@@ -1,22 +1,21 @@
 package dev.locus.feature.chat.agents
 
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
 import dev.locus.core.data.acp.ExternalAgentSpec
+import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
-import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.rememberCopyFeedback
@@ -54,16 +53,15 @@ internal fun CommandToCopy(command: String) {
     val copied = rememberCopyFeedback()
     val clipLabel = stringResource(R.string.signin_clip_command)
     CommandBlock(command, wrap = true)
-    OutlinedButton(
+    TextButton(
         onClick = {
             scope.launch {
                 clipboard.setClipEntry(ClipEntry(android.content.ClipData.newPlainText(clipLabel, command)))
                 copied.copied()
             }
         },
-        modifier = Modifier.heightIn(min = Sizes.touchTarget),
     ) {
-        Icon(if (copied.shown) LocusIcons.Check else LocusIcons.Copy, contentDescription = null, Modifier.padding(end = Spacing.sm))
+        Icon(if (copied.shown) LocusIcons.Check else LocusIcons.Copy, contentDescription = null, Modifier.padding(end = Spacing.sm).size(IconSize.medium))
         Text(stringResource(if (copied.shown) R.string.signin_code_copied else R.string.signin_copy_command))
     }
 }

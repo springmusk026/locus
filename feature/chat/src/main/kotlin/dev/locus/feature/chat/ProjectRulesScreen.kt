@@ -1,5 +1,6 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.designsystem.RadioRow
 import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.model.asciiDigits
 import androidx.compose.foundation.layout.Arrangement
@@ -9,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import dev.locus.core.designsystem.ProseField
 import androidx.compose.material3.Text
@@ -25,11 +25,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.locus.core.designsystem.Banner
-import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.ChipFlow
 import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.EmptyState
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.InlineSwitch
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LoadingState
@@ -119,7 +117,7 @@ private fun RulesList(state: ProjectRulesState, onBack: () -> Unit, onOpenLinux:
             item(key = "linux") {
                 Banner(
                     stringResource(R.string.chat_rules_no_linux),
-                    Tone.Info,
+                    Tone.Caution,
                     Modifier.padding(bottom = Spacing.sm),
                     actions = { TextButton(onClick = onOpenLinux) { Text(stringResource(dev.locus.core.linux.R.string.linux_open)) } },
                 )
@@ -203,7 +201,7 @@ private fun RuleRow(rule: ProjectRule, inactive: Boolean, onOpen: () -> Unit, on
                     when {
                         rule.suspended -> LocusChip(stringResource(R.string.chat_rules_chip_suspended), tone = Tone.Caution, dot = true)
                         !rule.enabled -> LocusChip(stringResource(R.string.chat_rules_chip_off))
-                        inactive -> LocusChip(stringResource(R.string.chat_rules_chip_inactive), tone = Tone.Info)
+                        inactive -> LocusChip(stringResource(R.string.chat_rules_chip_inactive))
                     }
                     if (rule.trigger == RuleTrigger.AFTER_EDIT) LocusChip(rule.globs.joinToString(", ").ifEmpty { stringResource(R.string.chat_rules_any_file) })
                     if (rule.trigger.runsCommand) LocusChip(stringResource(R.string.chat_rules_chip_timeout, rule.timeout))
@@ -243,18 +241,18 @@ private fun RuleEditorSheet(
                 singleLine = true,
             )
             SectionLabel(stringResource(R.string.chat_rules_when))
-            CardGroup {
-                RuleTrigger.entries.forEachIndexed { i, trigger ->
-                    if (i > 0) GroupDivider()
-                    ListRow(
-                        title = triggerTitle(trigger),
-                        subtitle = triggerNote(trigger),
-                        subtitleMaxLines = 3,
-                        onClick = { onChange { copy(trigger = trigger) } },
-                        trailing = {
-                            if (draft.trigger == trigger) Icon(LocusIcons.Check, contentDescription = stringResource(R.string.chat_remote_selected), tint = MaterialTheme.colorScheme.primary)
-                        },
-                    )
+            JoinedList {
+                RuleTrigger.entries.forEach { trigger ->
+                    piece {
+                        RadioRow(
+                            title = triggerTitle(trigger),
+                            selected = draft.trigger == trigger,
+                            onSelect = { onChange { copy(trigger = trigger) } },
+                            subtitle = triggerNote(trigger),
+                            subtitleMaxLines = 3,
+                            titleMaxLines = 2,
+                        )
+                    }
                 }
             }
             when (draft.trigger) {

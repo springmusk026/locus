@@ -8,9 +8,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -25,13 +23,13 @@ import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.ChipFlow
 import dev.locus.core.designsystem.ChipVariant
 import dev.locus.core.designsystem.CodeSurface
-import dev.locus.core.designsystem.IconSize
-import dev.locus.core.designsystem.InlineSpinner
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
@@ -103,14 +101,16 @@ private fun ReportForm(state: ReportSheetState, actions: ReportActions) = SheetB
         TextArea(state.note, actions.note, placeholder = stringResource(R.string.chat_report_note_hint), enabled = enabled)
     }
     if (state.target.prompt != null) {
-        dev.locus.core.designsystem.CardGroup {
-            SwitchRow(
-            title = stringResource(R.string.chat_report_include_prompt),
-            subtitle = stringResource(R.string.chat_report_include_prompt_subtitle),
-            checked = state.includePrompt,
-            onCheckedChange = actions.includePrompt,
-            enabled = enabled,
-            )
+        JoinedList {
+            piece {
+                SwitchRow(
+                    title = stringResource(R.string.chat_report_include_prompt),
+                    subtitle = stringResource(R.string.chat_report_include_prompt_subtitle),
+                    checked = state.includePrompt,
+                    onCheckedChange = actions.includePrompt,
+                    enabled = enabled,
+                )
+            }
         }
     }
     ReportPreview(state.preview)
@@ -153,23 +153,19 @@ private fun SendRow(state: ReportSheetState, actions: ReportActions) = SheetBody
         )
         else -> Unit
     }
-    Button(
-        onClick = actions.send,
-        enabled = state.canSend,
-        modifier = Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget),
-    ) {
-        if (state.send == ReportSend.Sending) InlineSpinner(Modifier.padding(end = Spacing.sm), size = IconSize.small)
-        Text(
-            stringResource(
-                when (state.send) {
-                    ReportSend.Sending -> R.string.chat_report_sending
-                    ReportSend.Failed, ReportSend.Offline -> R.string.chat_report_try_again
-                    else -> R.string.chat_report_send
-                },
-            ),
-            style = LocusType.label,
-        )
-    }
+    MainButton(
+        stringResource(
+            when (state.send) {
+                ReportSend.Sending -> R.string.chat_report_sending
+                ReportSend.Failed, ReportSend.Offline -> R.string.chat_report_try_again
+                else -> R.string.chat_report_send
+            },
+        ),
+        actions.send,
+        Modifier.fillMaxWidth(),
+        enabled = state.canSend || state.send == ReportSend.Sending,
+        busy = state.send == ReportSend.Sending,
+    )
 }
 
 @Composable
@@ -196,13 +192,13 @@ private fun NotSentBody(state: ReportSheetState, actions: ReportActions) = Sheet
 /** Hide this reply, or Show it again once hidden: on this phone only, and reversible. */
 @Composable
 private fun HideButton(state: ReportSheetState, actions: ReportActions, enabled: Boolean) = SheetBody {
-    OutlinedButton(
+    MainButton(
+        stringResource(if (state.hidden) R.string.chat_report_show_reply else R.string.chat_report_hide_reply),
         onClick = { actions.hide(!state.hidden) },
+        Modifier.fillMaxWidth(),
+        icon = if (state.hidden) LocusIcons.Eye else LocusIcons.EyeOff,
         enabled = enabled,
-        modifier = Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget),
-    ) {
-        Icon(if (state.hidden) LocusIcons.Eye else LocusIcons.EyeOff, contentDescription = null, modifier = Modifier.padding(end = Spacing.sm))
-        Text(stringResource(if (state.hidden) R.string.chat_report_show_reply else R.string.chat_report_hide_reply), style = LocusType.label)
-    }
+        tonal = true,
+    )
     if (state.hidden) SupportingText(stringResource(R.string.chat_report_hidden_note), style = LocusType.rowSupporting)
 }

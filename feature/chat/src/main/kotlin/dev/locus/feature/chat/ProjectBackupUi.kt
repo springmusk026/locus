@@ -10,7 +10,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import dev.locus.core.designsystem.CardGroup
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
@@ -31,16 +31,18 @@ import dev.locus.core.model.SettingsDestination
 internal fun ProjectBackupRow(use: BackupUse, noBackups: Boolean, onPick: (BackupUse) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
     val label = stringResource(use.labelRes)
-    CardGroup {
-        ListRow(
-            title = stringResource(R.string.chat_projecteditor_backups_row),
-            subtitle = if (noBackups) listOf(label, stringResource(R.string.chat_backup_none_set)).joinToString("\n") else label,
-            titleMaxLines = 2,
-            subtitleMaxLines = 4,
-            leading = { Icon(LocusIcons.Regenerate, null) },
-            trailing = { Icon(LocusIcons.ChevronRight, null) },
-            onClick = { open = true },
-        )
+    JoinedList {
+        piece {
+            ListRow(
+                title = stringResource(R.string.chat_projecteditor_backups_row),
+                subtitle = if (noBackups) listOf(label, stringResource(R.string.chat_backup_none_set)).joinToString("\n") else label,
+                titleMaxLines = 2,
+                subtitleMaxLines = 4,
+                leading = { Icon(LocusIcons.Regenerate, null) },
+                trailing = { Icon(LocusIcons.ChevronRight, null) },
+                onClick = { open = true },
+            )
+        }
     }
     SheetWhen(open) {
         LocusSheet(title = stringResource(R.string.chat_projecteditor_backups), subtitle = stringResource(R.string.chat_projecteditor_backups_subtitle), onDismiss = { open = false }) {

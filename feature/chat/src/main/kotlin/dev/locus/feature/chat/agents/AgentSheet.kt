@@ -2,13 +2,11 @@ package dev.locus.feature.chat.agents
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -19,16 +17,15 @@ import androidx.compose.ui.res.stringResource
 import dev.locus.core.data.acp.AgentPhoneStatus
 import dev.locus.core.data.acp.ExternalAgentSpec
 import dev.locus.core.data.acp.InstallStep
-import dev.locus.core.designsystem.ActionRow
 import dev.locus.core.designsystem.Banner
-import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.ConfirmSheet
-import dev.locus.core.designsystem.CriticalOutlinedButton
 import dev.locus.core.designsystem.IconSize
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.RowChevron
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.Spacing
@@ -79,27 +76,25 @@ internal fun AgentSheet(
         }
         // A withdrawn agent can't be installed: its phone section says so, and where it does run.
         if (!canStart && !row.withdrawnHere) SupportingText(stringResource(R.string.agents_cant_start_yet), style = LocusType.rowSupporting)
-        PhoneSection(row, onInstall, onOpenLinux)
+        PhoneSection(row, canStart, onInstall, onOpenLinux)
         if (onSessions != null) {
-            CardGroup {
-                SheetRow(LocusIcons.Chats, stringResource(R.string.external_sessions_title), stringResource(R.string.external_previous_sessions_hint), onClick = onSessions) { RowChevron() }
+            JoinedList {
+                piece { SheetRow(LocusIcons.Chats, stringResource(R.string.external_sessions_title), stringResource(R.string.external_previous_sessions_hint), onClick = onSessions) { RowChevron() } }
             }
         }
         SignInSection(row, onSignIn, onTerminal, onSignOut)
         if (plan != null) PlanSection(spec.name, plan, now, onRefresh = onRefreshQuota, onTerminal = onTerminal)
         MachinesSection(spec, where, onMachine)
         if (spec.custom) {
-            ActionRow(contentPadding = PaddingValues()) {
-                OutlinedButton(onClick = onEdit) { Text(stringResource(R.string.agents_edit)) }
-                CriticalOutlinedButton(stringResource(R.string.agents_remove), onClick = onRemove)
-            }
+            MainButton(stringResource(R.string.agents_edit), onEdit, Modifier.fillMaxWidth(), tonal = true)
+            MainButton(stringResource(R.string.agents_remove), onRemove, Modifier.fillMaxWidth(), tonal = true, tone = Tone.Critical)
         }
     }
 }
 
 /** On the phone: the custom command, or how the agent stands in Locus's Linux and its install steps. */
 @Composable
-private fun PhoneSection(row: AgentRow, onInstall: () -> Unit, onOpenLinux: () -> Unit) {
+private fun PhoneSection(row: AgentRow, canStart: Boolean, onInstall: () -> Unit, onOpenLinux: () -> Unit) {
     val spec = row.spec
     SectionLabel(stringResource(R.string.agents_on_phone))
     when {
@@ -111,12 +106,12 @@ private fun PhoneSection(row: AgentRow, onInstall: () -> Unit, onOpenLinux: () -
         spec.phoneWithdrawn -> WithdrawnStatus(row)
         row.status == AgentPhoneStatus.LINUX_MISSING -> {
             SupportingText(stringResource(R.string.agents_linux_missing_body), style = LocusType.rowSupporting)
-            OutlinedButton(onClick = onOpenLinux) { Text(stringResource(R.string.agents_set_up_linux)) }
+            MainButton(stringResource(R.string.agents_set_up_linux), onOpenLinux, Modifier.fillMaxWidth(), tonal = canStart)
         }
         row.status == AgentPhoneStatus.NOT_INSTALLED || row.status == AgentPhoneStatus.CHECKING -> {
             SupportingText(stringResource(R.string.agents_install_steps), style = LocusType.rowSupporting)
             spec.phoneInstall.orEmpty().forEachIndexed { i, step -> InstallStepRow(i + 1, step) }
-            Button(onClick = onInstall, enabled = row.status == AgentPhoneStatus.NOT_INSTALLED) { Text(stringResource(R.string.agents_install)) }
+            MainButton(stringResource(R.string.agents_install), onInstall, Modifier.fillMaxWidth(), enabled = row.status == AgentPhoneStatus.NOT_INSTALLED, tonal = canStart)
         }
         else -> SupportingText(stringResource(R.string.agents_installed_body), style = LocusType.rowSupporting)
     }
@@ -160,18 +155,21 @@ private fun SignInSection(row: AgentRow, onSignIn: () -> Unit, onTerminal: (Stri
             SignInMode.IN_CHAT -> SupportingText(stringResource(R.string.agents_sign_in_in_chat, spec.name), style = LocusType.rowSupporting)
             SignInMode.SIGNED_IN -> {
                 SupportingText(stringResource(R.string.agents_signed_in_body, spec.name), style = LocusType.rowSupporting)
-                if (spec.signOut != null) OutlinedButton(onClick = onSignOut) { Text(stringResource(R.string.agents_sign_out)) }
+                if (spec.signOut != null) MainButton(stringResource(R.string.agents_sign_out), onSignOut, Modifier.fillMaxWidth(), tonal = true)
             }
             SignInMode.OPTIONAL -> {
                 SupportingText(stringResource(R.string.agents_sign_in_optional_body, spec.name), style = LocusType.rowSupporting)
-                OutlinedButton(onClick = { if (spec.login != null) onSignIn() else onTerminal(command.orEmpty()) }) {
-                    Icon(LocusIcons.Terminal, contentDescription = null, Modifier.padding(end = Spacing.sm))
-                    Text(stringResource(R.string.agents_sign_in_provider))
-                }
+                MainButton(
+                    stringResource(R.string.agents_sign_in_provider),
+                    onClick = { if (spec.login != null) onSignIn() else onTerminal(command.orEmpty()) },
+                    Modifier.fillMaxWidth(),
+                    icon = LocusIcons.Terminal,
+                    tonal = true,
+                )
             }
             SignInMode.SHEET -> {
                 SupportingText(stringResource(R.string.agents_sign_in_sheet_body, spec.name), style = LocusType.rowSupporting)
-                Button(onClick = onSignIn) { Text(stringResource(R.string.agents_sign_in)) }
+                MainButton(stringResource(R.string.agents_sign_in), onSignIn, Modifier.fillMaxWidth(), tonal = true)
                 if (command != null) {
                     TextButton(onClick = { onTerminal(command) }) {
                         Icon(LocusIcons.Terminal, contentDescription = null, Modifier.padding(end = Spacing.sm))
@@ -182,10 +180,7 @@ private fun SignInSection(row: AgentRow, onSignIn: () -> Unit, onTerminal: (Stri
             SignInMode.TERMINAL -> {
                 SupportingText(stringResource(R.string.agents_sign_in_body, spec.name), style = LocusType.rowSupporting)
                 CommandBlock(command.orEmpty())
-                OutlinedButton(onClick = { onTerminal(command.orEmpty()) }) {
-                    Icon(LocusIcons.Terminal, contentDescription = null, Modifier.padding(end = Spacing.sm))
-                    Text(stringResource(R.string.agents_sign_in_terminal))
-                }
+                MainButton(stringResource(R.string.agents_sign_in_terminal), onClick = { onTerminal(command.orEmpty()) }, Modifier.fillMaxWidth(), icon = LocusIcons.Terminal, tonal = true)
             }
         }
     }

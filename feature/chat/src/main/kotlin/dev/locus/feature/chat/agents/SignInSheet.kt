@@ -3,21 +3,17 @@ package dev.locus.feature.chat.agents
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -29,10 +25,13 @@ import dev.locus.core.data.acp.AgentSignIns
 import dev.locus.core.data.acp.ExternalAgentSpec
 import dev.locus.core.data.acp.LoginPrompt
 import dev.locus.core.designsystem.Banner
+import dev.locus.core.designsystem.ButtonSpec
 import dev.locus.core.designsystem.CodeSurface
+import dev.locus.core.designsystem.JoinedButtons
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
@@ -117,7 +116,7 @@ private fun SignInBody(spec: ExternalAgentSpec, phase: AgentSignIn.Phase, signIn
             AgentSignIn.Phase.Cancelled -> {
                 SupportingText(stringResource(R.string.signin_cancelled), style = LocusType.rowSupporting)
                 MayStillRun(signIn, machine)
-                Button(onClick = actions.onStart) { Text(stringResource(R.string.signin_retry)) }
+                MainButton(stringResource(R.string.signin_retry), actions.onStart, Modifier.fillMaxWidth())
             }
         }
     }
@@ -136,10 +135,10 @@ private fun Waiting(spec: ExternalAgentSpec, signIn: AgentSignIn, actions: SignI
     prompt.question?.let { question ->
         SupportingText(stringResource(R.string.signin_question, spec.name), style = LocusType.rowSupporting)
         Output(question)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.End)) {
-            OutlinedButton(onClick = { actions.onAnswer(false) }, modifier = Modifier.heightIn(min = Sizes.touchTarget)) { Text(stringResource(R.string.signin_no)) }
-            Button(onClick = { actions.onAnswer(true) }, modifier = Modifier.heightIn(min = Sizes.touchTarget)) { Text(stringResource(R.string.signin_yes)) }
-        }
+        JoinedButtons(
+            quiet = ButtonSpec(stringResource(R.string.signin_no), onClick = { actions.onAnswer(false) }),
+            main = ButtonSpec(stringResource(R.string.signin_yes), onClick = { actions.onAnswer(true) }),
+        )
         return
     }
     val url = prompt.url ?: return
@@ -167,7 +166,7 @@ private fun Failed(spec: ExternalAgentSpec, failed: AgentSignIn.Phase.Failed, ou
         else -> stringResource(R.string.signin_failed_body, spec.name)
     }
     Banner(body, Tone.Critical, title = stringResource(R.string.signin_failed_title), actionsBelow = true) {
-        Button(onClick = actions.onStart) { Text(stringResource(R.string.signin_retry)) }
+        MainButton(stringResource(R.string.signin_retry), actions.onStart, Modifier.fillMaxWidth())
     }
     val lines = output.lines().filter { it.isNotBlank() }.takeLast(OUTPUT_LINES)
     if (lines.isNotEmpty() && failed.message != AgentSignIns.TIMED_OUT) {

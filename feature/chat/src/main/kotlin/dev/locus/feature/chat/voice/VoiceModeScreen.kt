@@ -41,7 +41,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -89,6 +88,7 @@ import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusScreen
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
@@ -508,7 +508,7 @@ private fun SendNow(phase: VoicePhase, sending: VoiceSending, onSend: () -> Unit
     }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         if (hint != null) SupportingText(stringResource(hint), Modifier.padding(top = Spacing.md), textAlign = TextAlign.Center)
-        OutlinedButton(onClick = onSend, modifier = Modifier.padding(top = Spacing.sm)) { Text(stringResource(R.string.chat_voice_send_now)) }
+        MainButton(stringResource(R.string.chat_voice_send_now), onSend, Modifier.padding(top = Spacing.sm), tonal = true)
     }
 }
 

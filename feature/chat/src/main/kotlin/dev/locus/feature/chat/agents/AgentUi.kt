@@ -52,7 +52,7 @@ internal fun AgentLogo(agentId: String, modifier: Modifier = Modifier, size: Dp 
 internal fun statusLabel(status: AgentPhoneStatus): Pair<String, Tone> = when (status) {
     AgentPhoneStatus.CHECKING, AgentPhoneStatus.CHECKING_SIGN_IN -> stringResource(R.string.agents_status_checking) to Tone.Neutral
     AgentPhoneStatus.LINUX_MISSING -> stringResource(R.string.agents_status_linux_missing) to Tone.Neutral
-    AgentPhoneStatus.DESKTOP_ONLY -> stringResource(R.string.agents_status_desktop_only) to Tone.Info
+    AgentPhoneStatus.DESKTOP_ONLY -> stringResource(R.string.agents_status_desktop_only) to Tone.Neutral
     AgentPhoneStatus.NOT_INSTALLED -> stringResource(R.string.agents_status_not_installed) to Tone.Neutral
     AgentPhoneStatus.INSTALLED -> stringResource(R.string.agents_status_installed) to Tone.Brand
     AgentPhoneStatus.NEEDS_SIGN_IN -> stringResource(R.string.agents_status_needs_sign_in) to Tone.Caution

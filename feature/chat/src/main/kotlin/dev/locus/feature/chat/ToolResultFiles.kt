@@ -3,7 +3,6 @@ package dev.locus.feature.chat
 import android.content.ClipData
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -25,14 +24,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.dp
 import dev.locus.core.agent.tools.SendFile
 import dev.locus.core.data.mcp.McpFiles
 import dev.locus.core.data.mcp.McpLinks
 import dev.locus.core.designsystem.ChatSizes
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconSize
-import dev.locus.core.designsystem.LocusCard
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
@@ -61,7 +58,7 @@ internal fun ToolResultFiles(result: Part.ToolResult, modifier: Modifier = Modif
     // Nothing of this kind: pictures alone, or text.
     if (result.extras.none { it !is ToolExtra.Picture && it !is ToolExtra.PictureNotShown }) return
     Column(modifier, verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-        if (files.isNotEmpty()) ChatFilesGroup(rememberConnectorFiles(files), groupKey = "mcp-files:${result.callId}")
+        if (files.isNotEmpty()) ChatFilesGroup(rememberConnectorFiles(files), groupKey = "mcp-files:${result.callId}", onCard = true)
         // In one order whatever the server's, so the same result always reads the same.
         FileRefusal.entries.forEach { reason -> notSaved[reason]?.let { SupportingText(notSavedLine(reason, it)) } }
         if (links.isNotEmpty()) ConnectorLinks(links)
@@ -94,7 +91,7 @@ internal fun connectorFile(f: ToolExtra.File, present: Boolean?): ChatFile {
 }
 
 /**
- * The links, in a card like the file list: a web link (http, https) is a row that opens through [GuardedLinks] as
+ * The links, as a list like the files: a web link (http, https) is a row that opens through [GuardedLinks] as
  * text written after outside content, so a host the user didn't name asks first; any other link is plain text.
  */
 @Composable
@@ -102,16 +99,9 @@ private fun ConnectorLinks(links: List<ToolExtra.Link>) {
     val outside = LocalLinkContext.current.copy(outsideContent = true, openFile = null, openWebPage = null)
     CompositionLocalProvider(LocalLinkContext provides outside) {
         GuardedLinks {
-            LocusCard(Modifier.fillMaxWidth().widthIn(max = ChatSizes.mediaCard), contentPadding = PaddingValues(0.dp)) {
-                SupportingText(
-                    stringResource(R.string.chat_tool_links_heading),
-                    Modifier.padding(start = Spacing.md, end = Spacing.md, top = Spacing.sm),
-                )
-                links.forEachIndexed { i, link ->
-                    // A web link's row has an icon; plain text lines up with the card's edge.
-                    if (i > 0) GroupDivider(inset = if (McpLinks.hostOf(link.url) != null) Spacing.md + IconSize.tile + Spacing.md else Spacing.md)
-                    LinkRow(link)
-                }
+            Column(Modifier.widthIn(max = ChatSizes.mediaCard)) {
+                SupportingText(stringResource(R.string.chat_tool_links_heading), Modifier.padding(start = Spacing.md, end = Spacing.md, bottom = Spacing.xs))
+                JoinedList(color = MaterialTheme.colorScheme.secondaryContainer) { links.forEach { link -> piece { LinkRow(link) } } }
             }
         }
     }
