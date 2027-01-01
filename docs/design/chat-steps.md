@@ -15,6 +15,7 @@ A turn with more than two calls folds to one line, as wide as its words: "Read 1
 While an agent works, one thing in the chat moves: the live line at the end, in plain words with the run's time ("Running the tests · 1m 20s", `RunningLine`), or the reply being written.
 
 - A command Locus knows as a check is named by what it checks. The time shows after ten seconds and counts from the run's start (`RunState.startedAt`, a coding agent's `ExternalPhase.Working.since`). TalkBack hears the words without the time.
+- A connector that reports how far it is says so here ("Notion: 40% done, “Reading pages”", [slow calls](mcp-connectors.md#slow-calls-984)).
 - Everything else that is under way has a still ring (`CurrentMark`): a step, a check, the checklist's current item, a helper. The machine's chip under the title and the terminal button's dot stand still too.
 - **While the user is asked, nothing moves:** the card above the composer says it, or for a question, and for anything a coding agent asks, a still caution line ("Waiting for your answer").
 - With "Remove animations" the line itself stands still (`WorkingStatusLine`).

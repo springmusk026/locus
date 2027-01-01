@@ -105,9 +105,10 @@ class LocalMcpServersTest {
         val reply = local.use(connector) { it.callTool("echo", mapOf("text" to JsonPrimitive("hi\nthere"))) }
         assertEquals("hi\nthere", (reply.content.single() as TextContent).text)
 
-        // One JSON-RPC message per line, the handshake first; a newline inside a value stays escaped.
+        // One JSON-RPC message per line: which protocol it speaks, the handshake of the old one, then the requests; a
+        // newline inside a value stays escaped.
         val methods = fake.received.map { Json.parseToJsonElement(it).jsonObject["method"]?.jsonPrimitive?.content }
-        assertEquals(listOf("initialize", "notifications/initialized", "tools/list", "tools/call"), methods)
+        assertEquals(listOf("server/discover", "initialize", "notifications/initialized", "tools/list", "tools/call"), methods)
         fake.received.forEach { line -> assertEquals("2.0", Json.parseToJsonElement(line).jsonObject["jsonrpc"]?.jsonPrimitive?.content) }
         assertTrue(fake.received.any { "hi\\nthere" in it })
         // Stderr chatter is logging, not an error.

@@ -118,8 +118,26 @@ This source is instant, because the app sends it. Tasker and Automate can turn a
 ### Rejected
 
 - **Battery, charging and network as events.** Their broadcasts can't reach a manifest receiver. WorkManager's `setRequiresCharging` and network constraints are conditions, not edges: a job runs *while* charging, not *when* charging starts. Tasks already have those conditions. Another app can send the edge as an event.
-- **Webhooks into connectors.** Locus's connectors and MCP servers are clients Locus calls; none pushes to the phone, and a phone can't listen publicly. ntfy is the webhook.
+- **Webhooks into connectors.** Locus's connectors and MCP servers are clients Locus calls; none pushes to the phone, and a phone can't listen publicly. ntfy is the webhook. Events a server lets Locus fetch are another matter, [below](#events-from-mcp-servers-checked-not-built-yet).
 - **Notification listener, accessibility, SMS.** These read other apps' data, which Locus doesn't do.
+
+### Events from MCP servers: checked, not built yet
+
+#776 asks first which public servers offer events a phone can fetch. Checked on 2027-01-01.
+
+- **The extension.** [Events](https://modelcontextprotocol.io/extensions/events/overview) (`io.modelcontextprotocol/events`, [SEP-3415](https://modelcontextprotocol.io/seps/3415-events-extension) Final, the extension in Beta) has three ways to deliver: `events/poll`, a request held open (`events/stream`) and a webhook. "None of the three modes is mandatory": each event type lists its own in `delivery`. It needs the 2026-07-28 protocol, which connectors speak since #978. Only poll suits Locus: a phone has no address for a webhook, and a held request needs the foreground service rejected above.
+- **What public servers answer.** Each was sent one `server/discover` without signing in, and `events/list` where it offers events:
+
+| Server | Answer |
+|---|---|
+| Hugging Face (`huggingface.co/mcp`) | offers events: one type, `changelog.published` (a new Hub changelog entry), `delivery: ["poll"]` |
+| DeepWiki, Context7, Microsoft Learn, Cloudflare docs | the new protocol, no events |
+| AWS Knowledge | the old protocol only, so no events |
+| GitHub, Linear, Sentry, Stripe, Notion, Slack, Atlassian, GitLab, Vercel | answer only after signing in, so **not known** |
+
+- **What others say.** StackOne's server sends [webhooks only](https://www.stackone.com/blog/mcp-clients-should-ship-events/). No page found says that one of the nine servers behind a sign-in offers events; that isn't proof that none does. FastMCP, a widely used server library, has experimental events with ["poll and push … on by default"](https://gofastmcp.com/docs/servers/events), so servers built with it can offer poll without extra work. On the other side, ChatGPT takes [webhooks only](https://developers.openai.com/plugins/build/mcp-events), which pulls large vendors that way.
+
+**Answer: poll exists in public, but only for a changelog so far.** The two examples in the issue, a failed build and an assigned issue, come from servers whose events aren't known. So it waits. Worth building once a server people connect for work (code, issues, mail, chat) lists an event type with `poll`. The check is cheap to repeat: with a connector signed in, its `server/discover` names the extension under `capabilities.extensions`, and `events/list` gives each type's `delivery`.
 
 ## Model
 

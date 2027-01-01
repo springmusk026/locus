@@ -486,6 +486,8 @@
     <string name="designsystem_tool_run_tool_present">Executar %1$s</string>
     <string name="designsystem_tool_list_connector_tools_past">Listou as ferramentas de %1$s</string>
     <string name="designsystem_tool_list_connector_tools_present">Listar as ferramentas de %1$s</string>
+    <string name="designsystem_tool_read_connector_resource_past">Obteve um arquivo vinculado de %1$s</string>
+    <string name="designsystem_tool_read_connector_resource_present">Obter um arquivo vinculado de %1$s</string>
     <string name="designsystem_tool_ask_helper_past">Pediu ajuda a: %1$s</string>
     <string name="designsystem_tool_ask_helper_present">Pedir ajuda a: %1$s</string>
     <string name="designsystem_tool_ask_helper_background_past">Pediu ajuda a: %1$s (em segundo plano)</string>

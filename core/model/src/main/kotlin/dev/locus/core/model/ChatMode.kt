@@ -86,7 +86,7 @@ enum class ToolCapability {
             // A task draft only shows a card in the chat; the user creates the task, if at all, on the task sheet.
             classify(READ, TaskDrafts.TOOL)
             classify(OUTWARD, "connector_call", "mcp_call")
-            classify(READ, "mcp_list_tools")
+            classify(READ, "mcp_list_tools", McpResources.TOOL)
             // Integrations.
             classify(READ, "github_repos", "github_issues", "github_read")
             classify(OUTWARD, "github_create_issue", "github_comment")

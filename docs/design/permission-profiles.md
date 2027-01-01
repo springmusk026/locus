@@ -21,7 +21,7 @@ The summaries on screen are the contract:
 Risk alone said too little: several tools only *read* but reach outside the phone, so Careful let them run unasked (#574). `Tool.reach` says where a call's work goes besides the chat's own model:
 
 - `PHONE`: the workspace, memory, chats, skills, Linux on the phone, other apps Locus hands things to.
-- `INTERNET`: a website or an online service. The default for every `ToolRisk.NETWORK` tool. Reads that reach out say so themselves: `email_list` and `email_read` (IMAP), `mcp_list_tools` (asks the servers), `browser_back` (loads the previous page again).
+- `INTERNET`: a website or an online service. The default for every `ToolRisk.NETWORK` tool. Reads that reach out say so themselves: `email_list` and `email_read` (IMAP), `mcp_list_tools` and `mcp_read_resource` (ask the servers), `browser_back` (loads the previous page again).
 - `MACHINE`: the user's own machines over SSH: `ssh_exec`, `ssh_job_start`, `ssh_job_status`, `ssh_job_stop`, `sftp_download`, `sftp_upload`. `ssh_hosts` only lists the saved machines, so it stays `PHONE`.
 
 The rule is by what a tool reaches, not by its name: before, Autonomous kept anything named `ssh_*` or `sftp_*` at its default and nothing else.

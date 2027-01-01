@@ -58,7 +58,7 @@ class LocalMcpToolsTest {
         g.stdioLauncher = fake
         add()
         // No per-server tools: the declared tool list doesn't change when a server is added.
-        assertEquals(listOf("mcp_call", "mcp_list_tools"), g.tools.registry.specs.map { it.name }.filter { it.startsWith("mcp") })
+        assertEquals(listOf("mcp_call", "mcp_list_tools", "mcp_read_resource"), g.tools.registry.specs.map { it.name }.filter { it.startsWith("mcp") })
 
         val list = g.tools.registry["mcp_list_tools"]!!.execute(args("connector" to "files"))
         assertTrue("echo [read-only]" in list.content, list.content)

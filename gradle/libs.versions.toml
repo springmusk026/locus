@@ -40,7 +40,7 @@ jsoup = "1.23.2"
 angusMail = "2.0.5"
 greenmail = "2.1.15"
 webkit = "1.18.0"
-mcp = "0.16.0"
+mcp = "0.17.0"
 sshlib = "0.6.6"
 # Apache MINA SSHD (Apache-2.0), test-only: the benchmark's fixture SSH server. 2.20.1 is the newest stable release (2026-10-15); 3.0.0-M7 is a milestone.
 sshd = "2.20.1"

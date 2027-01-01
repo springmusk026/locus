@@ -65,6 +65,8 @@ data class RunState(
     val streamingText: String = "",
     val progress: String = "",
     val activeTool: String? = null,
+    /** How far the calls running now are, by call id, when the service doing the work says so; gone when the call is over. */
+    val toolProgress: Map<String, dev.locus.core.agent.ToolProgress> = emptyMap(),
     /**
      * Approval requests waiting for the user, oldest first: the chat's own agent and its helpers can each
      * be waiting at once. Helpers' requests carry [ApprovalRequest.origin].
@@ -2761,6 +2763,7 @@ class AgentRunner @Inject constructor(
             onStopped = { recordAttempt(conversationId, it) },
             // "What was sent": keeps a reference to the request (no copy, no serialising), in memory only.
             onRequest = { request, replyId -> sent.record(conversationId, inputs.served.model, inputs.served.provider, request, replyId) },
+            onToolProgress = { callId, p -> update(conversationId) { it.copy(toolProgress = if (p == null) it.toolProgress - callId else it.toolProgress + (callId to p)) } },
             // Stored with each reply, so Insights knows exactly which model answered.
             providerId = provider.id,
             model = provider.model,

@@ -8,9 +8,8 @@ import dev.locus.core.linux.LinuxNotInstalledException
 import dev.locus.core.linux.OutputRedactor
 import dev.locus.core.model.LINUX_INSTALL_PATH
 import io.modelcontextprotocol.kotlin.sdk.client.Client
-import io.modelcontextprotocol.kotlin.sdk.client.ClientOptions
 import io.modelcontextprotocol.kotlin.sdk.client.StdioClientTransport
-import io.modelcontextprotocol.kotlin.sdk.types.Implementation
+import io.modelcontextprotocol.kotlin.sdk.client.VersionNegotiationMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -134,7 +133,8 @@ class LocalMcpServers(
     private val idleCheckMs: Long = 30_000L,
     /** First runs of `npx -y …` download the package, which can take a while on a phone. */
     private val startTimeout: Duration = 3.minutes,
-    private val requestTimeout: Duration = 5.minutes,
+    /** Which protocol each connector's server speaks, the remote ones' too ([McpClients]). */
+    val protocols: McpProtocols = McpProtocols(),
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private class Live(
@@ -155,7 +155,23 @@ class LocalMcpServers(
         var watcher: Job? = null
     }
 
-    private class StartFailure(val reason: String, val stderrTail: String) : Exception(reason)
+    private class StartFailure(val reason: String, val stderrTail: String, val why: McpProtocols.StartFailed = McpProtocols.StartFailed.OTHER) : Exception(reason) {
+        companion object {
+            /** Why connecting to a launched server ended with [e]; [exitCode] is null when the process was still running. */
+            fun of(e: Throwable, exitCode: Int?, tail: String, limit: Duration, scrub: (String) -> String): StartFailure {
+                val refused = McpProtocols.refused(e)
+                return when {
+                    // A server that refused ends too, since its stdin is closed then; what it answered says more.
+                    exitCode != null && !refused -> StartFailure("it exited with code $exitCode", tail, McpProtocols.StartFailed.EXITED)
+                    e is kotlinx.coroutines.TimeoutCancellationException -> StartFailure("it didn't answer the MCP handshake within ${limit.inWholeSeconds}s", tail)
+                    else -> StartFailure(
+                        "the MCP handshake failed (${scrub(e.message ?: e::class.simpleName.orEmpty())})", tail,
+                        if (refused) McpProtocols.StartFailed.REFUSED else McpProtocols.StartFailed.OTHER,
+                    )
+                }
+            }
+        }
+    }
 
     /** The longest line a server may write ([LineCap]), the SDK's own limit; tests lower it. */
     internal var maxLine: Long = McpReplyCaps.MAX_BYTES
@@ -257,11 +273,12 @@ class LocalMcpServers(
         val launch = LocalLaunch.build(connector, secrets)
         setHealth(id, LocalMcpHealth.Starting)
         val server = try {
+            val mode = protocols.mode(connector)
             try {
-                startOnce(id, local, launch)
+                startOnce(id, local, launch, mode)
             } catch (e: StartFailure) {
                 // One retry: a first `npx -y` can fail on a flaky download and work the second time.
-                startOnce(id, local, launch)
+                startOnce(id, local, launch, McpProtocols.secondStart(mode, e.why))
             }
         } catch (e: StartFailure) {
             setHealth(id, LocalMcpHealth.Failed(e.reason, e.stderrTail))
@@ -277,6 +294,7 @@ class LocalMcpServers(
             setHealth(id, LocalMcpHealth.Stopped("Start cancelled"))
             throw e
         }
+        protocols.remember(connector, server.client)
         server.inUse.incrementAndGet()
         live[id] = server
         setHealth(id, LocalMcpHealth.Running(clock()))
@@ -285,7 +303,7 @@ class LocalMcpServers(
         server
     }
 
-    private suspend fun startOnce(id: String, local: Connector.Local, launch: LocalLaunch): Live {
+    private suspend fun startOnce(id: String, local: Connector.Local, launch: LocalLaunch, mode: VersionNegotiationMode): Live {
         val process = try {
             launcher.launch(launch)
         } catch (e: LinuxNotInstalledException) {
@@ -300,11 +318,11 @@ class LocalMcpServers(
         val stderr = StderrTail(process.stderr, scope) { scrub(it, launch) }
         val reply = LineCap(process.stdout, maxLine)
         val transport = StdioClientTransport(reply.asSource().buffered(), process.stdin.asSink().buffered())
-        val client = Client(Implementation(name = "locus", version = "0.1.0"), ClientOptions().apply { timeout = requestTimeout })
+        val client = mcpClient(mode)
         try {
             withTimeout(startTimeout) { client.connect(transport) }
         } catch (e: Throwable) {
-            val exited = withTimeoutOrNull(500) { while (process.isAlive) delay(25); true } == true
+            val exitCode = withTimeoutOrNull(500) { while (process.isAlive) delay(25); process.exitCode }
             val tail = withContext(NonCancellable) {
                 runCatching { client.close() }
                 runCatching { process.stop() }
@@ -314,12 +332,7 @@ class LocalMcpServers(
                 stderr.text()
             }
             if (e is CancellationException && e !is kotlinx.coroutines.TimeoutCancellationException) throw e
-            val reason = when {
-                exited -> "it exited with code ${process.exitCode}"
-                e is kotlinx.coroutines.TimeoutCancellationException -> "it didn't answer the MCP handshake within ${startTimeout.inWholeSeconds}s"
-                else -> "the MCP handshake failed (${scrub(e.message ?: e::class.simpleName.orEmpty(), launch)})"
-            }
-            throw StartFailure(reason, tail)
+            throw StartFailure.of(e, exitCode, tail, startTimeout) { scrub(it, launch) }
         }
         return Live(id, local, process, client, stderr, reply)
     }

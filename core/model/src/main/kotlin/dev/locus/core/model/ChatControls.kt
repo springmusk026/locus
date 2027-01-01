@@ -180,7 +180,7 @@ enum class ToolGroup(val label: String, val description: String) {
         fun connectorKey(connectorId: String) = "connector:$connectorId"
 
         /** Tools that address a connector by a `connector` argument. */
-        val CONNECTOR_TOOLS = setOf("connector_call", "mcp_call", "mcp_list_tools")
+        val CONNECTOR_TOOLS = setOf("connector_call", "mcp_call", "mcp_list_tools", McpResources.TOOL)
     }
 }
 

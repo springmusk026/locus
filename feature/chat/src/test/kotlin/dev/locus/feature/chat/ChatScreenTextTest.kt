@@ -55,6 +55,15 @@ class ChatScreenTextTest {
         assertEquals(UiText.Res(R.string.chat_live_tests) to Tone.Live, liveStatus(runs("npm test"), thinking = false, hasText = false))
         assertEquals(UiText.Res(R.string.chat_live_build) to Tone.Live, liveStatus(runs("./gradlew assembleDebug"), thinking = false, hasText = false))
         assertEquals(dev.locus.core.designsystem.toolActivityText("run_command") to Tone.Live, liveStatus(runs("ls"), thinking = false, hasText = false))
+        // A connector that says how far it is goes before the tool's name; its own words are in quotes.
+        fun works(percent: Int?, message: String?) = liveStatus(
+            ChatUiState(run = RunState(running = true, activeTool = "mcp_call", toolProgress = mapOf("c" to dev.locus.core.agent.ToolProgress("Notion", percent, message)))),
+            thinking = false, hasText = false,
+        )!!.first.asString(testResources)
+        assertEquals("Notion: 40% done, “Reading pages”", works(40, "Reading pages"))
+        assertEquals("Notion: 40% done", works(40, null))
+        assertEquals("Notion: “100% sure”", works(null, "100% sure"))
+        assertEquals("Notion is still working", works(null, null))
         // The agent's own progress line is shown as it came.
         val progress = ChatUiState(run = RunState(running = true, progress = "Fetching page 2\nFetching page 3"))
         assertEquals(UiText.Plain("Fetching page 3") to Tone.Live, liveStatus(progress, thinking = false, hasText = false))

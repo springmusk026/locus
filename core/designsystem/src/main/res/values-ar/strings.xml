@@ -510,6 +510,8 @@
     <string name="designsystem_tool_run_tool_present">تشغيل %1$s</string>
     <string name="designsystem_tool_list_connector_tools_past">تم سرد أدوات %1$s</string>
     <string name="designsystem_tool_list_connector_tools_present">سرد أدوات %1$s</string>
+    <string name="designsystem_tool_read_connector_resource_past">تم جلب ملف مرتبط من %1$s</string>
+    <string name="designsystem_tool_read_connector_resource_present">جلب ملف مرتبط من %1$s</string>
     <string name="designsystem_tool_ask_helper_past">تم سؤال %1$s</string>
     <string name="designsystem_tool_ask_helper_present">سؤال %1$s</string>
     <string name="designsystem_tool_ask_helper_background_past">تم سؤال %1$s (في الخلفية)</string>

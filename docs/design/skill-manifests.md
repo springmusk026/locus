@@ -54,7 +54,7 @@ hash: sha256:<64 hex>
 | `browser` | `browser_*` |
 | `ssh` | `ssh_*`, `sftp_*` |
 | `memory` | `memory_*` |
-| `mcp` | `mcp_call`, `mcp_list_tools` (any server) |
+| `mcp` | `mcp_call`, `mcp_list_tools`, `mcp_read_resource` (any server) |
 | `connectors` | `connector_call` (any connector) |
 | `library` | `skill_create`, `connector_create`, `agent_create`, `provider_draft` |
 | `helpers` | `agent_spawn`, `agent_send` |

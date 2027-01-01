@@ -248,6 +248,7 @@ private val phraseRes: Map<ToolPhrase, PhraseRes> = EnumMap<ToolPhrase, PhraseRe
             ToolPhrase.FIND_TOOLS to PhraseRes(past = R.string.designsystem_tool_find_tools_past, present = R.string.designsystem_tool_find_tools_present),
             ToolPhrase.RUN_TOOL to PhraseRes(past = R.string.designsystem_tool_run_tool_past, present = R.string.designsystem_tool_run_tool_present),
             ToolPhrase.LIST_CONNECTOR_TOOLS to PhraseRes(past = R.string.designsystem_tool_list_connector_tools_past, present = R.string.designsystem_tool_list_connector_tools_present),
+            ToolPhrase.READ_CONNECTOR_RESOURCE to PhraseRes(past = R.string.designsystem_tool_read_connector_resource_past, present = R.string.designsystem_tool_read_connector_resource_present),
             ToolPhrase.ASK_HELPER to PhraseRes(past = R.string.designsystem_tool_ask_helper_past, present = R.string.designsystem_tool_ask_helper_present),
             ToolPhrase.ASK_HELPER_BACKGROUND to PhraseRes(past = R.string.designsystem_tool_ask_helper_background_past, present = R.string.designsystem_tool_ask_helper_background_present),
             ToolPhrase.ASK_A_HELPER to PhraseRes(past = R.string.designsystem_tool_ask_a_helper_past, present = R.string.designsystem_tool_ask_a_helper_present),

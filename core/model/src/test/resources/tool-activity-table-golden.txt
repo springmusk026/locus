@@ -275,6 +275,7 @@
 [mcp__x] => CALLING_CONNECTOR => Calling a connector => Calling a connector
 [mcp_call] => CALLING_CONNECTOR => Calling a connector => Calling a connector
 [mcp_list_tools] => CALLING_CONNECTOR => Calling a connector => Calling a connector
+[mcp_read_resource] => CALLING_CONNECTOR => Calling a connector => Calling a connector
 [mcp_some_tool] => CALLING_CONNECTOR => Calling a connector => Calling a connector
 [mcp_x] => CALLING_CONNECTOR => Calling a connector => Calling a connector
 [memory] => FILES => Working with files => Working with files

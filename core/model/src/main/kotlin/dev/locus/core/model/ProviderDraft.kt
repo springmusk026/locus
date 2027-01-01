@@ -151,7 +151,7 @@ object ProviderDrafts {
             when {
                 s.startsWith("browser_") || s in setOf("web_read", "fetch_url", "web_search", "wikipedia") -> "a web page"
                 s.startsWith("email_") -> "an email"
-                s == "mcp_call" || s == "mcp_list_tools" -> "an MCP server's reply"
+                s in setOf("mcp_call", "mcp_list_tools", McpResources.TOOL) -> "an MCP server's reply"
                 s == "connector_call" -> "a connector's reply"
                 s.startsWith("github_") -> "a GitHub issue or file"
                 s == "run_command" || s.startsWith("linux_service_") || s.startsWith("ssh_") -> "command output"
