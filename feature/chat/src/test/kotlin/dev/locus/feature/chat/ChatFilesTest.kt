@@ -109,6 +109,10 @@ class ChatFilesTest {
         assertEquals(listOf("chart.png", "Backup.kt", "draft.md", "README.md"), out.map { it.name })
         assertEquals(listOf(ChatFile.Status.READY, ChatFile.Status.READY, ChatFile.Status.MISSING, ChatFile.Status.LOOKING), out.map { it.status })
         assertEquals(listOf(false, true, false, false), out.map { it.changed })
+        // Once the turn's changes list its lines, it isn't here too; a document the agent wrote still is.
+        val shown = views + ("agent:/workspace/app/README.md" to ExternalFileView.Ready("README.md", 9, "/w/app/README.md", "text/markdown", "app/README.md"))
+        val paths = setOf("app/src/Backup.kt", "app/README.md")
+        assertEquals(listOf("chart.png", "draft.md", "README.md"), replyFiles(listOf(sent), named, shown, paths, listed = paths).map { it.name })
         // Copy path gives the path as the agent named it; a file Locus saved, its workspace path.
         assertEquals("/workspace/app/src/Backup.kt", out[1].path)
         assertEquals("inbox/agents/c1/chart.png", out[0].path)

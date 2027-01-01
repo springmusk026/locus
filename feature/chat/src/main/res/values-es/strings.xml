@@ -812,7 +812,7 @@
     <string name="chat_composer_placeholder_plan">Describe la tarea; Locus planifica primero</string>
     <string name="chat_composer_panel_open">Abierto</string>
     <string name="chat_composer_panel_closed">Cerrado</string>
-    <string name="chat_composer_more">Más opciones</string>
+    <string name="chat_composer_more">Añadir y configurar</string>
     <string name="chat_composer_aside">Aparte</string>
     <string name="chat_composer_aside_description">Pregunta aparte: se responde por separado y la tarea sigue</string>
     <string name="chat_composer_on">Activado</string>
@@ -2442,12 +2442,12 @@
     <string name="agents_section_agents">Agentes</string>
     <string name="agents_section_chats">Chats recientes con agentes</string>
     <string name="agents_add_custom">Añadir un agente personalizado</string>
-    <string name="agents_status_checking">Comprobando…</string>
+    <string name="agents_status_checking">Revisando…</string>
     <string name="agents_status_linux_missing">Necesita Linux</string>
     <string name="agents_status_desktop_only">Solo SSH</string>
     <string name="agents_status_not_installed">No instalado</string>
     <string name="agents_status_installed">Instalado</string>
-    <string name="agents_status_needs_sign_in">Falta iniciar sesión</string>
+    <string name="agents_status_needs_sign_in">Sin sesión</string>
     <string name="agents_status_ready">Listo</string>
     <string name="agents_status_ready_free">Listo · modelos gratuitos</string>
     <string name="agents_free_models">Modelos gratuitos</string>
@@ -2526,7 +2526,7 @@
     <string name="agents_install_output">Salida</string>
     <string name="agents_output_show_all">Mostrar todo</string>
     <string name="agents_output_show_less">Mostrar menos</string>
-    <string name="external_more">Más opciones</string>
+    <string name="external_more">Menú del chat</string>
     <string name="external_reconnect">Reconectar</string>
     <string name="external_delete">Eliminar chat</string>
     <string name="external_delete_title">¿Eliminar este chat?</string>
@@ -2797,7 +2797,7 @@
     <string name="agents_pick_note_home">Tu mensaje inicia un chat con él, fuera de los proyectos.</string>
     <string name="agents_pick_note_new">Inicia un chat nuevo con él en el proyecto de este chat, con lo que escribiste. Este chat queda como está.</string>
     <string name="agents_pick_note_convert">Este chat vacío pasa a ser un chat con él. Trabaja con sus propias herramientas, no con las de Locus.</string>
-    <string name="agents_pick_over_ssh">Se ejecuta por SSH</string>
+    <string name="agents_pick_over_ssh">Por SSH</string>
     <string name="agents_pick_needs_linux">Necesita Linux en este teléfono</string>
     <string name="agents_pick_needs_computer">Necesita un ordenador por SSH</string>
     <string name="agents_pick_failed">Este chat no puede pasar a ser el chat de un agente de código.</string>

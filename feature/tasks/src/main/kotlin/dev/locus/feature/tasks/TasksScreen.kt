@@ -566,6 +566,7 @@ private fun StartingAt(draft: TaskDraft, zone: java.time.ZoneId, now: Long, onPi
             ListRow(
                 stringResource(R.string.tasks_sheet_start_title),
                 subtitle = if (at != null) format(runs.first(), 0) else stringResource(R.string.tasks_sheet_start_now),
+                subtitleMaxLines = 2,
                 leading = { IconTile(LocusIcons.Clock) },
                 trailing = { dev.locus.core.designsystem.RowChevron() },
                 onClick = onPick,

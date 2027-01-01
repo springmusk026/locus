@@ -26,6 +26,7 @@ import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
 import dev.locus.core.designsystem.Tone
+import dev.locus.core.designsystem.isLargeFont
 import dev.locus.feature.chat.agents.AgentLogo
 import dev.locus.feature.chat.agents.AgentWhere
 import dev.locus.feature.chat.agents.FreeModelsLine
@@ -163,17 +164,21 @@ internal fun CurrentAgentCard(r: AgentPickRow, where: AgentWhere) {
 
 /**
  * One agent on one line: logo, name, where it runs (or why it can't, at full contrast), and its state or Install at
- * the end. The picked one (home) has the check, on a piece in the accent's wash ([pickedFill]). One that can't run here isn't a button.
+ * the end, or under them at a large font. The picked one (home) has the check, on a piece in the accent's wash ([pickedFill]). One that can't run here isn't a button.
  * With machines, where it runs is a chip of its own that changes it ([onPlace]; null where the phone is the only place).
  * Without a place yet the row itself asks.
  */
 @Composable
 private fun AgentPickListRow(r: AgentPickRow, where: AgentWhere, enabled: Boolean, onPick: () -> Unit, onInstall: () -> Unit, onPlace: (() -> Unit)?) {
-    val (label, tone) = agentChip(r, where)
     val free = r.onFreeModels(where)
     val inUse = stringResource(R.string.chat_modelsheet_in_use)
     val usable = r.access.usable
     val changeable = r.place?.takeIf { usable && onPlace != null }
+    val large = isLargeFont()
+    // One that can't run here says why in its line; a chip would say it again.
+    val state: (@Composable () -> Unit)? = if (usable) ({ AgentStateChip(r, where, enabled, faded = large, onInstall) }) else null
+    // Beside a large title it was cut to "Need…".
+    val under = state.takeIf { large }
     ListRow(
         title = r.row.spec.name,
         subtitle = if (changeable == null) pickWhere(r, where) else null,
@@ -186,22 +191,29 @@ private fun AgentPickListRow(r: AgentPickRow, where: AgentWhere, enabled: Boolea
             if (r.chosen) stateDescription = inUse
         },
         leading = { AgentLogo(r.row.spec, size = IconSize.tileSmall) },
-        meta = if (changeable == null && !free) null else {
+        meta = if (changeable == null && !free && under == null) null else {
             {
                 if (free) FreeModelsLine()
                 if (changeable != null) PlaceChip(r.row.spec.name, changeable, where, enabled, picked = r.chosen) { onPlace?.invoke() }
+                under?.invoke()
             }
         },
         trailing = {
-            when {
-                // One that can't run here says why in its line; a chip would say it again.
-                !usable -> Unit
-                enabled && r.installable -> LocusChip(stringResource(R.string.agents_install), tone = Tone.Brand, icon = LocusIcons.Import, onClick = onInstall)
-                else -> LocusChip(label, tone = tone, dot = r.row.status == AgentPhoneStatus.RUNNING)
-            }
+            if (under == null) state?.invoke()
             if (r.chosen) Icon(LocusIcons.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(IconSize.medium))
         },
     )
+}
+
+/** The agent's state, or Install. At the row's end the row fades it with the rest; under the title it is [faded] here. */
+@Composable
+private fun AgentStateChip(r: AgentPickRow, where: AgentWhere, enabled: Boolean, faded: Boolean, onInstall: () -> Unit) {
+    val (label, tone) = agentChip(r, where)
+    if (enabled && r.installable) {
+        LocusChip(stringResource(R.string.agents_install), tone = Tone.Brand, icon = LocusIcons.Import, onClick = onInstall)
+    } else {
+        LocusChip(label, tone = tone, dot = r.row.status == AgentPhoneStatus.RUNNING, enabled = enabled || !faded)
+    }
 }
 
 /** Where [agent] runs, by the machine's and the folder's names; TalkBack hears the whole path and what a tap does. */

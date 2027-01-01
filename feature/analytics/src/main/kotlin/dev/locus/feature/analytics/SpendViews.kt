@@ -32,6 +32,7 @@ import dev.locus.core.designsystem.StateHeader
 import dev.locus.core.designsystem.StateSurface
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
+import dev.locus.core.designsystem.usdAtLeast
 import dev.locus.core.designsystem.usdEstimate
 import dev.locus.core.designsystem.usdText
 
@@ -108,7 +109,7 @@ internal fun costLabel(resources: Resources, c: CostEstimate): String = when {
     else -> {
         // Money the language's way ("≈1,24 US$" in Spanish); the stored estimate stays in dollars.
         if (c.usd <= 0.0 || c.allCharged) {
-            usdText(resources, c.usd).let { if (c.partial) resources.getString(dev.locus.core.designsystem.R.string.designsystem_money_or_more, it) else it }
+            if (c.partial) usdAtLeast(resources, c.usd) else usdText(resources, c.usd)
         } else {
             usdEstimate(resources, c.usd, c.partial)
         }

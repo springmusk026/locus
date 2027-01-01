@@ -198,6 +198,8 @@ internal fun BackupSettings(
                     modifier = NotePadding,
                 )
             }
+        } else {
+            item { SectionNote(stringResource(R.string.settings_backup_vault_note), NotePadding) }
         }
         item {
             JoinedList(NotePadding) {

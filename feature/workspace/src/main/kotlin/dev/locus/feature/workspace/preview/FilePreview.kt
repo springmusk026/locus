@@ -76,7 +76,7 @@ internal fun FilePreview(
 
 /** Open with…: another app shows what this viewer can't. */
 @Composable
-private fun OpenWithButton(file: OpenFile) {
+internal fun OpenWithButton(file: OpenFile) {
     val context = LocalContext.current
     val feedback = Locus.feedback
     TextButton(onClick = { openWith(context, file, feedback) }) { Text(stringResource(R.string.workspace_preview_open_with)) }

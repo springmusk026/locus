@@ -171,6 +171,8 @@
     <string name="limits_open_row">Usage &amp; limits</string>
     <string name="limits_open_row_hint">Balances, rate limits and coding agents\' plans</string>
     <string name="limits_headline_label">Closest to a limit</string>
+    <string name="limits_other_model">Choose another model</string>
+    <string name="limits_other_agent">Choose another agent</string>
     <string name="limits_section_chat">This chat</string>
     <string name="limits_section_providers">Providers</string>
     <string name="limits_section_agents">Coding agents</string>

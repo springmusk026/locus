@@ -242,6 +242,13 @@ class SettingsScreenshots : ScreenshotTest() {
         SettingsScreenHost(populated, SettingsDestination.Permissions)
     }
 
+    /** Tools that ask, one that is denied, and one open to change. */
+    @Test
+    fun permissionsToolOpen() = snapAfter("settings-permissions-tool", listOf(Step.Tap("Files"), Step.Tap("write_file")), heightDp = 2800, variants = listOf(Variant.Light360, Variant.Dark360)) {
+        val denied = populated.tools.map { if (it.name == "delete_path") it.copy(policy = ToolPolicy.DENY, isDefault = false) else it }
+        SettingsScreenHost(populated.copy(tools = denied), SettingsDestination.Permissions)
+    }
+
     /** The longest words for it, in Spanish and right to left. */
     @Test
     @org.robolectric.annotation.Config(qualifiers = "+es")

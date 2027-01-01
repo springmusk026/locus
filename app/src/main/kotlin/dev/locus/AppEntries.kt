@@ -161,6 +161,7 @@ internal fun EntryProviderScope<NavKey>.chatEntries(
             onBack = pop,
             // Back to Insights when it opened this page, else Insights on top.
             onOpenInsights = { if (backStack.getOrNull(backStack.lastIndex - 1) == AnalyticsRoute) pop() else backStack.add(AnalyticsRoute) },
+            onOpenAgents = { backStack.add(AgentsRoute()) },
             providerName = { r, name -> r.providerName(name) },
             firstProvider = key.providerId,
             firstAgent = key.agentId,

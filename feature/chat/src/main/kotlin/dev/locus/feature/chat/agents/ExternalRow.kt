@@ -5,6 +5,7 @@ import dev.locus.core.data.acp.AcpToolKind
 import dev.locus.core.data.acp.AgentTurnRecord
 import dev.locus.core.data.acp.AcpToolStatus
 import dev.locus.core.data.acp.ExternalChatState
+import dev.locus.core.data.acp.ExternalFailure
 import dev.locus.core.data.acp.ExternalItem
 import dev.locus.core.data.acp.ExternalProblem
 import dev.locus.core.data.acp.ExternalPhase
@@ -34,7 +35,7 @@ internal sealed interface ExternalRow {
      * from the live stream rather than from here. [outside]: written after the agent read outside content (the
      * web, a command's output), so its links follow the normal chat's rules for those ([LinkContext]).
      * [changed]: the workspace paths the agent changed in this turn (still standing), so its file list can
-     * tell a file it changed from one it only named.
+     * tell a file it changed from one it only named. [listed]: those of them whose lines the turn's changes show.
      */
     data class Reply(
         val item: ExternalItem.Agent,
@@ -43,6 +44,7 @@ internal sealed interface ExternalRow {
         val streaming: Boolean,
         val outside: Boolean = true,
         val changed: Set<String> = emptySet(),
+        val listed: Set<String> = emptySet(),
     ) : ExternalRow {
         override val key: String get() = item.key
     }
@@ -140,14 +142,14 @@ internal fun ExternalRow.shows(key: String): Boolean = when (this) {
  * calls, the agent's short narration between them and its thoughts share one steps card, as Locus's own steps
  * do. What comes after the last tool call is the reply. Narration longer than a short note ([isNote]), and a
  * reply that carries files, stays a reply wherever it is, so it's read in full and its cards show. The turn's
- * changes close it once the next turn starts or it ends.
+ * changes close it once the next turn starts or it ends. An error the banner says isn't a row too ([saidByBanner]).
  */
 internal fun externalRows(
     state: ExternalChatState,
     changed: Map<String, List<TrackedChange>>,
     receipts: Map<String, AgentTurnRecord> = emptyMap(),
 ): List<ExternalRow> {
-    val items = state.transcript.items
+    val items = state.transcript.items.let { all -> if (saidByBanner(all.lastOrNull(), state.failed)) all.dropLast(1) else all }
     val lastTool = lastToolIndex(items)
     // An agent out of reach may still be at its tools: they aren't said not to have run.
     val going = state.working || (state.phase as? ExternalPhase.Offline)?.problem is ExternalProblem.SshAway
@@ -156,6 +158,10 @@ internal fun externalRows(
     rows.closeTurn()
     return rows.rows + listOfNotNull(liveRow(state)) + queuedRows(state)
 }
+
+/** The transcript's line for the error the banner over the composer shows with its buttons: it comes back once the banner is closed. */
+private fun saidByBanner(last: ExternalItem?, failed: ExternalFailure?): Boolean =
+    failed != null && last is ExternalItem.Notice && last.kind == ExternalItem.Notice.Kind.FAILED && last.detail.orEmpty() == failed.message
 
 /** The queue's messages after everything else, in order, as pending bubbles. */
 internal fun queuedRows(state: ExternalChatState): List<ExternalRow.Queued> {
@@ -270,13 +276,15 @@ private class RowBuilder(
         if (inWork && plainNote) {
             if (item.text.isNotBlank()) run += item
         } else if (streaming || item.text.isNotBlank() || item.files.isNotEmpty()) {
-            row(ExternalRow.Reply(item, extracted.text, extracted.refs, streaming, outside, changedPaths()))
+            val standing = standing()
+            row(ExternalRow.Reply(item, extracted.text, extracted.refs, streaming, outside, standing.paths(), standing.filterNot { it.binary }.paths()))
         }
     }
 
-    /** What this turn changed and still stands, by workspace path; deleted files aren't there to open. */
-    private fun changedPaths(): Set<String> = turn?.let { changed[it] }.orEmpty()
-        .filter { !it.undone && it.kind != TrackedChange.Kind.DELETED }.mapTo(HashSet()) { it.path }
+    /** What this turn changed and still stands; deleted files aren't there to open. */
+    private fun standing(): List<TrackedChange> = turn?.let { changed[it] }.orEmpty().filter { !it.undone && it.kind != TrackedChange.Kind.DELETED }
+
+    private fun List<TrackedChange>.paths(): Set<String> = mapTo(HashSet()) { it.path }
 
     private fun row(row: ExternalRow) {
         flush()

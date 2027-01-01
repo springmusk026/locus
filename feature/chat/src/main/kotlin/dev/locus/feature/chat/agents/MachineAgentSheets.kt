@@ -31,6 +31,7 @@ import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
+import dev.locus.core.designsystem.isLargeFont
 import dev.locus.core.designsystem.WorkingStatusLine
 import dev.locus.core.model.SettingsDestination
 import dev.locus.feature.chat.R
@@ -71,6 +72,10 @@ internal fun MachinesSection(spec: ExternalAgentSpec, where: AgentWhere, onMachi
             piece {
                 val state = where.states[MachineAgent(spec.id, m.hostId)]
                 val (label, tone) = machineChip(state)
+                val status: (@Composable () -> Unit)? = if (m.confirmed) ({ LocusChip(label, tone = tone) }) else null
+                val note = machineMeta(spec, state).takeIf { m.confirmed }
+                // Beside a large name it was cut to "Need…".
+                val under = status.takeIf { isLargeFont() }
                 ListRow(
                     title = m.alias,
                     subtitle = if (m.confirmed) null else stringResource(R.string.agents_place_unconfirmed),
@@ -78,8 +83,8 @@ internal fun MachinesSection(spec: ExternalAgentSpec, where: AgentWhere, onMachi
                     onClick = { onMachine(m.hostId) },
                     enabled = m.confirmed,
                     leading = { IconTile(LocusIcons.Server) },
-                    meta = machineMeta(spec, state).takeIf { m.confirmed },
-                    trailing = { if (m.confirmed) LocusChip(label, tone = tone) },
+                    meta = if (note == null && under == null) null else ({ note?.invoke(); under?.invoke() }),
+                    trailing = if (status == null || under != null) null else ({ status() }),
                 )
             }
         }

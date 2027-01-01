@@ -48,6 +48,7 @@ import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.TextArea
 import dev.locus.core.designsystem.TextAreaSize
 import dev.locus.core.designsystem.Tone
+import dev.locus.core.designsystem.directedBy
 import dev.locus.core.model.Message
 import dev.locus.core.model.Part
 import dev.locus.core.model.Role
@@ -298,10 +299,11 @@ internal fun RewindSheet(preview: RewindPreview, onConfirm: () -> Unit, onDismis
 private fun ColumnScope.FileList(files: List<RewindFile>, resources: Resources) {
     LocusCard {
         files.forEach { file ->
+            val name = file.path.substringAfterLast('/')
             Row(Modifier.fillMaxWidth().padding(vertical = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
-                FileTypeIcon(file.path.substringAfterLast('/'), file.isDirectory, size = IconSize.large)
+                FileTypeIcon(name, file.isDirectory, size = IconSize.large)
                 Column(Modifier.weight(1f).padding(start = Spacing.sm)) {
-                    Text(file.path.substringAfterLast('/'), style = LocusType.rowTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(name, style = LocusType.rowTitle.directedBy(name), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val folder = file.path.substringBeforeLast('/', "")
                     SupportingText(
                         listOfNotNull(rewindFileLine(resources, file), folder.ifEmpty { null }).joinToString(" · "),

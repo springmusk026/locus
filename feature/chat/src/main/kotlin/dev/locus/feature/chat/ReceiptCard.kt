@@ -33,6 +33,7 @@ import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.compactCount
+import dev.locus.core.designsystem.isLargeFont
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
@@ -359,14 +360,19 @@ private fun Field(label: String, value: String, color: Tone? = null, onClick: ((
 
 @Composable
 private fun FieldRow(label: String, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
-    Row(
+    // Beside the chips a long label was broken inside a word at a large font; the other rows have theirs on top there too.
+    val above = isLargeFont()
+    Column(
         Modifier.fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
             .padding(vertical = Spacing.xs),
     ) {
-        // The same columns as a dense KeyValueRow, and on the first chip's baseline.
-        SupportingText(label, Modifier.weight(0.32f).padding(end = Spacing.sm).alignByBaseline(), maxLines = 2)
-        Column(Modifier.weight(0.68f).alignByBaseline()) { content() }
+        if (above) SupportingText(label)
+        Row {
+            // The same columns as a dense KeyValueRow, and on the first chip's baseline.
+            if (!above) SupportingText(label, Modifier.weight(0.32f).padding(end = Spacing.sm).alignByBaseline(), maxLines = 2)
+            Column(Modifier.weight(0.68f).alignByBaseline()) { content() }
+        }
     }
 }
 

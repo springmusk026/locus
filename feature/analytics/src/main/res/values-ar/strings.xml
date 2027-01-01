@@ -198,6 +198,8 @@
     <string name="limits_open_row">الاستخدام والحدود</string>
     <string name="limits_open_row_hint">الأرصدة وحدود معدّل الطلبات واشتراكات وكلاء البرمجة</string>
     <string name="limits_headline_label">الأقرب إلى الحد</string>
+    <string name="limits_other_model">اختيار نموذج آخر</string>
+    <string name="limits_other_agent">اختيار وكيل آخر</string>
     <string name="limits_section_chat">هذه المحادثة</string>
     <string name="limits_section_providers">المزوّدون</string>
     <string name="limits_section_agents">وكلاء البرمجة</string>

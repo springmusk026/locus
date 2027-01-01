@@ -96,6 +96,8 @@ class LocaleFormatsTest {
         assertEquals("<\$0.01", usdEstimate(res, 0.004, partial = false))
         assertEquals("≈\$0.00+", usdEstimate(res, 0.004, partial = true), "a floor isn't under a cent")
         assertEquals("≈\$0.04", usdEstimate(res, 0.04, partial = false))
+        assertEquals("\$1.20+", usdAtLeast(res, 1.2))
+        assertEquals("\$0.00+", usdAtLeast(res, 0.004))
         assertEquals(TaskBudgetPresets.dollars(2.0), TaskBudgetPresets.dollars(res, 2.0))
         assertEquals(TaskBudgetPresets.dollars(0.25), TaskBudgetPresets.dollars(res, 0.25))
     }

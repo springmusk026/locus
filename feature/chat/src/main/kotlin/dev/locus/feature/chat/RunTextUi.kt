@@ -389,7 +389,7 @@ internal fun budgetUsed(resources: Resources, m: BudgetMeter): String = listOfNo
     about(resources, m, resources.getString(R.string.chat_budget_tokens_count, RunBudget.compactTokens(m.tokens))),
     m.costUsd?.let {
         if (m.costCharged == ChargedPart.ALL) usdText(resources, it)
-        else resources.getString(if (m.costPartial) R.string.chat_budget_about_or_more else R.string.chat_budget_about, usdText(resources, it))
+        else resources.getString(if (m.costPartial) R.string.chat_budget_about_or_more else R.string.chat_budget_about, usdText(resources, it, floor = m.costPartial))
     },
     durationInWords(resources, m.elapsedMs),
 ).joinToString(" · ")

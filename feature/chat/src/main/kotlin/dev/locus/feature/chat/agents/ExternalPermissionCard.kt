@@ -123,7 +123,7 @@ private fun ColumnScope.Asked(
         tool = call.kind.toolName().takeIf { !inView.low },
         // A yes only once all of it was in view, for TalkBack's menu too.
         actions = answers.all.filter { inView.whole || it.first.kind?.allows == false }.map { (option, label) -> CustomAccessibilityAction(label) { inView.still.answer { onAnswer(option) }; true } } +
-            listOfNotNull(if (inView.whole) null else CustomAccessibilityAction(showRest) { inView.showMore(); true }),
+            listOfNotNull(if (inView.whole) null else CustomAccessibilityAction(showRest) { inView.showRest(); true }),
     )
     // Whole, with its `code` as code: what's asked is read in full before it's allowed.
     asks.words?.let { SupportingText(codeSpans(directionShown(it)), Modifier.padding(top = Spacing.xs), style = LocusType.rowSupporting.directedBy(it)) }

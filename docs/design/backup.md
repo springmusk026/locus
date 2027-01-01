@@ -469,7 +469,7 @@ Tests: `RecoveryCopiesTest` (list order, save check, a short or failed save, a f
 
 Some settings let Locus do things without asking first. A restore doesn't switch those on by itself: the preview names them in one card, **This backup allows without asking**, one line for each kind with how many there are, and one switch, **Also restore these permissions**, off each time a preview opens. The card isn't there when the backup has nothing of the kind.
 
-- **Off.** Those items get Locus's defaults, and every scheduled and event task comes back switched off. The switch's text covers every kind in the table below: what is left out, what stays off, what waits for a review, and what folders and certificates may still do. The questions Locus asks once are asked again on this phone: installing Linux, comparing models, running a plan on another model, and what an external agent is.
+- **Off.** Those items get Locus's defaults, and every scheduled and event task comes back switched off. The note under the switch covers every kind in the table below: what is left out, what stays off, what waits for a review, and what folders and certificates may still do. The questions Locus asks once are asked again on this phone: installing Linux, comparing models, running a plan on another model, and what an external agent is.
 - **On.** They come back as they were in the backup.
 - **Always restored.** What is stricter than the defaults: Ask and Deny for a tool, everywhere or in a project; an app set to never start tasks; a project's list of connectors (of a list this version can't read in full, the ones it can; none if it can't read any); a rule that blocks a command; Always ask before saving to memory.
 

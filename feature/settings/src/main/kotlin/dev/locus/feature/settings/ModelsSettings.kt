@@ -28,6 +28,7 @@ import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.designsystem.asString
+import dev.locus.core.designsystem.isLargeFont
 import dev.locus.core.designsystem.labelRes
 import dev.locus.core.designsystem.meterFraction
 import dev.locus.core.designsystem.rememberLocalNetworkGate
@@ -177,22 +178,20 @@ internal fun ModelsSettings(
             JoinedList {
                 state.providers.forEach { row ->
                     piece {
+                        // Beside a large name the state was cut; there it stands under the model.
+                        val large = isLargeFont()
+                        val state = providerState(row)
                         ListRow(
                             title = providerName(row.config.name),
                             modifier = Modifier.settingAnchor(Setting.provider(row.config.id)),
                             subtitle = row.config.model.takeIf { it.isNotBlank() }?.let { dev.locus.core.model.ModelNames.display(it) } ?: stringResource(R.string.settings_models_not_set),
+                            subtitleMaxLines = if (large) 2 else 1,
                             titleMaxLines = 2,
                             onClick = { editing = row.editing() },
                             // The provider's own mark, the same on every screen; the model is named in the subtitle.
                             leading = { ProviderBadge(row.config.name, row.config.baseUrl, row.config.format == ApiFormat.ON_DEVICE, size = IconSize.tile) },
-                            trailing = {
-                                when {
-                                    row.config.addressUnconfirmed -> StatusPill(stringResource(R.string.settings_models_pill_check_address), Tone.Caution)
-                                    row.config.signsIn && !row.hasKey -> StatusPill(stringResource(R.string.settings_models_pill_signed_out), Tone.Caution)
-                                    row.config.requiresKey && !row.hasKey -> StatusPill(stringResource(R.string.settings_models_pill_no_key), Tone.Caution)
-                                    row.isDefault -> StatusPill(stringResource(R.string.settings_models_pill_default), Tone.Brand)
-                                }
-                            },
+                            trailing = if (state == null || large) null else ({ state() }),
+                            meta = state.takeIf { large },
                         )
                     }
                 }
@@ -411,6 +410,18 @@ internal fun ModelsSettings(
             )
         }
     }
+}
+
+/** What a provider's row says at its end: what it lacks, or that it is the default; null when there is nothing to say. */
+private fun providerState(row: ProviderRow): (@Composable () -> Unit)? {
+    val (text, tone) = when {
+        row.config.addressUnconfirmed -> R.string.settings_models_pill_check_address to Tone.Caution
+        row.config.signsIn && !row.hasKey -> R.string.settings_models_pill_signed_out to Tone.Caution
+        row.config.requiresKey && !row.hasKey -> R.string.settings_models_pill_no_key to Tone.Caution
+        row.isDefault -> R.string.settings_models_pill_default to Tone.Brand
+        else -> return null
+    }
+    return { StatusPill(stringResource(text), tone) }
 }
 
 private val PagesUnderModels = SettingsPage.entries.filter { it.parent == SettingsPage.Models }

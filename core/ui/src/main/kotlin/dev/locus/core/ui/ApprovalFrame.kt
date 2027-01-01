@@ -66,7 +66,7 @@ import kotlinx.coroutines.launch
  * says"). Kept by [rememberAskedInView], filled by [ApprovalFrame].
  */
 @Stable
-class AskedInView internal constructor(private val scope: CoroutineScope, pinned: Boolean, val still: StillCard) {
+class AskedInView internal constructor(private val scope: CoroutineScope, pinned: Boolean, val still: StillCard, private val hideKeyboard: () -> Unit) {
     internal val scroll = ScrollState(0)
     internal var height by mutableIntStateOf(0)
 
@@ -106,12 +106,16 @@ class AskedInView internal constructor(private val scope: CoroutineScope, pinned
     internal val atEnd: Boolean get() = laidOut && scroll.value + scroll.viewportSize >= height
 
     /** The next part of what is asked. */
-    fun showMore() {
+    private fun showMore() {
         scope.launch { scroll.animateScrollBy(scroll.viewportSize * PAGE) }
     }
 
-    /** What is missing before the answer may be given ([mayAnswer]). */
+    /**
+     * What is missing before the answer may be given ([mayAnswer]), for the button and TalkBack's action alike. It also puts
+     * the keyboard away: over it a small phone has room for two or three lines at a time.
+     */
     fun showRest() {
+        hideKeyboard()
         if (whole) showLine() else showMore()
     }
 
@@ -139,7 +143,8 @@ class AskedInView internal constructor(private val scope: CoroutineScope, pinned
 fun rememberAskedInView(id: Any, pinned: Boolean): AskedInView {
     val scope = rememberCoroutineScope()
     val still = rememberStillCard(id)
-    val inView = remember(still, pinned) { AskedInView(scope, pinned, still) }
+    val keyboard by rememberUpdatedState(LocalSoftwareKeyboardController.current)
+    val inView = remember(still, pinned) { AskedInView(scope, pinned, still, hideKeyboard = { keyboard?.hide() }) }
     LaunchedEffect(inView) {
         if (!pinned) return@LaunchedEffect
         snapshotFlow { inView.laidOut }.first { it }
@@ -364,18 +369,12 @@ fun AllowFor(asked: AskedInView, line: AnnotatedString, reach: String?, choices:
  * Deny and Allow side by side at every size, so neither is ever out of sight. Until all of what is asked was in view, and for
  * a [wider] yes the line that says what it allows is, [allow] shows the rest instead.
  *
- * Showing the rest also puts the keyboard away: over it a small phone has room for two or three lines at a time.
- *
  * Neither counts before the card stands still ([StillCard]). Deny waits as well: a no to something nobody has read stops the
  * task just the same, and can't be taken back either.
  */
 @Composable
 fun ApprovalButtons(asked: AskedInView, deny: ButtonSpec, allow: ButtonSpec, modifier: Modifier = Modifier, wider: Boolean = false) {
-    val keyboard = LocalSoftwareKeyboardController.current
-    val showRest = ButtonSpec(stringResource(R.string.ui_approval_show_rest), onClick = {
-        keyboard?.hide()
-        asked.showRest()
-    })
+    val showRest = ButtonSpec(stringResource(R.string.ui_approval_show_rest), onClick = asked::showRest)
     JoinedButtons(
         quiet = deny.copy(onClick = { asked.still.answer(deny.onClick) }),
         main = if (asked.mayAnswer(wider)) allow.copy(onClick = { asked.answer(wider, allow.onClick) }) else showRest,

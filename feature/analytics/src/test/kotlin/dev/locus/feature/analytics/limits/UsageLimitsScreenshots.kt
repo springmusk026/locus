@@ -98,6 +98,9 @@ class UsageLimitsScreenshots : ScreenshotTest() {
     /** A provider that needs nothing read yet, and the plan alone. */
     @Test fun plan() = snap("usage-limits-plan", content = screen(state(listOf(chatGpt.copy(hit = null)), emptyList())))
 
+    /** A key's cap is the closest: the button leads to the models. */
+    @Test fun keyCap() = snap("usage-limits-key", content = screen(state(listOf(openRouter), emptyList())))
+
     /** Opened from a chat: its provider first, then the rest. */
     @Test fun fromChat() = snap("usage-limits-from-chat", heightDp = 1500) {
         UsageLimitsScreen(state(listOf(anthropic, openRouter), listOf(claude)), onBack = {}, onRefresh = {}, onOpenInsights = {}, firstProvider = "or")

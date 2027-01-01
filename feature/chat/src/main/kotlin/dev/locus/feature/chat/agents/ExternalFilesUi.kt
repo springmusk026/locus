@@ -8,6 +8,7 @@ import dev.locus.core.data.acp.ExternalFile
 import dev.locus.core.data.acp.ExternalFileView
 import dev.locus.core.data.acp.LocalFileRefs
 import dev.locus.core.model.Part
+import dev.locus.core.markdown.artifact.artifactKindForFile
 import dev.locus.feature.chat.ChatFile
 import dev.locus.feature.chat.ChatFilesGroup
 import dev.locus.feature.chat.SentFileInfo
@@ -37,20 +38,25 @@ internal fun chatFileOf(key: String, name: String, path: String, view: ExternalF
 /**
  * A reply's files, in order: the ones the agent sent, then the ones its text names, once each. A file it
  * both sent (saved as a copy in the chat's inbox) and named in its text, the same name and size, shows once,
- * as the one it sent.
+ * as the one it sent. A file it only named, whose lines the turn's changes show right after ([listed]), is left to them,
+ * unless it's one to look at whole ([shownWhole]).
  */
-internal fun replyFiles(sent: List<ExternalFile>, named: List<LocalFileRefs.Ref>, files: Map<String, ExternalFileView>, changed: Set<String>): List<ChatFile> {
+internal fun replyFiles(sent: List<ExternalFile>, named: List<LocalFileRefs.Ref>, files: Map<String, ExternalFileView>, changed: Set<String>, listed: Set<String> = emptySet()): List<ChatFile> {
     val fromSent = sent.map { chatFileOf(fileKey(it), it.name, if (it.stored) "" else it.path, files[fileKey(it)], changed) }
     val sentFiles = fromSent.mapNotNull { f -> f.info?.takeIf { f.ready }?.let { it.name to it.size } }.toSet()
     val fromNamed = named.map { chatFileOf(fileKey(it), it.path.substringAfterLast('/'), it.path, files[fileKey(it)], changed) }
         .filterNot { f -> f.info?.takeIf { f.ready }?.let { (it.name to it.size) in sentFiles } == true }
+        .filterNot { f -> f.ready && f.info?.relativePath in listed && !f.shownWhole }
     return distinctFiles(fromSent + fromNamed)
 }
+
+/** A picture, a page or a document: what it looks like says more than its lines. */
+private val ChatFile.shownWhole: Boolean get() = image || artifactKindForFile(name) != null || name.endsWith(".md", ignoreCase = true)
 
 /** The list under a reply: the files the agent sent, then the ones its text names ([replyFiles]). */
 @Composable
 internal fun ReplyFiles(row: ExternalRow.Reply, files: Map<String, ExternalFileView>) {
-    val list = remember(row.item.files, row.refs, files, row.changed) { replyFiles(row.item.files, row.refs, files, row.changed) }
+    val list = remember(row, files) { replyFiles(row.item.files, row.refs, files, row.changed, row.listed) }
     ChatFilesGroup(list, "files:${row.key}")
 }
 

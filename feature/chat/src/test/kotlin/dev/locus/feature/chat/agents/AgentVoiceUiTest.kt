@@ -134,7 +134,7 @@ class AgentVoiceUiTest {
         var opened = 0
         val working = ExternalChatState(phase = ExternalPhase.Working(0), transcript = transcript)
         show { ExternalComposer("", {}, working, header, onSend = {}, onStop = {}, offer = ComposerOffer(onVoiceMode = { opened++ }, onAttach = { kotlinx.coroutines.CompletableDeferred(0) })) }
-        compose.onNodeWithContentDescription("More options").assertIsEnabled().performClick()
+        compose.onNodeWithContentDescription("Add and set up").assertIsEnabled().performClick()
         compose.waitForIdle()
         compose.onAllNodesWithText("Photos").assertCountEquals(0)
         compose.onNodeWithText("Voice mode").performClick()

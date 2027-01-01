@@ -5,6 +5,7 @@ import dev.locus.core.data.acp.ExternalPermission
 import dev.locus.core.data.acp.AcpUpdate
 import dev.locus.core.data.acp.ExternalChatState
 import dev.locus.core.data.acp.ExternalFile
+import dev.locus.core.data.acp.ExternalFailure
 import dev.locus.core.data.acp.ExternalItem
 import dev.locus.core.data.acp.ExternalPhase
 import dev.locus.core.data.acp.ExternalTranscript
@@ -77,6 +78,15 @@ class ExternalRowsTest {
         // While the turn runs again (sent again), or before it ended, there's no receipt.
         val running = record.copy(endedAt = null, outcome = null)
         assertTrue(externalRows(ExternalChatState(phase = ExternalPhase.Ready, transcript = t), changes, mapOf("u0" to running)).none { it is ExternalRow.Receipt || (it is ExternalRow.Changes && it.result != null) })
+    }
+
+    @Test
+    fun `an error the banner shows is said once, and stays in the chat when the banner goes`() {
+        val failure = ExternalFailure("Out of credits", "Hi")
+        val t = ExternalTranscript().user("Hi", 0).notice(ExternalItem.Notice.Kind.FAILED, failure.message)
+        val banner = ExternalChatState(phase = ExternalPhase.Ready, transcript = t, failed = failure)
+        assertTrue(externalRows(banner, emptyMap()).none { it is ExternalRow.Notice })
+        assertTrue(externalRows(banner.copy(failed = null), emptyMap()).last() is ExternalRow.Notice)
     }
 
     @Test

@@ -335,6 +335,11 @@ class WorkspaceScreenshots : ScreenshotTest() {
         }
     }
 
+    /** What a failed preview offers besides Try again, as [dev.locus.feature.workspace.preview.FilePreview] hands it over. */
+    @androidx.compose.runtime.Composable
+    private fun OtherApp(file: File, kind: PreviewKind) =
+        dev.locus.feature.workspace.preview.OpenWithButton(OpenFile(file.name, file, size = 1, modified = 0, kind = kind))
+
     @Test
     fun previewImageLoading() = snap("workspace-preview-image-loading", content = viewer(wait = true) {
         dev.locus.feature.workspace.preview.ImageViewer(File("raised-beds.png"))
@@ -343,7 +348,7 @@ class WorkspaceScreenshots : ScreenshotTest() {
     @Test
     fun previewImageFailed() {
         val broken = File.createTempFile("raised-beds", ".png").apply { writeText("not an image"); deleteOnExit() }
-        snap("workspace-preview-image-failed", content = viewer { dev.locus.feature.workspace.preview.ImageViewer(broken) })
+        snap("workspace-preview-image-failed", content = viewer { dev.locus.feature.workspace.preview.ImageViewer(broken, otherApp = { OtherApp(broken, PreviewKind.Image) }) })
     }
 
     /** Links with a `#`, template literals, text with an apostrophe between tags, a regex, comments. */
@@ -398,7 +403,7 @@ class WorkspaceScreenshots : ScreenshotTest() {
     @Test
     fun previewPdfFailed() = snap("workspace-preview-pdf-failed", content = viewer {
         // A file that isn't there: opening it fails the same on every machine.
-        dev.locus.feature.workspace.preview.PdfViewer(File("gone.pdf"), password = null, onPassword = {})
+        dev.locus.feature.workspace.preview.PdfViewer(File("gone.pdf"), password = null, onPassword = {}, otherApp = { OtherApp(File("gone.pdf"), PreviewKind.Pdf) })
     })
 
     @Test

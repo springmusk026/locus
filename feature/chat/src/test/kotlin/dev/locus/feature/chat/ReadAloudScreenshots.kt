@@ -29,7 +29,14 @@ class ReadAloudScreenshots : ScreenshotTest() {
         )
     }
 
-    /** At 360x640 with the keyboard open: the approval scrolls, and the composer keeps its height. */
+    /** Over the keyboard on a screen with the height for it, the bar stays, without its title at a large font. */
+    @Test
+    fun overAKeyboard() = snap("read-aloud-keyboard", variants = listOf(Variant.Light360, Variant.Font200)) {
+        FakeKeyboard(300.dp)
+        Chat(reading)
+    }
+
+    /** At 360x640 with the keyboard open: the bar makes way, the approval scrolls, and the composer keeps its height. */
     @Test
     fun approvalOverTheKeyboard() = snap("read-aloud-approval-keyboard", heightDp = 640, variants = listOf(Variant.Light360, Variant.Font200)) {
         FakeKeyboard(260.dp)

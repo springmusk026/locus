@@ -98,7 +98,7 @@ fun SearchField(
             // The padding inside the field, so a tap on it lands on the field: 48dp tall, not the text's 24dp.
             decorationBox = { inner ->
                 Box(Modifier.padding(horizontal = Spacing.md, vertical = Spacing.md)) {
-                    if (query.isEmpty()) Text(placeholder, style = LocusType.rowTitle, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    if (query.isEmpty()) Text(placeholder, style = LocusType.rowTitle, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     inner()
                 }
             },

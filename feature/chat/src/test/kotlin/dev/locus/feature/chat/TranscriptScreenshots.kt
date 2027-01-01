@@ -490,19 +490,19 @@ class TranscriptScreenshots : ScreenshotTest() {
     }
 
     @Test
-    fun receiptParked() = snap("receipt-line-parked", heightDp = 260) { ParkedLines() }
+    fun receiptParked() = snap("receipt-line-parked", heightDp = 560) { ParkedLines() }
 
     @Test
     @org.robolectric.annotation.Config(qualifiers = "+es")
-    fun receiptParkedSpanish() = snap("receipt-line-parked-es", heightDp = 260) { ParkedLines() }
+    fun receiptParkedSpanish() = snap("receipt-line-parked-es", heightDp = 560) { ParkedLines() }
 
     @Test
     @org.robolectric.annotation.Config(qualifiers = "+pt")
-    fun receiptParkedPortuguese() = snap("receipt-line-parked-pt", heightDp = 260) { ParkedLines() }
+    fun receiptParkedPortuguese() = snap("receipt-line-parked-pt", heightDp = 560) { ParkedLines() }
 
     @Test
     @org.robolectric.annotation.Config(qualifiers = "+b+zh+Hans")
-    fun receiptParkedChinese() = snap("receipt-line-parked-zh", heightDp = 260) { ParkedLines() }
+    fun receiptParkedChinese() = snap("receipt-line-parked-zh", heightDp = 560) { ParkedLines() }
 
     @Test
     fun receiptParkedSheet() = snap("sheet-receipt-parked", heightDp = 900) {
@@ -569,7 +569,7 @@ class TranscriptScreenshots : ScreenshotTest() {
     )
 
     @Test
-    fun receiptLineOutdated() = snap("receipt-line-outdated", heightDp = 260) {
+    fun receiptLineOutdated() = snap("receipt-line-outdated", heightDp = 560) {
         OnScreen {
             RunResultItem(ChatItem.Receipt("r4", outdated(TaskOutcome.DONE)), ReceiptActions(), settled = true)
             RunResultItem(ChatItem.Receipt("r5", outdated(TaskOutcome.STOPPED)), ReceiptActions(), settled = true)
@@ -583,7 +583,7 @@ class TranscriptScreenshots : ScreenshotTest() {
 
     @Test
     @org.robolectric.annotation.Config(qualifiers = "+es")
-    fun receiptLineOutdatedSpanish() = snap("receipt-line-outdated-es", heightDp = 260) {
+    fun receiptLineOutdatedSpanish() = snap("receipt-line-outdated-es", heightDp = 560) {
         OnScreen {
             RunResultItem(ChatItem.Receipt("r4", outdated(TaskOutcome.DONE)), ReceiptActions(), settled = true)
             RunResultItem(ChatItem.Receipt("r5", outdated(TaskOutcome.STOPPED)), ReceiptActions(), settled = true)

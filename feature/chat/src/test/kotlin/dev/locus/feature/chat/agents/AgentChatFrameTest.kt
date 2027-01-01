@@ -35,6 +35,7 @@ import dev.locus.core.data.acp.AcpToolStatus
 import dev.locus.core.data.acp.AgentCatalog
 import dev.locus.core.data.acp.ExternalChatState
 import dev.locus.core.data.acp.ExternalItem
+import dev.locus.core.data.acp.ExternalPermission
 import dev.locus.core.data.acp.ExternalPhase
 import dev.locus.core.data.acp.ExternalTranscript
 import dev.locus.core.data.acp.ExternalUnsent
@@ -212,6 +213,13 @@ class AgentChatFrameTest {
         val state = streaming("Porting")
         setContent { LocusTheme { ExternalChatScreen(header, true, state, emptyMap(), null, ExternalChatActions()) } }
         compose.onNodeWithText("${claude.name} is working. Messages you send now go when it's done.").assertExists()
+    }
+
+    @Test
+    fun `while the agent waits for an answer the box keeps to its short hint`() {
+        val ask = ExternalPermission(1, AcpToolCall("t1", "npm install", AcpToolKind.EXECUTE), emptyList())
+        setContent { LocusTheme { ExternalChatScreen(header, true, streaming("Porting").copy(permissions = listOf(ask)), emptyMap(), null, ExternalChatActions()) } }
+        compose.onNodeWithText("Message ${claude.name}").assertExists()
     }
 
     private fun androidx.compose.ui.test.junit4.ComposeTestRule.onAllNodesWithTextCount(text: String) =

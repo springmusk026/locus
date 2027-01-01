@@ -6,6 +6,7 @@ import dev.locus.core.data.widget.TaskBudgetFigures
 import dev.locus.core.data.widget.UsageFigure
 import dev.locus.core.data.widget.UsageNote
 import dev.locus.core.designsystem.compactCount
+import dev.locus.core.designsystem.usdAtLeast
 import dev.locus.core.designsystem.usdText
 
 /**
@@ -22,7 +23,7 @@ internal object UsageWords {
         },
     )
 
-    /** "$0.42", "$1.50+", "<$0.01", "1.2M tokens", "No usage yet". */
+    /** "$0.42", "$1.50+", "<$0.01", "$0.00+" for a floor under a cent, "1.2M tokens", "No usage yet". */
     fun figure(res: Resources, figure: UsageFigure): String = when (figure) {
         is UsageFigure.Spend -> money(res, figure.usd, figure.floor)
         is UsageFigure.Tokens -> tokens(res, figure.tokens)
@@ -55,6 +56,5 @@ internal object UsageWords {
         return res.getString(if (task.paused) R.string.widget_usage_task_paused else R.string.widget_usage_task, parts)
     }
 
-    private fun money(res: Resources, usd: Double, floor: Boolean): String =
-        usdText(res, usd).let { if (floor) res.getString(dev.locus.core.designsystem.R.string.designsystem_money_or_more, it) else it }
+    private fun money(res: Resources, usd: Double, floor: Boolean): String = if (floor) usdAtLeast(res, usd) else usdText(res, usd)
 }
