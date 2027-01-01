@@ -584,10 +584,14 @@ class ConversationRepository @Inject constructor(
     /**
      * The user's chats matching [query] (words match as prefixes, "quoted phrases" exactly), one per
      * chat with its newest matching message, newest first. Searches every branch's text and the titles;
-     * helper chats are left out. See docs/design/search.md.
+     * helper chats are left out. With [projectId], only that project's chats. See docs/design/search.md.
      */
-    suspend fun search(query: String, limit: Int = ChatSearch.DEFAULT_LIMIT, snippetTokens: Int = ChatSearch.SNIPPET_TOKENS): List<ChatSearchHit> =
-        chatSearch.search(query, limit, snippetTokens)
+    suspend fun search(
+        query: String,
+        limit: Int = ChatSearch.DEFAULT_LIMIT,
+        snippetTokens: Int = ChatSearch.SNIPPET_TOKENS,
+        projectId: String? = null,
+    ): List<ChatSearchHit> = chatSearch.search(query, limit, snippetTokens, projectId)
 
     /** [search] over [listed] chats instead: titles of agent chats match too. */
     private val listedSearch = ChatSearch(

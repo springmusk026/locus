@@ -1,6 +1,8 @@
 package dev.locus.core.agent
 
 import dev.locus.core.model.ChatScopeSpec
+import dev.locus.core.model.ProjectPolicy
+import dev.locus.core.model.ToolPolicy
 import kotlinx.serialization.json.JsonObject
 
 /** A run-level check of one call: a reason (to refuse, or to ask), or null to leave it to the policy. */
@@ -39,6 +41,11 @@ class RunScope(
     val trustedHosts: (suspend () -> Set<String>)? = null,
     /** The project's rules (docs/design/rules.md): commands they block, and commands they run after edits. */
     val rules: ProjectRuleHooks? = null,
+    /**
+     * The run's own permission for each tool: a helper is held to it as well as to its own, so what the run may not do
+     * (by a project deleted since, or a choice changed since) its helpers may not either.
+     */
+    val policy: (suspend (Tool) -> ToolPolicy)? = null,
 ) {
     /**
      * This scope held to [other] as well: the stricter answer of the two for every check. Read-only if
@@ -71,12 +78,17 @@ class RunScope(
                 else -> ({ trustedHosts.invoke() intersect other.trustedHosts.invoke() })
             },
             rules = rules ?: other.rules,
+            policy = when {
+                policy == null -> other.policy
+                other.policy == null -> policy
+                else -> ({ tool -> ProjectPolicy.stricter(policy.invoke(tool), other.policy.invoke(tool)) })
+            },
         )
     }
 
     /** The same scope with the taint and skills the run has now. */
     fun with(taint: TaintSeed?, skills: SkillSeed?, readOnly: Boolean = this.readOnly) =
-        RunScope(readOnly, restrict, escalate, taint, skills, project, trustedHosts, rules)
+        RunScope(readOnly, restrict, escalate, taint, skills, project, trustedHosts, rules, policy)
 
     private companion object {
         /** Refusals: the first reason given. */

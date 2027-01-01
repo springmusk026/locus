@@ -1,10 +1,12 @@
 package dev.locus.core.data.history
 
+import dev.locus.core.agent.ChatScope
 import dev.locus.core.agent.EarlierChats
 import dev.locus.core.agent.ObjectSchema
 import dev.locus.core.agent.QuotedReplies
 import dev.locus.core.agent.SecretScrubber
 import dev.locus.core.agent.Tool
+import dev.locus.core.agent.ToolCallContext
 import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.ToolResult
 import dev.locus.core.agent.UntrustedContent
@@ -15,20 +17,23 @@ import dev.locus.core.data.repository.ConversationRepository
 import dev.locus.core.data.search.ChatSearchHit
 import dev.locus.core.data.search.Highlighted
 import dev.locus.core.model.Conversation
+import dev.locus.core.model.MemoryScope
 import dev.locus.core.model.Message
+import dev.locus.core.model.ModeNote
 import dev.locus.core.model.Part
 import dev.locus.core.model.QuoteOrigin
 import dev.locus.core.model.Role
 import dev.locus.core.model.ToolPolicy
 import dev.locus.core.model.ToolRisk
 import dev.locus.core.model.ToolSpec
-import dev.locus.core.model.toolLabel
 import dev.locus.core.model.importedFrom
 import dev.locus.core.model.runCatchingCancellable
-import kotlinx.serialization.json.JsonObject
+import dev.locus.core.model.toolLabel
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.serialization.json.JsonObject
 
 /**
  * Lets the agent look back at the user's earlier chats, the way it would remember them: search by
@@ -40,6 +45,23 @@ fun chatHistoryTools(
 ): List<Tool> = listOf(ChatHistorySearch(conversations), ChatHistoryRead(conversations, scrubber))
 
 private fun stamp(millis: Long) = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, Locale.ENGLISH).format(Date(millis))
+
+/**
+ * The project whose chats are the only ones the calling chat may see (its memory is "Project only"); null: it sees
+ * them all. See docs/design/projects.md, "Memory scope".
+ */
+private fun onlyProject(): String? = ChatScope.current()?.takeIf { it.memory == MemoryScope.PROJECT_ONLY }?.projectId
+
+/**
+ * Whether the user named chat [id] in the calling chat, as "Continue in a project…" does in its draft. Only what they
+ * typed there counts, all of it: not a file's name or what another app shared, not what the agent read, and not a helper's task, which the agent wrote.
+ */
+private suspend fun namedByUser(id: String, conversations: ConversationRepository): Boolean {
+    val call = currentCoroutineContext()[ToolCallContext]?.takeIf { it.depth == 0 } ?: return false
+    return conversations.history(call.conversationId).any { m ->
+        m.role == Role.USER && m.parts.none { it is Part.Checkpoint } && !ModeNote.isFromAnotherApp(m) && id in m.userText
+    }
+}
 
 private class ChatHistorySearch(private val conversations: ConversationRepository) : Tool {
     override val risk = ToolRisk.READ
@@ -60,14 +82,15 @@ private class ChatHistorySearch(private val conversations: ConversationRepositor
     override suspend fun execute(args: JsonObject): ToolResult {
         val limit = (args.int("limit") ?: 8).coerceIn(1, 20)
         val query = args.str("query")?.trim().orEmpty()
+        val project = onlyProject()
         if (query.isEmpty()) {
-            val chats = conversations.allOnce().filter { it.title != "New chat" }.take(limit)
+            val chats = conversations.allOnce().filter { it.title != "New chat" && (project == null || it.projectId == project) }.take(limit)
             if (chats.isEmpty()) return ToolResult("No earlier chats.")
             return ToolResult(listing(chats.map { it to line(it) }))
         }
         // The same full-text index as the app's search: newest match first, the words around it so the
         // model can tell which chat is meant.
-        val hits = conversations.search(query, limit = limit, snippetTokens = SNIPPET_TOKENS)
+        val hits = conversations.search(query, limit = limit, snippetTokens = SNIPPET_TOKENS, projectId = project)
         if (hits.isEmpty()) return ToolResult("No chats mention “$query”.")
         return ToolResult(listing(hits.map { hit -> hit.conversation to line(hit.conversation) + hit.message?.let { "\n    …${snippet(it.snippet)}…" }.orEmpty() }, origins(hits)))
     }
@@ -155,8 +178,7 @@ internal class ChatHistoryRead(
 
     override suspend fun execute(args: JsonObject): ToolResult {
         val id = args.str("id").orEmpty()
-        // A coding agent's chat isn't one of these: its title and text are the agent's (docs/design/taint.md, "Text from coding agents").
-        val chat = conversations.get(id)?.takeUnless { it.external } ?: throw ToolException("No chat with id “$id”. Use chat_history_search to find it.")
+        val chat = readable(id) ?: throw ToolException("No chat with id “$id”. Use chat_history_search to find it.")
         val max = (args.int("max_chars") ?: 12_000).coerceIn(1_000, 60_000)
         val offset = args.int("offset")
         val withResults = args.bool("include_tool_results") == true
@@ -187,6 +209,17 @@ internal class ChatHistoryRead(
             else -> "Chat “${chat.title}”, $facts$body"
         }
         return ToolResult(scrub.scrub(text))
+    }
+
+    /**
+     * Chat [id], if the calling chat may read it. A coding agent's chat isn't one of these: its title and text are the
+     * agent's (docs/design/taint.md, "Text from coding agents"). Nor is one outside a "Project only" chat's project.
+     * Both read like a chat that doesn't exist. The calling chat itself can always be read, its project deleted or not.
+     */
+    private suspend fun readable(id: String): Conversation? {
+        val project = onlyProject()
+        return conversations.get(id)?.takeUnless { it.external }
+            ?.takeIf { project == null || it.projectId == project || id == currentCoroutineContext()[ToolCallContext]?.conversationId || namedByUser(id, conversations) }
     }
 
     /** Entry [i] as a query looks through it: whole and scrubbed. A summary's own entry says nothing of the chat, so it's left out. */

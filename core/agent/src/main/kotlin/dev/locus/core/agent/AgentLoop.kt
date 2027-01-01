@@ -732,7 +732,8 @@ class FallbackWindow(val compaction: CompactionSetup?, val window: Int?)
 class AgentLoop(
     private val model: ChatModel,
     private val tools: ToolRegistry,
-    private val policyFor: (Tool) -> ToolPolicy,
+    /** The user's policy for a tool, asked for every call, so a setting changed while the run works counts from the next one. */
+    private val policyFor: suspend (Tool) -> ToolPolicy,
     private val gate: ApprovalGate,
     private val store: TranscriptStore,
     private val config: AgentConfig = AgentConfig(),
@@ -742,7 +743,7 @@ class AgentLoop(
      * Why [policyFor] refuses a tool when the setting that refuses it is another tool's (a linked project's
      * run_command follows ssh_exec), in English for the model; null: the tool's own setting.
      */
-    private val denialFor: (Tool) -> String? = { null },
+    private val denialFor: suspend (Tool) -> String? = { null },
     /** Times the waits for the network ([NetworkOutage]); not [clock], which the phone may set when it's back online. */
     private val time: kotlin.time.TimeSource = kotlin.time.TimeSource.Monotonic,
 ) {
@@ -759,6 +760,7 @@ class AgentLoop(
         project = config.scope,
         trustedHosts = config.trustedHosts,
         rules = config.rules,
+        policy = policyFor,
     ) and config.inherited
 
     /** Proposals this run has recorded ([AgentConfig.proposals]); at most [Proposals.MAX_PER_RUN]. */
@@ -2131,7 +2133,7 @@ class AgentLoop(
                 while (end < resolved.size && end != solo && runsTogether(resolved[end], review, taint)) end++
                 if (end - i >= 2) {
                     started = end
-                    executeTogether(conversationId, resolved.subList(i, end), transcript, review, taint, into = results)
+                    executeTogether(conversationId, resolved.subList(i, end).map { it.copy(batchedUnder = ToolPolicy.ALLOW) }, transcript, review, taint, into = results)
                     i = end
                 } else {
                     started = i + 1
@@ -2225,9 +2227,9 @@ class AgentLoop(
     private suspend fun refusedUnseen(tool: Tool, args: JsonObject): Boolean = offRefusal(tool) != null || limitRefusal(tool, args) != null
 
     /** The refusal of a call whose tool is set to Deny, from the setting alone: a mode's limit may ask what the call does, which a connector's server answers. */
-    private fun offRefusal(tool: Tool): Authorized? = if (policyFor(tool) == ToolPolicy.DENY) policyRefusal(tool) else null
+    private suspend fun offRefusal(tool: Tool): Authorized? = if (policyFor(tool) == ToolPolicy.DENY) policyRefusal(tool) else null
 
-    private fun policyRefusal(tool: Tool) = Authorized(
+    private suspend fun policyRefusal(tool: Tool) = Authorized(
         ApprovalDecision.POLICY_DENIED,
         ToolResult.error(
             when {
@@ -2427,7 +2429,7 @@ class AgentLoop(
             )
             // Deny and the limits before the arguments' form: a call that may not run isn't sent back to be fixed.
             else -> offRefusal(tool) ?: limitRefusal(tool, args) ?: validateArguments(tool.spec.inputSchema, args)?.let { Authorized(ApprovalDecision.INVALID_INPUT, ToolResult.error(it)) }
-                ?: authorizeWithoutHeldLinks(conversationId, call, tool, args, transcript, review, taint)
+                ?: authorizeWithoutHeldLinks(conversationId, resolved, tool, args, transcript, review, taint)
         }
         // The model's own call is what the audit records: its result says which links were taken out before it ran.
         return Ran(resolved.original, call, tool, decision, result, reviewed, startedAt, resolved.note)
@@ -2440,7 +2442,7 @@ class AgentLoop(
      */
     private suspend fun FlowCollector<AgentEvent>.authorizeWithoutHeldLinks(
         conversationId: String,
-        call: Part.ToolCall,
+        resolved: ResolvedCall,
         tool: Tool,
         args: JsonObject,
         transcript: List<Message>,
@@ -2448,8 +2450,9 @@ class AgentLoop(
         taint: RunTaint,
     ): Authorized {
         val unlinked = withoutHeldLinks(tool, args, taint)
-            ?: return authorizeAndRun(conversationId, call, tool, args, transcript, review, taint)
-        val sent = authorizeAndRun(conversationId, call.copy(argumentsJson = unlinked.args.toString()), tool, unlinked.args, transcript, review, taint)
+            ?: return authorizeAndRun(conversationId, resolved, tool, args, transcript, review, taint)
+        val call = resolved.call.copy(argumentsJson = unlinked.args.toString())
+        val sent = authorizeAndRun(conversationId, resolved.copy(call = call), tool, unlinked.args, transcript, review, taint)
         return if (sent.decision in RAN && !sent.result.isError) sent.copy(result = sent.result.copy(content = "${sent.result.content}\n\n${unlinked.note}")) else sent
     }
 
@@ -2556,14 +2559,14 @@ class AgentLoop(
      */
     private suspend fun FlowCollector<AgentEvent>.authorizeAndRun(
         conversationId: String,
-        call: Part.ToolCall,
+        resolved: ResolvedCall,
         tool: Tool,
         args: JsonObject,
         transcript: List<Message>,
         review: RunReview?,
         taint: RunTaint,
     ): Authorized {
-        val c = CallCheck(conversationId, call, tool, args, transcript, review, taint)
+        val c = CallCheck(conversationId, resolved, tool, args, transcript, review, taint)
         return taintGate(c) ?: disclosureGate(c) ?: skillGate(c) ?: scopeGate(c) ?: confirmGate(c)
             ?: rememberedGate(c) ?: decide(c) ?: runAuthorized(c)
     }
@@ -2574,13 +2577,14 @@ class AgentLoop(
      */
     private class CallCheck(
         val conversationId: String,
-        val call: Part.ToolCall,
+        val resolved: ResolvedCall,
         val tool: Tool,
         val args: JsonObject,
         val transcript: List<Message>,
         val review: RunReview?,
         val taint: RunTaint,
     ) {
+        val call: Part.ToolCall get() = resolved.call
         var proposable = false
         lateinit var basePolicy: ToolPolicy
         lateinit var scope: kotlin.coroutines.CoroutineContext
@@ -2634,7 +2638,7 @@ class AgentLoop(
         proposable = config.proposals != null && limits.readOnly && config.unattended && config.depth == 0 &&
             tool.spec.name in Proposals.TOOLS && !tool.isObservation(args) &&
             !withContext(ChatScope.element(limits.project)) { tool.asksFirst(args) }
-        val userPolicy = if (limits.readOnly && !proposable && !tool.isObservation(args)) ToolPolicy.DENY else policyFor(tool)
+        val userPolicy = if (limits.readOnly && !proposable && !tool.isObservation(args)) ToolPolicy.DENY else resolved.batchedUnder ?: policyFor(tool)
         // A call that asks first (a write to a connected folder) is treated as if the user had chosen Ask, so a
         // remembered "Always for this folder" can still let it through (Tool.asksFirst).
         basePolicy = if (userPolicy == ToolPolicy.ALLOW && withContext(ChatScope.element(limits.project)) { tool.asksFirst(args) }) ToolPolicy.ASK else userPolicy
@@ -2971,10 +2975,21 @@ class AgentLoop(
         }
     }
 
-    /** Runs the call once it's allowed, if that still stands ([changedSince]). */
+    /**
+     * The refusal of a call that was let through but may not run any more. Its tool may have been set to Deny since, and
+     * while the user or the reviewer looked at it, the chat's and project's limits may have changed too: the call meets
+     * today's, as one answered after it parked does ([answerParked]).
+     */
+    private suspend fun refusedSince(c: CallCheck): Authorized? = with(c) {
+        val waited = decision == ApprovalDecision.USER_APPROVED || decision == ApprovalDecision.REVIEWER_ALLOWED
+        offRefusal(tool) ?: (if (waited) limitRefusal(tool, args) else null)
+            ?: changedSince(c)?.let { Authorized(ApprovalDecision.POLICY_DENIED, ToolResult.error(it)) }
+    }
+
+    /** Runs the call once it's allowed, if that still stands ([refusedSince]). */
     private suspend fun runAuthorized(c: CallCheck): Authorized = with(c) {
-        val changed = changedSince(c)
-        if (changed != null) return@with Authorized(ApprovalDecision.POLICY_DENIED, ToolResult.error(changed))
+        val refused = refusedSince(c)
+        if (refused != null) return@with refused
         // A command a rule let run without the user (alone or with the reviewer) runs git with hooks and fsmonitor off.
         val runArgs = if (remembered?.kind == ApprovalScopeKind.COMMAND && decision != ApprovalDecision.USER_APPROVED) ApprovalScopes.forRule(args) else args
         val context = callContext(conversationId, call.id, transcript, review, taint)

@@ -40,12 +40,14 @@ internal interface SearchSource {
  * from the FTS5 index (every branch; see docs/design/search.md), titles are matched here.
  */
 internal class ChatSearch(private val source: SearchSource) {
-    suspend fun search(raw: String, limit: Int = DEFAULT_LIMIT, snippetTokens: Int = SNIPPET_TOKENS): List<ChatSearchHit> {
+    /** With [projectId], only that project's chats are found, and the limit counts only them. */
+    suspend fun search(raw: String, limit: Int = DEFAULT_LIMIT, snippetTokens: Int = SNIPPET_TOKENS, projectId: String? = null): List<ChatSearchHit> {
         val query = SearchQuery.parse(raw)
         if (query.isEmpty) return emptyList()
-        val chats = source.chats().associateBy { it.id }
-        val byMessage = query.match?.let { source.messages(it, snippetTokens.coerceIn(1, 64), limit) }.orEmpty().mapNotNull { row ->
-            val chat = chats[row.conversationId] ?: return@mapNotNull null
+        val chats = source.chats().filter { projectId == null || it.projectId == projectId }.associateBy { it.id }
+        // The index knows no projects: it gives every chat's match, and the project's newest are kept.
+        val rows = query.match?.let { source.messages(it, snippetTokens.coerceIn(1, 64), if (projectId == null) limit else Int.MAX_VALUE) }.orEmpty()
+        val byMessage = rows.mapNotNull { row -> chats[row.conversationId]?.let { it to row } }.take(limit).map { (chat, row) ->
             ChatSearchHit(
                 chat,
                 MessageMatch(
