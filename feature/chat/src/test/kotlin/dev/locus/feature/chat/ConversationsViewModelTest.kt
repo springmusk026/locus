@@ -443,7 +443,7 @@ class ConversationsViewModelTest {
         val g = TestGraph(backgroundScope, settings, dispatcher = StandardTestDispatcher(testScheduler))
         val stored = dev.locus.core.testing.InMemoryDataStore(dev.locus.core.model.AutoBackupSettings())
         fun home(): ConversationsViewModel {
-            val reminder = dev.locus.core.data.backup.BackupReminder(dev.locus.core.datastore.AutoBackupStore(stored))
+            val reminder = dev.locus.core.backup.BackupReminder(dev.locus.core.datastore.AutoBackupStore(stored))
             val vm = host.add(ConversationsViewModel(g.conversations, g.settingsRepository, g.directory, g.runner, g.library, g.tasks, g.workspaceRepository, backupReminder = reminder))
             backgroundScope.launch { vm.offerBackup.collect {} }
             return vm

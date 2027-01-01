@@ -10,7 +10,7 @@ import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
 import dev.locus.core.data.automation.AutomationBridge
 import dev.locus.core.data.automation.AutomationContract
-import dev.locus.core.data.backup.BackupManager
+import dev.locus.core.backup.BackupManager
 import dev.locus.core.data.diagnostics.DiagnosticsRepository
 import dev.locus.core.data.integrity.PolicyIntegrity
 import dev.locus.core.data.lock.AppLock

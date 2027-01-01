@@ -1,6 +1,6 @@
 # Encrypted backup and restore
 
-Settings → Backup & restore writes one `.locusbackup` file to a place the user picks with the system picker (Storage Access Framework), and restores from one. Locus has no server, and `allowBackup` stays `false`, so Android's cloud backup never sees the data. Code: `core/data/backup`, `core/database/DatabaseBackup.kt`, `feature/settings/Backup*.kt`.
+Settings → Backup & restore writes one `.locusbackup` file to a place the user picks with the system picker (Storage Access Framework), and restores from one. Locus has no server, and `allowBackup` stays `false`, so Android's cloud backup never sees the data. Code: `core/backup` (a module above `core/data`; `AutoBackupWorker` keeps the package `core.data.backup`, since WorkManager saves its full name), `core/data/.../restore` (what the code below shares with a restore), `core/database/DatabaseBackup.kt`, `feature/settings/Backup*.kt`.
 
 ## What's in a backup
 
@@ -336,7 +336,7 @@ cancelling the picker forgets the password. The old folder's grant is released o
 
 Automatic backups are off until someone finds them, so Home offers them once (#328): "Back up your chats", with **Set up
 backups**, which opens Settings → Backup & restore (Back returns to Home), and a close button. The code is
-`BackupReminder` (core/data) and `HomeBackupOffer.kt` (feature/chat).
+`BackupReminder` (core/backup) and `HomeBackupOffer.kt` (feature/chat).
 
 - **When.** 20 chats, or at least 5 with the oldest two weeks old. Twenty is a history someone would miss; five over two
   weeks is someone who came back, while two weeks alone would nag a person who tried Locus once. Imported chats don't
@@ -426,7 +426,7 @@ A process killed during step 4 leaves the picked file cut off, and nothing can w
 
 While `filesDir/backup-recovery` holds a copy (step 5), Settings → Backup & restore starts with a section, "Earlier backup kept by Locus", with one row per copy, newest first. Each row shows when the copy was kept and its size, and has two buttons: **Save to…** and **Delete**. The section isn't shown when there is no copy. It opens with the earlier backup's own password, since it is that file's bytes, unchanged.
 
-- **The list.** `RecoveryCopies` (core:data) lists the plain `*.locusbackup` files directly in the folder. The time kept comes from the file name (`<millis>.locusbackup`, as `ManualBackup` names it), or from the file's modification time otherwise. `BackupManager.recoveryCopies()` reads the folder when it is collected, and again after each manual backup ends (a failed one may have kept a copy), each save and each delete.
+- **The list.** `RecoveryCopies` (core/backup) lists the plain `*.locusbackup` files directly in the folder. The time kept comes from the file name (`<millis>.locusbackup`, as `ManualBackup` names it), or from the file's modification time otherwise. `BackupManager.recoveryCopies()` reads the folder when it is collected, and again after each manual backup ends (a failed one may have kept a copy), each save and each delete.
 - **Save to….** The system save dialog (`CreateDocument("application/octet-stream")`) suggests `locus-recovered-<day kept>.locusbackup`. `saveRecoveryCopy(name, uri)` only writes to a new, empty file: when the picked file holds something, or can't be read to tell (`Held.BYTES` or `Held.UNKNOWN`), it throws `RecoveryCopyTargetNotEmptyException` before opening it, and the file is neither changed nor deleted; the message says to save to a new file. Otherwise it writes the copy on IO and reads the file back. The save only counts if the file holds exactly as many bytes as the copy (a length check, not a byte-by-byte compare). Once writing has started, any failure, a different length or a file that can't be read back throws `RecoveryCopyNotSavedException`; a provider that refuses to open the file fails before anything is written, and the message says so. On a failed save the new file is deleted again if it can be; the message asks the user to delete it if it is still there. If the process dies mid-save, a partial file is left at the picked place; the kept copy is untouched. The kept copy is never deleted by a save, whatever the outcome; only Delete removes it.
 - **Save by name.** The route remembers which copy the dialog is for by file name, in saved state. If Locus is closed while the dialog is open, the answer arrives in a new process before the list has been read, so it goes to the view model by name and is not looked up in the list. A name that matches no kept copy fails with `RecoveryCopyMissingException`, the empty file is deleted, and the screen says the copy is no longer there.
 - **Delete.** Delete opens a `ConfirmSheet` with the red confirm button. Only the confirm deletes the file, and the folder too once it is empty. A copy that is already gone counts as deleted. Backing out keeps the copy.
@@ -603,7 +603,7 @@ In Library → Connectors, a local server whose command still has `REMOVED` says
 
 `BackupPermissionsTest.kt` counts every kind and takes it away, checks that each setting is in one of the two lists, and reads settings with parts this version doesn't know. `RestoredPermissionsStageTest.kt` covers the choice on a staged backup, a second try with the other choice, and settings that can't be read. `RestoredPermissionsTest.kt` restores on another phone, start included, with the switch off and on, and with a proxy that isn't this phone's. `BackupUnlockRouteTest.kt` (feature/settings) covers the unlock before a backup with a locked chat ([app lock](app-lock.md), "Backups").
 
-`core/data/src/test/.../backup/BackupTest.kt` covers:
+`core/backup/src/test/.../BackupTest.kt` covers:
 - a round trip (backup, then restore, gives the same files, settings, database bytes, vault and timestamps);
 - the vault and workspace left out by default;
 - a wrong password, and passwords with composed or decomposed accents;
@@ -620,7 +620,7 @@ In Library → Connectors, a local server whose command still has `REMOVED` says
 - a page overwritten with junk, a damaged FTS5 index (every b-tree still valid), a file that only has the SQLite magic, and a missing file (not created) all fail;
 - a backup with a damaged database is refused as `DatabaseDamaged`, the stage is gone and the phone's database is unchanged; one with a sound database restores it byte for byte.
 
-The other backup tests use header-only fake databases, so they pass a check that accepts anything (`NO_DATABASE_CHECK`). Local unit tests load the desktop build of `sqlite-bundled` in place of the Android one (`core/data/build.gradle.kts`).
+The other backup tests use header-only fake databases, so they pass a check that accepts anything (`NO_DATABASE_CHECK`). Local unit tests load the desktop build of `sqlite-bundled` in place of the Android one (`core/backup/build.gradle.kts`).
 
 `ManualBackupTest.kt` covers saving to a picked file (see "Saving a backup to a file you pick"): a full disk while writing, and part-way through the copy, a cancel (also one during the copy), a new empty target deleted on failure, a cut-off or damaged temporary file caught, a crash before the copy, and a good backup that restores and leaves the cache empty. `RestoreRemoteSyncTest.kt` checks that a committed workspace restore removes the sync state, a rollback at any step and a restore without the workspace keep it, and a crash at any step ends right. `RestoreKeepsTimesTest.kt` (core/data/tasks) runs the real `WorkManagerTaskWork` over an in-memory `TaskQueue` and checks a daily task's time of day through the restore's cancel and the reschedule.
 

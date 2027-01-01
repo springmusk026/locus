@@ -6,9 +6,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import dev.locus.core.data.backup.AutoBackupTakeOver
-import dev.locus.core.data.backup.OtherBackups
-import dev.locus.core.data.backup.recordedIn
+import dev.locus.core.backup.AutoBackupTakeOver
+import dev.locus.core.backup.OtherBackups
+import dev.locus.core.backup.recordedIn
 import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.SheetFor

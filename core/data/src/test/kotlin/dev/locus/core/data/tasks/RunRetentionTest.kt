@@ -138,7 +138,7 @@ class RunRetentionTest {
         dao.rename(chats[4], "Scheduled: Weather · $date (2)")
         f.graph.database.scheduledTaskDao.setKeepRuns(TASK, 1)
         // The next start: a new process, with nothing checked yet.
-        val marker = java.io.File(f.graph.context.noBackupFilesDir, dev.locus.core.data.backup.PendingRestore.RUN_CHATS_CHECKED_FILE)
+        val marker = java.io.File(f.graph.context.noBackupFilesDir, dev.locus.core.data.restore.RestoreFiles.RUN_CHATS_CHECKED_FILE)
         val started = f.restarted(RunChatsChecked(marker))
         assertEquals(1, started.pruneAll())
         assertEquals(listOf(true, false, true, true, true), chats.map(f::exists))

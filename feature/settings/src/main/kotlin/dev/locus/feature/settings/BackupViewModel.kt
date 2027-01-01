@@ -8,15 +8,15 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dev.locus.core.data.backup.BackupError
-import dev.locus.core.data.backup.BackupEstimate
-import dev.locus.core.data.backup.BackupException
-import dev.locus.core.data.backup.BackupManager
-import dev.locus.core.data.backup.BackupManifest
-import dev.locus.core.data.backup.BackupNotRestoredException
-import dev.locus.core.data.backup.BackupOptions
-import dev.locus.core.data.backup.BackupTempSpaceException
-import dev.locus.core.data.backup.RecoveryCopy
+import dev.locus.core.backup.BackupError
+import dev.locus.core.backup.BackupEstimate
+import dev.locus.core.backup.BackupException
+import dev.locus.core.backup.BackupManager
+import dev.locus.core.backup.BackupManifest
+import dev.locus.core.backup.BackupNotRestoredException
+import dev.locus.core.backup.BackupOptions
+import dev.locus.core.backup.BackupTempSpaceException
+import dev.locus.core.backup.RecoveryCopy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
@@ -354,7 +354,7 @@ private fun errorText(error: BackupError): Int = when (error) {
 
 /**
  * Why a backup failed, in words, with what to do: free space (and where to see what Locus uses), or
- * try again. The file the user chose is left as it was ([dev.locus.core.data.backup.ManualBackup]).
+ * try again. The file the user chose is left as it was ([dev.locus.core.backup.ManualBackup]).
  */
 internal fun backupFailure(e: Throwable): BackupResult {
     val causes = generateSequence(e) { it.cause }.toList()

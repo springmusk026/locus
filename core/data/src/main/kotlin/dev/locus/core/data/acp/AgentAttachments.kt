@@ -3,8 +3,8 @@ package dev.locus.core.data.acp
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.locus.core.agent.tools.Workspace
-import dev.locus.core.data.backup.isNoSpace
 import dev.locus.core.data.repository.isImported
+import dev.locus.core.model.isNoSpace
 import dev.locus.core.remote.RemoteFs
 import dev.locus.core.remote.SyncRules
 import dev.locus.core.remote.SshService

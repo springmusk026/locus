@@ -1,8 +1,8 @@
 package dev.locus.feature.settings
 
-import dev.locus.core.data.backup.BackupEstimate
-import dev.locus.core.data.backup.BackupPermissions
-import dev.locus.core.data.backup.PermissionKind
+import dev.locus.core.backup.BackupEstimate
+import dev.locus.core.backup.BackupPermissions
+import dev.locus.core.backup.PermissionKind
 import dev.locus.core.data.diagnostics.DiagnosticEntry
 import dev.locus.core.data.diagnostics.DiagnosticKind
 import dev.locus.core.data.diagnostics.SelfTestFix
@@ -1131,14 +1131,14 @@ class SettingsScreenshots : ScreenshotTest() {
         PrivateComposable(backupFile, "RestoreSheet", step, runActive, androidx.compose.runtime.remember { BackupPasswordFields() }, { _: String -> }, {}, {}, {}, { _: Boolean -> })
     }
 
-    private val manifest = dev.locus.core.data.backup.BackupManifest(
+    private val manifest = dev.locus.core.backup.BackupManifest(
         appVersion = "0.1.4", appVersionCode = 104, schemaVersion = 17, createdAt = FIXED,
         sections = listOf(
-            dev.locus.core.data.backup.BackupSection(dev.locus.core.data.backup.BackupArchive.DATABASE, 1, 48_300_000),
-            dev.locus.core.data.backup.BackupSection(dev.locus.core.data.backup.BackupArchive.SETTINGS, 1, 18_400),
-            dev.locus.core.data.backup.BackupSection(dev.locus.core.data.backup.BackupArchive.AGENT_HOME, 214, 3_120_000),
-            dev.locus.core.data.backup.BackupSection(dev.locus.core.data.backup.BackupArchive.WORKSPACE, 1_806, 1_240_000_000),
-            dev.locus.core.data.backup.BackupSection(dev.locus.core.data.backup.BackupArchive.VAULT, 7, 6_200),
+            dev.locus.core.backup.BackupSection(dev.locus.core.backup.BackupArchive.DATABASE, 1, 48_300_000),
+            dev.locus.core.backup.BackupSection(dev.locus.core.backup.BackupArchive.SETTINGS, 1, 18_400),
+            dev.locus.core.backup.BackupSection(dev.locus.core.backup.BackupArchive.AGENT_HOME, 214, 3_120_000),
+            dev.locus.core.backup.BackupSection(dev.locus.core.backup.BackupArchive.WORKSPACE, 1_806, 1_240_000_000),
+            dev.locus.core.backup.BackupSection(dev.locus.core.backup.BackupArchive.VAULT, 7, 6_200),
         ),
         contentVersion = 2, projects = 3,
     )

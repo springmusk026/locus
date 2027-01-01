@@ -3,8 +3,6 @@
   <ManuallySuppressedIssues/>
   <CurrentIssues>
     <ID>ComplexCondition:AutomationRequest.kt:AutomationRequest.Companion$k.isBlank() || k.length &gt; MAX_NAME_CHARS || !k.all { it.isLetterOrDigit() || it == '_' || it == '-' }</ID>
-    <ID>ComplexCondition:BackupArchive.kt:BackupArchive$name.isEmpty() || name.startsWith("/") || '\\' in name || '\u0000' in name</ID>
-    <ID>ComplexCondition:BackupCrypto.kt:BackupCrypto$header.format &lt; 1 || header.kdf != KDF || header.cipher != CIPHER || header.iterations !in MIN_ITERATIONS..MAX_ITERATIONS</ID>
     <ID>ComplexCondition:ConversationRepository.kt:ConversationRepository.Companion$providerId == null &amp;&amp; model == null &amp;&amp; firstTokenMs == null &amp;&amp; totalMs == null &amp;&amp; fallbackFrom == null</ID>
     <ID>ComplexCondition:ExportReader.kt:ExportReader$b == ' '.code || b == '\n'.code || b == '\r'.code || b == '\t'.code</ID>
     <ID>ComplexCondition:ExportReader.kt:ExportReader$n == 4 &amp;&amp; head[0] == 'P'.code.toByte() &amp;&amp; head[1] == 'K'.code.toByte() &amp;&amp; head[2] == 3.toByte() &amp;&amp; head[3] == 4.toByte()</ID>
@@ -17,7 +15,6 @@
     <ID>CyclomaticComplexMethod:AndroidImagePreparer.kt:AndroidImagePreparer$override fun prepare: PreparedImage</ID>
     <ID>CyclomaticComplexMethod:AutomationRequest.kt:AutomationRequest.Companion$fun parse: Parsed</ID>
     <ID>CyclomaticComplexMethod:AutomationRequest.kt:AutomationRequest.Companion$private fun params: ParamsResult</ID>
-    <ID>CyclomaticComplexMethod:BackupArchive.kt:BackupArchive$fun extract: ExtractedBackup</ID>
     <ID>CyclomaticComplexMethod:CalendarWriteTools.kt:Recurrence$fun normalize: String</ID>
     <ID>CyclomaticComplexMethod:CalendarWriteTools.kt:internal fun parseTimes: EventTimes</ID>
     <ID>CyclomaticComplexMethod:ChangeRepository.kt:ChangeRepository$override suspend fun record</ID>
@@ -31,7 +28,6 @@
     <ID>CyclomaticComplexMethod:HomeAssistantSafety.kt:HomeAssistantSafety.Call.Companion$fun of: Call</ID>
     <ID>CyclomaticComplexMethod:LinuxSetup.kt:LinuxSetup$suspend fun execute</ID>
     <ID>CyclomaticComplexMethod:NeedsYouFeed.kt:fun needsYouFeed: NeedsYouFeed</ID>
-    <ID>CyclomaticComplexMethod:PendingRestore.kt:PendingRestore$private fun swap: Boolean</ID>
     <ID>CyclomaticComplexMethod:PhoneHandoffTools.kt:SaveFile.Companion$internal fun mimeOf: String</ID>
     <ID>CyclomaticComplexMethod:ReachMeSetup.kt:ReachMeSetup$internal suspend fun value: String</ID>
     <ID>CyclomaticComplexMethod:ReachMeSetup.kt:ReachMeSetup$private suspend fun &lt;T&gt; matrixCall: T</ID>
@@ -49,12 +45,10 @@
     <ID>DestructuringDeclarationWithTooManyEntries:VaultIsolationTest.kt:VaultIsolationTest$val (anthropicChat, openAiChat, openAiList, anthropicList) = graph.requests</ID>
     <ID>FunctionNaming:CalendarWriteTools.kt:CalendarWriter$fun when_: String</ID>
     <ID>LargeClass:AgentRunner.kt:AgentRunner</ID>
-    <ID>LongMethod:BackupArchive.kt:BackupArchive$fun extract: ExtractedBackup</ID>
     <ID>LongMethod:LinuxSetup.kt:LinuxSetup$suspend fun execute</ID>
     <ID>LongMethod:RemoteExecution.kt:RemoteExecution$override suspend fun run: RemoteRun</ID>
     <ID>LongMethod:SubagentRunner.kt:SubagentRunner$override suspend fun prepare: PreparedChild</ID>
     <ID>LongMethod:TriggerEngine.kt:TriggerEngine$suspend fun deliver: Outcome</ID>
-    <ID>LoopWithTooManyJumpStatements:BackupArchive.kt:BackupArchive$while</ID>
     <ID>LoopWithTooManyJumpStatements:ChatHistoryTools.kt:ChatHistoryRead$for</ID>
     <ID>LoopWithTooManyJumpStatements:EventSources.kt:CalendarEvents$for</ID>
     <ID>LoopWithTooManyJumpStatements:ExportReader.kt:ExportReader$while</ID>
@@ -88,24 +82,6 @@
     <ID>MagicNumber:AndroidUpdatePlatform.kt:AndroidUpdatePlatform$64</ID>
     <ID>MagicNumber:AutomationRequest.kt:AutomationRequest.Companion$100</ID>
     <ID>MagicNumber:AutomationRequest.kt:AutomationRequest.Companion$40</ID>
-    <ID>MagicNumber:BackupArchive.kt:BackupArchive$0xff</ID>
-    <ID>MagicNumber:BackupArchive.kt:BackupArchive$10</ID>
-    <ID>MagicNumber:BackupArchive.kt:BackupArchive$1024</ID>
-    <ID>MagicNumber:BackupArchive.kt:BackupArchive$1024L</ID>
-    <ID>MagicNumber:BackupArchive.kt:BackupArchive$16</ID>
-    <ID>MagicNumber:BackupArchive.kt:BackupArchive$24</ID>
-    <ID>MagicNumber:BackupArchive.kt:BackupArchive$500</ID>
-    <ID>MagicNumber:BackupArchive.kt:BackupArchive$60</ID>
-    <ID>MagicNumber:BackupArchive.kt:BackupArchive$61</ID>
-    <ID>MagicNumber:BackupArchive.kt:BackupArchive$62</ID>
-    <ID>MagicNumber:BackupArchive.kt:BackupArchive$63</ID>
-    <ID>MagicNumber:BackupArchive.kt:BackupArchive$8</ID>
-    <ID>MagicNumber:BackupCrypto.kt:BackupCrypto$16</ID>
-    <ID>MagicNumber:BackupCrypto.kt:BackupCrypto$24</ID>
-    <ID>MagicNumber:BackupCrypto.kt:BackupCrypto$4</ID>
-    <ID>MagicNumber:BackupCrypto.kt:BackupCrypto$8</ID>
-    <ID>MagicNumber:BackupManager.kt:BackupManager$1024</ID>
-    <ID>MagicNumber:BackupManager.kt:BackupManager$256</ID>
     <ID>MagicNumber:CalendarWriteTools.kt:10</ID>
     <ID>MagicNumber:CalendarWriteTools.kt:1000</ID>
     <ID>MagicNumber:CalendarWriteTools.kt:4</ID>
@@ -256,8 +232,6 @@
     <ID>MagicNumber:TriggerRules.kt:TriggerRules$60_000L</ID>
     <ID>MagicNumber:WidgetFeed.kt:WidgetText$12</ID>
     <ID>MagicNumber:WorkspaceRepository.kt:WorkspaceRepository$4</ID>
-    <ID>NestedBlockDepth:BackupArchive.kt:BackupArchive$fun extract: ExtractedBackup</ID>
-    <ID>NestedBlockDepth:BackupArchive.kt:BackupArchive$fun write</ID>
     <ID>NestedBlockDepth:CalendarWriteTools.kt:Recurrence$fun normalize: String</ID>
     <ID>ReturnCount:AndroidCalendar.kt:AndroidCalendar.Companion$fun parseDuration: Long?</ID>
     <ID>ReturnCount:AndroidPhone.kt:AndroidPhone$override suspend fun calendar: UserPick&lt;List&lt;CalendarItem&gt;&gt;</ID>
@@ -317,7 +291,6 @@
     <ID>ReturnCount:MemoryTidyRepository.kt:MemoryTidyRepository$suspend fun propose: TidyOutcome</ID>
     <ID>ReturnCount:ModelDirectory.kt:ModelDirectory$private fun load</ID>
     <ID>ReturnCount:NeedsYouNotifier.kt:NeedsYouNotifier$suspend fun refresh</ID>
-    <ID>ReturnCount:PendingRestore.kt:PendingRestore$fun failure: RestoreFailure?</ID>
     <ID>ReturnCount:ProjectRepository.kt:ProjectRepository$suspend fun create: Project?</ID>
     <ID>ReturnCount:ProjectRepository.kt:ProjectRepository$suspend fun scopeOf: ChatScopeSpec?</ID>
     <ID>ReturnCount:Proposal.kt:Proposal.Companion$internal fun previewOf: ApprovalPreview?</ID>
@@ -384,10 +357,6 @@
     <ID>SwallowedException:Updates.kt:Updates$e: IOException</ID>
     <ID>SwallowedException:Updates.kt:Updates$e: SecurityException</ID>
     <ID>SwallowedException:WorkspaceRepository.kt:WorkspaceRepository$e: Exception</ID>
-    <ID>ThrowsCount:BackupArchive.kt:BackupArchive$fun checkVersions</ID>
-    <ID>ThrowsCount:BackupArchive.kt:BackupArchive$fun extract: ExtractedBackup</ID>
-    <ID>ThrowsCount:BackupCrypto.kt:BackupCrypto$fun open: Opened</ID>
-    <ID>ThrowsCount:BackupCrypto.kt:BackupCrypto$fun unlock: Key</ID>
     <ID>ThrowsCount:CalendarWriteTools.kt:CalendarUpdate$private fun change: EventChange</ID>
     <ID>ThrowsCount:CalendarWriteTools.kt:Recurrence$fun normalize: String</ID>
     <ID>ThrowsCount:CalendarWriteTools.kt:internal fun parseTimes: EventTimes</ID>
@@ -415,8 +384,6 @@
     <ID>TooGenericExceptionCaught:AgentRunner.kt:AgentRunner$e: Throwable</ID>
     <ID>TooGenericExceptionCaught:AndroidUpdatePlatform.kt:AndroidUpdatePlatform$e: Exception</ID>
     <ID>TooGenericExceptionCaught:AutomationBridge.kt:AutomationBridge$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:BackupManager.kt:BackupManager$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:BackupManager.kt:BackupManager$e: Throwable</ID>
     <ID>TooGenericExceptionCaught:ConnectedFolderRepository.kt:ConnectedFolderRepository$e: Exception</ID>
     <ID>TooGenericExceptionCaught:EventSources.kt:MailEvents$e: Exception</ID>
     <ID>TooGenericExceptionCaught:EventSources.kt:NtfyEvents$e: Exception</ID>
@@ -429,7 +396,6 @@
     <ID>TooGenericExceptionCaught:McpTools.kt:McpCall$e: Exception</ID>
     <ID>TooGenericExceptionCaught:McpTools.kt:McpClients$e: Exception</ID>
     <ID>TooGenericExceptionCaught:MessageQueue.kt:MessageQueue$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:PendingRestore.kt:PendingRestore$e: Exception</ID>
     <ID>TooGenericExceptionCaught:PhoneHandoffTools.kt:SaveFile$e: Exception</ID>
     <ID>TooGenericExceptionCaught:ReachMeSetup.kt:ReachMeSetup$e: Exception</ID>
     <ID>TooGenericExceptionCaught:ReleaseSource.kt:ReleaseSource$e: Exception</ID>
@@ -446,7 +412,6 @@
     <ID>TooManyFunctions:AgentRunner.kt:AgentRunner</ID>
     <ID>TooManyFunctions:AgentService.kt:AgentService : LifecycleService</ID>
     <ID>TooManyFunctions:AppLock.kt:AppLock</ID>
-    <ID>TooManyFunctions:BackupManager.kt:BackupManager</ID>
     <ID>TooManyFunctions:CalendarWriteTools.kt:dev.locus.core.data.device.CalendarWriteTools.kt</ID>
     <ID>TooManyFunctions:ChangeRepository.kt:ChangeRepository : ChangeRecorder</ID>
     <ID>TooManyFunctions:ConversationRepository.kt:ConversationRepository : TranscriptStore</ID>
@@ -458,7 +423,6 @@
     <ID>TooManyFunctions:LocalMcp.kt:LocalMcpServers</ID>
     <ID>TooManyFunctions:McpTools.kt:McpClients</ID>
     <ID>TooManyFunctions:MessageQueue.kt:MessageQueue</ID>
-    <ID>TooManyFunctions:PendingRestore.kt:PendingRestore</ID>
     <ID>TooManyFunctions:ProjectRepository.kt:ProjectRepository</ID>
     <ID>TooManyFunctions:ReachMeSetup.kt:ReachMeSetup</ID>
     <ID>TooManyFunctions:RemoteExecution.kt:RemoteExecution : RemoteBackend</ID>

@@ -69,7 +69,7 @@ internal object ProxyPasswords {
  * These settings with no sign-in for any proxy: what a restore brings while a password on this phone can't be
  * tied to its address yet ([ProxyPasswords.bind]), so it isn't tied to the backup's proxy later.
  */
-internal fun AppSettings.withoutProxySignIns(): AppSettings = copy(
+fun AppSettings.withoutProxySignIns(): AppSettings = copy(
     network = network.copy(proxy = network.proxy?.copy(hasCredentials = false)),
     providers = providers.map { p -> p.copy(network = p.network.copy(proxy = p.network.proxy?.copy(hasCredentials = false))) },
 )

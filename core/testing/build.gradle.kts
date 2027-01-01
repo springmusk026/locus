@@ -29,4 +29,7 @@ dependencies {
     implementation(libs.ktor.client.okhttp)
     implementation(libs.javax.inject)
     implementation(libs.androidx.lifecycle.viewModel)
+    // WorkerTesting.kt only; a module that calls it has both on its own test classpath.
+    compileOnly(libs.androidx.work.testing)
+    compileOnly(libs.robolectric)
 }

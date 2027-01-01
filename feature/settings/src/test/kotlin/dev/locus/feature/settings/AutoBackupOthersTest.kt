@@ -1,6 +1,6 @@
 package dev.locus.feature.settings
 
-import dev.locus.core.data.backup.recordedIn
+import dev.locus.core.backup.recordedIn
 import dev.locus.core.model.AutoBackupSettings
 import dev.locus.core.testing.MainDispatcherRule
 import kotlinx.coroutines.flow.first

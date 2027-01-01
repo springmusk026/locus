@@ -8,6 +8,8 @@ android {
 
 dependencies {
     implementation(projects.core.agent)
+    // BackupReminder: whether Home may still remind the user to back up.
+    implementation(projects.core.backup)
     implementation(projects.core.integrations)
     implementation(projects.core.browser)
     implementation(projects.core.linux)

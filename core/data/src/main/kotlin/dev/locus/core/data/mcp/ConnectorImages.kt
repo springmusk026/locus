@@ -5,7 +5,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.tools.PreparedImage
 import dev.locus.core.agent.tools.ToolImageStore
-import dev.locus.core.data.backup.PendingRestore
+import dev.locus.core.data.restore.RestoreFiles
 import dev.locus.core.database.ConversationDao
 import dev.locus.core.database.MessageDao
 import kotlinx.coroutines.CancellationException
@@ -59,7 +59,7 @@ class ConnectorImages(
     @Inject constructor(@ApplicationContext context: Context, conversations: ConversationDao, messages: MessageDao) : this(
         File(context.filesDir, DIR),
         KeptPictureRows.of(conversations, messages),
-        { !PendingRestore.forApp(context).swapInProgress() },
+        { !RestoreFiles.swapInProgress(context) },
     )
 
     private val lock = Mutex()

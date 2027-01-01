@@ -4,7 +4,7 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dev.locus.core.data.backup.AutoBackups
+import dev.locus.core.backup.AutoBackups
 import dev.locus.core.model.AutoBackupOutcome
 import dev.locus.core.model.AutoBackupSettings
 import kotlinx.coroutines.CancellationException

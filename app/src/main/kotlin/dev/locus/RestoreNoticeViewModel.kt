@@ -4,8 +4,8 @@ import androidx.annotation.PluralsRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dev.locus.core.data.backup.BackupRestoreNotices
-import dev.locus.core.data.backup.RestoreNotices
+import dev.locus.core.backup.BackupRestoreNotices
+import dev.locus.core.backup.RestoreNotices
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.model.SettingsDestination
 import dev.locus.core.ui.R as UiR

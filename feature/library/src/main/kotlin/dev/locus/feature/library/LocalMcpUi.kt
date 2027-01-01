@@ -30,7 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import dev.locus.core.data.backup.LeftOutOfBackup
+import dev.locus.core.data.restore.LeftOutOfBackup
 import dev.locus.core.data.mcp.LocalMcpHealth
 import dev.locus.core.data.repository.ConnectorEntry
 import dev.locus.core.designsystem.PasswordField

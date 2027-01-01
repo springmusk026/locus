@@ -1,7 +1,7 @@
 package dev.locus.feature.settings
 
 import android.net.Uri
-import dev.locus.core.data.backup.BackupOptions
+import dev.locus.core.backup.BackupOptions
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.model.SettingsDestination
 import dev.locus.core.testing.MainDispatcherRule

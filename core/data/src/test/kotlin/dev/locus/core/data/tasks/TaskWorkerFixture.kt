@@ -24,6 +24,7 @@ import dev.locus.core.model.AppSettings
 import dev.locus.core.model.TaskConditions
 import dev.locus.core.testing.ScriptedProvider
 import dev.locus.core.testing.TestGraph
+import dev.locus.core.testing.testWorker
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.test.TestScope
 import org.robolectric.Shadows

@@ -12,7 +12,7 @@ import dev.locus.core.agent.home.ConnectorDescriptions
 import dev.locus.core.agent.home.ConnectorKeys
 import dev.locus.core.agent.mcp.McpOAuth
 import dev.locus.core.data.R
-import dev.locus.core.data.backup.LeftOutOfBackup
+import dev.locus.core.data.restore.LeftOutOfBackup
 import dev.locus.core.data.connectors.ServiceSetupException
 import dev.locus.core.data.connectors.refused
 import dev.locus.core.data.mcp.ConnectorKeyOrigins

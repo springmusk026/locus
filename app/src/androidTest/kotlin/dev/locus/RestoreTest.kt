@@ -3,9 +3,9 @@ package dev.locus
 import android.net.Uri
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import dagger.hilt.android.testing.HiltAndroidTest
-import dev.locus.core.data.backup.BackupArchive
-import dev.locus.core.data.backup.BackupOptions
-import dev.locus.core.data.backup.PendingRestore
+import dev.locus.core.backup.BackupArchive
+import dev.locus.core.backup.BackupOptions
+import dev.locus.core.backup.PendingRestore
 import dev.locus.testing.KeepDataAfter
 import dev.locus.testing.KeepDataBefore
 import dev.locus.testing.LocusTest

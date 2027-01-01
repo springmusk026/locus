@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Automatic backups (AutoBackupNotifier, docs/design/backup.md) -->
+    <string name="backup_channel_name">النسخ الاحتياطية</string>
+    <string name="backup_channel_description">عند فشل نسخة احتياطية تلقائية</string>
+    <string name="backup_auto_failed_title">فشلت النسخة الاحتياطية التلقائية</string>
+    <string name="backup_auto_folder_lost">لم يعد بإمكان Locus فتح مجلد النسخ الاحتياطية. اختره مجددًا في الإعدادات ← النسخ الاحتياطي والاستعادة.</string>
+    <string name="backup_auto_key_lost">لم تعد قراءة كلمة مرور النسخ الاحتياطية المحفوظة ممكنة، لذلك توقفت النسخ الاحتياطية التلقائية. أدخلها مجددًا في الإعدادات ← النسخ الاحتياطي والاستعادة.</string>
+    <string name="backup_auto_password_needed">لا توجد كلمة مرور محفوظة للنسخ الاحتياطية. أدخلها في الإعدادات ← النسخ الاحتياطي والاستعادة.</string>
+    <string name="backup_auto_failed_text">تعذّرت كتابة آخر نسخة احتياطية تلقائية.</string>
+    <string name="backup_auto_key_unavailable">لم يكن مخزن مفاتيح الهاتف جاهزًا، لذلك لم يتم إنشاء النسخة الاحتياطية التلقائية. يعيد Locus المحاولة عند النسخة الاحتياطية التالية.</string>
+    <string name="backup_auto_out_of_time">أوقف Android النسخة الاحتياطية التلقائية لأنها استغرقت وقتًا طويلًا. نسخك الاحتياطية السابقة محفوظة، ويعيد Locus المحاولة لاحقًا.</string>
+</resources>

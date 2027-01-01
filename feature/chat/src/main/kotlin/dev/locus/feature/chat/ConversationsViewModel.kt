@@ -267,7 +267,7 @@ class ConversationsViewModel @Inject constructor(
     /** Quotes waiting in a chat's composer, part of its draft (docs/design/quote-reply.md); null in tests that don't need them. */
     private val quoteDrafts: dev.locus.core.data.repository.QuoteDrafts? = null,
     /** Whether the backup reminder may still show (docs/design/backup.md); null in tests that don't need it (it never does). */
-    private val backupReminder: dev.locus.core.data.backup.BackupReminder? = null,
+    private val backupReminder: dev.locus.core.backup.BackupReminder? = null,
 ) : ViewModel() {
     /** Approvals, questions and budget pauses waiting now, proposals, and unread results, for home's Needs you. */
     val needsYouFeed: StateFlow<dev.locus.core.data.needsyou.NeedsYouFeed> =

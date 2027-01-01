@@ -23,7 +23,7 @@ enum class NoticeLook(@param:ColorRes internal val color: Int) {
  * Locus's icon in [look]'s colour, for the phone's light or dark mode. A phone that hides what's sensitive on its lock screen
  * would keep the colour, which says how it went: there it shows [publicNotice].
  */
-internal fun NotificationCompat.Builder.look(context: Context, look: NoticeLook = NoticeLook.LOCUS): NotificationCompat.Builder {
+fun NotificationCompat.Builder.look(context: Context, look: NoticeLook = NoticeLook.LOCUS): NotificationCompat.Builder {
     setSmallIcon(R.drawable.ic_stat_agent).setColor(ContextCompat.getColor(context, look.color))
     return if (look == NoticeLook.LOCUS) this else setPublicVersion(publicNotice(context, NotificationCompat.getChannelId(build()).orEmpty()))
 }

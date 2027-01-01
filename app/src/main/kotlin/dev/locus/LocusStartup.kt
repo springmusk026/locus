@@ -2,8 +2,8 @@ package dev.locus
 
 import android.content.Context
 import android.util.Log
-import dev.locus.core.data.backup.BackupManager
-import dev.locus.core.data.backup.PendingRestore
+import dev.locus.core.backup.BackupManager
+import dev.locus.core.backup.PendingRestore
 import dev.locus.core.data.diagnostics.DiagnosticsRepository
 import dev.locus.core.data.integrity.PolicyIntegrity
 import dev.locus.core.data.mcp.ConnectorImages

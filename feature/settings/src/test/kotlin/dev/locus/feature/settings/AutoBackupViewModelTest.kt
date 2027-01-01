@@ -23,7 +23,7 @@ import kotlin.test.assertTrue
 
 /**
  * Settings → Backup & restore → Automatic backups: turning on with a password and a folder, the password wiped
- * once saved, and every failure shown instead of lost. [dev.locus.core.data.backup.AutoBackups] does its work
+ * once saved, and every failure shown instead of lost. [dev.locus.core.backup.AutoBackups] does its work
  * on a real IO thread, so the tests wait for the state that work ends in.
  */
 @RunWith(RobolectricTestRunner::class)

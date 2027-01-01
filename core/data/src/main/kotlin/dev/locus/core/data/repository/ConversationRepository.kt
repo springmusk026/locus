@@ -801,14 +801,15 @@ class ConversationRepository @Inject constructor(
         }
     }
 
-    internal companion object {
+    companion object {
         /** Well under SQLite's bound-variable limit. */
         private const val ID_CHUNK = 500
 
+        /** How a message's parts are written in the database, for what reads them there itself (core/backup). */
         val json = Json { ignoreUnknownKeys = true; classDiscriminator = "kind" }
         val partsSerializer = ListSerializer(Part.serializer())
 
-        fun ConversationEntity.toModel() = Conversation(
+        internal fun ConversationEntity.toModel() = Conversation(
             id, title, providerId, systemPrompt, createdAt, updatedAt, pinned,
             modelOverride = modelOverride?.takeIf { it.isNotBlank() },
             effort = effort?.let { e -> dev.locus.core.model.Effort.entries.firstOrNull { it.name == e } },
@@ -827,7 +828,7 @@ class ConversationRepository @Inject constructor(
             activeLeafId = activeLeafId,
         )
 
-        fun MessageEntity.toModel() = Message(
+        internal fun MessageEntity.toModel() = Message(
             id = id,
             conversationId = conversationId,
             role = Role.valueOf(role),
@@ -841,7 +842,7 @@ class ConversationRepository @Inject constructor(
         )
 
         /** "Title (fork)", with a long title cut at a word so it doesn't end mid-word ("…prints th (fork)"). */
-        fun forkTitle(title: String): String {
+        internal fun forkTitle(title: String): String {
             val base = title.removeSuffix(FORK_SUFFIX).trim()
             if (base.length <= FORK_TITLE_MAX) return base + FORK_SUFFIX
             val cut = base.takeWhole(FORK_TITLE_MAX).substringBeforeLast(' ').ifBlank { base.takeWhole(FORK_TITLE_MAX) }
@@ -850,10 +851,10 @@ class ConversationRepository @Inject constructor(
 
         private const val FORK_TITLE_MAX = 40
 
-        const val FORK_SUFFIX = " (fork)"
+        internal const val FORK_SUFFIX = " (fork)"
 
         /** The active path of a chat's tree; only its messages are decoded. */
-        fun List<TreeRow>.toThread(): ChatThread {
+        internal fun List<TreeRow>.toThread(): ChatThread {
             if (isEmpty()) return ChatThread(emptyList())
             val tree = MessageTree(map { TreeNode(it.message.id, it.message.parentId) })
             val path = tree.path(tree.leaf(first().activeLeafId))
@@ -861,7 +862,7 @@ class ConversationRepository @Inject constructor(
             return ChatThread(path.map { byId.getValue(it).message.toModel() }, tree.branches(path), path.lastOrNull()?.let { tree.childrenOf(it).lastOrNull() })
         }
 
-        fun Message.toEntity(parentId: String?, copiedFrom: String? = null) = MessageEntity(
+        internal fun Message.toEntity(parentId: String?, copiedFrom: String? = null) = MessageEntity(
             id = id,
             conversationId = conversationId,
             role = role.name,
@@ -881,8 +882,8 @@ class ConversationRepository @Inject constructor(
             fallbackFrom = reply?.fallbackFrom,
         )
 
-        fun AuditEntry.toEntity() = AuditEntity(id, conversationId, callId, toolName, argumentsJson, decision.name, resultPreview, isError, startedAt, finishedAt)
+        internal fun AuditEntry.toEntity() = AuditEntity(id, conversationId, callId, toolName, argumentsJson, decision.name, resultPreview, isError, startedAt, finishedAt)
 
-        fun AuditEntity.toModel() = AuditEntry(id, conversationId, callId, toolName, argumentsJson, ApprovalDecision.valueOf(decision), resultPreview, isError, startedAt, finishedAt)
+        internal fun AuditEntity.toModel() = AuditEntry(id, conversationId, callId, toolName, argumentsJson, ApprovalDecision.valueOf(decision), resultPreview, isError, startedAt, finishedAt)
     }
 }

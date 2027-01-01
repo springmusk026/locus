@@ -127,13 +127,13 @@ before.
 `:koverVerifyUnit` fails the unit-tests job when the merged line coverage (the `unit` report the
 job already builds, every module's tests on every module's code, generated code left out) is under
 `KOVER_MIN_LINE_COVERAGE` in `build-logic/.../Kover.kt`. That constant is the one place the bound
-lives. Five modules also have floors of their own, on their own tests' coverage of their own code
+lives. Six modules also have floors of their own, on their own tests' coverage of their own code
 (`KOVER_MODULE_MIN_LINE_COVERAGE` beside it), so the merged number can't hide one of them losing
 tests: core/agent 93% (93.8%, 15,434 of 16,447 lines), core/data 76% (77.2%, 16,018 of 20,760) and
 core/linux 53% (54.1%, 1,118 of 2,067; 48.6% before `SystemReplaceTest` and `AlpineFetchTest`),
 measured on 2026-12-18; core/remote 75% (76.3%, 1,387 of 1,818 lines), measured on
-2026-12-31, when it left core/data; and core/integrations 92% (93.0%, 4,312 of 4,637 lines), measured on
-2027-01-01, when it left core/agent. `:koverVerifyUnit` runs those modules' own `koverVerifyUnit` too. Other
+2026-12-31, when it left core/data; core/integrations 92% (93.0%, 4,312 of 4,637 lines) and core/backup 91%
+(92.1%, 2,566 of 2,786 lines), measured on 2027-01-01, when they left core/agent and core/data. `:koverVerifyUnit` runs those modules' own `koverVerifyUnit` too. Other
 modules have no rule, so a module without tests doesn't fail on its own.
 It was set at 59%, just under the 59.6% (45,629 of 76,590 lines) measured on main on 2026-11-27
 (`unitTests :koverXmlReportUnit`), so a change that drops coverage by more than about 0.6 points

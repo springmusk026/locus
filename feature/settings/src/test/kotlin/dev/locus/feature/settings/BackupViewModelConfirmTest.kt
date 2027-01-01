@@ -1,8 +1,8 @@
 package dev.locus.feature.settings
 
 import android.net.Uri
-import dev.locus.core.data.backup.BackupError
-import dev.locus.core.data.backup.BackupException
+import dev.locus.core.backup.BackupError
+import dev.locus.core.backup.BackupException
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.testing.MainDispatcherRule
 import dev.locus.core.testing.ViewModelHost

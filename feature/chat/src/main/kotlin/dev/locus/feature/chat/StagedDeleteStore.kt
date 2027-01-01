@@ -2,7 +2,7 @@ package dev.locus.feature.chat
 
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
-import dev.locus.core.data.backup.PendingRestore
+import dev.locus.core.data.restore.RestoreFiles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -36,7 +36,7 @@ internal data class SavedBatch(val ids: List<String>, val stagedAt: Long, val dr
  * means nothing is staged. A write that fails deletes the file rather than leave the old one: that may still name a
  * chat since undone or deleted and imported again, which the next start would delete. Losing a staged delete only
  * brings its chats back, as before this file existed. A restored backup's database takes the file away with the old
- * one ([dev.locus.core.data.backup.PendingRestore]). [now] is the wall clock the window times are on.
+ * one ([RestoreFiles]). [now] is the wall clock the window times are on.
  */
 @Singleton
 class StagedDeleteStore(
@@ -44,7 +44,7 @@ class StagedDeleteStore(
     private val io: CoroutineContext = Dispatchers.IO,
     internal val now: () -> Long = System::currentTimeMillis,
 ) {
-    @Inject constructor(@ApplicationContext context: Context) : this(File(context.noBackupFilesDir, PendingRestore.STAGED_DELETES_FILE))
+    @Inject constructor(@ApplicationContext context: Context) : this(File(context.noBackupFilesDir, RestoreFiles.STAGED_DELETES_FILE))
 
     /** The batches saved last; none when there is no file or it can't be read. */
     internal suspend fun load(): List<SavedBatch> = withContext(io) {

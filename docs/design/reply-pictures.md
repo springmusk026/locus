@@ -68,7 +68,7 @@ A picture whose line is over 16 MB fails the stream and isn't asked for again ([
 
 ## Tests
 
-`ReplyPicturesTest` (core/llm, each format's shape and the next request), `AiPictureMarkTest` (core/integrations), `ReplyPictureLoopTest` (core/agent: replies that fail, are tried again or cut off), `ReplyPicturesRunTest` (core/data: the real adapters, loop, runner and database for each format), `ReplyPictureStoreTest`, `ReplyPicturesBackupTest`, `ReplyPicturesChatTest`, `AndroidImagePreparerTest` and `ReplyPictureScreenshots` (feature/chat).
+`ReplyPicturesTest` (core/llm, each format's shape and the next request), `AiPictureMarkTest` (core/integrations), `ReplyPictureLoopTest` (core/agent: replies that fail, are tried again or cut off), `ReplyPicturesRunTest` (core/data: the real adapters, loop, runner and database for each format), `ReplyPictureStoreTest`, `ReplyPicturesBackupTest` (core/backup), `ReplyPicturesChatTest`, `AndroidImagePreparerTest` and `ReplyPictureScreenshots` (feature/chat).
 
 ## Not done
 

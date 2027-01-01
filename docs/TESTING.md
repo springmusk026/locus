@@ -106,8 +106,8 @@ and Compose classes are left out (`build-logic/.../Kover.kt`). The HTML report s
 coverage is in the XML and the summary. CI builds the report from its test run and uploads it as
 the `coverage` artifact, then runs `./gradlew :koverVerifyUnit`, which fails when the merged line
 coverage is under `KOVER_MIN_LINE_COVERAGE` in `Kover.kt` (59%; it was 59.6% on 2026-11-27), or
-when core/agent, core/data, core/integrations, core/linux or core/remote falls under its own floor
-(`KOVER_MODULE_MIN_LINE_COVERAGE`: 93%, 76%, 92%, 53% and 75%). Raise the bounds as coverage grows; docs/design/ci.md, "Coverage bound".
+when core/agent, core/backup, core/data, core/integrations, core/linux or core/remote falls under its own floor
+(`KOVER_MODULE_MIN_LINE_COVERAGE`: 93%, 91%, 76%, 92%, 53% and 75%). Raise the bounds as coverage grows; docs/design/ci.md, "Coverage bound".
 
 ### Numbers
 
@@ -309,8 +309,8 @@ that pick one moment by hand miss the others, so these stop the work at every on
 | `QueuedMessageStoppedAtEveryStepTest` (`:core:data`) | a message sent while the run works, and while its last reply comes in |
 | `DeleteStoppedAtEveryStepTest` (`:core:data`) | the delete of a chat with a helper and something of every kind kept beside it, idle and running; of a temporary chat; of a coding agent's chat; and the clean-up at the next start |
 | `StagedDeleteStoppedAtEveryStepTest` (`:feature:chat`) | a delete from the chat list with its undo window, with and without Undo |
-| `BackupStoppedAtEveryStepTest` (`:core:data`) | a manual backup over an earlier one and into a new file, and an automatic one (#874) |
-| `RestoreStoppedAtEveryStepTest` (`:core:data`) | a restore while it is checked and confirmed, and while it is swapped in at the next start (#874) |
+| `BackupStoppedAtEveryStepTest` (`:core:backup`) | a manual backup over an earlier one and into a new file, and an automatic one (#874) |
+| `RestoreStoppedAtEveryStepTest` (`:core:backup`) | a restore while it is checked and confirmed, and while it is swapped in at the next start (#874) |
 
 After every stop the first four check that no tool call ran twice, no message is lost or doubled, each call has one
 true answer, the chat isn't shown running, nothing is half deleted, and Continue finishes the task. After a delete

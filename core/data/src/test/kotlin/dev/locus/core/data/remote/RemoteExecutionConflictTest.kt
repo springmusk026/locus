@@ -28,7 +28,7 @@ class RemoteExecutionConflictTest {
         h.machine("a.txt").writeText("machine version, longer\n")
     }
 
-    private val stateDir get() = File(h.graph.context.filesDir, dev.locus.core.data.backup.PendingRestore.REMOTE_SYNC_DIR)
+    private val stateDir get() = File(h.graph.context.filesDir, dev.locus.core.data.restore.RestoreFiles.REMOTE_SYNC_DIR)
 
     @Test
     fun `run_command keeps the machine's version, trashes the phone's and says so first, once`() = runBlocking<Unit> {

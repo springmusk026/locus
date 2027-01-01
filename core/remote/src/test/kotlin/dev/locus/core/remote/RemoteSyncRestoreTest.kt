@@ -12,7 +12,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /**
- * A restore swaps the phone's workspace for an older copy and drops the sync state ([dev.locus.core.data.backup.PendingRestore]).
+ * A restore swaps the phone's workspace for an older copy and drops the sync state ([dev.locus.core.backup.PendingRestore]).
  * The next run's sync must not overwrite or delete what is newer on the machine.
  */
 class RemoteSyncRestoreTest {

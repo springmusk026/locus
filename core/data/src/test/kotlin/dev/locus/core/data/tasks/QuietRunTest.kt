@@ -7,6 +7,7 @@ import dev.locus.core.model.TaskRunOutcome
 import dev.locus.core.testing.ScriptedProvider
 import dev.locus.core.testing.ScriptedProvider.script
 import dev.locus.core.testing.TestGraph
+import dev.locus.core.testing.inRealTime
 import io.ktor.http.content.OutgoingContent
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
@@ -32,7 +33,7 @@ class QuietRunTest {
 
         suspend fun task() = graph.database.scheduledTaskDao.get(TASK)!!
 
-        suspend fun go() = run.run(TASK, "w1", runNow = false, stopReason = { 0 }, notify = { _, text, _ -> notified += text })
+        suspend fun go() = inRealTime { run.run(TASK, "w1", runNow = false, stopReason = { 0 }, notify = { _, text, _ -> notified += text }) }
 
         fun reachedOtherDevices() = graph.requests.any { it.url.host == "ntfy.example" }
 

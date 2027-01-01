@@ -2,7 +2,7 @@ package dev.locus.core.data.repository
 
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
-import dev.locus.core.data.backup.PendingRestore
+import dev.locus.core.data.restore.RestoreFiles
 import dev.locus.core.model.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -54,7 +54,7 @@ class ChatDeleteNotes(
 ) {
     @Inject constructor(@ApplicationContext context: Context) : this(
         File(context.noBackupFilesDir, DIR),
-        settled = { !PendingRestore.forApp(context).swapInProgress() },
+        settled = { !RestoreFiles.swapInProgress(context) },
     )
 
     /** A [note] and the name of its file. */
