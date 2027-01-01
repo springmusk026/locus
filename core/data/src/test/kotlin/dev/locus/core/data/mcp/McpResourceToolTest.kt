@@ -1,15 +1,39 @@
 package dev.locus.core.data.mcp
 
+import dev.locus.core.agent.AgentConfig
+import dev.locus.core.agent.AgentLoop
+import dev.locus.core.agent.ApprovalGate
+import dev.locus.core.agent.ApprovalRequest
+import dev.locus.core.agent.ReviewContext
+import dev.locus.core.agent.ReviewVerdict
+import dev.locus.core.agent.ReviewerSetup
 import dev.locus.core.agent.Taint
 import dev.locus.core.agent.ToolCallContext
 import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.ToolProgress
+import dev.locus.core.agent.ToolRegistry
 import dev.locus.core.agent.ToolResult
+import dev.locus.core.agent.ToolReviewer
+import dev.locus.core.agent.TranscriptStore
 import dev.locus.core.agent.UntrustedContent
+import dev.locus.core.agent.Verdict
 import dev.locus.core.agent.home.Connector
+import dev.locus.core.llm.AssistantTurn
+import dev.locus.core.llm.ChatEvent
+import dev.locus.core.llm.ChatModel
+import dev.locus.core.llm.ChatRequest
+import dev.locus.core.llm.StopReason
+import dev.locus.core.model.ApiFormat
+import dev.locus.core.model.AuditEntry
+import dev.locus.core.model.Conversation
 import dev.locus.core.model.Envelopes
 import dev.locus.core.model.McpResources
+import dev.locus.core.model.Message
+import dev.locus.core.model.Part
+import dev.locus.core.model.ReviewerMode
+import dev.locus.core.model.Role
 import dev.locus.core.model.ToolExtra
+import dev.locus.core.model.ToolPolicy
 import dev.locus.core.testing.TestGraph
 import io.modelcontextprotocol.kotlin.sdk.types.Progress
 import java.util.concurrent.CopyOnWriteArrayList
@@ -17,6 +41,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
@@ -106,6 +132,54 @@ class McpResourceToolTest {
             assertNotNull(reader.mustConfirm(args(connector = "other")))
         }
         chat("chat-2") { assertNotNull(reader.mustConfirm(args())) }
+    }
+
+    /** A run whose agent asks for an address the connector never gave, with a reviewer that allows everything; the calls the user was asked about. */
+    private suspend fun made(mode: ReviewerMode): Pair<Int, List<ApprovalRequest>> {
+        val turns = ArrayDeque(
+            listOf(
+                AssistantTurn("", listOf(Part.ToolCall("call1", McpResources.TOOL, args().toString())), StopReason.TOOL_USE, ApiFormat.OPENAI_CHAT, null),
+                AssistantTurn("Done.", emptyList(), StopReason.END_TURN, ApiFormat.OPENAI_CHAT, null),
+            ),
+        )
+        val model = object : ChatModel {
+            override val format = ApiFormat.OPENAI_CHAT
+            override fun stream(request: ChatRequest) = flow<ChatEvent> { emit(ChatEvent.Completed(turns.removeFirst())) }
+        }
+        val asked = mutableListOf<ApprovalRequest>()
+        val gate = object : ApprovalGate {
+            override suspend fun request(request: ApprovalRequest) = false.also { asked += request }
+        }
+        val store = object : TranscriptStore {
+            override suspend fun append(message: Message) = Unit
+            override suspend fun record(entry: AuditEntry) = Unit
+        }
+        var reviewed = 0
+        val reviewer = object : ToolReviewer {
+            override suspend fun review(ctx: ReviewContext) = ReviewVerdict(Verdict.ALLOW, "fine", model = "m").also { reviewed++ }
+        }
+        var id = 0
+        AgentLoop(
+            model, ToolRegistry(listOf(reader)), { ToolPolicy.ALLOW }, gate, store,
+            AgentConfig(reviewer = ReviewerSetup(reviewer, mode, allowOutward = true)), ids = { "id${id++}" }, askedByChoice = { false },
+        ).run(Conversation("c", "t", "p", "system", 0, 0), listOf(Message("u", "c", Role.USER, listOf(Part.Text("read my notes")), 0))).toList()
+        return reviewed to asked
+    }
+
+    @Test
+    fun `in Auto an address the connector never gave goes to the reviewer`() = runBlocking<Unit> {
+        val server = server()
+        assertEquals(1 to emptyList(), made(ReviewerMode.AUTO))
+        assertEquals("resources/read", server.methods.last())
+    }
+
+    @Test
+    fun `outside Auto such an address always asks the user, whatever the reviewer says`() = runBlocking<Unit> {
+        val server = server()
+        for (mode in listOf(ReviewerMode.OFF, ReviewerMode.REVIEW_ASKS, ReviewerMode.REVIEW_ALL_BUT_READS)) {
+            assertEquals(1, made(mode).second.size, mode.name)
+        }
+        assertFalse("resources/read" in server.methods)
     }
 
     @Test

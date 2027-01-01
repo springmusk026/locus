@@ -18,24 +18,36 @@ internal object McpExactCalls {
     /** Longer arguments aren't read to the end on a card, so they can't be remembered. */
     const val MAX_ARGUMENTS = 300
 
+    /** What a call may do to be remembered, as a whole word of the tool's name. */
+    private val HARMLESS = setOf(
+        "get", "list", "read", "search", "find", "fetch", "show", "view", "describe",
+        "add", "append", "create", "insert", "log", "save", "set", "update", "turn",
+    )
+
     /**
-     * What sends, publishes, runs or pays. Locus's own tools for these ask every time (`email_send`, deploys, SSH), so a
-     * connector's do too, whatever its hints say.
+     * Anywhere in a word of the name, it pays, orders, books, sends, publishes, tells other people, gives access or runs
+     * something. Locus's own tools for these ask every time, so a connector's do too, whatever its hints say. Kept wide: a
+     * harmless tool caught by it ("notebook") only asks each time, as before.
      */
-    private val EVERY_TIME = setOf(
-        "send", "email", "reply", "comment", "post", "publish", "tweet", "invite", "share", "grant", "deploy", "release", "merge", "approve",
-        "push", "execute", "exec", "run", "invoke", "trigger", "eval", "pay", "charge", "refund", "transfer", "purchase", "buy", "order",
-        "checkout", "subscribe", "donate", "sell", "trade", "withdraw", "sign",
+    private val EVERY_TIME = listOf(
+        "pay", "invoic", "bill", "charg", "refund", "price", "coupon", "expens", "disput", "transfer", "transact", "withdraw", "deposit",
+        "fund", "bank", "wallet", "purchas", "buy", "order", "cart", "checkout", "ship", "subscri", "donat", "sell", "trade",
+        "book", "reserv", "schedul", "event", "meeting", "appointment",
+        "send", "mail", "forward", "messag", "chat", "sms", "dm", "call", "notif", "repl", "comment", "react", "post", "publish", "tweet",
+        "status", "issue", "ticket", "invit", "webhook",
+        "share", "sharing", "grant", "access", "permission", "role", "member", "collaborat", "password", "secret", "token", "filter",
+        "submit", "deploy", "releas", "merg", "pull", "push", "approv", "sign", "exec", "run", "invok", "trigger", "eval",
     )
 
     /**
      * Whether a call of a tool named [name] with this [risk] may be remembered: one that reads, or one whose server says it
-     * adds without deleting. Never one that may delete, gives no hint or isn't listed.
+     * adds without deleting, and only where the name says something harmless and nothing of [EVERY_TIME]. Never one that may
+     * delete, gives no hint or isn't listed.
      */
-    fun allowed(name: String, risk: McpToolRisk): Boolean = when (risk) {
-        McpToolRisk.READ -> true
-        McpToolRisk.ADDITIVE -> McpToolRisk.words(name).none { it in EVERY_TIME }
-        else -> false
+    fun allowed(name: String, risk: McpToolRisk): Boolean {
+        val words = McpToolRisk.words(name)
+        return (risk == McpToolRisk.READ || risk == McpToolRisk.ADDITIVE) &&
+            words.any { it in HARMLESS } && words.none { word -> EVERY_TIME.any { it in word } }
     }
 
     /**

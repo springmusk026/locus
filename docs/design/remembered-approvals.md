@@ -95,17 +95,18 @@ Locus can't know what a connector's arguments mean, so no part of them is a safe
 - the tool's name and the hash of its approved definition ([tool pinning](mcp-connectors.md)): name, description, arguments and hints. A server that changes any of them has another tool, and Locus asks again, also after the user approves the change;
 - every argument, with the keys sorted. One more, one fewer, other capitals, or `1` in place of `"1"` is another call.
 
-**The one confirmation a rule may answer.** A connector tool that writes asks through `mustConfirm`, which no rule answers for any other tool. This kind may, because nothing about the call can differ from what the user saw. It only does so where that question is the whole reason the call asks (`onlyItsOwn`). Outside content in the chat, private data, a skill's limits, a workflow's approval point and a call rebuilt from broken text each add their own reason, and then the user is asked as before and no rule is offered. A connector's replies and its tool list are outside content themselves, so in practice a rule spares the question for a call early in a chat ("add milk to the list", "start the vacuum"), not in the middle of a long one.
+**The one confirmation a rule may answer.** A connector tool that writes asks through `mustConfirm`, which no rule answers for any other tool. This kind may, because nothing about the call can differ from what the user saw. It only does so where that question is the whole reason the call asks (`onlyItsOwn`). Outside content in the chat, private data, a skill's limits, a workflow's approval point and a call rebuilt from broken text each add their own reason, and then the user is asked as before and no rule is offered. A connector's replies and its tool list are outside content themselves, so in practice a rule spares the question for a call early in a chat ("add milk to the list", "turn on the lamp"), not in the middle of a long one.
 
 **What is never offered** (`McpExactCalls.allowed`, `scope`):
 
 - a tool that may delete, by its hints or its name, one whose server gives no hints, and one the server doesn't list;
-- a tool whose name says it sends, publishes, deploys, runs something or pays. Locus's own tools for those ask every time, so a connector's do too;
+- a tool whose name has no harmless verb as a word of its own. The list is short: get, list, read, search, find, fetch, show, view, describe, and add, append, create, insert, log, save, set, update, turn;
+- a tool with anything in its name that says it pays, orders, books, sends, publishes, tells other people, gives access, deploys or runs something (`create_invoice`, `add_comment`, `create_event`, `create_issue`), also one that says it only reads. Locus's own tools for those ask every time, so a connector's do too. The parts of words looked for are wide on purpose: a harmless tool caught by one only asks each time;
 - what a home's locks, doors and alarms do, and what the user set to always confirm ([integrations](integrations.md));
 - values the card can't show as they are: over 300 characters, with characters nobody can see, or holding one of the connector's keys;
 - a call with anything in it beside the connector, the tool and the arguments.
 
-The card's line and Settings → Permissions → Remembered both show the values in full. Changing a connector's key, signing in again, updating or removing it drops its rules (`McpToolPinStore.forgetCalls`), since another account may be behind it. When a reviewer looked at the call first, the tool is compared with the rule once more right before it runs.
+The card's line and Settings → Permissions → Remembered both show the values in full. Changing a connector's key, signing in again, updating or removing it drops its rules (`McpToolPinStore.forgetCalls`), since another account may be behind it. Renewing a sign-in the server refused keeps them: it is the same account. When a reviewer looked at the call first, the tool is compared with the rule once more right before it runs.
 
 ### Dangerous commands (`CommandSafety`)
 

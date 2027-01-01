@@ -81,7 +81,9 @@ internal class ReplyCap(private val max: Long = McpReplyCaps.MAX_BYTES, private 
 
     private companion object {
         const val HTTP_UNAUTHORIZED = 401
-        const val UNAUTHORIZED = "HTTP 401: "
+
+        /** Starts with what no JSON can: the SDK takes a bare word for a JSON string, and fails on it without the status. */
+        const val UNAUTHORIZED = ": HTTP 401: "
     }
 }
 

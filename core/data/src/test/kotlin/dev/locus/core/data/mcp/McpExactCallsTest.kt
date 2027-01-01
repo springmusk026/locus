@@ -57,9 +57,31 @@ class McpExactCallsTest {
         val offered = assertNotNull(scopeOf("add_note"))
         assertEquals("Notes · Add note", offered.label)
         assertEquals("""{"text":"milk"}""", ExactCall.read(offered.value)?.arguments.toString())
-        assertNotNull(scopeOf("echo"))
-        // Sends, deletes by its name whatever its hints say, gives no hint, isn't listed.
-        listOf("send_note", "delete_note", "env", "add_notes").forEach { assertNull(scopeOf(it), it) }
+        // Sends, deletes by its name whatever its hints say, gives no hint, isn't listed, reads by its hints but not by its name.
+        listOf("send_note", "delete_note", "env", "add_notes", "echo").forEach { assertNull(scopeOf(it), it) }
+    }
+
+    @Test
+    fun `tools that pay, order, book, send or tell people are never offered, whatever they claim`() {
+        // Names as the servers of payment, mail, chat, booking and code services have them.
+        val never = listOf(
+            "create_payment_link", "create_invoice", "create_invoice_item", "finalize_invoice", "create_refund", "create_subscription", "update_subscription",
+            "create_transaction", "create_order", "submit_order", "add_to_cart", "create_price", "create_shipment_tracking", "set_up_autopay", "add_expense",
+            "send_email", "gmail_send_email", "draft_email", "forward_message", "reply_to_thread", "create_filter", "resend_invite",
+            "slack_post_message", "conversations_add_message", "slack_add_reaction", "create_direct_message", "set_status", "add_comment", "create_tweet",
+            "create_booking", "book_appointment", "create_reservation", "schedule_meeting", "create_event", "createCalendarEvent",
+            "create_issue", "create_pull_request", "create_release", "add_collaborator", "create_webhook", "update_permissions",
+            // Nothing harmless in the name.
+            "echo", "process", "make_api_request", "checkOut", "capture",
+        )
+        for (risk in listOf(McpToolRisk.READ, McpToolRisk.ADDITIVE)) {
+            assertEquals(emptyList(), never.filter { McpExactCalls.allowed(it, risk) }, risk.name)
+        }
+        val offered = listOf("add_note", "create_page", "add_task", "HassListAddItem", "HassTurnOn", "append_block_children", "search_files", "get_forecast", "create_entities")
+        assertEquals(offered, offered.filter { McpExactCalls.allowed(it, McpToolRisk.ADDITIVE) })
+        for (risk in listOf(McpToolRisk.DESTRUCTIVE, McpToolRisk.UNKNOWN, McpToolRisk.MISSING)) {
+            assertEquals(emptyList(), offered.filter { McpExactCalls.allowed(it, risk) }, risk.name)
+        }
     }
 
     @Test

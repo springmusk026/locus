@@ -5,6 +5,9 @@ import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.home.Connector
 import dev.locus.core.agent.mcp.OAuthSession
 import dev.locus.core.datastore.SecretStore
+import dev.locus.core.model.ApprovalScopeKind
+import dev.locus.core.model.ExactCall
+import dev.locus.core.model.RememberedApproval
 import dev.locus.core.testing.TestGraph
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
@@ -21,6 +24,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -55,8 +59,8 @@ class McpSignInRenewalTest {
         scope.cancel()
     }
 
-    /** A Streamable HTTP MCP server with one tool; it tells [asked] about each request and then waits while [held]. */
-    private fun server(held: Boolean = false, asked: CompletableDeferred<Unit> = CompletableDeferred()): String {
+    /** A Streamable HTTP MCP server with one tool, which doesn't list it for the token [refused]; it tells [asked] about each request and then waits while [held]. */
+    private fun server(held: Boolean = false, asked: CompletableDeferred<Unit> = CompletableDeferred(), refused: String? = null): String {
         val s = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         s.executor = Executors.newCachedThreadPool()
         s.createContext("/") { ex ->
@@ -65,7 +69,12 @@ class McpSignInRenewalTest {
             runCatching {
                 val msg = ex.requestBody.readBytes().decodeToString().ifEmpty { null }?.let { Json.parseToJsonElement(it).jsonObject }
                 val id = msg?.get("id")
-                if (id == null) {
+                if (msg?.get("method")?.jsonPrimitive?.content == "tools/list" && ex.requestHeaders.getFirst("Authorization") == "Bearer $refused") {
+                    val answer = """{"jsonrpc":"2.0","id":$id,"error":{"code":-32001,"message":"Token expired"}}""".toByteArray()
+                    ex.responseHeaders.add("Content-Type", "application/json")
+                    ex.sendResponseHeaders(401, answer.size.toLong())
+                    ex.responseBody.write(answer)
+                } else if (id == null) {
                     ex.sendResponseHeaders(if (msg == null) 405 else 202, -1)
                 } else {
                     val answer = buildJsonObject {
@@ -128,6 +137,24 @@ class McpSignInRenewalTest {
         val refused = failure("notes")
         assertTrue("Ask the user to sign in again" in refused, refused)
         assertTrue("notes" in graph.mcp.health.value.failing)
+    }
+
+    @Test
+    fun `renewing a refused sign-in keeps what the user allowed, and new settings drop it`() = runBlocking<Unit> {
+        connector("notes", server(refused = "old"), expiresIn = 3_600_000)
+        val rule = RememberedApproval("r", "mcp_call", ApprovalScopeKind.VALUE, ExactCall("notes", "server", "look", "hash", JsonObject(emptyMap())).value)
+        graph.settingsRepository.addRememberedApproval(rule)
+        suspend fun rules() = graph.settingsRepository.current().rememberedApprovals
+        graph.http = { respond("""{"access_token":"new","token_type":"Bearer","expires_in":3600}""", HttpStatusCode.OK, json) }
+
+        val refused = assertFailsWith<ToolException> { graph.mcp.use("notes") { it.listTools() } }.message.orEmpty()
+        assertTrue("refused the sign-in" in refused, refused)
+        assertEquals(1, rules().size)
+        assertEquals(listOf("look"), graph.mcp.tools("notes").map { it.name })
+        assertEquals("new", stored("notes").accessToken)
+        assertEquals(1, rules().size)
+        graph.mcp.forget("notes")
+        assertTrue(rules().isEmpty())
     }
 
     @Test
