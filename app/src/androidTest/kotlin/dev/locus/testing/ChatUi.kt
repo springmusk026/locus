@@ -105,17 +105,26 @@ fun ComposeTestRule.answer(label: String) {
     val matcher = hasText(label) and hasClickAction()
     val rest = hasText(SHOW_THE_REST) and hasClickAction()
     awaitIn(matcher or rest, timeoutMs = 20_000, unmerged = false)
+    letStand()
     // Over the keyboard of a small phone each tap shows two or three lines more.
-    repeat(MAX_PARTS) {
-        if (exists(matcher, unmerged = false) || !exists(rest, unmerged = false)) return@repeat
+    for (part in 1..MAX_PARTS) {
+        if (exists(matcher, unmerged = false) || !exists(rest, unmerged = false)) break
         onAllNodes(rest).onFirst().performClick()
-        Thread.sleep(SCROLLED_WITHIN_MS)
+        letStand()
     }
     awaitIn(matcher, timeoutMs = 20_000, unmerged = false)
     dragIntoView(matcher)
-    val from = SystemClock.uptimeMillis()
-    waitUntil(timeoutMillis = 5_000) { SystemClock.uptimeMillis() - from > 1_000 }
+    letStand()
     onAllNodes(matcher).onFirst().performClick()
+}
+
+/**
+ * A person's pause, in the app's own time: a card ignores every tap in its first half second. The test's clock only moves
+ * with frames, so a sleep isn't a pause for the app.
+ */
+private fun ComposeTestRule.letStand() {
+    mainClock.advanceTimeBy(STANDS_MS)
+    waitForIdle()
 }
 
 /** Logs every window's semantics tree (tag LocusTest), so a failed wait shows what was on screen. */
@@ -256,7 +265,7 @@ private const val MAX_DRAGS = 30
 private const val MAX_TAPS = 3
 private const val MAX_PARTS = 15
 private const val SHOW_THE_REST = "Show the rest"
-private const val SCROLLED_WITHIN_MS = 1_000L
+private const val STANDS_MS = 1_000L
 private const val SENT_WITHIN_MS = 3_000L
 private const val EDGE_PX = 16f
 private const val MIN_DRAG_SPAN_PX = 24f
