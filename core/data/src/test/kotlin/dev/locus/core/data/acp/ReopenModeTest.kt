@@ -18,8 +18,9 @@ import kotlin.test.assertTrue
 
 /**
  * A chat opened again never starts in a looser mode than it last showed (docs/design/external-agents.md, "The mode of a chat
- * opened again"). The agent here plays claude-agent-acp 0.119.2: it reopens a session in the mode of its last prompt,
- * whatever the user switched to after it.
+ * opened again"). The agent here plays claude-agent-acp: it reopens a session in the mode of its last prompt, whatever
+ * the user switched to after it. Up to 0.119.2 in Bypass too; since 0.120.1 a chat last prompted there starts in the
+ * settings' own mode, or in Auto when they name none.
  */
 class ReopenModeTest {
     private class Store : ExternalChatStore {
@@ -108,6 +109,21 @@ class ReopenModeTest {
             assertEquals(listOf(left), agent.modesSet(), "options: $options")
             val set = agent.methods().indexOfFirst { it == "session/set_config_option" || it == "session/set_mode" }
             assertTrue(set < agent.methods().indexOf("session/prompt"), agent.methods().toString())
+        }
+    }
+
+    @Test
+    fun `a chat left in a stricter mode doesn't come back in Auto, where Claude's adapter now starts one prompted in Bypass`() = runTest {
+        for (left in listOf("plan", "default", "acceptEdits")) {
+            val store = Store()
+            leftBypassFor(left, store)
+            val agents = mutableListOf<FakeAcpAgent>()
+            val s = chat(store, agents, previous = "s1") { script("auto") }
+            s.ask("go on")
+            assertEquals(left, s.state.value.shown)
+            val methods = agents.single().methods()
+            assertEquals(listOf(left), agents.single().modesSet())
+            assertTrue(methods.indexOf("session/set_config_option") < methods.indexOf("session/prompt"), methods.toString())
         }
     }
 

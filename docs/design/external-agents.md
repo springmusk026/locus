@@ -17,8 +17,8 @@ The built-in list was checked against each agent's own docs and the [ACP registr
 
 | Agent | Command | On the phone | Sign-in |
 |---|---|---|---|
-| Claude | `claude-agent-acp` ([adapter](https://github.com/agentclientprotocol/claude-agent-acp)) | the adapter's `linux-arm64-musl` release, v0.119.2, after `apk add bash curl libgcc libstdc++ ripgrep` (its README: "On Alpine install libgcc and libstdc++") | in Locus's sign-in sheet (see [Signing in](#signing-in)) |
-| Codex | `codex-acp` ([adapter](https://github.com/agentclientprotocol/codex-acp)) | `@agentclientprotocol/codex-acp` 2.17.0 from npm, checked against its SHA-512, with Alpine's `nodejs npm curl`, started in its Host sandbox mode ([Codex on the phone](#codex-on-the-phone)) | in the sign-in sheet (device code) |
+| Claude | `claude-agent-acp` ([adapter](https://github.com/agentclientprotocol/claude-agent-acp)) | the adapter's `linux-arm64-musl` release, v0.120.1, after `apk add bash curl libgcc libstdc++ ripgrep` (its README: "On Alpine install libgcc and libstdc++") | in Locus's sign-in sheet (see [Signing in](#signing-in)) |
+| Codex | `codex-acp` ([adapter](https://github.com/agentclientprotocol/codex-acp)) | `@agentclientprotocol/codex-acp` 2.18.0 from npm, checked against its SHA-512, with Alpine's `nodejs npm curl`, started in its Host sandbox mode ([Codex on the phone](#codex-on-the-phone)) | in the sign-in sheet (device code) |
 | OpenCode | `opencode acp` ([docs](https://opencode.ai/docs/acp/)) | OpenCode's `linux-arm64-musl` release, v2.6.7 | optional: without one it works on its free models; `opencode auth login` in the terminal for a provider (its picker needs one) |
 | Kiro CLI | `kiro-cli acp` ([docs](https://kiro.dev/docs/cli/acp/)), on the phone with `KIRO_KAS_NODE_PATH=/usr/bin/node` | Kiro's own musl zip, v3.14.0 (its manifest's SHA-256), after `apk add curl unzip nodejs`; then `kiro-cli settings app.warnOnElevatedPrivileges false` | in the sign-in sheet (device code) |
 | GitHub Copilot CLI | `copilot --acp` ([docs](https://docs.github.com/en/copilot/reference/copilot-cli-reference/acp-server)) | `@github/copilot` 1.0.129 from npm, checked against its SHA-512, then `copilot` is made a script that runs that version's JavaScript package with Alpine's `node`, its self-update off (its own single-file build doesn't run under proot; see [On the phone, 2026-12-08](#on-the-phone-2026-12-08)) | in the sign-in sheet (device code) |
@@ -89,6 +89,15 @@ Each agent is shown with its own logo, from the ACP registry's `icon.svg` for it
 
 ## Versions
 
+**Moved on 2027-01-01,** checked the same way as the move below: the newest stable releases, both more than three days old, their checksums from the publisher (the GitHub release's digest, npm's integrity) and compared with the downloaded files.
+
+| Agent | Before | Now | What changed for Locus |
+|---|---|---|---|
+| Claude (claude-agent-acp) | 0.119.2 | [0.120.1](https://github.com/agentclientprotocol/claude-agent-acp/releases/tag/v0.120.1) | a chat last prompted in Bypass permissions no longer comes back in it, but in the mode of Claude's settings or, when they name none, in Auto; Locus still sets the mode the chat last showed ([below](#the-mode-of-a-chat-opened-again)). A dangerous `rm` in Bypass permissions is refused instead of asked about. A Monitor shows what it watches. Same Agent SDK (0.3.355) and modes |
+| Codex (codex-acp) | 2.17.0 | [2.18.0](https://github.com/agentclientprotocol/codex-acp/releases/tag/v2.18.0) | Codex 0.180; Stop also stops its sub-agents; command output that was missed while streaming is filled in; an interrupted load of a session recovers. Its modes (`src/AgentMode.ts`) and the sandbox error Locus looks for are unchanged, and so are the parts of Codex that [Host sandbox](#codex-on-the-phone) relies on |
+
+Neither has been started on a phone yet.
+
 **Moved on 2026-12-27.** Each version is the newest stable release that was at least three days old then. Its checksum is the publisher's (the GitHub release's digest, Kiro's manifest and `.sha256`, npm's integrity) and was compared with the downloaded file itself. The release notes in between were read for changed modes, options, questions, sign-in and flags.
 
 | Agent | Before | Now | What changed for Locus |
@@ -98,7 +107,7 @@ Each agent is shown with its own logo, from the ACP registry's `icon.svg` for it
 | Kiro CLI | 3.11.1 | [3.14.0](https://kiro.dev/changelog/cli/) | in a folder it doesn't trust, the MCP servers in the folder's settings no longer start for ACP clients (3.12); "Approve for me" asks after one blocked step (3.13); it asks before one session writes to another (3.14). The zip's layout, the Node switch and the settings Locus uses are unchanged |
 | GitHub Copilot CLI | 1.0.128 | [1.0.129](https://github.com/github/copilot-cli/releases) | plan mode stops file edits made with `sed` more reliably; nothing for ACP's modes. Same package layout |
 
-Codex stays at 2.17.0: 2.18.0 (Codex 0.180) was a few hours short of three days. Its modes, and the parts of Codex that [Host sandbox](#codex-on-the-phone) relies on, are the same in both sources. Antigravity and the legacy Gemini CLI didn't move.
+Codex stayed at 2.17.0 then: 2.18.0 (Codex 0.180) was a few hours short of three days. Its modes, and the parts of Codex that [Host sandbox](#codex-on-the-phone) relies on, are the same in both sources. Antigravity and the legacy Gemini CLI didn't move.
 
 Not verified until each is started once on a phone: that these builds run under proot, and that Copilot's JavaScript package starts with Alpine's Node.
 
@@ -118,7 +127,7 @@ A weekly job (`tools/pinned_downloads.py`, [CI](ci.md#pinned-downloads)) checks 
 
 None was held back on 2026-12-17. Not verified until they're installed on a phone: that Codex 0.178's musl binary and Copilot 1.0.128's unpacked JavaScript still run under proot, and that Copilot reads the opt-in where Locus sends it.
 
-**Not built (spec status on 2026-12-16, schema 1.39.0):** `session/options` and initial `configOptions` (stable in 1.39.0): Locus opens the session when the chat opens, so the pills are already live before the first message; it pays off for a model remembered from the home composer, which waits for that work. `quota/status` (unstable; Claude and Codex send `quota/status_update`, which Locus still drops: the scraped sources above stay). `token_usage` (unstable; no agent sends it). `session/rewind` (removed from v1 in [PR #3138](https://github.com/agentclientprotocol/agent-client-protocol/pull/3138)). Kiro's V3 `context_usage` (a percentage only, without the token counts the ring shows).
+**Not built (spec status on 2026-12-16, schema 1.39.0):** `session/options` and initial `configOptions` (stable in 1.39.0): Locus opens the session when the chat opens, so the pills are already live before the first message; it pays off for a model remembered from the home composer, which waits for that work. `quota/status` (unstable; Claude and Codex send `quota/status_update`, which Locus still drops: the scraped sources above stay). `token_usage` (unstable; since 2027-01 Claude and Codex send it to a client that says it reads it). `session/rewind` (removed from v1 in [PR #3138](https://github.com/agentclientprotocol/agent-client-protocol/pull/3138)). Kiro's V3 `context_usage` (a percentage only, without the token counts the ring shows).
 
 ### Versions that stop working
 
@@ -285,7 +294,7 @@ Measured on the JVM with `FakeAcpAgent` (`ExternalReopenTest`), a replay of 2,00
 
 ### The mode of a chat opened again
 
-An agent decides which mode a saved session comes back in, and it may not know the user's last switch. Claude's adapter 0.119.2 takes the mode of the last message: one sent in Bypass permissions brings that mode back, even when the user went to Manual afterwards and left. (0.120.0 no longer brings Bypass back, but a switch after the last message still isn't kept.)
+An agent decides which mode a saved session comes back in, and it may not know the user's last switch. Claude's adapter 0.120.1 takes the mode of the last message: one sent in Auto brings that mode back, even when the user went to Manual afterwards and left. After one sent in Bypass permissions it starts in the mode of Claude's settings, or in Auto when they name none. (Up to 0.119.2 it brought Bypass back.)
 
 So Locus keeps the mode the chat last showed with its transcript (`ExternalTranscript.mode`; no database change), and a chat opened again never starts in a looser one (`ShownMode`, `ExternalSessionSwitches.settle`):
 
