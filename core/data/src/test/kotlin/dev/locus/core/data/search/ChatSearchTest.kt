@@ -71,6 +71,16 @@ class ChatSearchTest {
     }
 
     @Test
+    fun `within a project only its chats count, and toward the limit too`() = runTest {
+        val own = chat("p", "Shed", updatedAt = 10).copy(projectId = "garden")
+        val titled = chat("t", "Kotlin for the shed", updatedAt = 20).copy(projectId = "garden")
+        val rows = listOf(MessageHitRow("m3", "d", "USER", 90, "kotlin"), MessageHitRow("m2", "o", "USER", 80, "kotlin"), MessageHitRow("m1", "p", "USER", 15, "kotlin"))
+        val search = ChatSearch(Fake(listOf(kotlinChat, deploy, other, own, titled), rows))
+        assertEquals(listOf("t", "p"), search.search("kotlin", limit = 2, projectId = "garden").map { it.conversation.id })
+        assertEquals(listOf("d", "o"), search.search("kotlin", limit = 2).map { it.conversation.id })
+    }
+
+    @Test
     fun `the limit applies to the merged list`() = runTest {
         val chats = (1..10).map { chat("c$it", "Kotlin $it", updatedAt = it.toLong()) }
         assertEquals(listOf("c10", "c9", "c8"), ChatSearch(Fake(chats, emptyList())).search("kotlin", limit = 3).map { it.conversation.id })
