@@ -52,9 +52,9 @@ class DesignSystemTest {
 
     @Test
     fun `destinations are written with arrows and spoken without them`() {
-        val path = destinationPath("Settings", "Models")
+        val path = destinationPath("Settings", "Models and network")
         assertEquals("Settings → Models and network", path)
-        assertEquals("Settings, Models", destinationSpeech(path))
+        assertEquals("Settings, Models and network", destinationSpeech(path))
         assertEquals("Library, Connectors, GitHub", destinationSpeech("Library > Connectors → GitHub"))
         assertEquals("Settings", destinationSpeech("Settings"))
     }
