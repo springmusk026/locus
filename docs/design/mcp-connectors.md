@@ -627,3 +627,12 @@ Status: built 2026-12. *Not yet tried on a phone or against a real MCP server.* 
 
 - Run anyway and an approved proposal pass on the result's text only, so the file and link rows aren't shown there; the text still names them and the files are in the workspace.
 - A `resource_link`'s `description` isn't shown.
+
+## Slow calls (#984)
+
+Status: built 2027-01. *Not yet tried on a phone.* Code: `mcp/McpProgress.kt`, `ToolProgress` (core/agent), `RunState.toolProgress`, `serviceProgress` (feature/chat). Tests: `McpResourceToolTest`, `ToolProgressTest`, `ChatScreenTextTest`.
+
+- **The live line** says how far a connector is when it tells: "Notion: 40% done, “Reading pages”", or only the part it gave. A server that says nothing leaves the line as it was ("Calling a connector").
+- **Asked for only when somebody watches**: the run in the chat passes `ToolCallContext.progress`, and without it the request carries no progress token.
+- **From outside, for the eyes only.** The words are in quotes, on one line, at most 120 characters, without hidden characters or the connector's secrets. They never go to the model or into the transcript. At most two updates a second; the line goes when the call ends, and a late notice changes nothing.
+- **Time limit.** A call may take five minutes. Before this the SDK's own limit of one minute applied, and cut off calls that were still working.

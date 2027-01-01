@@ -3264,4 +3264,8 @@
     <string name="chat_live_tests">Executando os testes</string>
     <string name="chat_live_build">Executando o build</string>
     <string name="chat_live_checks">Executando as verificações</string>
+    <string name="chat_live_service_percent">%1$s: %2$d%% concluído</string>
+    <string name="chat_live_service_said">%1$s: “%2$s”</string>
+    <string name="chat_live_service_percent_said">%1$s: %2$d%% concluído, “%3$s”</string>
+    <string name="chat_live_service_working">%1$s ainda está trabalhando</string>
 </resources>

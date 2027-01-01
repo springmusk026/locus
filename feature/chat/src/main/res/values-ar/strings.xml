@@ -3739,4 +3739,8 @@
     <string name="chat_live_tests">يشغّل الاختبارات</string>
     <string name="chat_live_build">يبني المشروع</string>
     <string name="chat_live_checks">يشغّل عمليات التحقق</string>
+    <string name="chat_live_service_percent">%1$s: اكتمل %2$d%%</string>
+    <string name="chat_live_service_said">%1$s: «%2$s»</string>
+    <string name="chat_live_service_percent_said">%1$s: اكتمل %2$d%%، «%3$s»</string>
+    <string name="chat_live_service_working">ما زال %1$s يعمل</string>
 </resources>

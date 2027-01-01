@@ -4,6 +4,7 @@ import dev.locus.core.agent.JsonSchemas
 import dev.locus.core.agent.ObjectSchema
 import dev.locus.core.agent.ReviewerClearance
 import dev.locus.core.agent.Tool
+import dev.locus.core.agent.ToolCallContext
 import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.ToolResult
 import dev.locus.core.agent.UntrustedContent
@@ -576,12 +577,13 @@ private class McpCall(private val clients: McpClients) : Tool {
         }
         checked()
         // Only a call that just reads may be retried after a refused sign-in.
+        val progress = McpProgress(clients.displayName(id), currentCoroutineContext()[ToolCallContext]?.progress, { clients.scrub(id, it) })
         val result = try {
             clients.use(id, idempotent = risk(args).isObservation) {
                 // Again on the connection the call goes out on: the list may have been dropped and read again since (the
                 // connector's settings changed while the user was asked, risk() above listed it), so it's checked as it is now (#834).
                 checked()
-                it.callTool(name, arguments.mapValues { v -> v.value })
+                it.callTool(name, arguments.mapValues { v -> v.value }, options = progress.options)
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -589,6 +591,8 @@ private class McpCall(private val clients: McpClients) : Tool {
             // A server's error (a JSON-RPC error message, its stderr) goes to the model too: scrubbed the same
             // way, and marked like its results, since the server wrote it (#543).
             throw McpErrors.forModel(e, id) { clients.scrub(id, it) }
+        } finally {
+            progress.end()
         }
         // A local server's secrets, and the key a remote one was sent, never reach a saved file, a link, a name or the model, even if it exited after replying.
         val secrets = McpSecrets(clients.secretsOf(id), clients.local.secretsOf(null))

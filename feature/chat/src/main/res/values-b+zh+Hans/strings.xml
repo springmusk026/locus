@@ -2948,4 +2948,8 @@
     <string name="chat_live_tests">正在运行测试</string>
     <string name="chat_live_build">正在构建</string>
     <string name="chat_live_checks">正在运行检查</string>
+    <string name="chat_live_service_percent">%1$s：已完成 %2$d%%</string>
+    <string name="chat_live_service_said">%1$s：“%2$s”</string>
+    <string name="chat_live_service_percent_said">%1$s：已完成 %2$d%%，“%3$s”</string>
+    <string name="chat_live_service_working">%1$s 仍在处理</string>
 </resources>

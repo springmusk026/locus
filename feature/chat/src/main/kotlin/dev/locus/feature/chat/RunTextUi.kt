@@ -13,6 +13,7 @@ import dev.locus.core.agent.RunBudget
 import dev.locus.core.agent.RunFailure
 import dev.locus.core.agent.TaskReceipts
 import dev.locus.core.agent.ToolLoop
+import dev.locus.core.agent.ToolProgress
 import dev.locus.core.data.agent.RunNote
 import dev.locus.core.data.agent.RunState
 import dev.locus.core.llm.ChatGptErrors
@@ -32,6 +33,7 @@ import dev.locus.core.ondevice.TurnSpeed
 import java.time.Instant
 import java.time.ZoneId
 import dev.locus.core.designsystem.DateSkeleton
+import dev.locus.core.designsystem.UiText
 import dev.locus.core.designsystem.formatDateTime
 import dev.locus.core.designsystem.joinSentences
 import dev.locus.core.designsystem.usdEstimate
@@ -308,6 +310,18 @@ internal fun runNotice(resources: Resources, run: RunState): String? = noteOr(re
 
 /** The run's progress line in the user's language. */
 internal fun runProgress(resources: Resources, run: RunState): String = noteOr(resources, run.progress, run.progressNote).orEmpty()
+
+/** "Notion: 40% done, “Reading pages”": how far a connector says its call is, its own words in quotes. */
+internal fun serviceProgress(p: ToolProgress): UiText {
+    val percent = p.percent
+    val said = p.message
+    return when {
+        percent != null && said != null -> UiText.Res(R.string.chat_live_service_percent_said, p.from, percent, said)
+        percent != null -> UiText.Res(R.string.chat_live_service_percent, p.from, percent)
+        said != null -> UiText.Res(R.string.chat_live_service_said, p.from, said)
+        else -> UiText.Res(R.string.chat_live_service_working, p.from)
+    }
+}
 
 // ---- Task budget ------------------------------------------------------------------------------------
 

@@ -288,6 +288,8 @@ class ToolCallContext(
      * replies"); null outside a run, where a call starts from an empty context.
      */
     val pictures: ConnectorPictureBudget? = null,
+    /** Takes how far this call is, for the chat's live line, and null when it's over ([ToolProgress]); null when nobody watches. */
+    val progress: ((ToolProgress?) -> Unit)? = null,
 ) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
     companion object Key : kotlin.coroutines.CoroutineContext.Key<ToolCallContext>
 
@@ -304,7 +306,7 @@ class ToolCallContext(
     val scope: dev.locus.core.model.ChatScopeSpec? get() = run.project
 
     /** The same run's context for another call: how a call run at a step boundary (Run anyway) joins the run. */
-    fun forCall(callId: String) = ToolCallContext(conversationId, callId, depth, reviewer, budget, author, changeOwner, run, vision, pictures)
+    fun forCall(callId: String) = ToolCallContext(conversationId, callId, depth, reviewer, budget, author, changeOwner, run, vision, pictures, progress)
 }
 
 /** Asks the user. Suspends until they answer; returning false (or timing out) means deny. */
@@ -548,6 +550,8 @@ class AgentConfig(
      * of the reply it produced (null if it failed). For the "What was sent" viewer; it must stay cheap.
      */
     val onRequest: ((request: ChatRequest, replyId: String?) -> Unit)? = null,
+    /** Told how far a running call is, by its id, and null when it's over ([ToolProgress]). Called from any thread. */
+    val onToolProgress: ((callId: String, progress: ToolProgress?) -> Unit)? = null,
     /**
      * Told of each request the run's stop cut off after the provider started answering it (the user's Stop, a helper
      * out of time), for the usage records: it was billed, and a cancelled run can't emit events any more. Already
@@ -3432,6 +3436,7 @@ class AgentLoop(
         limits.with(taint.seed(), taint.skills.seed(), readOnly = limits.readOnly || config.chatReadOnly?.invoke() == true),
         taint.vision(),
         taint.pictures.of(transcript),
+        config.onToolProgress?.let { tell -> { progress -> tell(callId, progress) } },
     )
 
     /**

@@ -2907,6 +2907,7 @@ internal fun liveStatus(state: ChatUiState, thinking: Boolean, hasText: Boolean,
     // The approval card above the composer says it, with the buttons.
     state.pendingApproval != null -> null
     state.pendingQuestion != null -> UiText.Res(R.string.chat_screen_waiting_answer) to Tone.Caution
+    state.run.toolProgress.isNotEmpty() -> serviceProgress(state.run.toolProgress.values.last()) to Tone.Live
     state.run.activeTool != null -> (runningCheck(state) ?: liveActivity(state.run.activeTool.orEmpty())) to Tone.Live
     // The agent's own progress line (core/agent text), in the user's language when the runner gave it as data.
     state.run.progress.isNotBlank() -> UiText.Plain((resources?.let { runProgress(it, state.run) } ?: state.run.progress).trim().lines().last()) to Tone.Live
