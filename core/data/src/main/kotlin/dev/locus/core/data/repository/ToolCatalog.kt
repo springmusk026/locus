@@ -19,6 +19,7 @@ import dev.locus.core.remote.SshService
 import dev.locus.core.remote.sshTools
 import dev.locus.core.data.device.deviceTools
 import dev.locus.core.data.history.chatHistoryTools
+import dev.locus.core.data.tasks.onOtherBranches
 import dev.locus.core.data.script.SandboxScriptEngine
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -273,7 +274,10 @@ class ToolCatalog @Inject constructor(
                 // A scheduled task proposed as a card in the chat; only the task sheet's Save creates it (docs/design/scheduled-runs.md).
                 dev.locus.core.agent.tools.TaskDraftTool() +
                 // One later look back into the chat, set by the agent (docs/design/scheduled-runs.md, "Follow-ups").
-                dev.locus.core.data.tasks.FollowUpTool(followUps ?: dev.locus.core.data.tasks.FollowUpPlans(null, dev.locus.core.data.tasks.NoFollowUpWork))
+                dev.locus.core.data.tasks.FollowUpTool(
+                    followUps ?: dev.locus.core.data.tasks.FollowUpPlans(null, dev.locus.core.data.tasks.NoFollowUpWork),
+                    conversations::onOtherBranches,
+                )
 
         /** The line on what the agent writes to other people, as the settings have it at each call, in the app's language. */
         private fun disclosure(settings: SettingsRepository, context: Context) =

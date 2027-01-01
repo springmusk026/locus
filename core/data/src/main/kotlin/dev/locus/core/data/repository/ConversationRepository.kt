@@ -583,6 +583,11 @@ class ConversationRepository @Inject constructor(
                 val tree = MessageTree(links.map { TreeNode(it.id, it.parentId) })
                 return tree.path(tree.leaf(links.firstOrNull()?.activeLeafId)).toSet()
             }
+
+            override suspend fun isRanAnyway(id: String): Boolean {
+                val parts = this@ConversationRepository.messages.partsOf(id)?.let { runCatching { json.decodeFromString(partsSerializer, it) }.getOrNull() }
+                return parts != null && dev.locus.core.model.RanAnyway.of(Message(id, "", Role.USER, parts, 0)) != null
+            }
         }
 
     private val chatSearch = ChatSearch(chatSearchSource)

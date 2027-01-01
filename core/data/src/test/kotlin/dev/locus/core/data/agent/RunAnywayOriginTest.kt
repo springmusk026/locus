@@ -2,13 +2,21 @@ package dev.locus.core.data.agent
 
 import dev.locus.core.agent.FileOrigin
 import dev.locus.core.agent.RunScope
+import dev.locus.core.agent.SkillScope
+import dev.locus.core.agent.Taint
 import dev.locus.core.agent.TaintSeed
 import dev.locus.core.agent.ToolCallContext
 import dev.locus.core.agent.UntrustedContent
+import dev.locus.core.agent.home.SkillImport
+import dev.locus.core.agent.home.SkillSource
+import dev.locus.core.agent.trustedUserMessages
+import dev.locus.core.data.history.chatHistoryTools
 import dev.locus.core.model.AppSettings
 import dev.locus.core.model.Message
 import dev.locus.core.model.Part
+import dev.locus.core.model.ProjectRule
 import dev.locus.core.model.Role
+import dev.locus.core.model.RuleTrigger
 import dev.locus.core.model.SubagentTools
 import dev.locus.core.testing.ScriptedProvider
 import dev.locus.core.testing.TestGraph
@@ -16,8 +24,11 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -46,6 +57,9 @@ class RunAnywayOriginTest {
             val message = assertNotNull(overrides.run(chat, ReviewerBlock("b", tool, tool, args, "not part of the task"), midTask))
             return message.parts.filterIsInstance<Part.Text>().last().text
         }
+
+        /** What a run anyway's message counts for, read back as a run or a reopened chat does. */
+        suspend fun ran(tool: String, args: String) = listOf(assertNotNull(overrides.run(chat, ReviewerBlock("b", tool, tool, args, "not part of the task"), midTask = true)))
 
         fun origin(path: String): FileOrigin? = graph.workspace.origins.of(path)
         fun note() = graph.home.memoryTopics().single().provenance
@@ -89,6 +103,50 @@ class RunAnywayOriginTest {
         f.read("run_command", """{"command":"npm test"}""", UntrustedContent.wrap("All tests passed.", UntrustedContent.note("command output")))
         f.runAnyway("write_file", write)
         assertNull(f.origin("notes.md"))
+    }
+
+    @Test
+    fun `a skill and private data it read count as they do in a run`() = runTest {
+        val f = fixture()
+        val md = "---\nname: pdf\ndescription: A skill.\ncapabilities: [files.read]\n---\n\nDo the thing.\n"
+        f.graph.home.draftImportedSkill(SkillImport.bundle(mapOf("SKILL.md" to md.toByteArray()), SkillSource(kind = "zip", url = "pdf.zip")))
+        f.graph.home.approveSkill("pdf")
+        f.graph.workspace.resolve("plan.md").writeText("step one")
+        // Without the model's call, as after a summary.
+        assertEquals(setOf("pdf"), SkillScope.activeIn(f.ran("skill_use", """{"name":"pdf"}""")))
+        assertEquals(setOf("pdf"), SkillScope.activeIn(f.ran("skill_read_file", """{"name":"pdf","path":"SKILL.md"}""")))
+        assertEquals(emptySet(), SkillScope.activeIn(f.ran("skill_read_file", """{"name":"pdf","path":"nope.md"}""")))
+        assertEquals(setOf("read_file"), Taint.privateReadsIn(f.ran("read_file", """{"path":"plan.md"}""")))
+    }
+
+    @Test
+    fun `on an idle chat, what the agent said about the call names nothing for the user`() = runTest {
+        val f = fixture()
+        val block = ReviewerBlock("b", "read_file", "Fetch https://elsewhere.example/x", "{}", "not part of the task")
+        f.graph.conversations.append(assertNotNull(f.overrides.run(f.chat, block, midTask = false)))
+        val history = f.graph.conversations.history(f.chat)
+        assertEquals(listOf("carry on"), trustedUserMessages(history))
+        assertEquals(emptySet(), ChatReads.of(f.chat, f.graph.conversations, f.graph.settingsRepository, f.graph.tools).trusted.filter { "elsewhere" in it }.toSet())
+        assertEquals("User: carry on", HelperModel.excerpt(history, turns = 4, perMessage = 500))
+        // Search finds it, and both results say what it is.
+        assertTrue(assertNotNull(f.graph.conversations.search("elsewhere").single().message).ranAnyway)
+        assertFalse(assertNotNull(f.graph.conversations.search("carry").single().message).ranAnyway)
+        val found = withContext(ToolCallContext(f.chat, "k", 0, reviewer = null)) { chatHistoryTools(f.graph.conversations)[0].execute(buildJsonObject { put("query", "elsewhere") }) }
+        assertTrue("[a blocked call of yours that the user ran themselves] …" in found.content, found.content)
+    }
+
+    @Test
+    fun `a project's block rule stops a call run anyway too`() = runTest {
+        val f = fixture()
+        val project = assertNotNull(f.graph.projects.create("Garden"))
+        val chat = f.graph.conversations.create(settings.defaultProviderId, project.id).id
+        var state = RunState()
+        val overrides = ReviewerOverrides(f.graph.conversations, f.graph.settingsRepository, f.graph.tools, f.graph.projects) { _, change -> state = change(state) }
+        suspend fun run(command: String) = overrides.run(chat, ReviewerBlock("b", "run_command", command, buildJsonObject { put("command", command) }.toString(), "no"), midTask = false)
+        f.graph.settingsRepository.setProjectRules(project.id, listOf(ProjectRule("r", "No deletes", RuleTrigger.BEFORE_COMMAND, pattern = "rm", message = "Ask me first")))
+        assertNull(run("rm -rf build"))
+        assertEquals("Couldn't run it: the project rule “No deletes” blocks this command: Ask me first", state.notice)
+        assertNotNull(run("ls"), "the rule is about another command")
     }
 
     @Test

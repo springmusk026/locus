@@ -9,6 +9,7 @@ import dev.locus.core.model.LocalNetwork
 import dev.locus.core.model.Message
 import dev.locus.core.model.ModeNote
 import dev.locus.core.model.Part
+import dev.locus.core.model.RanAnyway
 import dev.locus.core.model.Role
 import dev.locus.core.model.SubagentTools
 import dev.locus.core.model.TaskDrafts
@@ -356,7 +357,7 @@ object Taint {
     /** Whether a successful call of [toolName] read the user's private data. */
     fun isPrivateRead(toolName: String): Boolean = toolName in PRIVATE_READS
 
-    /** The private reads already in [history] (successful results only), so they carry over to later turns. */
+    /** The private reads already in [history] (successful results only, those of calls the user ran anyway and what a summary kept included), so they carry over to later turns. */
     fun privateReadsIn(history: List<Message>): Set<String> = buildSet {
         val ranAs = history.asSequence().flatMap { it.toolCalls }.filter { it.name == DiscoveryTools.CALL_TOOL }
             .associate { c -> c.id to DiscoveryTools.unwrap(c.name, c.argumentsJson).first }
@@ -366,6 +367,8 @@ object Taint {
                 if (!r.isError && isPrivateRead(name)) add(name)
             }
         }
+        history.forEach { m -> m.parts.forEach { if (it is Part.Checkpoint) addAll(it.privateReads) } }
+        history.mapNotNull(RanAnyway::of).forEach { if (!it.isError && isPrivateRead(it.toolName)) add(it.toolName) }
     }
 
     /** The host a URL observation opens, normalised, or null when [tool] isn't one or has no host. */

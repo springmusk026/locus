@@ -926,7 +926,11 @@ private fun SearchMatch(match: MessageMatch, agentName: String? = null) {
     SupportingText(match.snippet.annotated(), style = LocusType.rowSupporting, maxLines = 3)
     SupportingText(
         listOfNotNull(
-            if (match.role == Role.USER) stringResource(R.string.chat_home_you) else agentName ?: stringResource(R.string.chat_brand),
+            when {
+                match.ranAnyway -> stringResource(R.string.chat_reviewer_run_anyway)
+                match.role == Role.USER -> stringResource(R.string.chat_home_you)
+                else -> agentName ?: stringResource(R.string.chat_brand)
+            },
             relativeTime(match.createdAt),
             stringResource(R.string.chat_home_other_branch).takeUnless { match.onShownBranch },
         ).joinToString(" · "),

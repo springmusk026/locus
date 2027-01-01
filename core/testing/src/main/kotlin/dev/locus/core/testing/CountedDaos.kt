@@ -88,7 +88,7 @@ internal class CountedDaos(daos: LocusDaos, private val steps: Steps) : LocusDao
             "activeLeaves", "all", "byParentCall", "bySeq", "chatExists", "children", "countChildren", "due", "existingIds", "exists",
             "findBySession", "forCalls", "forTask", "get", "head", "helpersWithStatus", "importedStamps", "lastFiredAt", "leaf",
             "linkedRuns", "links", "load", "modelOverrides", "nextDue", "open", "openRun", "orphanHelpers", "parentOf",
-            "partsMentioning", "pendingCount", "pendingDuplicate", "quickCheck", "runChats", "search", "searchText", "stillPrunable",
+            "partsMentioning", "partsOf", "pendingCount", "pendingDuplicate", "quickCheck", "runChats", "search", "searchText", "stillPrunable",
             "taskForChat", "temporaryChats", "transcriptBytes", "transcriptPart", "tree", "turn", "turnSizesOldestFirst",
             "turnsNewestFirst", "usageRows", "viewRows",
         )

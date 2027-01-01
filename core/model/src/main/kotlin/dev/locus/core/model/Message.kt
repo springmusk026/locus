@@ -107,6 +107,8 @@ sealed interface Part {
         val coversUpTo: String? = null,
         /** The skills that were active in the summarised part (core/agent `SkillScope`): they stay so in a run that starts here. */
         val activeSkills: List<String> = emptyList(),
+        /** The private-data tools the summarised part had read with (core/agent `Taint.privateReadsIn`). */
+        val privateReads: List<String> = emptyList(),
     ) : Part
 
     /**
@@ -244,8 +246,11 @@ data class Message(
     /** Whether an assistant message says or shows anything, or calls a tool: a reply with only a picture isn't empty. */
     val hasReply: Boolean get() = text.isNotBlank() || toolCalls.isNotEmpty() || replyPictures.isNotEmpty()
 
-    /** The text the user typed, without the notes Locus adds for the model ([ModeNote]). */
-    val userText: String get() = parts.filterIsInstance<Part.Text>().filterNot { ModeNote.isNote(it.text) || ModeNote.isResult(it.text) }.joinToString("") { it.text }
+    /** The text the user typed, without the notes Locus adds for the model ([ModeNote]). Empty for a call they ran anyway, whose line is the agent's ([RanAnyway.lineOf]). */
+    val userText: String get() = if (RanAnyway.of(this) != null) "" else plainText
+
+    /** Every text in it that isn't a note or a result of Locus's. */
+    internal val plainText: String get() = parts.filterIsInstance<Part.Text>().filterNot { ModeNote.isNote(it.text) || ModeNote.isResult(it.text) }.joinToString("") { it.text }
 
     /** This message as providers see it: display-only parts removed, and one fixed line where a reply had pictures. */
     fun forModel(): Message = if (parts.none { it is Part.Reasoning || it is Part.ReplyPictures }) this else copy(parts = parts.mapNotNull(::partForModel))

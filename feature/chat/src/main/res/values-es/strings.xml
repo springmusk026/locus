@@ -1750,6 +1750,7 @@
     <string name="chat_leave_out_undone">Incluido de nuevo desde tu próximo mensaje</string>
     <string name="chat_rewind_title">¿Rebobinar hasta aquí?</string>
     <string name="chat_rewind_body_user">El chat vuelve a justo antes de este mensaje y su texto vuelve al cuadro de mensaje. Los mensajes posteriores quedan en otra rama a la que puedes volver.</string>
+    <string name="chat_rewind_body_user_no_text">El chat vuelve a justo antes de este mensaje. Los mensajes posteriores quedan en otra rama a la que puedes volver.</string>
     <string name="chat_rewind_body_reply">El chat continúa desde esta respuesta. Los mensajes posteriores quedan en otra rama a la que puedes volver.</string>
     <string name="chat_rewind_no_files">Ningún archivo del espacio de trabajo cambió después de este punto.</string>
     <string name="chat_rewind_file_created">Creado después de este punto: va a la papelera</string>

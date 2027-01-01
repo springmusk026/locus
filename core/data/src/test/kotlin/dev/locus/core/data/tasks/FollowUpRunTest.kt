@@ -1,6 +1,7 @@
 package dev.locus.core.data.tasks
 
 import dev.locus.core.agent.Taint
+import dev.locus.core.agent.ToolCallContext
 import dev.locus.core.data.agent.BackgroundRun
 import dev.locus.core.data.needsyou.ProposalOrigin
 import dev.locus.core.model.AppSettings
@@ -8,16 +9,22 @@ import dev.locus.core.model.FollowUp
 import dev.locus.core.model.FollowUpState
 import dev.locus.core.model.FollowUps
 import dev.locus.core.model.Message
+import dev.locus.core.model.ModeNote
 import dev.locus.core.model.Part
+import dev.locus.core.model.RanAnyway
 import dev.locus.core.model.Role
 import dev.locus.core.model.TaskOutcome
 import dev.locus.core.model.TaskRunOutcome
 import dev.locus.core.testing.ScriptedProvider
 import dev.locus.core.testing.ScriptedProvider.script
 import dev.locus.core.testing.TestGraph
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Test
 import java.time.LocalDateTime
 import java.time.ZoneOffset
@@ -53,7 +60,7 @@ class FollowUpRunTest {
         suspend fun set() = apply {
             g.followUpClock = { now }
             val chat = g.conversations.create(null)
-            followUp = g.followUps.add(chat.id, at(11, 9), "See if the parcel has arrived", "Look up the parcel.", listOf("web_read"))
+            followUp = g.followUps.add(chat.id, at(11, 9), "See if the parcel has arrived", "Look up the parcel.", FollowUpChat(listOf("web_read")))
             say("ask", Role.USER, Part.Text("Where is my parcel?"))
             say("call", Role.ASSISTANT, Part.ToolCall("t0", FollowUps.TOOL, "{}"))
             say("set", Role.TOOL, Part.ToolResult("t0", FollowUps.TOOL, "Set. ${FollowUps.idNote(followUp.id)}"))
@@ -150,7 +157,8 @@ class FollowUpRunTest {
             f.g.conversations.delete(f.followUp.conversationId)
             said("It arrived.")
         }
-        assertNull(f.go())
+        // In real time: deleting works on the real IO threads, and the test's clock would jump past the run's limit meanwhile.
+        assertNull(withContext(Dispatchers.Default) { f.go() })
         assertEquals(1, f.sent)
     }
 
@@ -169,6 +177,52 @@ class FollowUpRunTest {
     }
 
     @Test
+    fun `a chat that went back can set another, and each waits on its own branch`() = runTest {
+        val f = fixture { said("It arrived.") }
+        f.now = at(10, 16)
+        val id = f.followUp.conversationId
+        val tool = FollowUpTool(f.g.followUps, f.g.conversations::onOtherBranches, { ZoneOffset.UTC }, { f.now })
+        val args = buildJsonObject {
+            put("reason", "Look again")
+            put("check", "Look it up.")
+            put("at", "2026-11-11T09:00")
+        }
+        val here = ToolCallContext(id, "t1", 0, reviewer = null)
+        suspend fun problem() = withContext(here) { tool.precheck(args) }
+        assertNotNull(problem(), "its chat has one")
+
+        f.goBack()
+        assertNull(problem())
+        val set = withContext(here) { tool.execute(args) }
+        assertNotNull(problem(), "a second one in the same step, before the first is stored")
+        f.say("call2", Role.ASSISTANT, Part.ToolCall("t1", FollowUps.TOOL, "{}"))
+        f.say("set2", Role.TOOL, Part.ToolResult("t1", FollowUps.TOOL, set.content))
+        assertNotNull(problem())
+
+        // The first one wasn't lost: back on its branch it holds the place, and it is the one that runs.
+        f.g.conversations.switchBranch(id, "$id-set")
+        assertNotNull(problem())
+        assertEquals(listOf(FollowUpState.WAITING, FollowUpState.WAITING), f.g.followUps.now.list.map { it.state })
+        // Cancelled and put back, though the other branch has one.
+        f.now += 60_000
+        f.g.followUps.cancel(f.followUp.id)
+        assertTrue(f.g.followUps.restore(f.followUp.id))
+        f.now = at(11, 9)
+        assertNotNull(f.go())
+        assertEquals(listOf(FollowUpState.DONE, FollowUpState.WAITING), f.g.followUps.now.list.map { it.state })
+    }
+
+    @Test
+    fun `one the user ran anyway is in its chat too`() = runTest {
+        val f = Fixture(TestGraph(backgroundScope, settings)) { said("It arrived.") }
+        f.g.followUpClock = { f.now }
+        f.followUp = f.g.followUps.add(f.g.conversations.create(null).id, at(11, 9), "Look", "Look it up.")
+        f.say("ran", Role.USER, Part.Text(ModeNote.result(RanAnyway(FollowUps.TOOL, "t0", isError = false, "Set. ${FollowUps.idNote(f.followUp.id)}").note())))
+        f.now = at(11, 9)
+        assertNotNull(f.go())
+    }
+
+    @Test
     fun `due while the step that set it is still being stored, it waits a little`() = runTest {
         val f = Fixture(TestGraph(backgroundScope, settings)) { said("It arrived.") }
         f.g.followUpClock = { f.now }
@@ -177,6 +231,40 @@ class FollowUpRunTest {
         assertNull(f.go())
         assertEquals(FollowUpState.WAITING, f.state)
         assertEquals(15 * 60_000L, f.again)
+    }
+
+    /** A follow-up set in a step whose other call still waits for the user's answer: the chat ends in the two calls. */
+    private suspend fun TestScope.parked() = Fixture(TestGraph(backgroundScope, settings)) { said("It arrived.") }.also { f ->
+        f.g.followUpClock = { f.now }
+        val chat = f.g.conversations.create(null)
+        f.followUp = f.g.followUps.add(chat.id, at(11, 9), "Look", "Look it up.")
+        f.say("ask", Role.USER, Part.Text("Where is my parcel?"))
+        val calls = listOf(Part.ToolCall("t0", FollowUps.TOOL, "{}"), Part.ToolCall("t1", "run_command", "{}"))
+        f.g.conversations.append(Message("${chat.id}-call", chat.id, Role.ASSISTANT, calls, f.now))
+    }
+
+    @Test
+    fun `while its step waits for an approval it is put off and keeps its place`() = runTest {
+        val f = parked()
+        f.now = at(11, 9)
+        val id = f.followUp.conversationId
+        assertNull(f.go())
+        assertEquals(FollowUpState.WAITING, f.state)
+        assertEquals(15 * 60_000L, f.again)
+        assertEquals(emptySet(), f.g.conversations.onOtherBranches(id, f.g.followUps.now.list, f.now))
+
+        f.say("set", Role.TOOL, Part.ToolResult("t0", FollowUps.TOOL, "Set. ${FollowUps.idNote(f.followUp.id)}"))
+        assertNotNull(f.go())
+    }
+
+    @Test
+    fun `once the user went on without answering, it is skipped and its place is free`() = runTest {
+        val f = parked()
+        f.now = at(11, 9)
+        f.say("next", Role.USER, Part.Text("Never mind."))
+        assertEquals(setOf(f.followUp.id), f.g.conversations.onOtherBranches(f.followUp.conversationId, f.g.followUps.now.list, f.now))
+        assertNull(f.go())
+        assertEquals(FollowUpState.SKIPPED, f.state)
     }
 
     @Test

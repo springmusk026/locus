@@ -41,6 +41,13 @@ class ChatExportTest {
     }
 
     @Test
+    fun `a call run anyway isn't the user's words`() {
+        val items = listOf(ChatItem.User("u", "Hi"), ChatItem.User("r", "Run anyway: git push", ranAnyway = "git push"), ChatItem.Assistant("a", "Pushed."))
+        val md = ChatExport.markdown("Fix", 0, items, utc)
+        assertTrue("**You:**\n\nHi\n\n_You ran the blocked call anyway: git push_\n\n**Locus:**\n\nPushed." in md, md)
+    }
+
+    @Test
     fun `an agent's chat names the agent in it`() {
         val items = listOf(ChatItem.User("u", "Hi"), ChatItem.Assistant("a", "Hello."))
         val md = ChatExport.markdown("Fix", 0, items, utc, ExportWords(locus = "Claude Code"))

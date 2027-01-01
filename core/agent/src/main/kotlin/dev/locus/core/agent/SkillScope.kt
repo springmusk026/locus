@@ -8,6 +8,7 @@ import dev.locus.core.model.LocalNetwork
 import dev.locus.core.model.McpSkillNames
 import dev.locus.core.model.Message
 import dev.locus.core.model.Part
+import dev.locus.core.model.RanAnyway
 import dev.locus.core.model.Role
 import dev.locus.core.model.SubagentTools
 import dev.locus.core.model.ToolGroup
@@ -131,12 +132,13 @@ object SkillScope {
         }
     }
 
-    /** The skills active in [history]: those its calls activated ([activatedBy]), and those a summary of an earlier part kept ([Part.Checkpoint.activeSkills]). */
+    /** The skills active in [history]: those its calls activated ([activatedBy]), one the user ran anyway included, and those a summary of an earlier part kept ([Part.Checkpoint.activeSkills]). */
     fun activeIn(history: List<Message>): Set<String> = buildSet {
         val calls = history.asSequence().flatMap { it.toolCalls }.associateBy { it.id }
         history.forEach { m ->
             m.parts.forEach { if (it is Part.Checkpoint) addAll(it.activeSkills) }
             if (m.role == Role.TOOL) m.toolResults.filterNot { it.isError }.forEach { r -> activatedBy(r.toolName, calls[r.callId]?.argumentsJson ?: "{}", r.content)?.let(::add) }
+            RanAnyway.of(m)?.let { activatedBy(it, calls[it.callId]) }?.let(::add)
         }
     }
 
@@ -209,6 +211,14 @@ object SkillScope {
             ?.let { (name, what) -> "The skill “$name” comes from a connector. Skills like it don't get $what on their own." }
             ?: "Not declared by $who: its manifest doesn't include ${outside.first().second}."
     }
+}
+
+/** [SkillScope.activatedBy] for a call the user ran anyway; [call] is the model's, when it is still there. */
+private fun activatedBy(ran: RanAnyway, call: Part.ToolCall?): String? = when {
+    ran.isError -> null
+    ran.skill != null -> ran.skill
+    call != null -> SkillScope.activatedBy(call.name, call.argumentsJson, ran.content)
+    else -> SkillScope.activatedBy(ran.toolName, "{}", ran.content)
 }
 
 /** A skill of an MCP server's is got from that server, so loading it needs what any other call to the server does. */

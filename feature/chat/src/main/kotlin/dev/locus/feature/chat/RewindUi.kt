@@ -1,6 +1,7 @@
 package dev.locus.feature.chat
 
 import android.content.res.Resources
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -225,6 +226,14 @@ internal fun rewindEffectLines(
 /** The states under "Can't be put back". */
 private val CANT_GO_BACK = setOf(RewindFile.State.GONE, RewindFile.State.BLOCKED, RewindFile.State.FOLDER_GONE)
 
+/** What the chat does. A message without words of the user's (pictures only, a call run anyway) puts nothing back into the message box. */
+@StringRes
+internal fun rewindBody(preview: RewindPreview): Int = when {
+    !preview.userMessage -> R.string.chat_rewind_body_reply
+    preview.draft.isNullOrBlank() -> R.string.chat_rewind_body_user_no_text
+    else -> R.string.chat_rewind_body_user
+}
+
 /** Effects listed by name under their line before "and 3 more". */
 private const val EFFECTS_SHOWN = 4
 
@@ -246,7 +255,7 @@ internal fun RewindSheet(preview: RewindPreview, onConfirm: () -> Unit, onDismis
         onDismiss = onDismiss,
     ) {
         SupportingText(
-            stringResource(if (preview.userMessage) R.string.chat_rewind_body_user else R.string.chat_rewind_body_reply),
+            stringResource(rewindBody(preview)),
             style = LocusType.rowSupporting,
         )
         if (preview.files.isEmpty()) {

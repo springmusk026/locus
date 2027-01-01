@@ -68,6 +68,14 @@ data class StoredFollowUps(val agreed: Boolean = false, val list: List<FollowUp>
     fun updated(f: FollowUp) = copy(list = list.map { if (it.id == f.id) f else it })
 }
 
+/** What the chat a follow-up is set in says about it. */
+class FollowUpChat(
+    /** The outside content it had read ([FollowUp.outsideSources]). */
+    val outsideSources: List<String> = emptyList(),
+    /** Its follow-ups that wait on another branch ([onOtherBranches]). */
+    val elsewhere: Set<String> = emptySet(),
+)
+
 /** One small preferences file; a null [prefs] keeps everything in memory (tests). Read at first use, on the caller's thread. */
 internal class FollowUpFile(private val prefs: Lazy<SharedPreferences?>) {
     private val state = lazy { MutableStateFlow(load()) }
@@ -126,16 +134,17 @@ class FollowUpPlans internal constructor(
 
     /**
      * Why chat [conversationId] can't have a follow-up at [at] now, for the model; null when it can. With [answered] the
-     * user has said yes: that took its time, so [at] may be near by now, or a little past.
+     * user has said yes: that took its time, so [at] may be near by now, or a little past. [elsewhere]: the chat's
+     * follow-ups that wait on another branch of it ([onOtherBranches]), which take no place on this one.
      */
-    fun problem(conversationId: String, at: Long, answered: Boolean = false): String? {
+    fun problem(conversationId: String, at: Long, answered: Boolean = false, elsewhere: Set<String> = emptySet()): String? {
         val today = day(clock())
         val list = now.list
         return when {
             !answered && at < clock() + MIN_AHEAD_MS -> "A follow-up is at least ${MIN_AHEAD_MS / MINUTE_MS} minutes ahead."
             at < clock() - MAX_WAITED_MS -> "The time you gave has passed by now. Set the follow-up again for a later one if it's still worth it."
             at > clock() + MAX_AHEAD_MS -> "A follow-up is at most ${MAX_AHEAD_MS / DAY_MS} days ahead. For something later, suggest a reminder or a scheduled task."
-            list.any { it.conversationId == conversationId && it.open } -> "This chat already has a follow-up waiting, and only one can. The user can cancel it on its card in the chat or in Tasks."
+            list.any { it.conversationId == conversationId && it.open && !(it.waiting && it.id in elsewhere) } -> "This chat already has a follow-up waiting, and only one can. The user can cancel it on its card in the chat or in Tasks."
             list.count { day(it.createdAt) == today } >= FollowUps.MAX_PER_DAY -> "That's enough follow-ups for today: Locus sets at most ${FollowUps.MAX_PER_DAY} a day, in all chats together."
             else -> null
         }
@@ -143,13 +152,13 @@ class FollowUpPlans internal constructor(
 
     /**
      * Sets a follow-up in [conversationId], which the user agreed to; one whose time came while they were asked runs as
-     * soon as the chat is free. [outsideSources]: what the chat had read from outside. Throws [ToolException] when it can't be set.
+     * soon as the chat is free. Throws [ToolException] when it can't be set.
      */
     @Synchronized
-    fun add(conversationId: String, at: Long, reason: String, check: String, outsideSources: List<String> = emptyList()): FollowUp {
-        problem(conversationId, at, answered = true)?.let { throw ToolException(it) }
+    fun add(conversationId: String, at: Long, reason: String, check: String, chat: FollowUpChat = FollowUpChat()): FollowUp {
+        problem(conversationId, at, answered = true, chat.elsewhere)?.let { throw ToolException(it) }
         val time = timeFor(at.coerceAtLeast(clock()))
-        val added = FollowUp(UUID.randomUUID().toString(), conversationId, time, reason, check, createdAt = clock(), outsideSources = outsideSources)
+        val added = FollowUp(UUID.randomUUID().toString(), conversationId, time, reason, check, createdAt = clock(), outsideSources = chat.outsideSources)
         file.write(StoredFollowUps(agreed = true, list = now.list.kept(clock()) + added))
         work.schedule(added.id, added.at - clock())
         return added
@@ -163,11 +172,12 @@ class FollowUpPlans internal constructor(
         return was
     }
 
-    /** The Undo after [cancel]. False when the chat has another one by now. */
+    /** The Undo after [cancel]. False when the chat has got another one since; one it already had waits on another branch. */
     @Synchronized
     fun restore(id: String): Boolean {
-        val free = now.list.none { other -> other.open && now.list.any { it.id == id && it.conversationId == other.conversationId } }
-        val back = (if (free) move(id, from = FollowUpState.CANCELLED, to = FollowUpState.WAITING) else null) ?: return false
+        val was = now.list.firstOrNull { it.id == id }
+        val taken = now.list.any { it.open && it.conversationId == was?.conversationId && it.createdAt >= (was?.endedAt ?: 0) }
+        val back = (if (!taken) move(id, from = FollowUpState.CANCELLED, to = FollowUpState.WAITING) else null) ?: return false
         work.schedule(id, back.at - clock())
         return true
     }

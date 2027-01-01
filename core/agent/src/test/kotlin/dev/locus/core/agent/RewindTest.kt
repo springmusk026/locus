@@ -4,6 +4,7 @@ import dev.locus.core.model.ApprovalDecision
 import dev.locus.core.model.Message
 import dev.locus.core.model.ModeNote
 import dev.locus.core.model.Part
+import dev.locus.core.model.RanAnyway
 import dev.locus.core.model.Role
 import dev.locus.core.model.ToolRisk
 import kotlin.test.Test
@@ -77,6 +78,15 @@ class RewindTest {
         val second = Rewind.plan(path, "r2").cut!!
         assertEquals("n2", second.leaf)
         assertEquals(listOf("r3"), second.laterTurns)
+    }
+
+    @Test
+    fun `a call run anyway in an idle chat is listed, and its line isn't put back as the user's text`() {
+        val note = RanAnyway("run_command", "c8", isError = false, "Exit code 0").note()
+        val idle = path + msg("u4", Role.USER, Part.Text("Run anyway: git push --force"), Part.Text(ModeNote.result(note)))
+        val cut = Rewind.plan(idle, "u4").cut!!
+        assertEquals(listOf(Rewind.Effect(Rewind.EffectKind.OTHER, Rewind.RAN_ANYWAY, "git push --force")), Rewind.effects(cut.later) { risks[it] })
+        assertNull(cut.draft)
     }
 
     @Test

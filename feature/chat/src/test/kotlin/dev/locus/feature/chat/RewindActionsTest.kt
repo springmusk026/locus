@@ -107,4 +107,12 @@ class RewindActionsTest {
             rewindEffectLines(english, effects),
         )
     }
+
+    @Test
+    fun `the sheet promises the text back only when there is some`() {
+        fun body(user: Boolean, draft: String?) = rewindBody(dev.locus.core.data.agent.RewindPreview("m", user, emptyList(), emptyList(), draft))
+        assertEquals(R.string.chat_rewind_body_user, body(user = true, draft = "Fix the form"))
+        assertEquals(R.string.chat_rewind_body_user_no_text, body(user = true, draft = ""))
+        assertEquals(R.string.chat_rewind_body_reply, body(user = false, draft = null))
+    }
 }

@@ -1568,6 +1568,7 @@
     <string name="chat_leave_out_undone">从你的下一条消息起重新加入</string>
     <string name="chat_rewind_title">回退到这里？</string>
     <string name="chat_rewind_body_user">对话会回到这条消息之前，消息文字会放回输入框。之后的消息保留在另一个分支上，你可以随时切换回去。</string>
+    <string name="chat_rewind_body_user_no_text">对话会回到这条消息之前。之后的消息保留在另一个分支上，你可以随时切换回去。</string>
     <string name="chat_rewind_body_reply">对话将从这条回复继续。之后的消息保留在另一个分支上，你可以随时切换回去。</string>
     <string name="chat_rewind_no_files">此后工作区中没有文件发生变化。</string>
     <string name="chat_rewind_file_created">此后创建：移到回收站</string>

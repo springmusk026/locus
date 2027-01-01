@@ -620,6 +620,7 @@ private fun rememberPageLabels(): PageLabels {
             noDate = resources.getString(R.string.chat_publish_page_no_date),
             summarised = resources.getString(R.string.chat_publish_page_summarised),
             nothingNew = resources.getString(R.string.chat_follow_up_no_news_note),
+            ranAnyway = resources.getString(R.string.chat_export_ran_anyway),
             attached = resources.getString(R.string.chat_publish_page_attached),
             sent = resources.getString(R.string.chat_publish_page_sent),
             result = resources.getString(R.string.chat_publish_page_result),
@@ -1769,7 +1770,7 @@ private fun UserRow(item: ChatItem.User, state: RowState, messageActions: Messag
         item.text, item.attachments,
         picked = item.picked,
         quotes = item.quotes,
-        onEdit = { ui.beginEdit(item.text); ui.editingQueued = null; ui.editing = item.key },
+        onEdit = { ui.beginEdit(item.typed); ui.editingQueued = null; ui.editing = item.key },
         planMode = item.planMode,
         midTask = item.midTask,
         branch = item.branch,
@@ -1788,7 +1789,7 @@ private fun UserRow(item: ChatItem.User, state: RowState, messageActions: Messag
             )
         },
         archive = state.importedFrom != null,
-        onRepeatAsTask = repeatAsTaskOffer(item.text, state.importedFrom != null, LocalTaskDrafts.current.repeat),
+        onRepeatAsTask = repeatAsTaskOffer(item.typed, state.importedFrom != null, LocalTaskDrafts.current.repeat),
         historyActions = HistoryA11y(
             messageActions,
             running = state.running,

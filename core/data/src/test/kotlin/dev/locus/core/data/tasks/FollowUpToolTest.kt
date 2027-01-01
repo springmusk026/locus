@@ -29,7 +29,7 @@ import kotlin.test.assertTrue
 class FollowUpToolTest {
     private val now = LocalDateTime.of(2026, 11, 10, 15, 0).toInstant(ZoneOffset.UTC).toEpochMilli()
     private val plans = FollowUpPlans(null, FakeFollowUpWork(), { now }, { ZoneOffset.UTC })
-    private val tool = FollowUpTool(plans, { ZoneOffset.UTC }, { now })
+    private val tool = FollowUpTool(plans, { _, _, _ -> emptySet() }, { ZoneOffset.UTC }, { now })
 
     private fun args(at: String = "2026-11-11T09:00", reason: String = "See if the parcel has arrived", check: String = "Look up the parcel.") = buildJsonObject {
         put("reason", reason)

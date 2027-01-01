@@ -179,6 +179,8 @@ class ReplyReportViewModelTest {
         assertEquals("first", promptBefore(items, "a1"))
         assertEquals("second", promptBefore(items, "a2"))
         assertNull(promptBefore(items, "missing"))
+        val ran = ChatItem.User("u3", "Run anyway: git push", ranAnyway = "git push")
+        assertNull(promptBefore(items + ran + ChatItem.Assistant("a3", "three"), "a3"), "the agent's words")
         assertNull(promptBefore(listOf(ChatItem.Assistant("a0", "hi")), "a0"))
     }
 

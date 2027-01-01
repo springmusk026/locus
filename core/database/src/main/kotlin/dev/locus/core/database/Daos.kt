@@ -345,6 +345,10 @@ interface MessageDao {
     @Query("SELECT parentId FROM messages WHERE id = :id")
     suspend fun parentOf(id: String): String?
 
+    /** One message's parts; null when there is no such message. Read-only. */
+    @Query("SELECT partsJson FROM messages WHERE id = :id")
+    suspend fun partsOf(id: String): String?
+
     /**
      * The parts of every message, in any chat, whose JSON holds [fragment] as written (`instr`, so `%` and `_`
      * are plain characters): which kept files a connector-pictures folder's remaining messages still name

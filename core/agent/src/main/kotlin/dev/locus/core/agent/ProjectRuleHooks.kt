@@ -74,12 +74,8 @@ object RuleHooks {
      * are checked, against their `command` argument.
      */
     fun blockReason(rules: List<ProjectRule>, tool: String, args: JsonObject): String? {
-        if (tool !in ProjectRules.COMMAND_TOOLS) return null
-        val command = (args["command"] as? JsonPrimitive)?.contentOrNull ?: return null
-        val rule = rules.firstOrNull { it.active && it.trigger == RuleTrigger.BEFORE_COMMAND && it.matchesCommand(command) } ?: return null
-        val name = rule.name.replace("”", "'").replace("“", "'").replace('\n', ' ')
-        val message = rule.message.trim().replace('\n', ' ').take(ProjectRule.MAX_TEXT)
-        return "Not allowed: the project rule “$name” blocks this command: $message. This rule is the user's; don't retry the command or work " +
+        val blocked = blockedBy(rules, tool, args) ?: return null
+        return "Not allowed: $blocked. This rule is the user's; don't retry the command or work " +
             "around it. Continue without it, or ask the user."
     }
 
@@ -133,4 +129,12 @@ object RuleHooks {
     /** The Activity entry's result line. */
     fun entryResult(outcome: RuleOutcome): String =
         (if (outcome.exitCode == null) "Timed out" else "Exit code ${outcome.exitCode}") + "\n" + outcome.output
+}
+
+/** What blocks this call, for the user and the model alike: the BEFORE_COMMAND rule of [rules] that covers it, and its message. Null when none does. */
+fun blockedBy(rules: List<ProjectRule>, tool: String, args: JsonObject): String? {
+    val command = if (tool in ProjectRules.COMMAND_TOOLS) (args["command"] as? JsonPrimitive)?.contentOrNull else null
+    val rule = command?.let { c -> rules.firstOrNull { it.active && it.trigger == RuleTrigger.BEFORE_COMMAND && it.matchesCommand(c) } } ?: return null
+    val name = rule.name.replace("”", "'").replace("“", "'").replace('\n', ' ')
+    return "the project rule “$name” blocks this command: ${rule.message.trim().replace('\n', ' ').take(ProjectRule.MAX_TEXT)}"
 }

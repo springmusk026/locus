@@ -26,7 +26,7 @@ Nothing new is recorded, so it works for old chats too:
 | Connector | a `connector_create` call, and the one there now still has that address, command and operations |
 | Service | a `linux_service_start` call in the chat's folder, and the service there now still runs that command |
 
-The chat's helpers count as the chat, and so do calls on other branches. Comparing with what is there now matters in both directions: a skill another chat or the user rewrote since is no longer this chat's to remove, and one that was only approved still is.
+The chat's helpers count as the chat, and so do calls on other branches and blocked calls the user ran with "Run anyway". Comparing with what is there now matters in both directions: a skill another chat or the user rewrote since is no longer this chat's to remove, and one that was only approved still is.
 
 **Removing a note** goes back through the chat's own saves, newest first, with the undo behind the "Noted" row ([learning](learning.md)), only in the memory the note is in: general memory and a project's can each have one of the same name. A note the chat only overwrote then says again what it said before. Where that text isn't kept any more, or the note was new, it is deleted (agent-home's history keeps a copy, as for every forgotten note).
 

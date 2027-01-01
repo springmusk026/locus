@@ -48,7 +48,7 @@ The trigger decides the action. Before a command, a rule **blocks**. After an ed
 
 ### Before a command: block
 
-- **Checked:** for every `run_command` and `linux_service_start` call, including one made through `call_tool`, in the project's chats, their helpers, and a Needs-you proposal from a project chat.
+- **Checked:** for every `run_command` and `linux_service_start` call, including one made through `call_tool`, in the project's chats, their helpers, a Needs-you proposal from a project chat, and a call the user runs with "Run anyway" (the chat then says which rule stopped it).
 - **Where:** in the run's refusal path, right after the chat's and project's own limits and before anything else, including the reviewer, approvals and remembered approvals.
 - **Result:** a matching enabled rule refuses the call (`POLICY_DENIED`). The command never runs. The model reads this tool result:
 

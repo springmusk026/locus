@@ -59,19 +59,16 @@ class FollowUpRun internal constructor(
         return when {
             now > f.at + LATE_MS -> null.also { plans.move(f.id, from = FollowUpState.WAITING, to = FollowUpState.MISSED) }
             wait != null -> null.also { plans.putOff(f.id, wait) }
-            !isStillInChat(f) -> null.also { skip(f, now) }
+            !conversations.isStillInChat(f) -> null.also { skip(f, now) }
             // Only one that still waits: the user may have cancelled it a moment ago.
             plans.move(f.id, from = FollowUpState.WAITING, to = FollowUpState.RUNNING) == null -> null
             else -> send(f, title)
         }
     }
 
-    /** Whether the call that set [f] is on the branch the chat is on: after a rewind, an edit or a switch its check belongs to another talk. */
-    private suspend fun isStillInChat(f: FollowUp) = FollowUps.isSetIn(conversations.history(f.conversationId), f.id)
-
-    /** [f]'s call isn't there: skipped, unless it was set a moment ago and the step that set it is still being stored. */
-    private fun skip(f: FollowUp, now: Long) {
-        if (now < f.createdAt + AGAIN_MS) plans.putOff(f.id, AGAIN_MS) else plans.move(f.id, from = FollowUpState.WAITING, to = FollowUpState.SKIPPED)
+    /** [f]'s call isn't there: skipped, unless the step that set it may still be stored. */
+    private suspend fun skip(f: FollowUp, now: Long) {
+        if (conversations.mayStillBeStored(f, now)) plans.putOff(f.id, AGAIN_MS) else plans.move(f.id, from = FollowUpState.WAITING, to = FollowUpState.SKIPPED)
     }
 
     private suspend fun send(f: FollowUp, title: String): FollowUpResult? {
@@ -113,7 +110,7 @@ class FollowUpRun internal constructor(
         /** A phone that was off this long past the time doesn't run it any more. */
         const val LATE_MS = 24L * 60 * 60 * 1000
 
-        /** When the chat is busy or the phone hot. */
+        /** When the chat is busy, its last step isn't stored yet or the phone is hot. */
         const val AGAIN_MS = 15L * 60 * 1000
         const val STOPPED_EARLY = "Stopped: Locus was closed before the follow-up finished. The chat has what it found so far."
     }

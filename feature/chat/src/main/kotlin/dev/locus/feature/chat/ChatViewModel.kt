@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.filterNotNull
 import dev.locus.core.model.Message
 import dev.locus.core.model.Part
+import dev.locus.core.model.RanAnyway
 import dev.locus.core.model.Role
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.conflate
@@ -81,7 +82,12 @@ sealed interface ChatItem {
         val picked: String? = null,
         /** Passages of earlier replies quoted with it (docs/design/quote-reply.md), shown above its text. */
         val quotes: List<dev.locus.core.model.QuotedPassage> = emptyList(),
-    ) : ChatItem
+        /** Set when this is a call the user ran anyway while the chat was idle: what it does, in the agent's words, as [text] says it. */
+        val ranAnyway: String? = null,
+    ) : ChatItem {
+        /** What the user wrote of [text]: nothing when it is the agent's line ([ranAnyway]). */
+        val typed: String get() = if (ranAnyway == null) text else ""
+    }
 
     /**
      * The reply that ends a turn (text after the turn's last tool call), with what the whole turn cost.
@@ -1987,6 +1993,14 @@ private data class Extras(
 internal fun List<ChatItem>.markOutsideContent(ids: Set<String>): List<ChatItem> =
     if (ids.isEmpty()) this else map { if (it is ChatItem.Assistant && it.key in ids) it.copy(outsideContent = true) else it }
 
+/** The cards of the follow-ups set by calls the user ran anyway, by the message with the result: the call itself stays answered with the block. */
+private fun followUpsRanAnyway(messages: List<Message>): Map<String, ChatItem.FollowUpSet> = messages.withIndex().mapNotNull { (at, message) ->
+    val ran = RanAnyway.of(message)?.takeIf { it.toolName == dev.locus.core.model.FollowUps.TOOL && !it.isError } ?: return@mapNotNull null
+    val call = messages.take(at).asReversed().firstNotNullOfOrNull { m -> m.toolCalls.lastOrNull { it.id == ran.callId } } ?: return@mapNotNull null
+    val args = dev.locus.core.model.DiscoveryTools.unwrap(call.name, call.argumentsJson).second
+    dev.locus.core.model.FollowUps.call(args, ran.content)?.let { message.id to ChatItem.FollowUpSet("${message.id}:follow-up-set", it.id, it.reason) }
+}.toMap()
+
 /**
  * One user message to the next is one turn. Text the model wrote before a later tool call in the
  * same turn is narration ([ChatItem.Note]); only text after the turn's last tool call is the reply.
@@ -2003,6 +2017,7 @@ internal fun transcriptItems(
 ): List<ChatItem> {
     // By message and call: an id an earlier step used doesn't take that step's result (#521).
     val results = dev.locus.core.model.ToolPairs.results(messages)
+    val ranFollowUps = followUpsRanAnyway(messages)
     val receiptsAfter = receipts.groupBy { it.afterMessageId }
     // Receipts whose task ended in the turn being collected; they go after everything that turn shows.
     val endedHere = mutableListOf<dev.locus.core.model.TaskReceipt>()
@@ -2026,7 +2041,7 @@ internal fun transcriptItems(
             val notes = shellNotes[s].orEmpty()
             ChatItem.Changes("$s:changes", s, files, notes).takeIf { files.isNotEmpty() || notes.isNotEmpty() }
         }
-        val shown = turnItems(turn, results)
+        val shown = turnItems(turn, results) + (listOfNotNull(from) + turn.map { it.id }).mapNotNull(ranFollowUps::get)
         val here = changed?.files.orEmpty()
         val ended = turnReceipts(endedHere, hasReply = shown.any { it is ChatItem.Assistant }, hasFiles = here.isNotEmpty()) { r -> filesOf(r, here) }
         var items = shown + listOfNotNull(changed?.copy(result = ended.onCard))
@@ -2072,12 +2087,13 @@ internal fun transcriptItems(
                         ChatItem.Checkpoint(message.id, it.summary, it.replacedMessages, partial = it.from != null, edited = it.supersedes != null, keptAfter = it.coversUpTo != null)
                     }
                     ?: ChatItem.User(
-                        message.id, message.userText, message.attachments,
+                        message.id, RanAnyway.lineOf(message) ?: message.userText, message.attachments,
                         planMode = ModeNote.isPlanMode(message),
                         branch = branches[message.id],
                         midTask = ModeNote.isMidTask(message),
                         picked = message.parts.firstNotNullOfOrNull { p -> (p as? Part.Text)?.takeIf { ModeNote.isResult(it.text) }?.let { dev.locus.core.browser.PickedElement.shownIn(it.text) } },
                         quotes = dev.locus.core.agent.QuotedReplies.of(message),
+                        ranAnyway = RanAnyway.summaryOf(message),
                     )
             }
             Role.TOOL -> if (turnStart == null) turnStart = message.id
