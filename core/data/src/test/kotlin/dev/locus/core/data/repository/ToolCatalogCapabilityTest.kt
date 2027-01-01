@@ -4,14 +4,15 @@ import android.content.ContextWrapper
 import dev.locus.core.agent.home.AgentHome
 import dev.locus.core.agent.home.SecretResolver
 import dev.locus.core.agent.tools.Workspace
+import dev.locus.core.data.mcp.blankMcpClients
 import dev.locus.core.model.ToolCapability
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
-import org.junit.Test
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import org.junit.Test
 
 /**
  * Every tool the app registers has a capability (Read-only / Workspace / Full depend on it). A new
@@ -38,7 +39,7 @@ class ToolCatalogCapabilityTest {
             linux = blank(),
             home = AgentHome(File(dir, "home")),
             secrets = SecretResolver { null },
-            mcp = blank(),
+            mcp = blankMcpClients(AgentHome(File(dir, "home"))),
             ssh = blank(),
             settings = blank(),
             context = blank<ContextWrapper>(),
@@ -66,7 +67,7 @@ class ToolCatalogCapabilityTest {
             linux = blank(),
             home = AgentHome(File(dir, "home")),
             secrets = SecretResolver { null },
-            mcp = blank(),
+            mcp = blankMcpClients(AgentHome(File(dir, "home"))),
             ssh = blank(),
             settings = blank(),
             context = blank<ContextWrapper>(),

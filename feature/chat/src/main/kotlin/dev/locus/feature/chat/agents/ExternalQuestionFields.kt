@@ -36,6 +36,7 @@ import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.designsystem.checkChoice
 import dev.locus.core.designsystem.radioChoice
+import dev.locus.core.ui.LocalAnswerDictation
 import dev.locus.feature.chat.R
 
 /* The question card's fields, one per kind (docs/design/external-agents.md, "Questions"). */
@@ -53,19 +54,31 @@ private fun FieldLabel(field: AcpElicitField, onField: Boolean = false) {
 }
 
 @Composable
-internal fun TextInput(field: AcpElicitField.Text, value: String, problem: AcpElicitProblem?, masked: Boolean = field.secret, onChange: (String) -> Unit) {
+internal fun TextInput(
+    field: AcpElicitField.Text,
+    value: String,
+    problem: AcpElicitProblem?,
+    masked: Boolean = field.secret,
+    /** The field's text now, for the words dictated into it; null: it has no mic. */
+    dictateAfter: (() -> String)? = null,
+    onChange: (String) -> Unit,
+) {
     if (masked) {
         SecretInput(field, value, problem, onChange)
         return
     }
     val label = fieldLabel(field)
+    // An address isn't said the way it's written.
+    val mic = dictateAfter?.takeIf { field.format == null }?.let { text -> LocalAnswerDictation.current?.mic(label, text, onChange) }
     Column {
         FieldLabel(field, onField = true)
+        mic?.Strip()
         OutlinedTextField(
             value = value,
             onValueChange = onChange,
             // The label is drawn above the field; TalkBack reads it on the field, empty or not.
             modifier = Modifier.fillMaxWidth().padding(top = Spacing.xxs).semantics { contentDescription = label },
+            trailingIcon = mic?.let { { it.Button() } },
             isError = problem != null,
             supportingText = problem?.let { { Text(problemText(it, field)) } },
             keyboardOptions = KeyboardOptions(

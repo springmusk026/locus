@@ -88,23 +88,31 @@ internal fun reminderSubtitle(r: Reminder, now: Long, zone: ZoneId): String {
  * the phone's 12/24-hour clock ([is24Hour]; null keeps the language's own).
  */
 internal fun reminderSubtitle(resources: Resources, r: Reminder, now: Long, zone: ZoneId, is24Hour: Boolean?): String {
+    if (!r.upcoming) {
+        val shown = formatDateTime(r.shownAt ?: r.at, DateSkeleton.TIME, resources.configuration.locales[0], zone, is24Hour)
+        return resources.getString(R.string.tasks_reminders_shown, shown)
+    }
+    val repeats = r.repeat?.let { repeatSummary(resources, it, zone) }
+    return (dueWords(resources, r.at, now, zone, is24Hour) + listOfNotNull(repeats, resources.getString(R.string.tasks_reminders_snoozed).takeIf { r.snoozes > 0 })).joinToString(" · ")
+}
+
+/** When something due at [due] is: "Today 17:00" and "in 2 h"; a day or more ahead only the date and time. */
+internal fun dueWords(resources: Resources, due: Long, now: Long, zone: ZoneId, is24Hour: Boolean?): List<String> {
     val locale = resources.configuration.locales[0]
-    fun clock(millis: Long) = formatDateTime(millis, DateSkeleton.TIME, locale, zone, is24Hour)
-    if (!r.upcoming) return resources.getString(R.string.tasks_reminders_shown, clock(r.shownAt ?: r.at))
-    val at = Instant.ofEpochMilli(r.at).atZone(zone)
+    val clock = formatDateTime(due, DateSkeleton.TIME, locale, zone, is24Hour)
+    val at = Instant.ofEpochMilli(due).atZone(zone)
     val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
     val day = when (at.toLocalDate()) {
-        today -> resources.getString(R.string.tasks_reminders_today, clock(r.at))
-        today.plusDays(1) -> resources.getString(R.string.tasks_reminders_tomorrow, clock(r.at))
-        else -> formatDateTime(r.at, DateSkeleton.WEEKDAY_DAY_MONTH_TIME, locale, zone, is24Hour)
+        today -> resources.getString(R.string.tasks_reminders_today, clock)
+        today.plusDays(1) -> resources.getString(R.string.tasks_reminders_tomorrow, clock)
+        else -> formatDateTime(due, DateSkeleton.WEEKDAY_DAY_MONTH_TIME, locale, zone, is24Hour)
     }
-    val minutes = (r.at - now) / 60_000
+    val minutes = (due - now) / 60_000
     val until = when {
         minutes < 1 -> resources.getString(R.string.tasks_reminders_due_now)
         minutes < 60 -> resources.getString(R.string.tasks_reminders_in_minutes, minutes)
         minutes < 24 * 60 -> resources.getString(R.string.tasks_reminders_in_hours, minutes / 60)
         else -> null
     }
-    val repeats = r.repeat?.let { repeatSummary(resources, it, zone) }
-    return listOfNotNull(day, until, repeats, resources.getString(R.string.tasks_reminders_snoozed).takeIf { r.snoozes > 0 }).joinToString(" · ")
+    return listOfNotNull(day, until)
 }

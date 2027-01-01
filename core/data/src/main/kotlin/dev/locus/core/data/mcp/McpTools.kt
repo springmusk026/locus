@@ -1,9 +1,11 @@
 package dev.locus.core.data.mcp
 
+import dev.locus.core.agent.ApprovalScope
 import dev.locus.core.agent.JsonSchemas
 import dev.locus.core.agent.ObjectSchema
 import dev.locus.core.agent.ReviewerClearance
 import dev.locus.core.agent.Tool
+import dev.locus.core.agent.ToolCallContext
 import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.ToolResult
 import dev.locus.core.agent.UntrustedContent
@@ -19,11 +21,13 @@ import dev.locus.core.model.ToolPolicy
 import dev.locus.core.model.ToolReach
 import dev.locus.core.model.ToolRisk
 import dev.locus.core.model.ToolSpec
+import dev.locus.core.model.runCatchingCancellable
 import io.ktor.client.request.header
 import io.modelcontextprotocol.kotlin.sdk.client.Client
 import io.modelcontextprotocol.kotlin.sdk.client.StreamableHttpClientTransport
 import io.modelcontextprotocol.kotlin.sdk.client.StreamableHttpError
-import io.modelcontextprotocol.kotlin.sdk.types.Implementation
+import io.modelcontextprotocol.kotlin.sdk.shared.RequestOptions
+import io.modelcontextprotocol.kotlin.sdk.types.ListToolsResult
 import io.modelcontextprotocol.kotlin.sdk.types.Tool as McpTool
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -125,11 +129,11 @@ class McpClients @Inject constructor(
             // write after any error at all, could run it twice. A write drops the connection so the next
             // call signs in afresh, and the agent decides whether to call again.
             if (!idempotent && connector.auth.type == "oauth" && isAuthFailure(e)) {
-                forget(id)
+                startOver(id)
                 throw ToolException("“$id” refused the sign-in, so Locus renewed it. The call may not have run: check before calling it again.")
             }
             if (e is kotlinx.coroutines.CancellationException || connector.auth.type != "oauth" || !isAuthFailure(e)) throw e
-            forget(id)
+            startOver(id)
             renewed(connector) { signIn.forceRefresh(connector.auth.secret, connector.baseUrl) } ?: throw signInExpired(id)
             // The retry's reply is capped the same way.
             capped(id) { block(client(id).second) }
@@ -239,12 +243,14 @@ class McpClients @Inject constructor(
             connector.auth.type == "query" -> KeyInAddress.header(connector.auth.name, secret)
             else -> ConnectorKeys.header(connector.auth, secret)
         }
-        val transport = StreamableHttpClientTransport(http, connector.baseUrl) {
-            keyHeader?.let { (name, value) -> header(name, value) }
+        return local.protocols.connect(connector, ::isAuthFailure) { mode ->
+            val transport = StreamableHttpClientTransport(http, connector.baseUrl) {
+                keyHeader?.let { (name, value) -> header(name, value) }
+                // By the definitions Locus checked the call against.
+                McpParamHeaders.add(this) { toolLists[connector.id]?.tools.orEmpty() }
+            }
+            mcpClient(mode).also { it.connect(transport) }
         }
-        val client = Client(Implementation(name = "locus", version = "0.1.0"))
-        client.connect(transport)
-        return client
     }
 
     /**
@@ -266,7 +272,7 @@ class McpClients @Inject constructor(
         if (!refresh) toolLists[id]?.let { return it }
         val earlier = toolLists[id]
         val progress = McpToolPages.Progress()
-        val list = runCatching { use(id, idempotent = true) { c -> McpToolPages.read(progress) { cursor -> c.listTools(McpToolPages.request(cursor)) } } }
+        val list = runCatching { use(id, idempotent = true) { c -> McpToolPages.read(progress) { cursor -> withoutBroken(id, c, c.listTools(McpToolPages.request(cursor), RequestOptions(timeout = McpProgress.CALL_TIMEOUT))) } } }
             .map { McpToolList(progress.pages, it) }
             .recoverCatching { e -> McpToolPages.afterFailure(e, progress, earlier) { scrub(id, it) } ?: throw e }
             .also { noteHealth(id, it.exceptionOrNull()) }
@@ -276,6 +282,10 @@ class McpClients @Inject constructor(
         _partLists.update { m -> (toolLists[id]?.outcome as? McpListing.Partial)?.let { m + (id to it) } ?: (m - id) }
         return list
     }
+
+    /** [page] without the tools [c]'s protocol says a client must leave out: their marks for headers are broken ([McpParamHeaders]). */
+    private fun withoutBroken(id: String, c: Client, page: ListToolsResult): ListToolsResult =
+        if (home.connector(id)?.isLocalMcp == true || !McpProtocols.modern(c)) page else page.copy(tools = page.tools.filter { McpParamHeaders.of(it) != null })
 
     /** How many of [id]'s listed tools [usable] leaves out: new or changed ones held back, or ones for new chats. */
     fun heldBack(id: String, usable: List<McpTool>): Int = (toolLists[id]?.tools?.size ?: 0) - usable.size
@@ -299,6 +309,16 @@ class McpClients @Inject constructor(
             pins.refusal(id, list.tools, tool)
         }
     }
+
+    /** The skills servers provide, and the user's approvals of them. */
+    val skills = McpSkills(this, home)
+
+    /** What each connector linked to in each chat, for [McpReadResource]. */
+    internal val links = McpResourceLinks()
+
+    /** Whether [id]'s server, on the connection it has now, lets a client read its resources. Asks nothing. */
+    internal suspend fun offersResources(id: String): Boolean =
+        runCatchingCancellable { use(id) { it.serverCapabilities?.resources != null } }.getOrDefault(false)
 
     /** How [id]'s last listing in this run stopped early; null when it was complete or there was none. */
     fun partList(id: String): McpListing.Partial? = toolLists[id]?.outcome as? McpListing.Partial
@@ -324,6 +344,8 @@ class McpClients @Inject constructor(
      */
     fun trusted(id: String): Boolean = home.connector(id)?.let { McpTemplates.official(it) != null } ?: false
 
+    fun connector(id: String): Connector? = home.connector(id)
+
     /** [id]'s name as the user sees it in Library ("Home Assistant"), or the id made readable when it's gone. */
     fun displayName(id: String): String = home.connector(id)?.takeIf { it.name.isNotBlank() }?.shownName ?: McpNames.humanize(id)
 
@@ -333,12 +355,21 @@ class McpClients @Inject constructor(
 
     /** Drops a cached connection (or stops a local server), e.g. after the connector or its key changed. */
     suspend fun forget(id: String) {
+        startOver(id)
+        local.stop(id, "Stopped: its settings changed")
+        // Another key or account may be behind the same address now: what the user allowed was for the one before.
+        pins.forgetCalls(id)
+        // Last: whoever shows them asks again at once, on a new connection.
+        skills.forget(id)
+    }
+
+    /** The next use of [id] connects and lists its tools afresh, which also renews a refused sign-in. Its account is the same, so what the user allowed stays, and what screens show of it. */
+    private suspend fun startOver(id: String) {
         toolLists.remove(id)
         _partLists.update { it - id }
-        // Its settings changed: what we saw of it before no longer says anything.
+        // What we saw of it before no longer says anything.
         _health.update { h -> h.copy(working = h.working - id, failing = h.failing - id, generation = h.generation + 1) }
         lockOf(id).withLock { disconnect(id) }
-        local.stop(id, "Stopped: its settings changed")
     }
 }
 
@@ -352,9 +383,9 @@ data class RemoteMcpHealth(
     val generation: Int = 0,
 )
 
-fun mcpTools(clients: McpClients): List<Tool> = listOf(McpListTools(clients), McpCall(clients))
+fun mcpTools(clients: McpClients): List<Tool> = listOf(McpListTools(clients), McpCall(clients), McpReadResource(clients))
 
-private class McpListTools(private val clients: McpClients) : Tool {
+internal class McpListTools(private val clients: McpClients) : Tool {
     override val risk = ToolRisk.READ
 
     // Asks the servers for their tools.
@@ -494,6 +525,17 @@ private class McpCall(private val clients: McpClients) : Tool {
     override suspend fun reviewerClearance(args: JsonObject): ReviewerClearance =
         if (homeReason(args) != null) ReviewerClearance.USER_ONLY else ReviewerClearance.REVIEWER
 
+    /** This tool, as the user approved it, with exactly these values ([McpExactCalls]); null for what must be asked every time. */
+    override suspend fun rememberScope(args: JsonObject): ApprovalScope? {
+        val connector = clients.connector(args.str("connector").orEmpty())
+        val tool = find(args.str("connector").orEmpty(), args.str("tool").orEmpty())
+        // Anything else in the call isn't on the card's line, so it can't be part of a rule either.
+        val whole = args.keys.all { it in PARTS } && (args["arguments"] ?: JsonObject(emptyMap())) is JsonObject
+        if (connector == null || tool == null || !whole) return null
+        val allowed = homeReason(args) == null && McpExactCalls.allowed(tool.name, risk(args))
+        return if (allowed) McpExactCalls.scope(connector, tool, args.arguments(), describe(args)) { clients.scrub(connector.id, it) } else null
+    }
+
     private fun homeReason(args: JsonObject): String? =
         clients.homeAssistantRules(args.str("connector").orEmpty())?.let { HomeAssistantSafety.reason(it, args.str("tool").orEmpty(), args.arguments()) }
 
@@ -557,7 +599,7 @@ private class McpCall(private val clients: McpClients) : Tool {
     }
 
     override suspend fun execute(args: JsonObject): ToolResult {
-        val arguments = (args["arguments"] as? JsonObject).orEmpty()
+        val arguments = args.arguments()
         val id = args.str("connector").orEmpty()
         val name = args.str("tool").orEmpty()
 
@@ -570,12 +612,13 @@ private class McpCall(private val clients: McpClients) : Tool {
         }
         checked()
         // Only a call that just reads may be retried after a refused sign-in.
+        val progress = McpProgress(clients.displayName(id), currentCoroutineContext()[ToolCallContext]?.progress, { clients.scrub(id, it) })
         val result = try {
             clients.use(id, idempotent = risk(args).isObservation) {
                 // Again on the connection the call goes out on: the list may have been dropped and read again since (the
                 // connector's settings changed while the user was asked, risk() above listed it), so it's checked as it is now (#834).
                 checked()
-                it.callTool(name, arguments.mapValues { v -> v.value })
+                it.callTool(name, arguments.mapValues { v -> v.value }, options = progress.options)
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -583,32 +626,16 @@ private class McpCall(private val clients: McpClients) : Tool {
             // A server's error (a JSON-RPC error message, its stderr) goes to the model too: scrubbed the same
             // way, and marked like its results, since the server wrote it (#543).
             throw McpErrors.forModel(e, id) { clients.scrub(id, it) }
+        } finally {
+            progress.end()
         }
-        // A local server's secrets, and the key a remote one was sent, never reach a saved file, a link, a name or the model, even if it exited after replying.
-        val secrets = McpSecrets(clients.secretsOf(id), clients.local.secretsOf(null))
-        // Pictures are checked and kept, files saved to the workspace and links shown, never fetched (McpPictures,
-        // McpFiles). Text alone reads as before.
-        val reply = try {
-            clients.pictures.read(result.content, currentCoroutineContext()[dev.locus.core.agent.ToolCallContext], args.str("connector").orEmpty(), secrets)
-        } catch (_: OutOfMemoryError) {
-            throw ToolException("The call ran, but Locus ran out of memory reading the pictures or files in its reply. Ask for fewer or smaller ones.")
-        }
-        val text = reply.text
-            .ifBlank { result.structuredContent?.toString().orEmpty() }
-            // Neither reaches the model, even if a server returns them.
-            .let(clients.local::scrub).let(secrets::scrub)
-        // What an MCP server returns is written by the service and the people using it (issues, pages,
-        // messages), so it's marked like web pages (see UntrustedContent).
-        val server = args.str("connector").orEmpty()
-        return ToolResult(
-            UntrustedContent.wrap(text.take(40_000).ifBlank { "(no content)" }, UntrustedContent.note("from the MCP server “$server”") + reply.note),
-            isError = result.isError == true,
-            images = reply.images,
-            extras = reply.extras,
-        )
+        return clients.toolResult(id, result.content, otherwise = result.structuredContent?.toString().orEmpty(), isError = result.isError == true)
     }
 
-    private fun JsonObject?.orEmpty() = this ?: JsonObject(emptyMap())
+    private companion object {
+        /** All a call is made of ([spec]). */
+        val PARTS = setOf("connector", "tool", "arguments")
+    }
 }
 
 /**

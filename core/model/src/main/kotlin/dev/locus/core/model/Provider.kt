@@ -80,6 +80,8 @@ data class ProviderConfig(
      * Longest reply, #901); null: Locus's own limit, [maxOutputTokens], and none on Chat Completions.
      */
     val longestReply: Int? = null,
+    /** The user wants fast mode where the model has it ([FastMode], #901): faster answers at a higher price. */
+    val fast: Boolean = false,
 ) {
     /**
      * The output limit to send: [longestReply] when the user set one, but never more than a side job asked for

@@ -115,6 +115,7 @@ private fun ReplyLine(row: ExternalRow.Reply, parts: TranscriptParts) {
             ArchivedReplyText(
                 row.text, reading = parts.readAloud.reads(row.key), onReadAloud = { parts.readAloud.toggle(row.key, row.text) },
                 report = ReplyRef(row.key, parts.reportModel, prompt = { externalPromptBefore(parts.rows, row.key) }),
+                onReadFrom = if (parts.readAloud.available) ({ parts.readAloud.start(row.key, row.text, it) }) else null,
             )
             ShortenedNote(row.item, parts.extras.fullTexts)
         }

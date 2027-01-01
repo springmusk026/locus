@@ -9,6 +9,8 @@ import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.ApprovalDecision
 import dev.locus.core.model.AuditEntry
 import dev.locus.core.model.Conversation
+import dev.locus.core.model.FollowUp
+import dev.locus.core.model.FollowUps
 import dev.locus.core.model.Message
 import dev.locus.core.model.ModeNote
 import dev.locus.core.model.Part
@@ -41,6 +43,16 @@ class EventTaintTest {
         listOf(Part.Text(prompt), Part.Text(ModeNote.wrap(EventNote.of("ntfy message", event, scrubber)))),
         0,
     )
+
+    @Test
+    fun `a follow-up's run starts with what its chat had read when it was set`() {
+        fun started(sources: List<String>): List<Message> {
+            val followUp = FollowUp("f", "c", 0, "Look", "Look it up.", 0, outsideSources = sources)
+            return listOf(Message("u", "c", Role.USER, listOf(Part.Text(ModeNote.result(FollowUps.checkPart(followUp)))), 0))
+        }
+        assertEquals(setOf("web_read", "mcp_call"), Taint.sourcesIn(started(listOf("web_read", "mcp_call"))))
+        assertEquals(emptySet(), Taint.sourcesIn(started(emptyList())))
+    }
 
     private class Scripted(turns: List<AssistantTurn>) : ChatModel {
         private val queue = ArrayDeque(turns)

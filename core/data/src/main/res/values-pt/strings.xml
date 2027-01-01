@@ -329,6 +329,8 @@
     <string name="data_notif_download_failed">%1$s não foi baixado</string>
     <string name="data_notif_task_failed">%1$s: com falha</string>
     <string name="data_notif_task_stopped">%1$s: parada</string>
+    <string name="data_notif_follow_up">Acompanhamento: %1$s</string>
+    <string name="data_notif_follow_up_locked">Acompanhamento</string>
     <string name="data_notif_reminder_line">Lembrete do Locus · %1$s</string>
     <string name="data_notif_reminder_late">Atrasado: era para %1$s (o telefone estava desligado ou em repouso)</string>
     <string name="data_notif_telegram_title">O modo remoto do Telegram está ativado</string>

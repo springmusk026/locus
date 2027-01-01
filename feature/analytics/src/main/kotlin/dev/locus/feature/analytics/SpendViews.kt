@@ -140,7 +140,9 @@ internal enum class CostAction { TurnOn, TryAgain }
 private fun costSources(cost: CostReport): List<Int> = listOfNotNull(
     R.string.analytics_cost_note_gemini_writes.takeIf { cost.pricesOn && cost.writesEstimated },
     R.string.analytics_cost_note_part_charged.takeIf { !cost.allCharged && cost.month.charged + cost.period.charged > 0 },
-    R.string.analytics_cost_note_rough.takeIf { cost.month.rough + cost.period.rough > 0 },
+    // Requests without any price are counted in the note before these.
+    R.string.analytics_cost_note_at_least.takeIf { cost.month.atLeast + cost.period.atLeast > 0 }
+        ?: R.string.analytics_cost_note_rough.takeIf { cost.month.rough + cost.period.rough > 0 },
 )
 
 /** The spend chart's description, by whether all of it was [charged] and its bars are [daily]. */

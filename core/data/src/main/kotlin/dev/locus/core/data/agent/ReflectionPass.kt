@@ -7,6 +7,7 @@ import dev.locus.core.agent.ChatPolicy
 import dev.locus.core.agent.TranscriptStore
 import dev.locus.core.data.auth.ProviderAccess
 import dev.locus.core.data.repository.ConversationRepository
+import dev.locus.core.data.repository.ModelDirectory
 import dev.locus.core.data.repository.ProjectRepository
 import dev.locus.core.data.repository.SettingsRepository
 import dev.locus.core.data.repository.ToolCatalog
@@ -35,6 +36,7 @@ internal class ReflectionPass(
     private val tools: ToolCatalog,
     private val usage: UsageLog,
     private val projects: ProjectRepository,
+    private val directory: ModelDirectory,
 ) {
     /** What a reflection came to: lessons saved, and lessons queued for the user's review after a tainted run. */
     data class Outcome(val saved: Int, val queued: Int = 0)
@@ -92,6 +94,7 @@ internal class ReflectionPass(
         var queued = 0
         val history = conversations.history(conversation.id)
         val permissions = RunPolicy(tools, settings, conversation.projectId, this.settings::current)
+        val known = directory.sees(provider)
         val reflection = AgentLoop(
             model = access.chatModel(provider, conversationId = conversation.id),
             // The full tool list keeps the request a prompt-cache hit; everything but memory is denied.
@@ -119,6 +122,9 @@ internal class ReflectionPass(
                 restrict = { tool, args -> ChatPolicy.modeDenial(ChatMode.of(conversation.disabledTools), tool, args) },
                 providerId = provider.id,
                 model = provider.model,
+                // As in the chat: a picture or a recording goes only to a model that can take it.
+                vision = known.vision,
+                audio = known.audio,
                 // Lessons it saves are marked as the reflection's. After a run that read outside content, a
                 // save would need someone to approve it and nobody is asked here, so it's queued for review instead.
                 author = dev.locus.core.agent.home.MemoryAuthor.REFLECTION,
@@ -126,6 +132,7 @@ internal class ReflectionPass(
                 scope = projects.scopeOf(conversation),
                 // The chat's own view of its history, so this pass reads the chat's cached prefix.
                 coldClearing = settings.clearColdToolResults,
+                leftOut = settings.leftOut[conversation.id],
                 onStopped = { usage.record(dev.locus.core.model.UsageSource.REFLECTION, conversation.id, it.providerId, it.model, it.usage, null) },
             ),
             ids = { UUID.randomUUID().toString() },

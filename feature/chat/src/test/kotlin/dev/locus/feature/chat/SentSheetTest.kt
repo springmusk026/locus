@@ -80,6 +80,7 @@ class SentSheetTest {
         assertEquals("≈$0.09 · estimate from models.dev prices", cost(SentView.Cost.Known(0.087)))
         assertEquals("$0.09 · charged by OpenRouter", cost(SentView.Cost.Known(0.087, charged = true)))
         assertTrue(cost(SentView.Cost.Known(0.087, rough = true))!!.startsWith("≈$0.09 · estimate from models.dev prices · rough, because"))
+        assertEquals("≈$0.09+ · estimate from models.dev prices · at least this much, because not every price is known", cost(SentView.Cost.Known(0.087, atLeast = true)))
         assertTrue(cost(SentView.Cost.NoPrice("openrouter/auto"))!!.startsWith("models.dev lists no price for"))
         assertTrue(cost(SentView.Cost.NotLoaded)!!.startsWith("Model prices haven't loaded yet"))
         assertEquals(null, cost(SentView.Cost.PricesOff))

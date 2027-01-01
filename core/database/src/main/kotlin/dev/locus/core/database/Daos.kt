@@ -328,11 +328,12 @@ interface MessageDao {
 
     /**
      * Messages matching the FTS5 query [match], at most one per chat (its newest match), newest first,
-     * each with a snippet of [tokens] tokens where matches sit between U+E000 and U+E001. Read-only.
+     * each with a snippet of [tokens] tokens where matches sit between U+E000 and U+E001. The messages
+     * [skip] aren't looked at. Read-only.
      * See [SEARCH_MESSAGES].
      */
     @Query(SEARCH_MESSAGES)
-    suspend fun search(match: String, tokens: Int, limit: Int): List<MessageHitRow>
+    suspend fun search(match: String, tokens: Int, limit: Int, skip: Collection<String>): List<MessageHitRow>
 
     /** A chat's message links and active leaf, without content: enough to find its active path. Read-only. */
     @Query(
@@ -883,7 +884,7 @@ const val SEARCH_MESSAGES = "SELECT m.id AS messageId, m.conversationId AS conve
     "WHERE message_fts MATCH :match AND m.seq IN (" +
     "SELECT MAX(h.seq) FROM message_fts AS f JOIN messages AS h ON h.seq = f.rowid " +
     "JOIN conversations AS c ON c.id = h.conversationId " +
-    "WHERE f.message_fts MATCH :match AND c.hidden = 0 " +
+    "WHERE f.message_fts MATCH :match AND c.hidden = 0 AND h.id NOT IN (:skip) " +
     "AND (h.copiedFrom IS NULL OR NOT EXISTS (SELECT 1 FROM messages AS s WHERE s.id = h.copiedFrom)) " +
     "GROUP BY h.conversationId) " +
     "ORDER BY m.createdAt DESC, m.seq DESC LIMIT :limit"

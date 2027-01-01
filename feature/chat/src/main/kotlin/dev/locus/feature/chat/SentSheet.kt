@@ -277,7 +277,7 @@ internal fun requestRows(resources: Resources, view: SentView): List<Pair<String
 
 /** The Cost row, worded as a task's receipt is; null with prices switched off, which the sheet says under the card with a link. */
 private fun sentCost(resources: Resources, view: SentView, cost: SentView.Cost): String? = when (cost) {
-    is SentView.Cost.Known -> ReceiptCost(cost.usd, partial = false, view.writesEstimated && (view.reportedUsage?.cacheWrite ?: 0) > 0, cost.rough, ChargedPart.of(if (cost.charged) 1 else 0, 1))
+    is SentView.Cost.Known -> ReceiptCost(cost.usd, partial = cost.atLeast, view.writesEstimated && (view.reportedUsage?.cacheWrite ?: 0) > 0, cost.rough, ChargedPart.of(if (cost.charged) 1 else 0, 1))
         .let { costText(resources, it, costAmount(resources, it)) }
     is SentView.Cost.NoPrice -> resources.getString(R.string.chat_budget_cost_no_price, ModelNames.display(cost.model))
     SentView.Cost.NotLoaded -> resources.getString(R.string.chat_budget_cost_not_loaded)

@@ -77,7 +77,7 @@ class OpenAiResponsesModel(
             http.preparePost("${config.baseUrl.trimEnd('/')}/responses") {
                 if (bearer == null) ProviderAuth.apply(this, config.baseUrl, apiKey) else if (!token.isNullOrBlank()) header("Authorization", "Bearer $token")
                 contentType(ContentType.Application.Json)
-                setBody(LlmJson.encodeToString(JsonObject.serializer(), wire))
+                setBody(request.httpBody(wire))
             }.execute { response ->
                 observer?.seen(config.id, response.status.value) { response.headers[it] }
                 val requestId = requestIdOf(response.headers)
@@ -85,7 +85,8 @@ class OpenAiResponsesModel(
                 // `prompt_cache_key` is not on the ChatGPT preview's omit list, but if a server refuses it,
                 // drop it the same way rather than fail the chat.
                 val perMessage = sentPlan?.any == true
-                val canRetry = withReasoning || withCacheKey || perMessage || systemInInput || strictSent
+                val fast = FastSpeed.sent(config, fields)
+                val canRetry = withReasoning || withCacheKey || perMessage || systemInInput || strictSent || fast
                 if ((response.status.value == 400 || response.status.value == 422) && canRetry) {
                     val body = runCatching { response.bodyAsText() }.getOrDefault("")
                     // A model or mode without configuration updates: once more with the effort at the top level,
@@ -102,6 +103,10 @@ class OpenAiResponsesModel(
                     if (systemInInput && ("developer" in body || "instructions" in body)) {
                         SystemPlacement.reject(config)
                         systemInInput = false
+                        retryWithout = true
+                        return@execute
+                    }
+                    if (fast && FastSpeed.refuses(config, body)) {
                         retryWithout = true
                         return@execute
                     }
@@ -167,7 +172,10 @@ class OpenAiResponsesModel(
                             }
                             "response.output_item.done" -> (event["item"] as? JsonObject)?.let { item ->
                                 pictures.done()
-                                pictures.event(item)?.let { emit(it) }
+                                pictures.event(item)?.let {
+                                    billing.picture()
+                                    emit(it)
+                                }
                                 doneItems += ReplyPictureData.withoutResponses(item)
                             }
                             "response.completed" -> final = event["response"] as? JsonObject
@@ -181,7 +189,10 @@ class OpenAiResponsesModel(
                         }
                     }
                     val response = final ?: pictures.whole ?: throw LlmException(cutOffWords(config.name), retryable = true, requestId = requestId, responseId = responseId)
-                    pictures.rest(response).forEach { emit(it) }
+                    pictures.rest(response).forEach {
+                        billing.picture()
+                        emit(it)
+                    }
                     val turn = toTurn(withStreamedOutput(response, doneItems)).let { it.copy(usage = it.usage?.let { u -> billing.mark(u, billed ?: NO_FIELDS) }, servedModel = billing.servedModel) }
                     // Stopped short with nothing to show or run (all its output went on reasoning, say): a turn
                     // that says nothing would end the task as if it were done, so it fails with the reason.
@@ -281,6 +292,7 @@ class OpenAiResponsesModel(
         put("model", config.model.trim())
         put("stream", true)
         put("store", false)
+        if (FastSpeed.sent(config, fields)) put("service_tier", "fast")
         if (withCacheKey) request.cacheKey?.let { put("prompt_cache_key", it) }
         // No cache lifetime is sent (checked 2026-11-01, developers.openai.com/api/docs/guides/prompt-caching):
         // on models before GPT-5.6, `prompt_cache_retention` already defaults to "24h" for organisations
@@ -396,6 +408,10 @@ class OpenAiResponsesModel(
                                     put("image_url", "data:${p.mimeType};base64,${p.base64}")
                                     put("detail", "auto")
                                 })
+                                is AttachmentPayload.Audio -> {
+                                    add(inputText(p.label))
+                                    add(buildJsonObject { put("type", "input_audio"); put("audio_url", "data:${p.type.mimeType};base64,${p.base64}") })
+                                }
                                 is AttachmentPayload.Pdf, is AttachmentPayload.Note -> add(inputText(note(a)))
                             }
                         }
@@ -472,7 +488,7 @@ class OpenAiResponsesModel(
             put("image_url", "data:${p.mimeType};base64,${p.base64}")
             put("detail", "auto")
         }
-        is AttachmentPayload.Pdf, is AttachmentPayload.Note -> inputText(note(a))
+        is AttachmentPayload.Pdf, is AttachmentPayload.Audio, is AttachmentPayload.Note -> inputText(note(a))
     }
 
     /** [response] with [items] as its output when the server left `output` empty. */
@@ -547,6 +563,8 @@ class OpenAiResponsesModel(
                 cacheWrite = write,
                 reasoning = reasoning,
                 cacheWrite12h = write12h.coerceIn(0, write),
+                // Not in the guide (read 2027-01-01), so without it the sound counts as sent with no number (RecordingsChatModel).
+                audioInput = details?.int("audio_tokens")?.takeIf { it > 0 },
             )
         }
 
@@ -582,7 +600,7 @@ class OpenAiResponsesModel(
             if (name in DISCOVERY_TOOL_NAMES) return "discovery"
             // The phone integrations share the phone apps' namespace, whose one-line description stays as it was.
             if (dev.locus.core.model.DeviceIntegrations.isIntegration(name)) return "device"
-            // provider_draft, view_image and task_draft sit with connector_create; the namespace's line still counts only the
+            // provider_draft, view_image, task_draft and follow_up sit with connector_create; the namespace's line still counts only the
             // tools it had, so a chat's up-front namespaces (and its cached prefix) don't change.
             if (name in QUIET_IN_CONNECTOR) return "connector"
             // calculate sits with weather and Wikipedia, whose one-line description has no count, so it doesn't change.
@@ -611,7 +629,7 @@ class OpenAiResponsesModel(
          * The git and GitHub tools ([dev.locus.core.model.GitTools]) stay in their own family's namespace (git, github) and
          * aren't counted in its line either.
          */
-        private val QUIET_IN_CONNECTOR = setOf(dev.locus.core.model.ProviderDrafts.TOOL, dev.locus.core.model.ViewImages.TOOL, dev.locus.core.model.TaskDrafts.TOOL)
+        private val QUIET_IN_CONNECTOR = setOf(dev.locus.core.model.ProviderDrafts.TOOL, dev.locus.core.model.ViewImages.TOOL, dev.locus.core.model.TaskDrafts.TOOL, dev.locus.core.model.FollowUps.TOOL)
     }
 }
 

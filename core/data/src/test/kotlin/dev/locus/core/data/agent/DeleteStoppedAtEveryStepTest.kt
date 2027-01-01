@@ -229,7 +229,8 @@ class DeleteStoppedAtEveryStepTest {
         settle()
         val notes = File(now.graph.context.noBackupFilesDir, ChatDeleteNotes.DIR)
         var looks = 0
-        fun underWay() = delete?.isActive == true || !notes.list().isNullOrEmpty()
+        // A delete that failed or was cancelled leaves its note for the next start, so the note says nothing more here.
+        fun underWay() = delete?.isCompleted?.not() ?: !notes.list().isNullOrEmpty()
         while (now.steps.alive && underWay() && looks++ < REAL_LOOKS) {
             withContext(Dispatchers.Default) { delay(REAL_LOOK_MS) }
             delay(1_000)
@@ -297,6 +298,8 @@ class DeleteStoppedAtEveryStepTest {
                 "approval of $id".takeIf { s.rememberedApprovals.any { it.conversationId == id } },
                 "backup choice of $id".takeIf { id in s.chatBackupUse },
                 "hidden reply of $id".takeIf { s.hiddenReplies.any { id in it } },
+                "mute of $id".takeIf { id in s.mutedChats },
+                "left out of $id".takeIf { id in s.leftOut },
                 "comparison of $id".takeIf { s.compareTurns.any { it.conversationId == id } },
                 "lock of $id".takeIf { id in s.appLock.lockedChats },
             )

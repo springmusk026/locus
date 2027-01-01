@@ -42,6 +42,9 @@ internal class EarsRoute(
         return true
     }
 
+    /** Another app listens from now on: every step is open again. */
+    fun again() = startOver(asked)
+
     /**
      * What to do about [error] from the recognizer [onDevice] or the system's; [ready]: it had started to listen.
      * True: something else is left to try.

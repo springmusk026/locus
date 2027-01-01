@@ -17,6 +17,7 @@ import dev.locus.core.data.di.ApplicationScope
 import dev.locus.core.data.linux.LinuxOperation
 import dev.locus.core.data.linux.LinuxSetup
 import dev.locus.core.data.linux.LinuxSetupState
+import dev.locus.core.data.tasks.AndroidTaskResultNotices
 import dev.locus.core.linux.EngineText
 import dev.locus.core.ondevice.ModelState
 import dev.locus.core.ondevice.OnDeviceModels
@@ -48,6 +49,8 @@ object ChatPresence {
         val manager = NotificationManagerCompat.from(context)
         manager.cancel(FinishedNotices.finishedId(chatId))
         manager.cancel(FinishedNotices.continueId(chatId))
+        // What a task's run or a follow-up told about it.
+        AndroidTaskResultNotices(context).clearChat(chatId)
     }
 
     fun hidden(chatId: String) = _shown.update { it - chatId }
@@ -222,6 +225,7 @@ class RunFinishedWatch @Inject constructor(
     private val gguf: GgufDownloads,
     private val appLock: dev.locus.core.data.lock.AppLock,
     private val conversations: dev.locus.core.data.repository.ConversationRepository,
+    private val settings: dev.locus.core.data.repository.SettingsRepository,
     @param:ApplicationScope private val scope: CoroutineScope,
 ) {
     private val started = AtomicBoolean(false)
@@ -263,7 +267,10 @@ class RunFinishedWatch @Inject constructor(
         val notice = EndNotice(title, text, from = EngineText.Plain(agent).takeIf { end == RunEnd.DONE && words != null }, look = endLook(end == RunEnd.DONE))
         // Apart, so reading the title never holds up the turns that end meanwhile.
         scope.launch {
-            val named = notice.copy(chat = chatNamed(runCatching { conversations.get(chatId)?.title }.getOrNull(), agent))
+            val named = notice.copy(
+                chat = chatNamed(runCatching { conversations.get(chatId)?.title }.getOrNull(), agent),
+                quiet = runCatching { chatId in settings.current().mutedChats }.getOrDefault(false),
+            )
             // Opened while its title was read: nothing to say any more.
             if (!ChatPresence.onScreen(chatId)) FinishedNotices.chat(context, chatId, named, AskLock.of(appLock.status.value?.settings))
         }

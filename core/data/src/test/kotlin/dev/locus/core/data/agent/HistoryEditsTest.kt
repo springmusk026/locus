@@ -285,6 +285,22 @@ class HistoryEditsTest {
     }
 
     @Test
+    fun `summarise from a message left out of the context doesn't quote it`() = runTest {
+        val f = fixture()
+        f.graph.replies(ScriptedProvider.text("One."), ScriptedProvider.text("Two."), ScriptedProvider.text("Too short."))
+        f.runner.send(f.chat, "first")
+        f.state { !it.running && f.requests == 1 }
+        f.runner.send(f.chat, "WRONG town")
+        f.state { !it.running && f.requests == 2 }
+        val stored = f.history()
+        f.graph.settingsRepository.setLeftOut(f.chat, stored[2].id, out = true, lastAt = stored.last().createdAt)
+        f.runner.summariseFrom(f.chat, stored[2].id, null)
+        f.state { !it.running && it.errorNote != null }
+        val asked = textsOf(f.graph.bodies().last())
+        assertTrue(f.requests == 3 && asked.none { "WRONG" in it }, asked.toString())
+    }
+
+    @Test
     fun `compact now asks with the chat's own request plus the summary prompt, and stores a checkpoint`() = runTest {
         val f = fixture()
         val summary = "## So far\nThe user planned a trip to the lakes; day 1 is set, day 2 is next."

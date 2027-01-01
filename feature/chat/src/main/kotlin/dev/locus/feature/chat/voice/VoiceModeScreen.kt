@@ -245,6 +245,7 @@ private fun VoiceLoop(
     LaunchedEffect(settings, listenIn) {
         session.settings = settings
         parts.mouth.rate = settings.rate
+        parts.ears.app = settings.recognizer
         parts.ears.language = listenIn
     }
     LaunchedEffect(view) { session.onAgent(view) }
@@ -257,6 +258,7 @@ private fun VoiceLoop(
         aloud?.stop()
         session.onAgent(view)
         parts.mouth.rate = settings.rate
+        parts.ears.app = settings.recognizer
         parts.ears.language = listenIn
         session.inFront(front.inFront)
         session.start(unsent)

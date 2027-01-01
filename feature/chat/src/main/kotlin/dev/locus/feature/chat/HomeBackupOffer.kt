@@ -48,7 +48,7 @@ internal fun homeOffer(state: ConversationsUiState.Ready, offerBackup: Boolean, 
 }
 
 /** Whether Needs you holds something to decide, not only news to read. */
-internal fun NeedsYouFeed.asksUser(): Boolean = waiting.isNotEmpty() || proposals.any { it.state == ProposalState.WAITING }
+internal fun NeedsYouFeed.asksUser(): Boolean = waiting.isNotEmpty() || withoutModel.isNotEmpty() || proposals.any { it.state == ProposalState.WAITING }
 
 /** "Back up your chats": opens Settings → Backup & restore; closed, it doesn't come back (docs/design/backup.md). */
 @Composable

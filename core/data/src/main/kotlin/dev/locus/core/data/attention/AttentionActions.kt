@@ -90,8 +90,8 @@ internal class AttentionActions(private val context: Context) {
     /** Whether [request] can be allowed from a notification: a plain ask its summary says whole ([answerableOutside]), on the one line a pop-up has. */
     fun mayAllow(request: ApprovalRequest): Boolean = request.answerableOutside && NotificationLine.holds(context, request.summary)
 
-    /** The same for a coding agent's request: everything it asks is in the words shown ([saidInWords]). */
-    fun mayAllow(ask: Attention.AgentPermission): Boolean = ask.permission.call.let { it.saidInWords && NotificationLine.holds(context, it.asked()) }
+    /** The same for a coding agent's request: everything it asks is in the words shown ([saidInWords]), and the reviewer didn't flag it. */
+    fun mayAllow(ask: Attention.AgentPermission): Boolean = !ask.permission.flagged && ask.permission.call.let { it.saidInWords && NotificationLine.holds(context, it.asked()) }
 
     /** Deny, then Allow (once) for a coding agent's permission request; a request without one of them leaves it off, and Allow only where [mayAllow]. */
     fun agentPermission(ask: Attention.AgentPermission, lock: AppLockSettings): List<NotificationCompat.Action> =

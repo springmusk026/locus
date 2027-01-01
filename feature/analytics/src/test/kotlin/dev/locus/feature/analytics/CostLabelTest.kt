@@ -35,6 +35,7 @@ class CostLabelTest {
         assertEquals("≈$1.24", costLabel(res, CostEstimate(usd = 1.237, priced = 2)))
         assertEquals("≈$1.24+", costLabel(res, CostEstimate(usd = 1.237, priced = 2, unpriced = 1)))
         assertEquals("<$0.01", costLabel(res, CostEstimate(usd = 0.004, priced = 1)))
+        assertEquals("a picture without a price", "≈$1.24+", costLabel(res, CostEstimate(usd = 1.237, priced = 2, atLeast = 1)))
         // All of it is what was charged: no "about". Part of it: still an estimate.
         assertEquals("$1.24", costLabel(res, CostEstimate(usd = 1.237, priced = 2, charged = 2)))
         assertEquals("≈$1.24", costLabel(res, CostEstimate(usd = 1.237, priced = 2, charged = 1)))

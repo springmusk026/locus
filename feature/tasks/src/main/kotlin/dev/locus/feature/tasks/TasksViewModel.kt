@@ -77,6 +77,8 @@ data class TaskItem(
     val delivery: DeliveryStatus? = null,
     /** The model its runs inherit when that model is retiring or switched off on its provider; null otherwise. */
     val retirement: TaskRetirement? = null,
+    /** Its last run failed because the provider no longer has its model ([LostModel]); null otherwise. */
+    val lostModel: LostModel? = null,
     /** When its schedule runs it next, at the earliest ([dev.locus.core.data.tasks.ScheduleState]); null for an event task, one that's off, and until WorkManager has said. */
     val nextAt: Long? = null,
     /** Its schedule's own run is going. */
@@ -122,6 +124,9 @@ sealed interface TaskEvent {
 
     /** A one-off reminder still to come was cancelled: the message offers Undo, which puts [reminder] back. */
     data class ReminderCancelled(val reminder: dev.locus.core.model.Reminder) : TaskEvent
+
+    /** Follow-up [id] was cancelled: the message offers Undo, which sets it for the same time again. */
+    data class FollowUpCancelled(val id: String) : TaskEvent
 }
 
 /** The task sheet's save: under way ([running]), or why the last one failed ([problem]). */
@@ -359,6 +364,8 @@ class TasksViewModel @Inject constructor(
     private val retirements: RetirementNotices = RetirementNotices(null),
     /** Where a workflow task's project, and so maybe its model, is read; null in tests that don't need it. */
     private val projects: ProjectRepository? = null,
+    /** The follow-ups the agent set in chats (docs/design/scheduled-runs.md); null in tests that don't need them. */
+    private val followUpFeed: dev.locus.core.data.tasks.FollowUpFeed? = null,
 ) : ViewModel() {
     internal var clock: () -> Long = System::currentTimeMillis
 
@@ -366,6 +373,22 @@ class TasksViewModel @Inject constructor(
     val reminders: StateFlow<List<dev.locus.core.model.Reminder>> = reminderStore.all
         .catch { emit(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** The follow-ups still to come, soonest first. */
+    val followUps: StateFlow<List<dev.locus.core.data.tasks.WaitingFollowUp>> = (followUpFeed?.waiting ?: kotlinx.coroutines.flow.emptyFlow())
+        .catch { emit(emptyList()) }
+        .flowOn(io)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun cancelFollowUp(id: String) = mutate(UiText.Res(R.string.tasks_failure_cancel_follow_up)) {
+        val gone = kotlinx.coroutines.withContext(io) { followUpFeed?.plans?.cancel(id) }
+        if (gone != null) events.send(TaskEvent.FollowUpCancelled(id))
+    }
+
+    /** The Undo after [cancelFollowUp]; says so when its chat has another one by now. */
+    fun restoreFollowUp(id: String) = mutate(UiText.Res(R.string.tasks_failure_restore_follow_up), localized = true) {
+        check(kotlinx.coroutines.withContext(io) { followUpFeed?.plans?.restore(id) } == true)
+    }
 
     /** Whether reminders are timed exactly ("Alarms & reminders" allowed). */
     fun exactReminders(): Boolean = reminderStore.exactTiming()
@@ -426,7 +449,7 @@ class TasksViewModel @Inject constructor(
         .flatMapLatest {
             repository.tasks
                 // Each task's time of day, read off the main thread (a preferences file beside the database).
-                .combine(inherited) { list, from -> list.map { TaskItem(it, timeOfDay = timeOfDay(it), retirement = retirementOf(it, from)) } }
+                .combine(inherited) { list, from -> list.map { TaskItem(it, timeOfDay = timeOfDay(it), retirement = retirementOf(it, from), lostModel = lostModelOf(it, from)) } }
                 .flowOn(io)
                 .flatMapLatest(::withRunStatus)
                 .catch { e -> emit(TasksUiState.Error(e.message?.let(UiText::Plain) ?: UiText.Res(R.string.tasks_failure_list))) }
@@ -491,6 +514,10 @@ class TasksViewModel @Inject constructor(
     /** [task]'s inherited model's retirement now, read from [from]. */
     private fun retirementOf(task: ScheduledTask, from: Pair<AppSettings, List<Project>>?): TaskRetirement? =
         from?.let { (s, p) -> inheritedModel(task, s, p) }?.retirement(retirements.now())
+
+    /** What became of [task]'s model when its last run failed for want of it, read from [from]. */
+    private fun lostModelOf(task: ScheduledTask, from: Pair<AppSettings, List<Project>>?): LostModel? =
+        from?.let { (s, p) -> LostModel.of(task, inheritedModel(task, s, p)) }
 
     /**
      * The "Switch to" of [taskId]'s retirement warning: sets the model its runs inherit to the replacement, through

@@ -61,7 +61,7 @@ class OpenAiChatModel(
             http.preparePost("${config.baseUrl.trimEnd('/')}/chat/completions") {
                 ProviderAuth.apply(this, config.baseUrl, apiKey)
                 contentType(ContentType.Application.Json)
-                setBody(LlmJson.encodeToString(JsonObject.serializer(), wire))
+                setBody(request.httpBody(wire))
             }.execute { response ->
                 observer?.seen(config.id, response.status.value) { response.headers[it] }
                 val status = response.status.value
@@ -124,7 +124,7 @@ class OpenAiChatModel(
         var strictContent = EmptyContent.strict(request.messages)
 
         /** Whether [body] names something the request can change, changed for the next attempt; false: it's the error it is. */
-        fun next(body: String, strictSent: Boolean, reasoningSent: Boolean): Boolean = dropOptional(body, reasoningSent) || reshape(body, strictSent)
+        fun next(body: String, strictSent: Boolean, reasoningSent: Boolean): Boolean = dropOptional(body, reasoningSent) || refusesFast(body) || reshape(body, strictSent)
 
         /** The strict content shape, or the request without strict schemas; false when [body] blames neither. */
         private fun reshape(body: String, strictSent: Boolean): Boolean {
@@ -151,6 +151,8 @@ class OpenAiChatModel(
             }
             return true
         }
+
+        private fun refusesFast(body: String) = FastSpeed.sent(config, fields) && FastSpeed.refuses(config, body)
 
         private fun refusesEffort(body: String) = refusesReasoningField(body) && !ChatReasoning.named(body)
 
@@ -274,6 +276,7 @@ class OpenAiChatModel(
         val cache = if (withCache) cacheHints(request) else CacheHints()
         put("model", config.model.trim())
         put("stream", true)
+        if (FastSpeed.sent(config, fields)) put("service_tier", "fast")
         // Usage in the stream is opt-in on OpenAI, and without it a server reports none (cost, budgets and Insights
         // show nothing): asked of every host. Gemini's endpoint, DeepSeek, Groq, OpenRouter, Ollama, vLLM and
         // llama.cpp take it; one that refuses it gets the request again without it (see [stream]).
@@ -364,6 +367,13 @@ class OpenAiChatModel(
                                         put("type", "image_url")
                                         putJsonObject("image_url") { put("url", "data:${p.mimeType};base64,${p.base64}") }
                                     })
+                                    is AttachmentPayload.Audio -> {
+                                        add(buildJsonObject { put("type", "text"); put("text", p.label) })
+                                        add(buildJsonObject {
+                                            put("type", "input_audio")
+                                            putJsonObject("input_audio") { put("data", p.base64); put("format", p.type.format) }
+                                        })
+                                    }
                                     is AttachmentPayload.Pdf, is AttachmentPayload.Note -> add(buildJsonObject {
                                         put("type", "text")
                                         put("text", note(a))
@@ -454,7 +464,7 @@ class OpenAiChatModel(
                                 put("detail", "auto")
                             }
                         })
-                        is AttachmentPayload.Pdf, is AttachmentPayload.Note -> add(buildJsonObject { put("type", "text"); put("text", note(a)) })
+                        is AttachmentPayload.Pdf, is AttachmentPayload.Audio, is AttachmentPayload.Note -> add(buildJsonObject { put("type", "text"); put("text", note(a)) })
                     }
                 }
             }
@@ -505,7 +515,10 @@ class OpenAiChatModel(
                 text.appendCapped(it, StreamLimits.Default.textChars, "a reply's text")
                 events += ChatEvent.TextDelta(it)
             }
-            events += ReplyPictureData.chat(delta)
+            ReplyPictureData.chat(delta).forEach {
+                billing.picture()
+                events += it
+            }
             // Servers disagree on the reasoning field name; either is shown, and kept to send back where wanted (#527).
             reasoning.add(delta)?.let { events += ChatEvent.ReasoningDelta(it) }
             val deltas = delta["tool_calls"] as? JsonArray
@@ -647,7 +660,8 @@ class OpenAiChatModel(
         fun tokenUsage(u: JsonObject): dev.locus.core.model.TokenUsage {
             val input = u.int("prompt_tokens") ?: 0
             val completion = u.int("completion_tokens") ?: 0
-            val reasoning = (u["completion_tokens_details"] as? JsonObject)?.int("reasoning_tokens") ?: 0
+            val details = u["completion_tokens_details"] as? JsonObject
+            val reasoning = details?.int("reasoning_tokens") ?: 0
             val fromTotal = u.int("total_tokens")?.let { it - input } ?: 0
             return dev.locus.core.model.TokenUsage(
                 input = input,
@@ -656,6 +670,10 @@ class OpenAiChatModel(
                 // OpenAI ("The unadjusted number of prompt tokens written to cache", API reference) and OpenRouter.
                 cacheWrite = (u["prompt_tokens_details"] as? JsonObject)?.int("cache_write_tokens") ?: 0,
                 reasoning = reasoning,
+                // "Tokens generated by the model for image output" (https://openrouter.ai/openapi.json, read 2027-01-01).
+                imageOutput = details?.int("image_tokens")?.takeIf { it > 0 },
+                // "Audio input tokens present in the prompt" (OpenAI's API reference), which OpenRouter reports too.
+                audioInput = (u["prompt_tokens_details"] as? JsonObject)?.int("audio_tokens")?.takeIf { it > 0 },
             )
         }
 

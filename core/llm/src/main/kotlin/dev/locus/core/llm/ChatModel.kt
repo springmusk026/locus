@@ -60,6 +60,8 @@ data class ChatRequest(
      * exactly what they sent before.
      */
     val oneOff: Boolean = false,
+    /** The sound of this request's recordings, set as it is sent ([RecordingsChatModel]); a caller leaves it null. */
+    val sounds: SoundParts? = null,
     /**
      * Whether the user picked a thinking level for the chat, "Off" not counted: a Claude model that thinks only when
      * asked is then asked ([ChosenThinking]). Null, for everything but a chat's own steps: as the chat's last reply of

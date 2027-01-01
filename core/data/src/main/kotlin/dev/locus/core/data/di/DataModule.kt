@@ -141,8 +141,15 @@ internal object DataModule {
 
     @Provides
     @Singleton
-    fun localMcpServers(linux: LinuxEnvironment, secrets: SecretResolver, @ApplicationScope scope: CoroutineScope): LocalMcpServers =
-        LocalMcpServers(LinuxStdioLauncher(linux), secrets, scope, redactor = linux.redactor)
+    fun localMcpServers(
+        @ApplicationContext context: Context,
+        linux: LinuxEnvironment,
+        secrets: SecretResolver,
+        @ApplicationScope scope: CoroutineScope,
+    ): LocalMcpServers = LocalMcpServers(
+        LinuxStdioLauncher(linux), secrets, scope, redactor = linux.redactor,
+        protocols = dev.locus.core.data.mcp.McpProtocols(File(context.noBackupFilesDir, "mcp-protocols.json")),
+    )
 
     /** New chats ask it which built-in integrations to reach through their MCP servers. */
     @Provides

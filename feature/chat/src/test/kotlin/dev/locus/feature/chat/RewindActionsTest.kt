@@ -71,6 +71,10 @@ class RewindActionsTest {
         assertEquals(MessageActions(summariseCount = 2), actions.getValue("r4"))
         assertEquals(MessageActions(rewind = Rewind.Unavailable.NOTHING_AFTER, summarise = SummariseUnavailable.NOTHING_AFTER), actions.getValue("r5"))
         assertNull(actions["cp"])
+        // Left out of the context: only what is still sent word for word, so nothing summarised here or by Anthropic.
+        assertEquals(SummariseUnavailable.SUMMARISED, actions.getValue("u2").leaveOut)
+        assertEquals(SummariseUnavailable.SERVER_COMPACTED, actions.getValue("u3").leaveOut)
+        assertNull(actions.getValue("u4").leaveOut)
     }
 
     @Test

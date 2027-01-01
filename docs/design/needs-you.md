@@ -22,6 +22,8 @@ Home tells each job once, in the first of these places that fits it (`HomeNow.kt
 3. **Working.** A chat at work is a quiet tile with its title and what it does right now; a locked chat's says only that it works.
 4. **Results to read.** The latest result of each scheduled or triggered task that the user hasn't opened since it arrived is a tile in its outcome's colour: the task's title, how it ended in words and when; one that has the width to itself also shows the first line of its answer (the receipt is in the chat). Tapping opens the run's chat and marks it read, and so does opening that chat any other way (Tasks, the result's notification, the chat list: `TaskRepository.markSeenForChat` when the chat screen opens); the cross marks it read without opening it, and "Mark all read" stands under the tiles when there are several. When none is unread, the last result of the past day stays as a quiet tile that opens its chat (Tasks, if the chat was deleted); a locked chat's isn't shown.
 
+Tasks whose last run failed because the provider no longer has their model (#668) aren't tiles: one amber row after the proposals asks to choose another and opens Tasks ([model retirements](model-retirements.md#a-task-whose-model-is-gone)).
+
 Two tiles stand side by side, one under the other at a large font, and four show before "Show N more".
 
 Approving shows one line in Locus's feedback channel: done, ran but failed, stopped by Locus's checks, expired, already answered, or "its chat is working, try again when it's done".
@@ -141,7 +143,7 @@ Before 2026-12-16 a coding agent (Claude, Codex… through ACP) asking for permi
 
 Keys are `chatId:id` because an agent's request ids are only unique in its session. Scheduled runs never wait (they're read-only). Each item keeps the time the list first saw it, oldest first (`trackAttention`).
 
-- **Notifications** (`AttentionNotifier`, started by the Application for the process's life, not tied to AgentService, so a sign-in after the turn ended still notifies): one per item, id from its key, on the high-importance approvals or questions channel, in one group with an Inbox summary when two or more show. An item that leaves the list (answered in the chat, in Telegram, by another notification; withdrawn; the turn ended) is cancelled at once. The planning is pure (`AttentionPoster`, tested with a fake sink): each item alerts once; with Locus on screen nothing is posted and the posted ones go (the banner says it); back in the background they return silently. Notifications off: nothing is posted.
+- **Notifications** (`AttentionNotifier`, started by the Application for the process's life, not tied to AgentService, so a sign-in after the turn ended still notifies): one per item, id from its key, on the high-importance approvals or questions channel, in one group with an Inbox summary from two on. The summary stays until the last one goes: Android takes a group's notifications down with its summary. An item that leaves the list (answered in the chat, in Telegram, by another notification; withdrawn; the turn ended) is cancelled at once. The planning is pure (`AttentionPoster`, tested with a fake sink): each item alerts once; with Locus on screen nothing is posted and the posted ones go (the banner says it); back in the background they return silently. Notifications off: nothing is posted.
   - Locus's approval: Deny, and Allow when the notification says all of it ([below](#what-a-notification-may-answer); needs the phone unlocked, so Android 12+ only, as before). Question: its options and Reply. Budget pause: Stop and Continue, now on the high channel too (it used to be on the low status notification only).
   - Agent permission: Deny (reject once) and Allow (allow once, needs the unlock). "Always" options (allow always, reject always) are never offered or sent outside the chat: they change what the agent may do from now on. A request with no allow-once option has no Allow; one with no reject-once option has no Deny.
   - Agent question: when its form is a single choice and/or one short text field, the choices as buttons (up to three; two with Reply) and Reply (`QuestionReplies`); the answer is the form's defaults plus that value, checked against the schema, and a reply the form refuses isn't sent. Every one of these needs the phone unlocked (`AskButton.AGENT_ANSWER`): the agent acts on the answer at once, so below Android 12, where that can't be enforced, there are none. Anything else, and a link to open, has no actions: the tap opens the chat.
@@ -202,6 +204,14 @@ The title says the same in words. A locked chat's notice has Locus's own colour 
 - **Agent installs** (now kept alive by the foreground service, `ExternalRuns.busy("install:<id>")`, as sign-ins are), **Linux** installs and **model downloads** (LiteRT and GGUF): done or failed, while Locus isn't on screen.
 - Opening a chat, however it's opened, takes its finished and tap-to-continue notifications down (`ChatPresence`, from the chat routes); a task's result seen (opened, marked read, Mark all read) takes its result notification down (`TaskWork.resultsSeen`).
 - Two downloads at once each keep their own progress notification (`DownloadNotificationIds`; the LiteRT one had one fixed id, GGUF's low 12 bits collided).
+
+## A muted chat
+
+"Mute this chat" in a chat's menu (on Home, All chats and in the chat, a coding agent's chat too) makes that chat's notifications quiet (#984): what it waits for, its finished notice and "Tap to continue" still come, without sound, vibration or a pop-up. Nothing is hidden, so an approval is never missed by muting: it stands in Needs you, in the shade and on the chat's row as before. The row says "Muted".
+
+- Stored as `AppSettings.mutedChats`, chat ids only, so no database change. It goes when the chat is deleted for good (`SettingsRepository.forgetChats`) and is in a backup with the other settings. A fork starts unmuted.
+- `AttentionItem.quiet` is the one place that says whether an item may alert; the poster asks nothing else. `EndNotice.quiet` does the same for a finished notice, and a locked chat's notice keeps it.
+- Not muted with it: a scheduled task's result (every run has its own chat, and the task has its own notification choice), the count of proposals, and remote mode's Telegram messages.
 
 ## Tests
 

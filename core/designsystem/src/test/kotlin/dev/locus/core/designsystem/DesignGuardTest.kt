@@ -57,7 +57,7 @@ class DesignGuardTest {
     fun terminalsUseTheCodeFont() {
         val without = DesignGuard.sources(root).filter { file ->
             val code = DesignGuard.codeLines(file.readText())
-            code.any { TERMINAL.containsMatchIn(it) } && code.none { "setTypeface(CodeFont.typeface)" in it }
+            code.any { TERMINAL_NAME in it && TERMINAL.containsMatchIn(it) } && code.none { "setTypeface(CodeFont.typeface)" in it }
         }
         assertEquals(emptyList(), without.map { it.name }, "TerminalView without setTypeface(CodeFont.typeface)")
         assertTrue(DesignGuard.sources(root).any { file -> TERMINAL.containsMatchIn(file.readText()) }, "found no TerminalView")
@@ -66,11 +66,12 @@ class DesignGuardTest {
     /** Material's shapes are still experimental: when they change, one file changes (docs/design/design-system.md, "Look C parts"). */
     @Test
     fun experimentalShapesStayInOneFile() {
-        val main = listOf("app", "core", "feature").flatMap { dir -> File(root, dir).walkTopDown().filter { it.extension == "kt" && "/src/main/" in it.invariantSeparatorsPath && "/build/" !in it.invariantSeparatorsPath }.toList() }
-        assertEquals(listOf("ShapedIcon.kt"), main.filter { "ExperimentalMaterial3ExpressiveApi" in it.readText() }.map { it.name }, "use ShapedIcon and IconShape")
+        assertEquals(listOf("ShapedIcon.kt"), DesignGuard.sources(root).filter { "ExperimentalMaterial3ExpressiveApi" in it.readText() }.map { it.name }, "use ShapedIcon and IconShape")
     }
 
     private companion object {
+        /** In every line [TERMINAL] matches, and much quicker to look for. */
+        const val TERMINAL_NAME = "TerminalView("
         val TERMINAL = Regex("""(?<![\w.])TerminalView\(""")
     }
 
@@ -250,14 +251,16 @@ internal object DesignGuard {
 
     /** `// design-exception: <reason>`; the reason is required. */
     private val exception = Regex("""design-exception:\s*\S""")
+    private const val EXCEPTION = "design-exception:"
 
     /** Main Kotlin sources of every module; the design system only answers to [designSystemRules]. */
     fun sources(root: File): List<File> =
         listOf("app", "core", "feature").map { File(root, it) }.filter { it.isDirectory }
-            .flatMap { dir -> dir.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList() }
+            // Not into the build folders: they hold many times more files than the sources.
+            .flatMap { dir -> dir.walkTopDown().onEnter { it.name != "build" }.filter { it.isFile && it.extension == "kt" }.toList() }
             .filter { f ->
                 val path = f.relativeTo(root).invariantSeparatorsPath
-                "/src/main/" in path && "/build/" !in path
+                "/src/main/" in path
             }
             .sortedBy { it.path }
 
@@ -285,7 +288,7 @@ internal object DesignGuard {
         for (raw in text.lineSequence()) {
             val line = raw.trimStart()
             val isComment = line.startsWith("//") || line.startsWith("*") || line.startsWith("/*")
-            val excused = exception.containsMatchIn(line)
+            val excused = EXCEPTION in line && exception.containsMatchIn(line)
             when {
                 isComment -> if (excused) excuseNext = true
                 excused -> excuseNext = false

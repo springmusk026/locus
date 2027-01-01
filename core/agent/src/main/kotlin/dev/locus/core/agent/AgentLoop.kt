@@ -15,6 +15,7 @@ import dev.locus.core.llm.ModelCapabilities
 import dev.locus.core.llm.ModelRequirements
 import dev.locus.core.llm.PromptCacheKey
 import dev.locus.core.llm.StopReason
+import dev.locus.core.llm.fitted
 import dev.locus.core.llm.llmFailure
 import dev.locus.core.model.ApprovalDecision
 import dev.locus.core.model.ApprovalScopeKind
@@ -25,12 +26,14 @@ import dev.locus.core.model.Message
 import dev.locus.core.model.ModeNote
 import dev.locus.core.model.NotShownReason
 import dev.locus.core.model.Part
+import dev.locus.core.model.RemoteRouting
 import dev.locus.core.model.ReplyInfo
 import dev.locus.core.model.ReviewAudit
 import dev.locus.core.model.ReviewerMode
 import dev.locus.core.model.Role
 import dev.locus.core.model.TokenUsage
 import dev.locus.core.model.ToolExtra
+import dev.locus.core.model.ToolGroup
 import dev.locus.core.model.ToolPolicy
 import dev.locus.core.model.ToolRisk
 import dev.locus.core.model.ToolSpec
@@ -288,6 +291,8 @@ class ToolCallContext(
      * replies"); null outside a run, where a call starts from an empty context.
      */
     val pictures: ConnectorPictureBudget? = null,
+    /** Takes how far this call is, for the chat's live line, and null when it's over ([ToolProgress]); null when nobody watches. */
+    val progress: ((ToolProgress?) -> Unit)? = null,
 ) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
     companion object Key : kotlin.coroutines.CoroutineContext.Key<ToolCallContext>
 
@@ -304,7 +309,7 @@ class ToolCallContext(
     val scope: dev.locus.core.model.ChatScopeSpec? get() = run.project
 
     /** The same run's context for another call: how a call run at a step boundary (Run anyway) joins the run. */
-    fun forCall(callId: String) = ToolCallContext(conversationId, callId, depth, reviewer, budget, author, changeOwner, run, vision, pictures)
+    fun forCall(callId: String) = ToolCallContext(conversationId, callId, depth, reviewer, budget, author, changeOwner, run, vision, pictures, progress)
 }
 
 /** Asks the user. Suspends until they answer; returning false (or timing out) means deny. */
@@ -548,6 +553,8 @@ class AgentConfig(
      * of the reply it produced (null if it failed). For the "What was sent" viewer; it must stay cheap.
      */
     val onRequest: ((request: ChatRequest, replyId: String?) -> Unit)? = null,
+    /** Told how far a running call is, by its id, and null when it's over ([ToolProgress]). Called from any thread. */
+    val onToolProgress: ((callId: String, progress: ToolProgress?) -> Unit)? = null,
     /**
      * Told of each request the run's stop cut off after the provider started answering it (the user's Stop, a helper
      * out of time), for the usage records: it was billed, and a cancelled run can't emit events any more. Already
@@ -625,6 +632,8 @@ class AgentConfig(
      * on-device models, which get tool results as text. After a fallback the backup's vision applies.
      */
     val vision: dev.locus.core.llm.Support = dev.locus.core.llm.Support.UNKNOWN,
+    /** Whether this run's own model listens to recordings (docs/design/audio-files.md); the backup's after a fallback. */
+    val audio: dev.locus.core.llm.Support = dev.locus.core.llm.Support.UNKNOWN,
     /**
      * Compaction inside the run: at a step boundary once the last request used
      * [CompactionSetup.threshold] of the window, and when the provider rejects a request as too long
@@ -690,6 +699,8 @@ class AgentConfig(
      * after a fallback with the backup's. The store is never touched.
      */
     val coldClearing: Boolean = false,
+    /** What the user left out of the chat's context ([LeftOut], docs/design/leave-out.md); null for nothing. */
+    val leftOut: dev.locus.core.model.LeftOutMessages? = null,
     /**
      * Where a [readOnly], [unattended] run's calls to [Proposals.TOOLS] go instead of being refused: recorded as
      * proposals the user approves later in Needs you, with a result telling the model so (docs/design/needs-you.md).
@@ -848,7 +859,7 @@ class AgentLoop(
         }
 
         private fun reviewOf(setup: ReviewerSetup?, messages: List<Message>): RunReview? =
-            setup?.takeIf { !limits.readOnly && it.mode != ReviewerMode.OFF }?.let { RunReview(it, it.trustedMessages ?: trustedUserMessages(messages)) }
+            setup?.takeIf { !limits.readOnly && it.mode != ReviewerMode.OFF }?.let { RunReview(it, it.trustedMessages ?: trusted(messages, scrub = it.scrubber::scrub)) }
 
         val cacheKey = config.cacheKey ?: PromptCacheKey.forChat(conversation.id)
         // A resumed run's step already had results before it parked: they tainted it then, and do again.
@@ -1285,11 +1296,11 @@ class AgentLoop(
     /** Summarises at the threshold (with the summary started in the background, when there is one), or starts that summary early. */
     private suspend fun FlowCollector<AgentEvent>.compactAtBoundary(s: StepRun, turn: AssistantTurn, tailFrom: Int, setup: CompactionSetup): Unit = with(s) {
         // This step's results, and what came after them: the after-edit rules' output, images.
-        val pending = Compaction.estimateTokens(transcript.drop(tailFrom))
+        val pending = Compaction.estimateTokens(sendable(transcript.drop(tailFrom), serving))
         // A server that reports no usage (#528): estimated from what the step sent and got back, or the threshold never
         // comes. From the transcript, not the request, which a step resumed after a parked approval never sent.
         val used = turn.usage ?: UsageEstimate.of(
-            ChatRequest(conversation.systemPrompt, transcript.take(tailFrom).map { it.forModel() }, specsFor(conversation.id)),
+            ChatRequest(conversation.systemPrompt, sendable(transcript.take(tailFrom).map { it.forModel() }, serving), specsFor(conversation.id)),
             outputChars = 0,
         )
         val context = used.context + pending
@@ -1470,6 +1481,10 @@ class AgentLoop(
         const val MOVED = "Not run: the user approved this call, but where the project's commands run has changed since their card was shown. " +
             "Call it again if it's still needed, so the user sees where it would run now."
 
+        /** What a call reads that a rule for exactly its values let through, when its tool changed before it ran. */
+        const val EXACT_CHANGED = "Not run: the connector's tool changed after the remembered approval was checked. Call it again if it's still " +
+            "needed, so the user is asked."
+
         /** Shown on the approval card of a call the on-device adapter rebuilt from unparsed text (AssistantTurn.repairedCallIds). */
         const val REPAIRED_CALL_REASON =
             "Rebuilt call: the on-device model's tool call was malformed and Locus reconstructed it from the text, " +
@@ -1519,6 +1534,10 @@ class AgentLoop(
 
         /** What the serving model sees in tool results (see [ToolCallContext.vision]). */
         @Volatile var vision: dev.locus.core.llm.Support = config.vision
+
+        /** Whether the serving model gets the chat's recordings as sound ([sendable]). */
+        var audio: dev.locus.core.llm.Support = config.audio
+            private set
         val label: String get() = fellBackTo ?: config.modelLabel ?: servedBy.second ?: "the chat's model"
         private var fellBackTo: String? = null
 
@@ -1575,6 +1594,7 @@ class AgentLoop(
                 servedBy = candidate.providerId to candidate.model
                 fellBackTo = candidate.label
                 vision = candidate.capabilities.vision
+                audio = candidate.capabilities.audio
                 val own = ownWindow(candidate)
                 // A run without compaction stays without; else the backup's setup, or the run's own when it has none.
                 if (config.compaction != null) compaction = own?.compaction ?: config.compaction
@@ -1656,7 +1676,7 @@ class AgentLoop(
             return false
         }
         val text = turn.text.trim()
-        val checkpoint = Message(ids(), conversation.id, Role.USER, listOf(Compaction.checkpoint(text, transcript, setup.contextWindow, taint.sources, taint.fromOutside)), clock())
+        val checkpoint = Message(ids(), conversation.id, Role.USER, listOf(Compaction.checkpoint(text, transcript, setup.contextWindow, taint.sources, taint.fromOutside, config.leftOut)), clock())
         val replaced = transcript.size
         store.append(checkpoint)
         emit(AgentEvent.MessageAppended(checkpoint))
@@ -1842,7 +1862,7 @@ class AgentLoop(
             Compaction.keepsTurnsAfterSummary(serving.model.format) &&
             kept.all(Compaction::keptAfterSummary) &&
             // What came after it, plus its view, leaves a context well under the threshold.
-            context - taken.started.context + Compaction.estimateTokens(Compaction.render(conversation.id, Compaction.checkpoint(text, covered, setup.contextWindow))) <=
+            context - taken.started.context + Compaction.estimateTokens(Compaction.render(conversation.id, Compaction.checkpoint(text, covered, setup.contextWindow, leftOut = config.leftOut))) <=
             limit * Compaction.KEPT_AFTER_SHARE
         if (!usable || last == null) {
             unused(taken)
@@ -1850,7 +1870,7 @@ class AgentLoop(
         }
         recordReply(budget, turn, summary.estimate, servedBy.first, turn.servedModel ?: servedBy.second, durationMs)
         // It covers what it read: the run's taint so far, and whatever the summarised part read.
-        val part = Compaction.checkpoint(text, covered, setup.contextWindow, taint.sources, taint.fromOutside).copy(coversUpTo = last.id)
+        val part = Compaction.checkpoint(text, covered, setup.contextWindow, taint.sources, taint.fromOutside, config.leftOut).copy(coversUpTo = last.id)
         val checkpoint = Message(ids(), conversation.id, Role.USER, listOf(part), clock())
         store.append(checkpoint)
         emit(AgentEvent.MessageAppended(checkpoint))
@@ -2017,10 +2037,10 @@ class AgentLoop(
                     ?.let { Part.Reasoning(it, (thinkingUntil ?: clock()) - (thinkingFrom ?: clock())) }
                 // A turn that arrives in one piece (no deltas) has its first token when it completes.
                 val timing = Timing((firstAt ?: doneAt) - sentAt, doneAt - sentAt)
-                return Streamed(turn, kept, timing, UsageEstimate.reply(request, turn, reasoning.length), pictures.part)
+                return Streamed(turn, kept, timing, UsageEstimate.reply(request, turn, reasoning.length, pictures.part != null), pictures.part)
             } catch (e: CancellationException) {
                 // A stop just after the reply ended: its own usage, since the requests before it were counted already.
-                val cutOff = completed?.let { BilledReply(it, UsageEstimate.reply(request, it)).bills } ?: spend.billed(request)
+                val cutOff = completed?.let { BilledReply(it, UsageEstimate.reply(request, it, pictures = pictures.part != null)).bills } ?: spend.billed(request)
                 billStopped(cutOff, serving.servedBy, budget)
                 throw e
             } catch (failure: LlmException) {
@@ -2244,21 +2264,27 @@ class AgentLoop(
     }
 
     /** Whether [tool] is off or the limits refuse the call, so nothing about it needs preparing. */
-    private suspend fun refusedUnseen(tool: Tool, args: JsonObject): Boolean = offRefusal(tool) != null || limitRefusal(tool, args) != null
+    private suspend fun refusedUnseen(tool: Tool, args: JsonObject): Boolean = offRefusal(tool, args) != null || limitRefusal(tool, args) != null
 
     /** The refusal of a call whose tool is set to Deny, from the setting alone: a mode's limit may ask what the call does, which a connector's server answers. */
-    private suspend fun offRefusal(tool: Tool): Authorized? = if (policyFor(tool) == ToolPolicy.DENY) policyRefusal(tool) else null
+    private suspend fun offRefusal(tool: Tool, args: JsonObject): Authorized? = if (policyOf(tool, args) == ToolPolicy.DENY) policyRefusal(tool, args) else null
 
-    private suspend fun policyRefusal(tool: Tool) = Authorized(
-        ApprovalDecision.POLICY_DENIED,
-        ToolResult.error(
-            when {
-                limits.readOnly -> "Not allowed: this is a read-only background run."
-                else -> denialFor(tool)?.let { "Not allowed: $it. Don't call ${tool.spec.name} again here; answer the user without it." }
-                    ?: "Not allowed: the user has turned this tool off. Don't call it again; answer the user without it."
-            },
-        ),
-    )
+    /** The tools whose settings hold this call: its own, and the one it follows too ([Tool.alsoFollows]). */
+    private fun settingsOf(tool: Tool, args: JsonObject): List<Tool> = listOfNotNull(tool, tool.alsoFollows(args))
+
+    /** The user's policy for this call: the strictest of [settingsOf]. */
+    private suspend fun policyOf(tool: Tool, args: JsonObject): ToolPolicy = settingsOf(tool, args).map { policyFor(it) }.reduce(RemoteRouting::stricter)
+
+    private suspend fun policyRefusal(tool: Tool, args: JsonObject): Authorized {
+        val followed = tool.alsoFollows(args)?.takeIf { policyFor(tool) != ToolPolicy.DENY }
+        val why = when {
+            limits.readOnly -> "this is a read-only background run."
+            followed != null -> "this one comes from a connector, so it follows ${followed.spec.name}, which is turned off. Don't try it again; answer the user without it."
+            else -> denialFor(tool)?.let { "$it. Don't call ${tool.spec.name} again here; answer the user without it." }
+                ?: "the user has turned this tool off. Don't call it again; answer the user without it."
+        }
+        return Authorized(ApprovalDecision.POLICY_DENIED, ToolResult.error("Not allowed: $why"))
+    }
 
     /**
      * Whether [call] may run alongside its neighbours: it only looks ([Tool.isObservation]), runs
@@ -2276,7 +2302,7 @@ class AgentLoop(
         val args = runCatching { LlmJson.parseToJsonElement(call.argumentsJson) as JsonObject }.getOrNull() ?: return false
         if (INVALID_INPUT_KEY in args || validateArguments(tool.spec.inputSchema, args) != null) return false
         // The settings first: what a call does may be a question to its server ([Tool.isObservation] of a connector's tool).
-        if (policyFor(tool) != ToolPolicy.ALLOW) return false
+        if (policyOf(tool, args) != ToolPolicy.ALLOW) return false
         if (limits.restrict?.invoke(tool, args) != null) return false
         if (!tool.isObservation(args)) return false
         if (tool.mustConfirm(args) != null) return false
@@ -2372,11 +2398,11 @@ class AgentLoop(
             fromOutside = Taint.outsideFor(history).let { read -> concurrentSetOf(limits.taint?.fromOutside.orEmpty() + read + (extra - (Taint.sourcesIn(history) - read))) },
             userHosts = concurrentSetOf(
                 limits.taint?.trustedHosts
-                    ?: Taint.hostsIn(config.reviewer?.trustedMessages ?: trustedUserMessages(history, limit = Int.MAX_VALUE)),
+                    ?: Taint.hostsIn(config.reviewer?.trustedMessages ?: trusted(history, limit = Int.MAX_VALUE)),
             ),
             // What the user typed, for remembered approvals in a tainted run; a helper's task isn't the user's words.
             userText = java.util.concurrent.CopyOnWriteArrayList(
-                if (limits.taint != null) emptyList() else config.reviewer?.trustedMessages ?: trustedUserMessages(history, limit = Int.MAX_VALUE),
+                if (limits.taint != null) emptyList() else config.reviewer?.trustedMessages ?: trusted(history, limit = Int.MAX_VALUE),
             ),
             skills = RunSkills(
                 limits.skills?.manifests,
@@ -2448,7 +2474,7 @@ class AgentLoop(
                 ToolResult.error(buildJsonObject { put("INVALID_JSON", args?.str(INVALID_INPUT_KEY) ?: call.argumentsJson) }.toString()),
             )
             // Deny and the limits before the arguments' form: a call that may not run isn't sent back to be fixed.
-            else -> offRefusal(tool) ?: limitRefusal(tool, args) ?: validateArguments(tool.spec.inputSchema, args)?.let { Authorized(ApprovalDecision.INVALID_INPUT, ToolResult.error(it)) }
+            else -> offRefusal(tool, args) ?: limitRefusal(tool, args) ?: validateArguments(tool.spec.inputSchema, args)?.let { Authorized(ApprovalDecision.INVALID_INPUT, ToolResult.error(it)) }
                 ?: authorizeWithoutHeldLinks(conversationId, resolved, tool, args, transcript, review, taint)
         }
         // The model's own call is what the audit records: its result says which links were taken out before it ran.
@@ -2538,8 +2564,8 @@ class AgentLoop(
             runCatching { LlmJson.parseToJsonElement(call.argumentsJson) as JsonObject }.getOrNull()
                 ?.let { args -> Taint.urlHost(ran.tool, args) }?.let { taint.reached += it }
         }
-        // From here on the skill it loaded is active, and its manifest applies (SkillScope).
-        if (decision in RAN && call.name == "skill_use" && !result.isError) SkillScope.loadedName(result.content)?.let { taint.skills.active += it }
+        // From here on the skill it loaded, or read a file of, is active, and its manifest applies (SkillScope).
+        if (decision in RAN && !result.isError) SkillScope.activatedBy(call.name, call.argumentsJson, result.content)?.let { taint.skills.active += it }
 
         val bounded = bound(ran.tool, call.name, result, origin)
         if (audit) {
@@ -2625,6 +2651,9 @@ class AgentLoop(
         var escalated: String? = null
         var reasonTexts: List<dev.locus.core.model.ApprovalLineText> = emptyList()
         var confirmReason: String? = null
+
+        /** The part of [confirmReason] that is the tool's own ([Tool.mustConfirm]). */
+        var ownReason: String? = null
         var flags: Set<ApprovalFlag> = emptySet()
         lateinit var policy: ToolPolicy
         var approvals: ApprovalMemory? = null
@@ -2669,7 +2698,7 @@ class AgentLoop(
         // An unattended run's call to a proposable tool goes to the user later instead of being refused (Proposals):
         // it is checked as it would be in a chat, and where that would run it or ask, it's recorded as a proposal.
         proposable = mayPropose(c)
-        val set = if (limits.readOnly && !proposable && !tool.isObservation(args)) ToolPolicy.DENY else resolved.batchedUnder ?: policyFor(tool)
+        val set = if (limits.readOnly && !proposable && !tool.isObservation(args)) ToolPolicy.DENY else resolved.batchedUnder ?: policyOf(tool, args)
         val auto = set == ToolPolicy.ASK && autoDecides(c)
         userAsks = set == ToolPolicy.ASK && !auto
         // A call that asks first (a write to a connected folder) is treated as if the user had chosen Ask, so a
@@ -2687,7 +2716,7 @@ class AgentLoop(
      */
     private suspend fun autoDecides(c: CallCheck): Boolean {
         val review = c.review
-        return review?.auto != null && !askedByChoice(c.tool) &&
+        return review?.auto != null && settingsOf(c.tool, c.args).none { askedByChoice(it) } &&
             withContext(c.scope) { c.tool.reviewerClearance(c.args) } != ReviewerClearance.USER_ONLY &&
             (review.setup.reviewer !is NoReviewer || !AutoMode.checks(c.tool, c.args, asks = false, remote = machineOf(c) is CallMachine.Remote))
     }
@@ -2766,6 +2795,7 @@ class AgentLoop(
                 text to (text?.english ?: tool.mustConfirm(args))
             }
         }
+        this.ownReason = ownReason
         // The reasons the card can word in the user's language; any other line shows as it is.
         reasonTexts = listOfNotNull(ownText, taintText ?: disclosureText, typingText)
         // A call rebuilt from text the model runtime couldn't parse may be page text posing as a call: it asks
@@ -2776,7 +2806,7 @@ class AgentLoop(
         confirmReason = listOfNotNull(ownReason, repairedReason, taintReason, disclosureReason, typing, skillReason, escalated).joinToString("\n").ifEmpty { null }
         flags = approvalFlags(c, ownReason, repairedReason)
         policy = if (confirmReason != null) ToolPolicy.ASK else basePolicy
-        if (policy == ToolPolicy.DENY) policyRefusal(tool) else null
+        if (policy == ToolPolicy.DENY) policyRefusal(tool, args) else null
     }
 
     private fun approvalFlags(c: CallCheck, ownReason: String?, repairedReason: String?): Set<ApprovalFlag> = with(c) {
@@ -2820,7 +2850,8 @@ class AgentLoop(
         // Allow: never over a Deny or read-only, never where something else made the call ask (a forced
         // confirmation, taint, a loaded skill, a workflow's approval point), and never for a call that
         // leaves the phone. The chat's and project's limits already ran above. See docs/design/remembered-approvals.md.
-        val approvals = config.approvals?.takeIf { !limits.readOnly && basePolicy == ToolPolicy.ASK && confirmReason == null }
+        // The one exception is a connector call with exactly the remembered values, which may answer its tool's own question ([onlyItsOwn]).
+        val approvals = config.approvals?.takeIf { !limits.readOnly && (if (confirmReason == null) basePolicy == ToolPolicy.ASK else onlyItsOwn(c)) }
         c.approvals = approvals
         // Where the chat's project sets this tool to Ask or Deny itself, no rule applies and none is offered.
         projectAsks = approvals != null && !approvals.offers(tool.spec.name)
@@ -2831,6 +2862,16 @@ class AgentLoop(
         toolScope = if (memory == null || offPhone) null else withContext(scope) { tool.rememberScope(args) }
         remembered = if (memory == null || offPhone) null else memory.match(tool.spec.name, args) ?: toolScope?.let { memory.matchScope(it) }
         hit = remembered
+    }
+
+    /**
+     * Whether the tool's own confirmation is all that makes the call ask, and the tool lets a rule for exactly this call
+     * answer it ([ApprovalScopeKind.VALUE]). Outside content, private data, a skill, a workflow or a repaired call each add
+     * a reason of their own, and then nothing remembered applies.
+     */
+    private suspend fun onlyItsOwn(c: CallCheck): Boolean = with(c) {
+        basePolicy != ToolPolicy.DENY && confirmReason == ownReason && flags == setOf(ApprovalFlag.MUST_CONFIRM) &&
+            withContext(scope) { tool.rememberScope(args) }?.kind == ApprovalScopeKind.VALUE
     }
 
     private fun commandRuleTainted(c: CallCheck) = with(c) {
@@ -2972,7 +3013,10 @@ class AgentLoop(
         // (A rule's call the reviewer then cleared counts too: the rule is what let it skip the user.)
         val path = if (rememberedFolder) withContext(ChatScope.element(limits.project)) { tool.indirectTarget(args) } else null
         val place = approvedPlace
+        // A connector's tool may have changed while a reviewer looked at a call a rule for exactly these values let through.
+        val rule = remembered?.takeIf { it.kind == ApprovalScopeKind.VALUE && decision != ApprovalDecision.USER_APPROVED }
         when {
+            rule != null && withContext(scope) { tool.rememberScope(args) }?.value != rule.value -> EXACT_CHANGED
             path != null -> "Not run: the path changed after the remembered approval was checked. $path Ask the user before writing there."
             // The project may have been given another machine while the card waited. A new call gets a new card, never the same
             // one: an old notification's button would answer it.
@@ -3012,6 +3056,7 @@ class AgentLoop(
             projectAsks -> "This project is set to ask for this every time, so it can't be remembered here."
             offPhone -> "It runs on another machine, so Locus asks every time."
             indirect != null -> "Its path goes through a link or ends up elsewhere, so it can't be remembered."
+            derived?.kind == ApprovalScopeKind.VALUE -> "This chat has read outside content, so a connector call can't be remembered here."
             derived == null -> ApprovalScopes.whyNot(tool.spec.name, args)?.replaceFirstChar { it.uppercase() }
             else -> "This chat has read outside content (from ${taint.outside.sorted().take(NOTE_SOURCES).joinToString()}), so only " +
                 "${scopeNoun(derived.kind)} you named in your message can be remembered."
@@ -3039,7 +3084,7 @@ class AgentLoop(
      */
     private suspend fun refusedSince(c: CallCheck): Authorized? = with(c) {
         val waited = decision == ApprovalDecision.USER_APPROVED || decision == ApprovalDecision.REVIEWER_ALLOWED
-        offRefusal(tool) ?: (if (waited) limitRefusal(tool, args) else null)
+        offRefusal(tool, args) ?: (if (waited) limitRefusal(tool, args) else null)
             ?: changedSince(c)?.let { Authorized(ApprovalDecision.POLICY_DENIED, ToolResult.error(it)) }
     }
 
@@ -3102,6 +3147,7 @@ class AgentLoop(
         ApprovalScopeKind.SITE -> "a site"
         ApprovalScopeKind.RECIPIENT -> "a recipient"
         ApprovalScopeKind.CALENDAR -> "a calendar"
+        ApprovalScopeKind.VALUE -> "a call"
     }
 
     /** The approval card's line for a write a remembered folder rule would cover by name, asked because the real path differs. */
@@ -3180,9 +3226,9 @@ class AgentLoop(
             return SkillScope.reason(tool.spec.name, args, loaded)
         }
 
-        /** Whether this call mustn't run beside others: it loads a skill, or a loaded skill holds it back. */
+        /** Whether this call mustn't run beside others: it makes a skill active, or an active skill holds it back. */
         suspend fun couldGate(tool: Tool, args: JsonObject): Boolean =
-            manifests != null && (tool.spec.name == "skill_use" || reason(tool, args) != null)
+            manifests != null && (tool.spec.name in ToolGroup.SKILL_TOOLS || reason(tool, args) != null)
 
         fun seed(): SkillSeed? = manifests?.let { SkillSeed(active.toSet(), it) }
     }
@@ -3254,6 +3300,8 @@ class AgentLoop(
          */
         fun named(scope: ApprovalScope): Boolean {
             if (outside.isEmpty()) return true
+            // Naming some of a connector call's values isn't asking for exactly that call.
+            if (scope.kind == dev.locus.core.model.ApprovalScopeKind.VALUE) return false
             val key = when (scope.kind) {
                 dev.locus.core.model.ApprovalScopeKind.SITE -> scope.value.substringAfter("://").substringBefore(':')
                 else -> scope.value
@@ -3302,7 +3350,7 @@ class AgentLoop(
 
         /** A message the user added mid-run: what they typed counts as their request too. */
         fun trust(message: Message) {
-            val typed = trustedUserMessages(listOf(message))
+            val typed = trustedUserMessages(listOf(message), scrub = setup.scrubber::scrub)
             if (typed.isNotEmpty()) trusted = (trusted + typed).takeLast(if (auto != null) ReviewContext.AUTO_USER_MESSAGES else ReviewContext.USER_MESSAGES)
         }
 
@@ -3336,23 +3384,27 @@ class AgentLoop(
 
         /** What the reviewer sees of [c]; in Auto also what the agent did before it. */
         private suspend fun contextOf(c: CallCheck): ReviewContext = with(c) {
+            val scrub: (String) -> String = setup.scrubber::scrub
+            // Scrubbed before a tool's summary shortens them, as everything here is before it's cut.
+            val shown = setup.scrubber.scrub(args) as JsonObject
+            val sent = scrub(call.argumentsJson)
             ReviewContext(
                 userMessages = trusted,
-                plan = reviewPlan(transcript),
+                plan = reviewPlan(transcript, scrub),
                 toolName = tool.spec.name,
                 risk = tool.risk,
-                summary = (if (auto != null) withContext(scope) { tool.reviewText(args) } else tool.describe(args)) + if (auto != null) machineName(c)?.let { " (on the user's machine $it)" }.orEmpty() else "",
-                confirmReason = confirmReason,
-                argumentsJson = if (auto != null) ReviewContext.autoArgs(call.argumentsJson) else ReviewContext.truncateArgs(call.argumentsJson),
+                summary = scrub((if (auto != null) withContext(scope) { tool.reviewText(shown) } else tool.describe(shown)) + if (auto != null) machineName(c)?.let { " (on the user's machine $it)" }.orEmpty() else ""),
+                confirmReason = confirmReason?.let(scrub),
+                argumentsJson = if (auto != null) ReviewContext.autoArgs(sent) else ReviewContext.truncateArgs(sent),
                 auto = auto != null,
-                earlier = if (auto != null) AutoMode.earlier(transcript, call.id) else emptyList(),
+                earlier = if (auto != null) AutoMode.earlier(transcript, call.id, scrub) else emptyList(),
                 spent = { providerId, billed -> config.budget?.takeIf { it.active }?.record(billed.usage, providerId, billed.model, billed.reported) },
             )
         }
 
         suspend fun check(c: CallCheck, clearance: ReviewerClearance): Checked = with(c) {
             if (trusted.isEmpty()) {
-                return Checked(ReviewAction.ASK, "Reviewer skipped: there's no request from you to check this against", ReviewAudit(fallback = "no_user_message"))
+                return Checked(ReviewAction.ASK, ReviewerTrouble.NO_REQUEST, ReviewAudit(fallback = "no_user_message"))
             }
             val ctx = contextOf(c)
             auto?.let { return it.check(ctx) }
@@ -3417,21 +3469,28 @@ class AgentLoop(
      * [messages] as the model serving the run may get them: an MCP server's pictures only when it's known to see images,
      * else a note in their place ([dev.locus.core.llm.withoutConnectorPictures]). Decided per request, by the model actually
      * asked (after a fallback, the backup), so a picture a vision backup got never reaches a model without vision. The
-     * stored transcript doesn't change, and a request without such pictures is the same list.
+     * stored transcript doesn't change, and a request without such pictures is the same list. What the user left out of
+     * the context is left out first ([LeftOut]). A recording goes as a note to a model known not to listen; unknown is never "no".
+     * So does one its API can't take ([dev.locus.core.llm.fitted]), which the context check then doesn't count.
      */
     private fun sendable(messages: List<Message>, serving: Serving): List<Message> =
-        if (serving.vision == dev.locus.core.llm.Support.YES) messages else dev.locus.core.llm.withoutConnectorPictures(messages)
+        serving.model.fitted(dev.locus.core.llm.sendable(LeftOut.view(messages, config.leftOut), serving.vision, serving.audio))
+
+    /** What the user typed in [history] and still stands by: nothing they left out of the context ([LeftOut.standing]). */
+    private fun trusted(history: List<Message>, limit: Int = ReviewContext.USER_MESSAGES, scrub: (String) -> String = { it }): List<String> =
+        trustedUserMessages(LeftOut.standing(history, config.leftOut), limit, scrub)
 
     /** The context [callId] runs with in this run (see [ToolCallContext]). */
     private suspend fun callContext(conversationId: String, callId: String, transcript: List<Message>, review: RunReview?, taint: RunTaint) = ToolCallContext(
         conversationId, callId, config.depth,
-        review?.let { ReviewerSetup(it.setup.reviewer, it.setup.mode, it.setup.allowOutward, it.setup.timeoutMs, it.trusted) },
+        review?.let { ReviewerSetup(it.setup.reviewer, it.setup.mode, it.setup.allowOutward, it.setup.timeoutMs, it.trusted, it.setup.scrubber) },
         config.budget?.takeIf { it.active },
         config.author,
         config.changeOwner ?: turnOwner(conversationId, transcript),
         limits.with(taint.seed(), taint.skills.seed(), readOnly = limits.readOnly || config.chatReadOnly?.invoke() == true),
         taint.vision(),
         taint.pictures.of(transcript),
+        config.onToolProgress?.let { tell -> { progress -> tell(callId, progress) } },
     )
 
     /**

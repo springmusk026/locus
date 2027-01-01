@@ -298,6 +298,7 @@ class ToolLabelGoldenTest {
         "call_tool" to "{\"name\": \"\"}",
         "mcp_list_tools" to "{}",
         "mcp_list_tools" to "{\"connector\": \"Notion\"}",
+        "mcp_read_resource" to "{\"connector\": \"Notion\", \"uri\": \"notes://today\"}",
         "mcp_call" to "{}",
         "mcp_call" to "{\"connector\": \"Notion\", \"tool\": \"search\"}",
         "mcp__notion__search" to "{}",

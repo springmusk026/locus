@@ -23,6 +23,8 @@
     <string name="ui_approval_reason_placeholder">别发邮件给他们，用 Slack</string>
     <string name="ui_approval_allow_in_chat">在本次对话中允许 %1$s</string>
     <string name="ui_approval_always_allow">始终允许 %1$s</string>
+    <string name="ui_approval_exact_call">%1$s（仅限参数 %2$s）</string>
+    <string name="ui_approval_exact_call_empty">%1$s（不带参数）</string>
     <string name="ui_approval_asked_by">请求方：%1$s</string>
     <string name="ui_approval_site_for_task">在此任务的剩余时间内允许 %1$s</string>
     <string name="ui_approval_once">仅一次</string>
@@ -735,6 +737,7 @@
     <string name="ui_models_browser_filter_yours">你的模型</string>
     <string name="ui_models_browser_filter_tools">工具</string>
     <string name="ui_models_browser_filter_vision">视觉</string>
+    <string name="ui_models_browser_filter_audio">音频</string>
     <string name="ui_models_browser_filter_long">长上下文</string>
     <string name="ui_models_browser_filter_free">免费</string>
     <string name="ui_models_browser_loading">正在加载提供商的模型…</string>

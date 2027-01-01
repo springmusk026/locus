@@ -25,6 +25,10 @@ import androidx.test.core.app.ApplicationProvider
 import dev.locus.core.agent.home.AgentHome
 import dev.locus.core.agent.home.Connector
 import dev.locus.core.data.mcp.LocalMcpHealth
+import dev.locus.core.data.mcp.McpServerSkill
+import dev.locus.core.data.mcp.McpSkillDef
+import dev.locus.core.data.mcp.McpSkillFile
+import dev.locus.core.data.mcp.McpSkillList
 import dev.locus.core.data.mcp.McpTemplates
 import dev.locus.core.data.mcp.McpToolDef
 import dev.locus.core.data.mcp.PendingTool
@@ -32,6 +36,7 @@ import dev.locus.core.data.repository.ConnectorEntry
 import dev.locus.core.data.repository.PromptRepository
 import dev.locus.core.data.repository.WorkflowRepository
 import dev.locus.core.designsystem.LocusTheme
+import dev.locus.core.model.McpSkillPin
 import dev.locus.core.model.SavedPrompt
 import dev.locus.core.model.Workflow
 import dev.locus.core.testing.MainDispatcherRule
@@ -45,6 +50,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
@@ -87,6 +93,41 @@ class LibraryRightOneTest {
 
     private fun label(id: Int) = context.getString(id)
 
+    // ---- A connector's skills -------------------------------------------------------------------
+
+    private fun serverSkill(text: String, files: Int = 1) = McpSkillDef(
+        "skill://pdf/SKILL.md", JsonObject(mapOf("name" to JsonPrimitive("pdf"), "description" to JsonPrimitive(text))),
+        List(files) { McpSkillFile("file-$it.md", "skill://pdf/file-$it.md", "sha256:$text$it", 1) },
+    )
+
+    @Test
+    fun `a skill opened before the server's list arrives is read once it is there, and approved only as it was read`() {
+        val pin = McpSkillPin("sha256:a", "sha256:b", "pdf", "As approved.")
+        fun state(def: McpSkillDef?) = McpServerSkill("skill://pdf/SKILL.md", "pdf", def, pin, if (def == null) McpServerSkill.State.APPROVED else McpServerSkill.State.CHANGED)
+        var view by mutableStateOf(ServerSkillView(state(null), "Files", phase = McpSkillList.Phase.LOADING))
+        val approved = mutableListOf<McpServerSkill>()
+        show { ServerSkillReview(view, onRead = { _, _ -> }, onApprove = { approved += it }, onWithdraw = {}, onDismiss = {}) }
+        assertEquals(1, count(label(R.string.library_serverskills_loading)))
+        assertEquals(0, count(label(R.string.library_serverskills_unlisted)))
+        view = ServerSkillView(state(serverSkill("First.", files = 60)), "Files")
+        compose.waitForIdle()
+        compose.onNodeWithText("First.").assertExists()
+        // Sixty files, of which fifty are drawn.
+        assertEquals(0, count("file-55.md"))
+        compose.onNodeWithText(context.resources.getQuantityString(R.plurals.library_serverskills_show_more, 10, 10)).performScrollTo().performClick()
+        assertEquals(1, count("file-55.md"))
+        // It changes while it is read: what is on screen stays, and Approve shows the new one instead.
+        view = ServerSkillView(state(serverSkill("Second.")), "Files")
+        compose.waitForIdle()
+        compose.onNodeWithText("First.").assertExists()
+        compose.onNodeWithText(label(R.string.library_action_approve)).performScrollTo().performClick()
+        assertEquals(emptyList(), approved)
+        compose.onNodeWithText("Second.").assertExists()
+        assertEquals(1, count(label(R.string.library_serverskills_newer_title)))
+        compose.onNodeWithText(label(R.string.library_action_approve)).performScrollTo().performClick()
+        assertEquals("Second.", approved.single().description)
+    }
+
     // ---- Connectors -----------------------------------------------------------------------------
 
     private val inUse = Connector(
@@ -101,7 +142,7 @@ class LibraryRightOneTest {
     private fun showConnectors(entries: List<ConnectorEntry>, waiting: List<PendingTool> = emptyList()): LibraryViewModel {
         val vm = main.own(LibraryViewModel(TestGraph(scope).library))
         show {
-            val ui = remember { ConnectorsTabState(mutableStateOf(null), mutableStateOf(null), mutableStateOf(null), mutableStateOf(null), mutableStateOf(null)) }
+            val ui = remember { ConnectorsTabState(mutableStateOf(null), mutableStateOf(null), mutableStateOf(null), mutableStateOf(null), mutableStateOf(null), mutableStateOf(null)) }
             val view = ConnectorsView(entries, if (waiting.isEmpty()) emptyMap() else mapOf(inUse.id to waiting))
             ConnectorsPage(view, ui, onAddingMcp = {}, vm.connectorActions())
             ConnectorHost(view, ui, onAddingMcp = {}, vm.connectorActions())

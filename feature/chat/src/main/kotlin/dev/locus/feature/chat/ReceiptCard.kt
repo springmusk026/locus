@@ -110,12 +110,18 @@ internal fun receiptOutcomeText(resources: Resources, r: TaskReceipt): String {
     }
 }
 
-/** [amount] with where [cost] comes from, and that it's rough when some requests ran at other rates ([dev.locus.core.model.RequestCost.rough]). */
+/**
+ * [amount] with where [cost] comes from, and that it's a floor when a part has no price, else that it's rough when some
+ * requests ran at other rates ([dev.locus.core.model.RequestCost]).
+ */
 internal fun costText(resources: Resources, cost: dev.locus.core.model.ReceiptCost?, amount: String): String {
     var text = resources.getString(costTextRes(cost), amount)
     if (cost?.charged == ChargedPart.SOME) text = resources.getString(R.string.chat_receipt_cost_part_charged, text)
-    if (cost?.rough == true) text = resources.getString(R.string.chat_receipt_cost_rough, text)
-    return text
+    return when {
+        cost?.partial == true -> resources.getString(R.string.chat_receipt_cost_at_least, text)
+        cost?.rough == true -> resources.getString(R.string.chat_receipt_cost_rough, text)
+        else -> text
+    }
 }
 
 /** The wording of a cost: Gemini 4's cache writes are Locus's estimate, since Google doesn't report them (core/llm GeminiCacheWrites). */

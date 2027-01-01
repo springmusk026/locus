@@ -17,7 +17,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.BaselineShift
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
@@ -30,12 +34,16 @@ import com.mikepenz.markdown.model.DefaultMarkdownInlineContent
 import com.mikepenz.markdown.model.MarkdownAnnotator
 import com.mikepenz.markdown.model.MarkdownInlineContent
 import com.mikepenz.markdown.model.markdownAnnotator
+import com.mikepenz.markdown.utils.getUnescapedTextInNode
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.Spacing
 import org.intellij.markdown.MarkdownTokenTypes
-import org.intellij.markdown.ast.getTextInNode
+import java.text.BreakIterator
 
-/** Markdown with its inline maths ready for the renderer: pass all three to `Markdown(...)`. */
+/**
+ * Markdown with its inline maths ready for the renderer: pass all three to `Markdown(...)`, with the typography through
+ * [withRoomFor].
+ */
 @Immutable
 class MathText(
     val markdown: String,
@@ -73,26 +81,56 @@ fun rememberMathText(text: String, style: TextStyle, color: Color): MathText {
 
 /**
  * Replaces placeholder characters in text tokens with their formula: the measured inline content if
- * there is one, else the formula's source.
+ * there is one, else the formula's source. The words after a typeset formula are [appendWords].
  */
 internal fun mathAnnotator(prepared: PreparedMarkdown, typeset: Set<String>): MarkdownAnnotator {
     if (prepared.formulas.isEmpty()) return markdownAnnotator()
     return markdownAnnotator { content, child ->
         if (child.type != MarkdownTokenTypes.TEXT) return@markdownAnnotator false
-        val raw = child.getTextInNode(content)
-        if (raw.none { prepared.formulaAt(it) != null }) return@markdownAnnotator false
-        raw.forEach { c ->
-            val formula = prepared.formulaAt(c)
-            if (formula == null) {
-                append(c)
-            } else {
-                val tag = inlineTag(c)
-                if (tag in typeset) appendInlineContent(tag, formula.source) else append(formula.source)
-            }
+        val raw = child.getUnescapedTextInNode(content)
+        var after = prepared.formulaBefore(content, child.startOffset)
+        if (!after && raw.none { prepared.formulaAt(it) != null }) return@markdownAnnotator false
+        var from = 0
+        raw.forEachIndexed { i, c ->
+            val formula = prepared.formulaAt(c) ?: return@forEachIndexed
+            appendWords(raw.substring(from, i), after)
+            from = i + 1
+            val tag = inlineTag(c)
+            if (tag in typeset) appendInlineContent(tag, formula.source) else append(formula.source)
+            after = after || tag in typeset
         }
+        appendWords(raw.substring(from), after)
         true
     }
 }
+
+/** Whether a formula stands before [offset] in the same paragraph. */
+private fun PreparedMarkdown.formulaBefore(content: String, offset: Int): Boolean {
+    val paragraph = content.lastIndexOf("\n\n", offset - 1).coerceAtLeast(0)
+    return (paragraph until offset).any { formulaAt(content[it]) != null }
+}
+
+/**
+ * [words], each piece a line can end after in a span of its own when they come [afterFormula]. Android's `StaticLayout`
+ * starts a line with the last line's height when the break falls inside a span, so every line after a tall formula would
+ * stay as tall as it (#896). A break at a span's end starts afresh.
+ */
+private fun AnnotatedString.Builder.appendWords(words: String, afterFormula: Boolean) {
+    if (!afterFormula) {
+        append(words)
+        return
+    }
+    val breaks = BreakIterator.getLineInstance().apply { setText(words) }
+    var from = 0
+    while (from < words.length) {
+        val end = breaks.next()
+        withStyle(OwnSpan) { append(words.substring(from, end)) }
+        from = end
+    }
+}
+
+/** Shifts nothing (it rounds to 0 px), but is a span Android measures on its own. Exactly 0 makes no span at all. */
+private val OwnSpan = SpanStyle(baselineShift = BaselineShift(1e-6f))
 
 /** The inline content that takes the place of [placeholder]. */
 internal fun inlineTag(placeholder: Char) = "locus-math-${placeholder.code}"

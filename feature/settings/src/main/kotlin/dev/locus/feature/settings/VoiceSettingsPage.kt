@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -35,6 +36,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.locus.core.data.repository.RetirementNotices
 import dev.locus.core.data.repository.SettingsRepository
 import dev.locus.core.data.speech.OwnVoiceSpeech
+import dev.locus.core.data.speech.RecognizerApp
+import dev.locus.core.data.speech.RecognizerApps
 import dev.locus.core.data.speech.SpeechPlayer
 import dev.locus.core.data.speech.VoiceFocus
 import dev.locus.core.designsystem.JoinedList
@@ -149,6 +152,9 @@ internal fun VoiceSettingsPage(voice: VoiceSettings, onBack: () -> Unit, onChang
     val context = LocalContext.current
     val onDevice = remember { Build.VERSION.SDK_INT >= 31 && runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(context) }.getOrDefault(false) }
     val anyRecognizer = remember { SpeechRecognizer.isRecognitionAvailable(context) }
+    var apps by remember { mutableStateOf(RecognizerApps.installed(context)) }
+    // One may have been installed or removed meanwhile.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { apps = RecognizerApps.installed(context) }
     SettingsPageScaffold(stringResource(R.string.settings_voice_title), onBack) {
         item { SectionLabel(stringResource(R.string.settings_voice_speaking_section), Modifier.setting(Setting.SpeechSpeed), large = true) }
         item {
@@ -239,11 +245,14 @@ internal fun VoiceSettingsPage(voice: VoiceSettings, onBack: () -> Unit, onChang
             }
         }
         languageSection(voice.listenInAppLanguage, anyRecognizer) { on -> onChange { it.copy(listenInAppLanguage = on) } }
+        recognizerSection(voice.recognizer, apps, anyRecognizer) { id -> onChange { it.copy(recognizer = id) } }
         pauseSection(voice.pause, anyRecognizer) { pause -> onChange { it.copy(pause = pause) } }
         item {
             SectionNote(
                 stringResource(
                     when {
+                        // The section above says who hears it.
+                        voice.recognizer.isNotBlank() -> R.string.settings_voice_note_none
                         onDevice -> R.string.settings_voice_note_on_device
                         anyRecognizer -> R.string.settings_voice_note_service
                         else -> R.string.settings_voice_note_none
@@ -275,6 +284,42 @@ private fun LazyListScope.languageSection(inAppLanguage: Boolean, enabled: Boole
         }
     }
     item { SectionNote(stringResource(R.string.settings_voice_language_note), NotePadding) }
+}
+
+/**
+ * The app that turns speech into text for voice mode and dictation (docs/design/voice-mode.md, "The app that listens"): the
+ * phone's, or one the user installed. A [chosen] one that is gone stays listed, off, so the page says why nothing listens.
+ */
+private fun LazyListScope.recognizerSection(chosen: String, apps: List<RecognizerApp>, enabled: Boolean, onChoose: (String) -> Unit) {
+    item { SectionLabel(stringResource(R.string.settings_voice_app_title), Modifier.setting(Setting.ListenApp), large = true) }
+    item {
+        JoinedList {
+            piece {
+                RadioRow(
+                    stringResource(R.string.settings_voice_app_auto_title), selected = chosen.isBlank(), onSelect = { onChoose("") },
+                    subtitle = stringResource(R.string.settings_voice_app_auto_subtitle), subtitleMaxLines = Int.MAX_VALUE, titleMaxLines = 3, enabled = enabled || chosen.isNotBlank(),
+                )
+            }
+            apps.forEach { app ->
+                piece {
+                    RadioRow(
+                        app.name, selected = app.id == chosen, onSelect = { onChoose(app.id) },
+                        // Two of them may share a name.
+                        subtitle = app.packageName, subtitleMaxLines = 2, titleMaxLines = 3,
+                    )
+                }
+            }
+            if (chosen.isNotBlank() && apps.none { it.id == chosen }) {
+                piece {
+                    RadioRow(
+                        chosen.substringBefore('/'), selected = true, onSelect = {},
+                        subtitle = stringResource(R.string.settings_voice_app_gone), subtitleMaxLines = Int.MAX_VALUE, titleMaxLines = 3, enabled = false,
+                    )
+                }
+            }
+        }
+    }
+    item { SectionNote(stringResource(R.string.settings_voice_app_note), NotePadding) }
 }
 
 /** When what is said in voice mode goes: at the first pause, after a longer one, or at a tap (docs/design/voice-mode.md, "Pausing to think"). */

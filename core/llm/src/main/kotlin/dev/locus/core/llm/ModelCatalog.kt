@@ -51,6 +51,8 @@ data class CatalogModel(
     val released: String? = null,
     /** `status: "deprecated"`: "no longer served by the provider's public API". */
     val deprecated: Boolean? = null,
+    /** Listens to sound: `modalities.input` containing `audio`. */
+    val audio: Boolean? = null,
 )
 
 /** One catalogue provider: its API base URL when it has a fixed one, and its models by id. */
@@ -93,8 +95,8 @@ class ModelCatalogIndex(
      * Claude on Bedrock and Vertex is also found by its Claude API id, with a regional address's premium ([CloudPrices]).
      *
      * The price is the one a request sent [at] pays: a Gemini 4 model on the Gemini API gets the cache-write price
-     * models.dev doesn't list from 2027-01-12 on ([GeminiCacheWrites.priced]), and DeepSeek's own API costs more at
-     * peak hours ([DeepSeekPeak]).
+     * models.dev doesn't list from 2027-01-12 on ([GeminiCacheWrites.priced]), a Gemini image model there the price of
+     * pictures ([GeminiImagePrices]), GPT-6.3 Astra the price of sound ([SoundPrices]), and DeepSeek's own API costs more at peak hours ([DeepSeekPeak]).
      */
     fun lookup(baseUrl: String, format: ApiFormat, modelId: String, at: Long = now()): CatalogModel? {
         if (format == ApiFormat.ON_DEVICE) return null
@@ -105,7 +107,7 @@ class ModelCatalogIndex(
             providersFor(baseUrl, format).firstNotNullOfOrNull { pid -> byProviderLower[pid]?.get(id) }
                 ?: if (hostOf(baseUrl)?.let(::isLocal) == true) null else anywhere(id)
         }
-        return listed?.let { DeepSeekPeak.priced(GeminiCacheWrites.priced(it, baseUrl, id, at), baseUrl, at) }
+        return listed?.let { DeepSeekPeak.priced(SoundPrices.priced(GeminiImagePrices.priced(GeminiCacheWrites.priced(it, baseUrl, id, at), baseUrl, id), baseUrl, id), baseUrl, at) }
     }
 
     /** The entry of lower-case [id] at any provider, or without its `vendor/` prefix. */
@@ -208,18 +210,24 @@ private class RawModel(
     val cost: JsonElement? = null,
     @SerialName("release_date") val releaseDate: JsonElement? = null,
     val status: JsonElement? = null,
+    val experimental: JsonElement? = null,
 ) {
     fun toCatalog() = CatalogModel(
         name = (name as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() },
         context = ((limit as? JsonObject)?.get("context") as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 },
-        vision = ((modalities as? JsonObject)?.get("input") as? JsonArray)?.any { (it as? JsonPrimitive)?.contentOrNull == "image" },
+        vision = takes("image"),
         tools = (toolCall as? JsonPrimitive)?.booleanOrNull,
         reasoning = (reasoning as? JsonPrimitive)?.booleanOrNull,
         structuredOutput = (structuredOutput as? JsonPrimitive)?.booleanOrNull,
-        price = (cost as? JsonObject)?.let { priceOf(it) },
+        price = (cost as? JsonObject)?.let { priceOf(it) }?.copy(tierPrices = tierPrices()),
         released = (releaseDate as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { RELEASE_DATE.matches(it) },
         deprecated = (status as? JsonPrimitive)?.contentOrNull?.let { it.trim().equals("deprecated", ignoreCase = true) },
+        audio = takes("audio"),
     )
+
+    /** Whether `modalities.input` lists [kind]; null when the entry has no such list. */
+    private fun takes(kind: String): Boolean? =
+        ((modalities as? JsonObject)?.get("input") as? JsonArray)?.any { (it as? JsonPrimitive)?.contentOrNull == kind }
 
     private companion object {
         val RELEASE_DATE = Regex("""^\d{4}-\d{2}(-\d{2})?$""")
@@ -234,7 +242,22 @@ private class RawModel(
             input, output, num("cache_read"), num("cache_write"),
             over200k = if (nested) null else (o["context_over_200k"] as? JsonObject)?.let { priceOf(it, nested = true) },
             tiers = if (nested) emptyList() else tiersOf(o["tiers"]),
+            inputAudio = num("input_audio"),
         )
+    }
+
+    /**
+     * `experimental.modes`: prices of other ways to run the model, each `{"cost": {"input": …}, "provider": {"body": {"service_tier":
+     * "priority"}}}`. Kept by the `service_tier` or `speed` the request asks for, which is what a reply says it ran on. A
+     * mode without a price, or that sets something else, is left out.
+     */
+    private fun tierPrices(): Map<String, ModelPrice> =
+        ((experimental as? JsonObject)?.get("modes") as? JsonObject).orEmpty().values.mapNotNull { (it as? JsonObject)?.let(::tierPrice) }.toMap()
+
+    private fun tierPrice(mode: JsonObject): Pair<String, ModelPrice>? {
+        val body = (mode["provider"] as? JsonObject)?.get("body") as? JsonObject
+        val tier = body?.string("service_tier") ?: body?.string("speed")
+        return tier?.let { name -> (mode["cost"] as? JsonObject)?.let { priceOf(it, nested = true) }?.let { name.lowercase() to it } }
     }
 
     /**
@@ -370,8 +393,9 @@ class ModelCatalog(
          * Bumped when [CatalogModel] gains a field, so a copy written before is fetched again. 1: prices.
          * 2: abilities are tri-state (an older copy stored "no" and "unknown" alike as false) and
          * structured output. 3: price steps (`cost.tiers`). 4: release dates and deprecation, for the automatic helper model.
+         * 5: prices of other service tiers, audio input and its price.
          */
-        const val CACHE_VERSION = 4
+        const val CACHE_VERSION = 5
         private const val FETCH_TIMEOUT_MS = 60_000L
         private val cacheJson = Json { ignoreUnknownKeys = true }
     }

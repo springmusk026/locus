@@ -12,6 +12,7 @@ import dev.locus.core.data.acp.AttachRefusal
 import dev.locus.core.data.backup.isNoSpace
 import dev.locus.core.linux.EngineStateException
 import dev.locus.core.linux.EngineText
+import dev.locus.core.linux.LinuxHealth
 import dev.locus.core.model.ChatScopeSpec
 import dev.locus.core.model.FileTrees
 import dev.locus.core.model.Part
@@ -139,17 +140,20 @@ class WorkspaceRepository @Inject constructor(
      * as JPEG.
      *
      * With a [limit] (a coding agent's chat, where the inbox is the agent's to read), a credential's name is refused
-     * before anything is read, a file the provider says is too big before it's opened, and the copy stops at the cap
-     * whatever the provider said: [AttachmentRefusedException], with nothing left in the inbox. A photo is still
-     * downscaled, so its copy is small whatever the original's size.
+     * before anything is read, a file the provider says is larger than the phone's free space before it's opened, and the
+     * copy stops there whatever the provider said: [AttachmentRefusedException], with nothing left in the inbox. A photo is
+     * still downscaled, so its copy is small whatever the original's size. A file picked from Locus's own workspace that
+     * [ImportLimit.inPlace] takes as it is isn't copied.
      *
      * Cancelled, nothing of it stays in the inbox, also while the read hangs ([CancellableCopy]).
      */
     suspend fun importAttachment(uri: Uri, scope: ChatScopeSpec? = null, limit: ImportLimit? = null): Part.Attachment =
         droppedIfCancelled(io) { copy -> withContext(io) { attachmentFrom(uri, scope, limit, copy) } }
 
-    /** Deletes the copy an attachment was imported into: it was cancelled before the user had it. */
-    suspend fun discardImported(a: Part.Attachment) = withContext(kotlinx.coroutines.NonCancellable + io) { FileTrees.delete(File(a.path)) }
+    /** Deletes the copy an attachment was imported into: it was cancelled before the user had it. Never a file taken [ImportLimit.inPlace]. */
+    suspend fun discardImported(a: Part.Attachment) = withContext(kotlinx.coroutines.NonCancellable + io) {
+        File(a.path).takeIf { isImported(it) }?.let { FileTrees.delete(it) }
+    }
 
     private suspend fun attachmentFrom(uri: Uri, scope: ChatScopeSpec?, limit: ImportLimit?, copy: CancellableCopy): Part.Attachment {
         val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
@@ -164,8 +168,19 @@ class WorkspaceRepository @Inject constructor(
             }
         }
         val name = displayName(uri) ?: "imported-${System.currentTimeMillis()}"
-        return if (limit != null) importLimited(uri, name, mime, scope, limit, copy) else importWhole(uri, name, mime, scope, copy)
+        val own = limit?.let { ownFile(uri, it) }
+        return when {
+            own != null -> attachment(own, mime)
+            limit != null -> importLimited(uri, name, mime, scope, limit, copy)
+            else -> importWhole(uri, name, mime, scope, copy)
+        }
     }
+
+    /** The workspace's own file behind [uri], picked through Locus's documents provider, when [limit] takes it as it is. */
+    private fun ownFile(uri: Uri, limit: ImportLimit): File? =
+        uri.takeIf { it.authority == "${context.packageName}.workspace" }
+            ?.let { runCatching { workspace.resolveStored(android.provider.DocumentsContract.getDocumentId(it)) }.getOrNull() }
+            ?.takeIf { it.isFile && limit.inPlace(it) }
 
     private suspend fun importWhole(uri: Uri, name: String, mime: String, scope: ChatScopeSpec?, copy: CancellableCopy): Part.Attachment {
         val input = context.contentResolver.openInputStream(uri) ?: throw EngineStateException(EngineText.Res(R.string.data_workspace_read_failed), "Could not read the selected file.")
@@ -175,8 +190,8 @@ class WorkspaceRepository @Inject constructor(
 
     /**
      * Copies the stream [open] gives into the inbox as [name], within [limit]: its name and [declaredSize] checked
-     * before [open] is called (the size also against the phone's free space), then the copy capped at [ImportLimit.maxBytes].
-     * A partial copy is removed, past the cap, when the phone is full or when the read fails.
+     * before [open] is called, then the copy stopped where the phone hasn't room for it and what it needs later ([CopyRoom]).
+     * A partial copy is removed, then or when the read fails.
      */
     internal suspend fun importStream(
         name: String,
@@ -188,19 +203,20 @@ class WorkspaceRepository @Inject constructor(
         open: () -> java.io.InputStream,
     ): Part.Attachment = withContext(io) {
         if (limit.refuseName(name)) throw AttachmentRefusedException(name, AttachRefusal.SECRET)
-        if (declaredSize != null && declaredSize > limit.maxBytes) throw AttachmentRefusedException(name, AttachRefusal.TOO_BIG)
-        if (declaredSize != null && declaredSize > limit.freeBytes(workspace.base)) throw AttachmentRefusedException(name, AttachRefusal.NO_SPACE)
+        val room = CopyRoom.of(limit.freeBytes(workspace.base))
+        val fits = { size: Long -> limit.needs(size) <= room }
+        if (declaredSize != null && !fits(declaredSize)) throw AttachmentRefusedException(name, AttachRefusal.NO_SPACE)
         withContext(ChatScope.element(scope)) {
             // A read that fails half-way: createNew removes the part copied, so the name stays free.
             val (target, copied) = try {
-                open().use { source -> createNew(workspace.resolve(INBOX), name, copy) { out -> copyCapped(source, out, limit.maxBytes) } }
+                open().use { source -> createNew(workspace.resolve(INBOX), name, copy) { out -> copyCapped(source, out, fits) } }
             } catch (e: java.io.IOException) {
                 throw if (e.isNoSpace()) AttachmentRefusedException(name, AttachRefusal.NO_SPACE) else e
             }
             if (copied == null) {
                 // More than the provider said, or it didn't say: what was copied goes.
                 FileTrees.delete(target)
-                throw AttachmentRefusedException(name, AttachRefusal.TOO_BIG)
+                throw AttachmentRefusedException(name, AttachRefusal.NO_SPACE)
             }
             attachment(target, mime)
         }
@@ -262,7 +278,8 @@ class WorkspaceRepository @Inject constructor(
         else files.open(file).use { input -> saveAttachment(real.name, a.mimeType, scope) { out -> input.copyTo(out) } }
     }
 
-    private fun attachment(file: File, mime: String) = Part.Attachment(file.name, mime, file.path, workspace.relative(file), file.length())
+    private fun attachment(file: File, mime: String) =
+        Part.Attachment(file.name, mime, file.path, workspace.relative(file), file.length(), audio = recordingInfo(file, mime))
 
     /** Copies the workspace file at [path] into the document [uri] the picker created; a refusal removes that document. */
     suspend fun export(path: String, uri: Uri) = withContext(io) {
@@ -326,9 +343,6 @@ class WorkspaceRepository @Inject constructor(
 
     private companion object {
         const val MAX_VIEW_BYTES = 50L * 1024 * 1024
-
-        /** Where attachments go, inside the chat's root. */
-        const val INBOX = "inbox"
 
         /** Names [createNew] tries when each one it picks is taken before it can create it. */
         const val MAX_NAME_TRIES = 100
@@ -407,21 +421,48 @@ internal const val PHOTO_EDGE = 1568
  */
 internal fun photoSampleSize(width: Int, height: Int): Int = sampleSize(width, height, PHOTO_EDGE, SampleRounding.KEEP_DETAIL)
 
-/** What a coding agent's chat lets in ([WorkspaceRepository.importAttachment]): at most [maxBytes], no name [refuseName] refuses. */
-class ImportLimit(val maxBytes: Long, val freeBytes: (File) -> Long = File::getUsableSpace, val refuseName: (String) -> Boolean)
+/** Where attachments go, inside the chat's root. */
+private const val INBOX = "inbox"
 
-/** A file kept out of the inbox, and [why]: too big, a credential's name, or no room on the phone for the copy. */
+/** Whether [file] is where Locus puts its copies of attachments, which it clears up; anything else is the user's own file. */
+internal fun isImported(file: File): Boolean = file.parentFile?.name == INBOX
+
+/**
+ * What a coding agent's chat lets in ([WorkspaceRepository.importAttachment]): what the phone has room for ([freeBytes]), no
+ * name [refuseName] refuses. A file of the workspace that is [inPlace] already isn't copied. [needs]: the bytes a file of this
+ * size takes from here on, this copy and those made to send it, so that one let in also goes.
+ */
+class ImportLimit(
+    val freeBytes: (File) -> Long = File::getUsableSpace,
+    val inPlace: (File) -> Boolean = { false },
+    val needs: (size: Long) -> Long = { it },
+    val refuseName: (String) -> Boolean,
+)
+
+/** How much of the phone's free space the copies of an attached file may take. */
+internal object CopyRoom {
+    /** Left free: below this much the phone counts as full, and Linux can't install anything ([LinuxHealth]). */
+    const val RESERVE = LinuxHealth.STORAGE_PROBLEM_BYTES
+
+    /** On a phone that is as full as that already, still a small file, such as a screenshot or a log. */
+    const val SMALL = 25L * 1024 * 1024
+
+    /** Of [free] bytes. Never more than half of them when little is left. */
+    fun of(free: Long): Long = maxOf(free - RESERVE, minOf(free / 2, SMALL))
+}
+
+/** A file kept out of the inbox, and [why]: a credential's name, or no room on the phone for the copy. */
 class AttachmentRefusedException(val name: String, val why: AttachRefusal) : java.io.IOException("$name was refused: $why")
 
-/** Copies [source] to [out] up to [max] bytes; the count, or null when there was more than [max]. */
-internal fun copyCapped(source: java.io.InputStream, out: java.io.OutputStream, max: Long): Long? {
+/** Copies [source] to [out] as long as what was read [fits]; the count, or null when there was more. */
+internal fun copyCapped(source: java.io.InputStream, out: java.io.OutputStream, fits: (Long) -> Boolean): Long? {
     val buf = ByteArray(COPY_BUFFER)
     var total = 0L
     while (true) {
         val n = source.read(buf)
         if (n < 0) return total
         total += n
-        if (total > max) return null
+        if (!fits(total)) return null
         out.write(buf, 0, n)
     }
 }

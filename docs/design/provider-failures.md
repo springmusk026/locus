@@ -70,7 +70,7 @@ for Diagnostics.
   provider's own error shows.
 - **A message that names another model** ("Try again, or pick another model", a full context window, a Claude model
   that needs data retention or data sharing, backup models limited for the chat or its project, an on-device model that
-  was deleted, is being deleted, is too large for the phone, ran out of memory while loading or has an architecture
+  was deleted, is being deleted, is still held by a stopped reply ([ondevice-silence.md](ondevice-silence.md)), is too large for the phone, ran out of memory while loading or has an architecture
   Locus's llama.cpp can't run) offers **Switch model** the first time too, also in the
   banner for unsent messages (`RunFailure.suggestSwitchModel`). `RunFailureTest` checks every `LlmErrorText` kind, the
   full context window and the backup limit against the button; the on-device ones come from `OnDeviceRefusals`

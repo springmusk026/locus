@@ -1,5 +1,6 @@
 package dev.locus.core.data.acp
 
+import dev.locus.core.data.remote.BriskSleep
 import dev.locus.core.data.remote.TestSshServer
 import dev.locus.core.model.SshAuth
 import dev.locus.core.model.SshHost
@@ -88,6 +89,8 @@ class MachineAgentsTest {
     @Test
     fun `the check hears the version where one matters, and a program that says none or hangs leaves it unknown`() = runBlocking {
         trusted()
+        // For the one that hangs: the login shell sets a PATH of its own, so the short pause goes in the user's own file.
+        put(".profile", "PATH=\"${BriskSleep.before(File(dir, "brisk"))}\$PATH\"\n")
         val oldest = OldestVersion("2.0.0", java.time.LocalDate.of(2027, 2, 16), OldestVersion.Why.AUTO_MODE, "")
         put(".fake/auth", "x")
         put(".local/bin/locus-fake-agent", "#!/bin/sh\n[ \"\$1\" = --version ] && echo 1.9.3\n")
@@ -297,6 +300,7 @@ class MachineAgentsTest {
     @Test
     fun `a cancelled sign-in the machine never told about may still run`() = runBlocking {
         trusted()
+        machines.announceMs = 500
         holdOutput()
         external.signIns.start(fake(check = null, login = AgentLogin(CHILD, "")), machines.login("h1", null))
         val pid = child()

@@ -2,6 +2,7 @@ package dev.locus.core.data.agent
 
 import dev.locus.core.agent.ColdClearing
 import dev.locus.core.agent.Compaction
+import dev.locus.core.agent.LeftOut
 import dev.locus.core.data.auth.ProviderAccess
 import dev.locus.core.data.repository.ConversationRepository
 import dev.locus.core.data.repository.ModelDirectory
@@ -91,7 +92,9 @@ internal class ChatCompaction(
         val conversation = conversations.get(conversationId) ?: return false
         val provider = settings.current().provider(conversation.providerId)?.let { chatProvider(it, conversation) }
         val setup = provider?.let { compactionSetup(it, settings.current(), models.price(it), modelWindow = models.compactionWindow(it, settings.current())) }
-        val used = setup?.let { conversations.history(conversationId).lastOrNull { m -> m.usage != null }?.usage }
+        // After something was left out or included again, the last reply's size isn't what goes out next: the run's own check has the next one's.
+        val history = conversations.history(conversationId).takeUnless { LeftOut.changedSinceReply(it, settings.current().leftOut[conversationId]) }
+        val used = setup?.let { history?.lastOrNull { m -> m.usage != null }?.usage }
         return if (setup == null || used == null) false else Compaction.due(used, setup)
     }
 
@@ -104,19 +107,20 @@ internal class ChatCompaction(
         val current = settings.current()
         val provider = current.provider(conversation.providerId)?.let { chatProvider(it, conversation) }
         val history = provider?.let { modelContext(conversations.history(conversationId)) }
+        val leftOut = current.leftOut[conversationId]
         if (provider == null || history == null || history.size < MIN_HISTORY) return
         slot.update(conversationId) { it.withProgress(RunNote.Summarising) }
         val model = models.open(provider, conversation.id)
         val startedAt = System.currentTimeMillis()
         val chatTools = tools.forChat(conversation)
         val clearing = ColdClearing.policyFor(model.format, current.clearColdToolResults)
-        val turn = model.stream(compactionRequest(conversation, models.sendable(provider, history), chatTools.specs, current, clearing = clearing).copy(deferredTools = chatTools.requestDeferred()))
+        val turn = model.stream(compactionRequest(conversation, models.sendable(provider, LeftOut.view(history, leftOut)), chatTools.specs, current, clearing = clearing).copy(deferredTools = chatTools.requestDeferred()))
             .filterIsInstance<ChatEvent.Completed>().first().turn
         models.record(conversationId, provider, turn, startedAt)
         Compaction.summaryProblem(turn)?.let { error(it) }
         val summary = turn.text.trim()
         conversations.append(
-            Message(UUID.randomUUID().toString(), conversationId, Role.USER, listOf(Compaction.checkpoint(summary, history, models.summaryWindow(provider, current))), System.currentTimeMillis()),
+            Message(UUID.randomUUID().toString(), conversationId, Role.USER, listOf(Compaction.checkpoint(summary, history, models.summaryWindow(provider, current), leftOut = leftOut)), System.currentTimeMillis()),
         )
         slot.update(conversationId) { it.withProgress(null).withNotice(RunNote.Compacted(history.size)) }
     }
@@ -136,6 +140,7 @@ internal class ChatCompaction(
         val provider = chatProvider(base, conversation)
         models.missing(provider)?.let { error(it) }
         val context = modelContext(conversations.history(conversationId))
+        val leftOut = current.leftOut[conversationId]
         val from = Compaction.from(context, messageId)
         from.unavailable?.let { error("there's nothing to summarise from that message ($it)") }
         if (Compaction.serverCompactedIn(context.drop(from.start))) {
@@ -146,13 +151,14 @@ internal class ChatCompaction(
         val startedAt = System.currentTimeMillis()
         val chatTools = tools.forChat(conversation)
         val clearing = ColdClearing.policyFor(model.format, current.clearColdToolResults)
-        val prompt = Compaction.fromPrompt(HelperPrompts.compaction(current), context, from.start, instructions)
-        val request = compactionRequest(conversation, models.sendable(provider, context), chatTools.specs, current, clearing = clearing, prompt = prompt).copy(deferredTools = chatTools.requestDeferred())
+        val shown = LeftOut.view(context, leftOut)
+        val prompt = Compaction.fromPrompt(HelperPrompts.compaction(current), shown, from.start, instructions)
+        val request = compactionRequest(conversation, models.sendable(provider, shown), chatTools.specs, current, clearing = clearing, prompt = prompt).copy(deferredTools = chatTools.requestDeferred())
         val turn = model.stream(request).filterIsInstance<ChatEvent.Completed>().first().turn
         models.record(conversationId, provider, turn, startedAt)
         Compaction.summaryProblem(turn)?.let { error(it) }
         val summary = turn.text.trim()
-        val checkpoint = Compaction.checkpointFrom(summary, context, from.start, models.summaryWindow(provider, current), clearing = clearing)
+        val checkpoint = Compaction.checkpointFrom(summary, context, from.start, models.summaryWindow(provider, current), clearing = clearing, leftOut = leftOut)
         val leaf = conversations.activeLeaf(conversationId)
         slot.update(conversationId) { it.withProgress(null).copy(summaryDraft = SummaryDraft(messageId, leaf, checkpoint)) }
     }

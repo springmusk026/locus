@@ -3,8 +3,8 @@ package dev.locus.core.data.acp
 /**
  * A chat opened again never starts in a looser mode than it last showed ([ExternalTranscript.mode];
  * docs/design/external-agents.md, "The mode of a chat opened again"). An agent decides by itself which mode a saved session
- * comes back in, and may not know the user's last switch: claude-agent-acp 0.119.2 takes the mode of the last prompt, so one
- * sent in Bypass permissions brings that back though the user left it since.
+ * comes back in, and may not know the user's last switch: claude-agent-acp 0.120.1 takes the mode of the last prompt, so one
+ * sent in Auto brings that back though the user left it since, and for one sent in Bypass permissions it may start in Auto.
  */
 internal object ShownMode {
     private const val LOOSEST = 4
@@ -12,7 +12,7 @@ internal object ShownMode {
 
     /**
      * How much the modes Locus knows let an agent do without asking, 0 the least; ids as each agent's source has them:
-     * claude-agent-acp src/session-mode.ts (0.119.2), codex-acp src/AgentMode.ts (2.17.0), Gemini CLI packages/core/src/policy/types.ts
+     * claude-agent-acp src/session-mode.ts (0.120.1), codex-acp src/AgentMode.ts (2.18.0), Gemini CLI packages/core/src/policy/types.ts
      * (0.74.0), Copilot's and Kiro's from their `session/new` answers (src/test/resources/acp).
      */
     private val LOOSENESS: Map<String, Int> = mapOf(

@@ -51,7 +51,7 @@ class CodingPathTest {
         )
         inBackground = { false }
     }
-    private val tools: Map<String, Tool> = (linuxTools(linux, graph.workspace) + codingLinuxTools(linux, graph.workspace)).associateBy { it.spec.name }
+    private val tools = (linuxTools(linux, graph.workspace, firstOutputMs = 1_000) + codingLinuxTools(linux, graph.workspace)).associateBy { it.spec.name }
 
     private val projectA = ChatScopeSpec("a", "projects/a", MemoryScope.PROJECT_AND_GLOBAL)
     private val projectB = ChatScopeSpec("b", "projects/b", MemoryScope.PROJECT_AND_GLOBAL)
@@ -65,8 +65,10 @@ class CodingPathTest {
     private suspend fun call(tool: String, spec: ChatScopeSpec? = null, vararg args: Pair<String, Any>) =
         withContext(ChatScope.element(spec)) {
             val json = JsonObject(args.associate { (k, v) -> k to if (v is Int) JsonPrimitive(v) else JsonPrimitive(v.toString()) })
-            tools.getValue(tool).let { t -> t.precheck(json)?.let { dev.locus.core.agent.ToolResult.error(it) } ?: t.execute(json) }
+            tools.getValue(tool).call(json)
         }
+
+    private suspend fun Tool.call(args: JsonObject) = precheck(args)?.let { dev.locus.core.agent.ToolResult.error(it) } ?: execute(args)
 
     @Test
     fun `services are per project, so one project's web neither restarts nor stops another's`() = runBlocking {
@@ -103,8 +105,10 @@ class CodingPathTest {
 
     @Test
     fun `a service that exits at once is reported at once, not after the full wait`() = runBlocking {
+        // With the app's own wait, which is longer than the time this may take.
+        val start = linuxTools(linux, graph.workspace).first { it.spec.name == "linux_service_start" }
         val started = System.nanoTime()
-        val result = call("linux_service_start", null, "name" to "oops", "command" to "echo no such file; exit 3")
+        val result = start.call(JsonObject(mapOf("name" to JsonPrimitive("oops"), "command" to JsonPrimitive("echo no such file; exit 3"))))
         val took = (System.nanoTime() - started) / 1_000_000
         assertTrue(result.isError && "exited right away" in result.content && "no such file" in result.content, result.content)
         assertTrue(took < 3_000, "took $took ms")

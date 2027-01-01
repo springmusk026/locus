@@ -175,7 +175,7 @@ class AgentReplyScreenshots : ScreenshotTest() {
     fun attachments() = snap("agent-attachments", variants = listOf(Variant.Light360, Variant.Dark360, Variant.Font200)) {
         val pdf = Part.Attachment("spec.pdf", "application/pdf", "/data/inbox/spec.pdf", "inbox/spec.pdf", 482_000)
         val log = Part.Attachment("build.log", "text/plain", "/data/inbox/build.log", "inbox/build.log", 12_400)
-        val notice = AttachNotice(listOf("deploy.pem" to dev.locus.core.data.acp.AttachRefusal.SECRET, "screen-recording.mp4" to dev.locus.core.data.acp.AttachRefusal.TOO_BIG, "notes.md" to dev.locus.core.data.acp.AttachRefusal.KEYS_CLOSED))
+        val notice = AttachNotice(listOf("deploy.pem" to dev.locus.core.data.acp.AttachRefusal.SECRET, "screen-recording.mp4" to dev.locus.core.data.acp.AttachRefusal.NO_SPACE, "notes.md" to dev.locus.core.data.acp.AttachRefusal.KEYS_CLOSED))
         ExternalChatScreen(
             phone, true, ExternalChatState(phase = ExternalPhase.Ready, transcript = ExternalTranscript().user(user, 0)), emptyMap(), null,
             ExternalChatActions(), attachments = listOf(pdf, log), attachNotice = notice, initialText = "Why does this fail?",
@@ -185,7 +185,7 @@ class AgentReplyScreenshots : ScreenshotTest() {
     /** A long upload: the file on its way with Stop above the empty box, and a note about ones that couldn't go. */
     @Test
     fun sendingFile() = snap("agent-sending-file", variants = listOf(Variant.Light360, Variant.Dark360, Variant.Font200)) {
-        val notice = AttachNotice(listOf("raw-footage.mov" to dev.locus.core.data.acp.AttachRefusal.TOO_BIG, "dataset.csv" to dev.locus.core.data.acp.AttachRefusal.NO_SPACE))
+        val notice = AttachNotice(listOf("raw-footage.mov" to dev.locus.core.data.acp.AttachRefusal.NO_SPACE, "deploy.pem" to dev.locus.core.data.acp.AttachRefusal.SECRET))
         ExternalChatScreen(
             phone, true, ExternalChatState(phase = ExternalPhase.Ready, transcript = ExternalTranscript().user(user, 0)), emptyMap(), null,
             ExternalChatActions(), attachNotice = notice, sendingFile = "selforder-restaurant-screen-recording-2026-12-26.mp4",
@@ -195,7 +195,7 @@ class AgentReplyScreenshots : ScreenshotTest() {
     /** The + sheet: photos, the camera, any file and the saved prompts, for every agent. */
     @Test
     fun attachSheet() = snap("agent-attach-sheet", variants = listOf(Variant.Light360, Variant.Dark360, Variant.Font200)) {
-        ExternalMoreSheet(options = emptyList(), pictures = true, onAttach = {}, onOption = {}, onToggle = { _, _ -> }, onDismiss = {}, onPrompts = {})
+        ExternalMoreSheet(options = emptyList(), pictures = true, onAttach = {}, onOption = {}, onToggle = { _, _ -> }, onDismiss = {}, onPrompts = {}, auto = { dev.locus.feature.chat.AutoRow(on = true) {} })
     }
 
     @Composable
@@ -227,7 +227,7 @@ class AgentReplyScreenshots : ScreenshotTest() {
     @Test
     @org.robolectric.annotation.Config(qualifiers = "+ar")
     fun attachSheetArabic() = snap("agent-attach-sheet-ar", variants = listOf(Variant.Light360)) {
-        ExternalMoreSheet(options = emptyList(), pictures = true, onAttach = {}, onOption = {}, onToggle = { _, _ -> }, onDismiss = {}, onPrompts = {})
+        ExternalMoreSheet(options = emptyList(), pictures = true, onAttach = {}, onOption = {}, onToggle = { _, _ -> }, onDismiss = {}, onPrompts = {}, auto = { dev.locus.feature.chat.AutoRow(on = true) {} })
     }
 
     /** The keyboard up: the composer above it, the dock's cards capped so the reply still shows. */

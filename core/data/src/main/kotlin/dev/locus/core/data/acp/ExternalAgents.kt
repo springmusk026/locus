@@ -180,6 +180,8 @@ class ExternalAgents @Inject constructor(
     val machines: MachineAgents,
     /** What agents are told about where they run (docs/design/external-agents.md, "What an agent is told"). */
     val briefs: AgentBriefs,
+    /** Auto in the agents' chats (docs/design/auto-mode.md, "Coding agents"). */
+    val auto: AgentAuto,
 ) {
     /** Transcripts stored within their cap, and their full texts. */
     private val transcripts = ExternalTranscriptRows(dao, fullTexts, scope)
@@ -224,15 +226,6 @@ class ExternalAgents @Inject constructor(
                 block to ExternalAttachment(file.name, guest, mime, image = false, size = file.length())
             }
         }
-
-    /**
-     * A picture the user attached ([path], Locus's copy) as an image block; null when it can't be read, or only through
-     * a link (#597).
-     */
-    suspend fun pictureBlock(path: String, mimeType: String): AcpPromptBlock.Image? = withContext(Dispatchers.IO) {
-        dev.locus.core.data.repository.AttachmentFiles(workspace).read(java.io.File(path), WorkspaceMediaSink.MAX_BYTES)
-            ?.let { AcpPromptBlock.Image(java.util.Base64.getEncoder().encodeToString(it), mimeType) }
-    }
 
     /** A file the agent's reply names by [path] in its text. */
     suspend fun fileView(chatId: String, path: String, name: String, onPhone: Boolean): ExternalFileView =
@@ -695,6 +688,7 @@ class ExternalAgents @Inject constructor(
             savedRun = kept.of(chatId, initial),
             undoNotes = undoNotes,
             brief = { briefs.of(spec.id, where is ExternalWhere.Phone, projectId).text },
+            auto = auto.of(chatId, spec.name, where),
         )
         extras.watch(session)
         sessions[chatId] = session

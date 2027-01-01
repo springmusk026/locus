@@ -296,6 +296,10 @@ data class AppSettings(
      * [HiddenReplies.MAX] (docs/design/report-reply.md). On the phone only; Show brings one back.
      */
     val hiddenReplies: List<String> = emptyList(),
+    /** Chats whose notifications come without a sound or a pop-up (docs/design/needs-you.md, "A muted chat"). */
+    val mutedChats: Set<String> = emptySet(),
+    /** What the user left out of a chat's context, by chat id (docs/design/leave-out.md): message ids only, never their words. */
+    val leftOut: Map<String, LeftOutMessages> = emptyMap(),
     /**
      * Never stored: the Keystore doesn't answer just now, so [endpointSeal] couldn't be checked and proxies, certificates
      * and addresses are held back in these settings, not gone.

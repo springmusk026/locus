@@ -1,21 +1,19 @@
 package dev.locus.feature.chat.voice
 
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import dev.locus.core.data.speech.RecognizerApps
 import dev.locus.core.data.speech.VoiceFocus
 import dev.locus.feature.chat.SpeechOut
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,7 +25,8 @@ internal data class VoiceEngine(val label: String, val onDevice: Boolean, val no
 /**
  * Android's [SpeechRecognizer] as [VoiceEars]. The on-device recognizer (API 31+) when the phone has
  * one; otherwise the system recognizer, asked to stay offline ([RecognizerIntent.EXTRA_PREFER_OFFLINE])
- * and, if it can't, allowed to use its service; in [language], when one of them has it ([EarsRoute]). Must be used
+ * and, if it can't, allowed to use its service; in [language], when one of them has it ([EarsRoute]). With an [app] the
+ * user chose, only that one is asked, the same way. Must be used
  * on the main thread, as SpeechRecognizer requires. No audio is kept: the recognizer gets the microphone, Locus gets
  * only text, which goes to [listener].
  */
@@ -35,6 +34,18 @@ internal class SystemEars(private val context: Context, private val words: Voice
 
     private var recognizer: SpeechRecognizer? = null
     private var onDevice = false
+
+    /** The app that listens from the next session on ([RecognizerApps]); blank: the phone's own. Before [route] and the engine, which ask for it. */
+    var app: String = ""
+        set(value) {
+            if (field == value) return
+            field = value
+            route.again()
+            if (active) _engine.value = describe() else reroute()
+        }
+
+    /** The [app] the recognizer there is was made for. */
+    private var madeFor = ""
     private val route = EarsRoute(::onDeviceAvailable, systemAvailable = { SpeechRecognizer.isRecognitionAvailable(context) })
     private var active = false
 
@@ -65,9 +76,10 @@ internal class SystemEars(private val context: Context, private val words: Voice
     }
 
     private fun start() {
-        if (recognizer != null && onDevice != route.onDevice) destroy()
+        if (recognizer != null && (onDevice != route.onDevice || madeFor != app)) destroy()
         val r = recognizer ?: create() ?: run {
-            listener()?.hearFailed(HearError.Failed(words.noRecognizer, VoiceFix.SPEECH_SETTINGS))
+            // No other app instead of a chosen one that is gone: it would hear the user unasked.
+            listener()?.hearFailed(if (app.isBlank()) HearError.Failed(words.noRecognizer, VoiceFix.SPEECH_SETTINGS) else HearError.Failed(words.appGone))
             return
         }
         // One session at a time: a new one replaces any still open.
@@ -107,44 +119,38 @@ internal class SystemEars(private val context: Context, private val words: Voice
     private fun create(): SpeechRecognizer? {
         val useOnDevice = route.onDevice
         val r = runCatching {
-            if (useOnDevice && Build.VERSION.SDK_INT >= 31) SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+            if (app.isNotBlank()) RecognizerApps.component(context, app)?.let { SpeechRecognizer.createSpeechRecognizer(context, it) }
+            else if (useOnDevice && Build.VERSION.SDK_INT >= 31) SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
             else if (SpeechRecognizer.isRecognitionAvailable(context)) SpeechRecognizer.createSpeechRecognizer(context)
             else null
         }.getOrNull() ?: return null
         onDevice = useOnDevice
+        madeFor = app
         r.setRecognitionListener(callbacks)
         recognizer = r
         _engine.value = describe()
         return r
     }
 
+    /** Marked as deprecated in a coming Android; when it's gone, the phone's own recognizer kept offline takes its place. */
     private fun onDeviceAvailable(): Boolean =
-        Build.VERSION.SDK_INT >= 31 && runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(context) }.getOrDefault(false)
+        app.isBlank() && Build.VERSION.SDK_INT >= 31 && runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(context) }.getOrDefault(false)
 
     private fun describe(): VoiceEngine {
+        val name = runCatching { RecognizerApps.name(context, app) }.getOrNull() ?: words.systemRecognizer
         val engine = when {
             route.onDevice -> VoiceEngine(words.onDevice, true, words.onDeviceNote)
-            route.preferOffline -> VoiceEngine(systemRecognizerName() ?: words.systemRecognizer, false, words.preferOfflineNote)
-            else -> VoiceEngine(systemRecognizerName() ?: words.systemRecognizer, false, words.onlineNote)
+            route.preferOffline -> VoiceEngine(name, false, words.preferOfflineNote)
+            else -> VoiceEngine(name, false, words.onlineNote)
         }
         return if (route.languageRefused) engine.copy(note = "${engine.note} ${words.otherLanguageNote}") else engine
     }
 
     /** The recognizer [route] names now, from the next [start] on. */
     private fun reroute() {
-        if (recognizer != null && onDevice != route.onDevice) destroy()
+        if (recognizer != null && (onDevice != route.onDevice || madeFor != app)) destroy()
         _engine.value = describe()
     }
-
-    /** The default recognition service's app name, when Android says which it is. */
-    private fun systemRecognizerName(): String? = runCatching {
-        val flat = Settings.Secure.getString(context.contentResolver, "voice_recognition_service")
-        val component = flat?.let(ComponentName::unflattenFromString)
-        val pm = context.packageManager
-        val pkg = component?.packageName ?: pm.queryIntentServices(Intent("android.speech.RecognitionService"), PackageManager.MATCH_DEFAULT_ONLY)
-            .firstOrNull()?.serviceInfo?.packageName
-        pkg?.let { pm.getApplicationLabel(pm.getApplicationInfo(it, 0)).toString() }
-    }.getOrNull()
 
     private val callbacks = object : RecognitionListener {
         override fun onReadyForSpeech(params: Bundle?) {
@@ -195,7 +201,9 @@ internal class SystemEars(private val context: Context, private val words: Voice
                 start()
                 return
             }
-            listener()?.hearFailed(hearError(error, words))
+            // Locus has the microphone, or it wouldn't have asked: the chosen app is the one without it.
+            val appsOwn = app.isNotBlank() && error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS
+            listener()?.hearFailed(if (appsOwn) HearError.Failed(words.appNoMicrophone) else hearError(error, words))
         }
     }
 

@@ -36,6 +36,8 @@ object AgentTelegram {
         risk = ToolRisk.EXECUTE,
         summary = ask.permission.call.asked(),
         argumentsJson = "{}",
+        // One the reviewer flagged is allowed in Locus only, as Locus's own are.
+        reviewerNote = ask.permission.note.takeIf { ask.permission.flagged },
         // Whether the words leave something out (a file's change, more of the input): Telegram shows no buttons then.
         lineSaysAll = ask.permission.call.saidInWords,
         origin = ApprovalOrigin(ask.agent, ask.agent),

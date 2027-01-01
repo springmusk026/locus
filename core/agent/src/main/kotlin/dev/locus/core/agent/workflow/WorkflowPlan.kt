@@ -219,13 +219,9 @@ object WorkflowScope {
     /** Tools that steer the agent itself and change nothing (the checklist, a question, a plan). */
     private val CONTROL = setOf(AgentControlTools.TODO_WRITE, AgentControlTools.ASK_USER, AgentControlTools.PLAN_PROPOSE)
 
-    /** The capability key of a call: `connector:<id>` for connector and MCP tools, else the tool's name. */
-    fun key(toolName: String, args: JsonObject): String {
-        if (toolName in ToolGroup.CONNECTOR_TOOLS) {
-            (args["connector"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }?.let { return ToolGroup.connectorKey(it) }
-        }
-        return toolName
-    }
+    /** The capability key of a call: `connector:<id>` for one that goes to a connector ([ToolGroup.connectorOf]), else the tool's name. */
+    fun key(toolName: String, args: JsonObject): String =
+        ToolGroup.connectorOf(toolName) { (args[it] as? JsonPrimitive)?.contentOrNull }?.takeIf { it.isNotBlank() }?.let(ToolGroup::connectorKey) ?: toolName
 
     /**
      * Why this call must ask the user under [plan], or null to leave the decision to the normal policy.

@@ -77,7 +77,7 @@ class PermissionProfileTest {
         val g = TestGraph(backgroundScope, AppSettings())
         val all = g.tools.registry.all
         val careful = PermissionProfile.Careful.overrides(all)
-        for (name in listOf("email_list", "email_read", "mcp_list_tools", "ssh_job_status", "browser_back", "weather", "wikipedia", "web_search")) {
+        for (name in listOf("email_list", "email_read", "mcp_list_tools", "mcp_read_resource", "ssh_job_status", "browser_back", "weather", "wikipedia", "web_search")) {
             assertEquals(ToolPolicy.ASK, careful[name], "Careful asks before $name")
         }
         // What runs on its own under Careful reads only what's on the phone.

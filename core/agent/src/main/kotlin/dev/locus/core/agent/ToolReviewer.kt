@@ -82,6 +82,12 @@ object ReviewerTrouble {
     fun timedOut(timeoutMs: Long): Pair<String, ReviewerFix?> =
         "Reviewer timed out after ${(timeoutMs + 999) / 1000} s, so you decide." to FASTER_MODEL
 
+    /** The note when the task's budget has no room for another review. */
+    const val BUDGET_USED = "This task's budget is used up, so nothing is reviewed and you decide."
+
+    /** The note when there is nothing the user typed to check an action against. */
+    const val NO_REQUEST = "Reviewer skipped: there's no request from you to check this against"
+
     /** The note when the reviewer answered with nothing. */
     fun noReply(): Pair<String, ReviewerFix?> = "Reviewer gave no answer, so you decide." to null
 
@@ -120,7 +126,14 @@ class ReviewerSetup(
      * ([trustedUserMessages]); the caller passes it when the transcript has synthetic user turns.
      */
     val trustedMessages: List<String>? = null,
-)
+    /** Takes saved keys out of what the reviewer is sent, each part before it is cut ([trustedMessages] comes without them). */
+    val scrubber: SecretScrubber = SecretScrubber(),
+) {
+    companion object {
+        /** [timeoutMs] in Auto: nobody is asked instead, so a slow model gets longer. */
+        const val AUTO_TIMEOUT_MS = 20_000L
+    }
+}
 
 /** The user turned Auto on or off while the run worked: [setup] is the reviewer from now on, null for none. */
 class ReviewerChange(val setup: ReviewerSetup?)
@@ -209,33 +222,32 @@ data class ReviewContext(
  * notes removed, attachments by name only. Compaction summaries are model-written and never count, and
  * neither does text another app sent through the automation intents ([ModeNote.isFromAnotherApp];
  * docs/design/android-bridge.md), so its links aren't trusted hosts and the reviewer doesn't take it as the user's request.
+ * [scrub]: for the reviewer, as [trustedText] has it.
  */
-fun trustedUserMessages(history: List<Message>, limit: Int = ReviewContext.USER_MESSAGES): List<String> =
+fun trustedUserMessages(history: List<Message>, limit: Int = ReviewContext.USER_MESSAGES, scrub: (String) -> String = { it }): List<String> =
     history.asSequence()
         .filter { m -> m.role == Role.USER && m.parts.none { it is Part.Checkpoint } && !ModeNote.isFromAnotherApp(m) }
-        .mapNotNull { m ->
-            val names = m.attachments.map { it.name }
-            val text = m.userText.trim().take(ReviewContext.MAX_MESSAGE_CHARS)
-            when {
-                text.isEmpty() && names.isEmpty() -> null
-                names.isEmpty() -> text
-                else -> (text + "\n[attached: ${names.joinToString(", ")}]").trim()
-            }
-        }
+        .mapNotNull { m -> trustedText(m.userText, m.attachments.map { it.name }, scrub) }
         .toList()
         .takeLast(limit)
 
-/** The agent's current checklist, or failing that its latest proposed plan, as plain lines. */
-fun reviewPlan(history: List<Message>): String? {
+/**
+ * A message the user typed as the reviewer sees it: [typed], without a draft's logs ([DraftLogs]), and what was [attached]
+ * by name only; null for an empty one. [scrub] runs before the cut, which could leave part of a key that nothing finds.
+ */
+fun trustedText(typed: String, attached: List<String>, scrub: (String) -> String = { it }): String? {
+    val text = DraftLogs.without(scrub(typed)).trim().take(ReviewContext.MAX_MESSAGE_CHARS)
+    return when {
+        text.isEmpty() && attached.isEmpty() -> null
+        attached.isEmpty() -> text
+        else -> (text + "\n[attached: ${scrub(attached.joinToString(", "))}]").trim()
+    }
+}
+
+/** The agent's current checklist, or failing that its latest proposed plan, as plain lines, [scrub]bed before the cut. */
+fun reviewPlan(history: List<Message>, scrub: (String) -> String): String? {
     Todos.latest(history)?.takeIf { it.isNotEmpty() }?.let { todos ->
-        return todos.joinToString("\n") { t ->
-            val box = when (t.status) {
-                TodoStatus.COMPLETED -> "[x]"
-                TodoStatus.IN_PROGRESS -> "[>]"
-                else -> "[ ]"
-            }
-            "$box ${t.content}"
-        }.take(ReviewContext.MAX_PLAN_CHARS)
+        return reviewChecklist(todos.map { it.content to it.status }, scrub)
     }
     val ok = history.filter { it.role == Role.TOOL }.flatMap { it.toolResults }
         .filter { it.toolName == AgentControlTools.PLAN_PROPOSE && !it.isError }.map { it.callId }.toSet()
@@ -243,14 +255,26 @@ fun reviewPlan(history: List<Message>): String? {
         .flatMap { it.toolCalls.asReversed().asSequence() }
         .firstOrNull { it.name == AgentControlTools.PLAN_PROPOSE && it.id in ok } ?: return null
     val plan = Plans.parse(call.argumentsJson) ?: return null
-    return (plan.title + "\n" + plan.steps.mapIndexed { i, s -> "${i + 1}. $s" }.joinToString("\n")).take(ReviewContext.MAX_PLAN_CHARS)
+    return scrub(plan.title + "\n" + plan.steps.mapIndexed { i, s -> "${i + 1}. $s" }.joinToString("\n")).take(ReviewContext.MAX_PLAN_CHARS)
 }
 
+/** A checklist as the reviewer sees it: each step with how far it is, [scrub]bed before the cut. */
+fun reviewChecklist(steps: List<Pair<String, TodoStatus>>, scrub: (String) -> String): String = scrub(
+    steps.joinToString("\n") { (content, status) ->
+        val box = when (status) {
+            TodoStatus.COMPLETED -> "[x]"
+            TodoStatus.IN_PROGRESS -> "[>]"
+            else -> "[ ]"
+        }
+        "$box $content"
+    },
+).take(ReviewContext.MAX_PLAN_CHARS)
+
 /** What happens to a call the reviewer looked at. */
-internal enum class ReviewAction { RUN, BLOCK, ASK }
+enum class ReviewAction { RUN, BLOCK, ASK }
 
 /** [note] is the reviewer's reason (for BLOCK) or the line shown on the approval card (for ASK). */
-internal class Checked(val action: ReviewAction, val note: String, val audit: ReviewAudit, val fix: ReviewerFix? = null, val agreed: Boolean = false)
+class Checked(val action: ReviewAction, val note: String, val audit: ReviewAudit, val fix: ReviewerFix? = null, val agreed: Boolean = false)
 
 object ReviewerPrompt {
     /** Static, so providers can cache it. */

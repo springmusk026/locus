@@ -70,6 +70,12 @@ class FakeStdioServer(
     /** The error message the unlisted `fail` tool answers with, given the server's environment. */
     @Volatile var failMessage: (Map<String, String>) -> String = { env -> "Bad credentials: " + env.values.joinToString(" ") }
 
+    /** The protocols it speaks. Asked in one it doesn't, it answers "Method not found", as real servers do. */
+    @Volatile var speaks: Speaks = Speaks.OLD
+
+    /** It exits when `server/discover` comes before the handshake, as some old servers do. */
+    @Volatile var exitsWhenAsked = false
+
     /** Every line the client wrote, across processes. */
     val received = CopyOnWriteArrayList<String>()
     private val listCount = AtomicInteger()
@@ -151,7 +157,23 @@ class FakeStdioServer(
                     received += line
                     val msg = Json.parseToJsonElement(line).jsonObject
                     val id = msg["id"] ?: continue // a notification
-                    when (msg["method"]?.jsonPrimitive?.content) {
+                    val method = msg["method"]?.jsonPrimitive?.content
+                    if (method == "server/discover" && exitsWhenAsked) {
+                        exit(2)
+                        return
+                    }
+                    if (!speaks(method, msg)) {
+                        send(buildJsonObject {
+                            put("jsonrpc", "2.0"); put("id", id)
+                            putJsonObject("error") { put("code", -32601); put("message", "Method not found") }
+                        })
+                        continue
+                    }
+                    when (method) {
+                        "server/discover" -> send(result(id) {
+                            putJsonArray("supportedVersions") { add(JsonPrimitive(FakeHttpMcpServer.NEW_VERSION)) }
+                            putJsonObject("capabilities") { putJsonObject("tools") {} }
+                        })
                         "initialize" -> send(result(id) {
                             put("protocolVersion", msg["params"]!!.jsonObject["protocolVersion"]!!)
                             putJsonObject("capabilities") { putJsonObject("tools") {} }
@@ -220,6 +242,13 @@ class FakeStdioServer(
                 exit(exit ?: 0)
             }
         }
+    }
+
+    /** Whether it speaks the protocol [msg] came in: the new one says its version in every request. */
+    private fun speaks(method: String?, msg: JsonObject): Boolean {
+        val meta = (msg["params"] as? JsonObject)?.get("_meta") as? JsonObject
+        val new = method == "server/discover" || meta?.containsKey("io.modelcontextprotocol/protocolVersion") == true
+        return speaks == Speaks.BOTH || new == (speaks == Speaks.NEW)
     }
 
     companion object {

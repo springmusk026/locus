@@ -1,5 +1,6 @@
 package dev.locus.core.data.acp
 
+import dev.locus.core.data.remote.BriskSleep
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -15,7 +16,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * A machine that keeps an agent ([KeptScripts]) without SSH: the real scripts, run by this machine's `sh` with [home] as
- * HOME, over connections a test can cut after any number of bytes, either way ([cuts]).
+ * HOME, over connections a test can cut after any number of bytes, either way ([cuts]). Its pauses are short ([BriskSleep]).
  */
 internal class LocalKeptMachine(private val home: File, private val scope: CoroutineScope, private val shell: String = "/bin/sh") : KeptMachine {
     /**
@@ -37,11 +38,12 @@ internal class LocalKeptMachine(private val home: File, private val scope: Corou
 
     /** Folders before the usual ones in the PATH of what runs from now on, each with a `:` after it. */
     @Volatile var path = ""
+    private val brisk = BriskSleep.before(File(home, "brisk"))
 
     val folder get() = File(home, ".locus-jobs/agents/$chat/$run")
 
     private fun process(script: String): Process = ProcessBuilder(shell, "-c", script).directory(home)
-        .apply { environment().apply { clear(); put("HOME", home.path); put("PATH", path + (System.getenv("PATH") ?: "/usr/bin:/bin")) } }.start().also { processes += it }
+        .apply { environment().apply { clear(); put("HOME", home.path); put("PATH", path + brisk + (System.getenv("PATH") ?: "/usr/bin:/bin")) } }.start().also { processes += it }
 
     /** What [script] prints. */
     suspend fun sh(script: String): String = withContext(Dispatchers.IO) {

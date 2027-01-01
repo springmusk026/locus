@@ -209,8 +209,9 @@ class SettingsRepository @Inject constructor(
     /** Every tool the user set to Ask goes back to its default (Auto's "Let Auto decide"); Allow and Deny stay. */
     suspend fun clearAskedTools() = store.updateData { it.copy(toolPolicies = it.toolPolicies.filterValues { p -> p != ToolPolicy.ASK }) }
 
-    /** Replaces every per-tool override at once, e.g. when the user picks a permission profile. */
-    suspend fun setToolPolicies(overrides: Map<String, ToolPolicy>) = store.updateData { it.copy(toolPolicies = overrides) }
+    /** Replaces every per-tool override at once, e.g. when the user picks a permission profile, and turns Auto on or off with it; [auto] null leaves it. */
+    suspend fun setToolPolicies(overrides: Map<String, ToolPolicy>, auto: Boolean? = null) =
+        store.updateData { it.copy(toolPolicies = overrides).let { s -> if (auto == null) s else s.withAuto(auto) } }
 
     /**
      * A project's permissions, sealed with the global ones (see [dev.locus.core.model.PolicySeal]);
@@ -266,6 +267,24 @@ class SettingsRepository @Inject constructor(
     /** Which backup models chat [conversationId] may use, within its project's; the default removes the entry. */
     suspend fun setChatBackupUse(conversationId: String, use: dev.locus.core.model.BackupUse) = store.updateData {
         it.copy(chatBackupUse = dev.locus.core.model.BackupRules.with(it.chatBackupUse, conversationId, use))
+    }
+
+    /** Mutes chat [conversationId]'s notifications, or unmutes them ([AppSettings.mutedChats]). */
+    suspend fun setChatMuted(conversationId: String, muted: Boolean) = store.updateData {
+        it.copy(mutedChats = if (muted) it.mutedChats + conversationId else it.mutedChats - conversationId)
+    }
+
+    /** Leaves [key] out of chat [conversationId]'s context, or includes it again ([AppSettings.leftOut]); [lastAt]: when its last message was written. */
+    suspend fun setLeftOut(conversationId: String, key: String, out: Boolean, lastAt: Long) = store.updateData { s ->
+        val old = s.leftOut[conversationId] ?: dev.locus.core.model.LeftOutMessages()
+        val now = old.with(key, out, lastAt)
+        if (now == old) s else s.copy(leftOut = s.leftOut + (conversationId to now))
+    }
+
+    /** A copy of chat [from] (a branch) leaves out what [from] did; [copies]: each copied message's id by the original's. */
+    suspend fun copyLeftOut(from: String, to: String, copies: Map<String, String>) {
+        val copied = current().leftOut[from]?.copied(copies)?.takeIf { it.touched.isNotEmpty() } ?: return
+        store.updateData { it.copy(leftOut = it.leftOut + (to to copied)) }
     }
 
     /** A copy of chat [from] (a branch) keeps its backup choice as [to]'s. Nothing is written when [from] has none. */
@@ -342,7 +361,7 @@ class SettingsRepository @Inject constructor(
 
     /**
      * Drops what the settings keep of deleted chats [conversationIds], in one write: their "Allow for this chat"
-     * approvals, backup choices, hidden replies, and which of their messages were answered by two models (the picks'
+     * approvals, backup choices, hidden replies, mutes, what was left out of their context, and which of their messages were answered by two models (the picks'
      * tally stays).
      */
     suspend fun forgetChats(conversationIds: Collection<String>) {
@@ -353,6 +372,8 @@ class SettingsRepository @Inject constructor(
                 rememberedApprovals = s.rememberedApprovals.filterNot { it.conversationId in ids },
                 chatBackupUse = s.chatBackupUse - ids,
                 hiddenReplies = s.hiddenReplies.filterNot { dev.locus.core.model.HiddenReplies.chatOf(it) in ids },
+                mutedChats = s.mutedChats - ids,
+                leftOut = s.leftOut - ids,
                 compareTurns = s.compareTurns.filterNot { it.conversationId in ids },
             )
         }
@@ -400,12 +421,14 @@ class SettingsRepository @Inject constructor(
     suspend fun setReviewerMode(mode: dev.locus.core.model.ReviewerMode) = store.updateData { it.copy(reviewerMode = mode, reviewerModeBeforeAuto = dev.locus.core.model.ReviewerMode.OFF) }
 
     /** Auto on or off (docs/design/auto-mode.md). Off puts the reviewer back to what it was before; every tool set to Ask asks again. */
-    suspend fun setAuto(on: Boolean) = store.updateData {
+    suspend fun setAuto(on: Boolean) = store.updateData { it.withAuto(on) }
+
+    private fun AppSettings.withAuto(on: Boolean): AppSettings {
         val auto = dev.locus.core.model.ReviewerMode.AUTO
-        when {
-            on == (it.reviewerMode == auto) -> it
-            on -> it.copy(reviewerMode = auto, reviewerModeBeforeAuto = it.reviewerMode)
-            else -> it.copy(reviewerMode = it.reviewerModeBeforeAuto, reviewerModeBeforeAuto = dev.locus.core.model.ReviewerMode.OFF)
+        return when {
+            on == (reviewerMode == auto) -> this
+            on -> copy(reviewerMode = auto, reviewerModeBeforeAuto = reviewerMode)
+            else -> copy(reviewerMode = reviewerModeBeforeAuto, reviewerModeBeforeAuto = dev.locus.core.model.ReviewerMode.OFF)
         }
     }
 

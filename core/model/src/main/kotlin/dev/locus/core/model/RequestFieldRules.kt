@@ -98,6 +98,17 @@ object RequestFieldRules {
         ApiFormat.GEMINI to GEMINI,
     ).mapValues { (_, owners) -> owners.flatMap { (owner, paths) -> paths.map { normalize(it) to owner } }.toMap() }
 
+    /**
+     * Fields Locus writes only for a setting that has a switch of its own (fast mode, [FastMode]) and that stay the user's
+     * to add: an added one is sent as it is, and Locus then leaves its own out.
+     */
+    private val YIELDS = mapOf(
+        ApiFormat.ANTHROPIC_MESSAGES to "speed", ApiFormat.OPENAI_CHAT to "servicetier", ApiFormat.OPENAI_RESPONSES to "servicetier",
+    )
+
+    /** Whether Locus leaves its own [name] out when the user added one ([YIELDS]). */
+    fun yields(format: ApiFormat, name: String): Boolean = YIELDS[format] == normalize(name)
+
     /** Whether providers of [format] take added fields: not a ChatGPT sign-in, and not the phone's own models. */
     fun supports(format: ApiFormat): Boolean = format in BY_FORMAT
 

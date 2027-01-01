@@ -103,6 +103,10 @@ class ShownWholeTest {
         val honest = ask("`npm test`", """{"command":"npm test","description":"Run the tests"}""")
         assertEquals("`npm test`", honest.permission.call.asked())
         assertTrue(actions.mayAllow(honest))
+        // The reviewer brought it to the user: it's allowed on its card in Locus only.
+        val flagged = honest.copy(permission = honest.permission.copy(note = "This pays 20 dollars", flagged = true))
+        assertFalse(actions.mayAllow(flagged))
+        assertFalse(AgentTelegram.request(flagged).answerableOutside)
         val other = ask("List files", """{"command":"rm -rf /workspace"}""")
         assertEquals("List files\nrm -rf /workspace", other.permission.call.asked())
         assertFalse(actions.mayAllow(other))

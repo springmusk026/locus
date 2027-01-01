@@ -229,6 +229,7 @@
 [find_tools ] => FILES => Working with files => Working with files
 [find_tools_x] => FILES => Working with files => Working with files
 [find_toolsx] => FILES => Working with files => Working with files
+[follow_up] => REMINDERS => Setting up reminders => Setting up reminders
 [git_commi] => FILES => Working with files => Working with files
 [git_commit] => COMMITTING => Committing the changes => Committing the changes
 [git_commit ] => FILES => Working with files => Working with files
@@ -275,6 +276,7 @@
 [mcp__x] => CALLING_CONNECTOR => Calling a connector => Calling a connector
 [mcp_call] => CALLING_CONNECTOR => Calling a connector => Calling a connector
 [mcp_list_tools] => CALLING_CONNECTOR => Calling a connector => Calling a connector
+[mcp_read_resource] => CALLING_CONNECTOR => Calling a connector => Calling a connector
 [mcp_some_tool] => CALLING_CONNECTOR => Calling a connector => Calling a connector
 [mcp_x] => CALLING_CONNECTOR => Calling a connector => Calling a connector
 [memory] => FILES => Working with files => Working with files

@@ -25,7 +25,9 @@ class ModelPriceTest {
     @Test
     fun `prices are read with their cache rates, and a missing or partial cost is unknown`() {
         val index = ModelCatalogIndex.parseModelsDev(sample)
-        assertEquals(ModelPrice(1.25, 10.0, 0.125), index.lookup("https://api.openai.com/v1", ApiFormat.OPENAI_CHAT, "gpt-5")?.price)
+        // Its `experimental.modes` list the prices of two other service tiers.
+        val tiers = mapOf("priority" to ModelPrice(2.5, 20.0, 0.25), "flex" to ModelPrice(0.625, 5.0, 0.0625))
+        assertEquals(ModelPrice(1.25, 10.0, 0.125, tierPrices = tiers), index.lookup("https://api.openai.com/v1", ApiFormat.OPENAI_CHAT, "gpt-5")?.price)
         val odd = ModelCatalogIndex.parseModelsDev(
             """{"x":{"models":{
               "free":{"cost":{"input":0,"output":0}},

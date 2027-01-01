@@ -55,10 +55,12 @@ class RemoteCommandLogTest {
             // The folder is old and a command has just started: clearing caches leaves it.
             val logs = File(folder, "logs")
             folder.setLastModified(System.currentTimeMillis() - 2 * StorageMeter.IN_USE_MS)
-            val running = launch(Dispatchers.Default) { h.call("run_command", "command" to "sleep 3; echo three") }
+            val release = File(h.dir, "release")
+            val running = launch(Dispatchers.Default) { h.call("run_command", "command" to "${until(release)}; echo three") }
             withTimeout(20_000) { while (logs.listFiles().isNullOrEmpty()) delay(20) }
             StorageMeter.clearCaches(h.graph.context.cacheDir, System.currentTimeMillis())
             assertTrue(logs.isDirectory)
+            release.createNewFile()
             running.join()
         }
     }
@@ -69,11 +71,13 @@ class RemoteCommandLogTest {
             h.setUp()
             h.link()
             val folder = File(h.graph.context.cacheDir, "remote-sync")
-            val command = "seq 1 20000; sleep 3; echo the end"
+            val release = File(h.dir, "release")
+            val command = "seq 1 20000; ${until(release)}; echo the end"
             val out = { File(h.graph.workspace.base, "projects/app/.locus/out").walkTopDown().filter { it.isFile }.count() }
             val running = async(Dispatchers.Default) { h.call("run_command", "command" to command) }
             withTimeout(WAIT_MS) { while (File(folder, "logs").listFiles().orEmpty().none { it.length() > 0 }) delay(20) }
             FileTrees.delete(folder)
+            release.createNewFile()
             val result = running.await()
             assertFalse(result.isError, result.content)
             assertTrue("the end" in result.content && "output truncated" in result.content, result.content.takeLast(500))
@@ -81,7 +85,7 @@ class RemoteCommandLogTest {
             assertEquals(0, out())
 
             // Nothing cleared: the same output is saved whole.
-            val again = h.call("run_command", "command" to command.replace("sleep 3", "sleep 0"))
+            val again = h.call("run_command", "command" to command)
             assertTrue(again.savedTo != null && out() == 1, again.content.takeLast(500))
         }
     }
@@ -92,7 +96,8 @@ class RemoteCommandLogTest {
             h.setUp()
             h.link()
             val folder = File(h.graph.context.cacheDir, "remote-sync")
-            val running = async(Dispatchers.Default) { h.call("run_command", "command" to "seq 1 20000; sleep 6; echo three") }
+            val release = File(h.dir, "release")
+            val running = async(Dispatchers.Default) { h.call("run_command", "command" to "seq 1 20000; ${until(release)}; echo three") }
             // Its first output is here, so nothing else (the sync before it) touches the folder any more.
             withTimeout(WAIT_MS) { while (File(folder, "logs").listFiles().orEmpty().none { it.length() > 0 }) delay(20) }
             // As if it had started long ago: marked again while it runs, not only by the sync after it.
@@ -100,9 +105,13 @@ class RemoteCommandLogTest {
             withTimeout(WAIT_MS / 6) { while (System.currentTimeMillis() - folder.lastModified() > StorageMeter.IN_USE_MS) delay(20) }
             StorageMeter.clearCaches(h.graph.context.cacheDir, System.currentTimeMillis())
             assertTrue(File(folder, "logs").listFiles().orEmpty().isNotEmpty())
+            release.createNewFile()
             assertTrue("three" in running.await().content)
         }
     }
+
+    /** A command that runs until [release] is there, so that none of these races a fixed pause. */
+    private fun until(release: File) = "while [ ! -f '${release.path}' ]; do sleep 0.05; done"
 
     private companion object {
         const val WAIT_MS = 20_000L

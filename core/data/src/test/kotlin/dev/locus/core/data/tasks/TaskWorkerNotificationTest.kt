@@ -93,16 +93,16 @@ class TaskWorkerNotificationTest {
         f.tasks.recordRun(TASK, "a-newer-chat", "Nothing new.")
         f.tasks.delete(TASK)
 
-        notices.chatLocked("another-chat")
+        notices.clearChat("another-chat")
         assertEquals(1, f.results().size, "another chat's lock leaves it")
-        notices.chatLocked(chat)
+        notices.clearChat(chat)
         assertTrue(f.results().isEmpty())
     }
 
     @Test
     fun `a result without words says to tap, not nothing`() {
-        assertEquals("Tap to see the result.", TaskWorker.resultText(context, "![](chart.png)"))
-        assertEquals("Done.", TaskWorker.resultText(context, "**Done.**"))
+        assertEquals("Tap to see the result.", ResultNotifications.resultText(context, "![](chart.png)"))
+        assertEquals("Done.", ResultNotifications.resultText(context, "**Done.**"))
     }
 
     @Test

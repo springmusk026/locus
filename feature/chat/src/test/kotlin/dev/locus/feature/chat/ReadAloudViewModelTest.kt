@@ -178,7 +178,7 @@ class ReadAloudViewModelTest {
     @Test
     fun `the bar's speed is the one in Settings`() = test {
         vm.setSpeed(1.5f)
-        eventually("saved") { vm.speed.value == 1.5f }
+        eventually("saved") { vm.voice.value.rate == 1.5f }
         assertEquals(1.5f, graph.settingsRepository.current().voice.speechRate)
     }
 
@@ -225,7 +225,7 @@ class ReadAloudViewModelTest {
     fun `a speed set in the bar is the own voice's next piece's`() = test {
         ownVoiceReads()
         vm.setSpeed(1.5f)
-        eventually("saved") { vm.speed.value == 1.5f }
+        eventually("saved") { vm.voice.value.rate == 1.5f }
         settled()
         heard.send(Unit)
         eventually("the next piece") { rates.size == 2 }

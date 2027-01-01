@@ -14,6 +14,14 @@ import androidx.test.core.app.ApplicationProvider
 import dev.locus.core.data.speech.SpeechPlayer
 import dev.locus.core.model.OwnVoice
 import dev.locus.core.model.VoiceSettings
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,13 +37,6 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowTextToSpeech
-import java.util.Locale
-import java.util.concurrent.TimeUnit
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 /** The app's reader: pause, skip, the end, another reply, and who has the sound. The engine says only what a test makes it say. */
 @RunWith(RobolectricTestRunner::class)
@@ -285,7 +286,7 @@ class ReadAloudTest {
     @Test
     fun `off screen the phone's voice goes on`() {
         read()
-        aloud.leftScreen()
+        aloud.onScreen = false
         assertEquals(reply, aloud.reading)
         assertEquals(3, said.size)
     }
@@ -294,23 +295,25 @@ class ReadAloudTest {
     fun `off screen the own voice stops, also one that waits for a call to end`() {
         aloud.start(reply, TEXT, ownVoice)
         waitUntil { playing == 1 }
-        aloud.leftScreen()
+        aloud.onScreen = false
         assertNull(aloud.reading)
         waitUntil { playing == 0 }
+        aloud.onScreen = true
 
         aloud.start(reply, TEXT, ownVoice)
         waitUntil { playing == 1 }
         focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
-        aloud.leftScreen()
+        aloud.onScreen = false
         focus(AudioManager.AUDIOFOCUS_GAIN)
         assertNull(aloud.reading)
         waitUntil { playing == 0 }
+        aloud.onScreen = true
 
         // Paused by the user it makes no sound: it is there when they come back.
         aloud.start(reply, TEXT, ownVoice)
         waitUntil { playing == 1 }
         aloud.pause()
-        aloud.leftScreen()
+        aloud.onScreen = false
         assertEquals(reply, aloud.reading)
         waitUntil { playing == 0 }
     }
@@ -428,5 +431,89 @@ class ReadAloudTest {
         /** Four paragraphs of 150 characters, beginning with A to D: a piece of the own voice's each. */
         val LONG = "ABCD".map { it + "bcd ".repeat(36) + "ends." }.joinToString("\n\n")
         const val TEXT = "First one. Second one.\n\nThird one. Fourth one.\n\nThe end."
+    }
+
+    @Test
+    fun `read from a place, it begins there`() {
+        aloud.start(reply, TEXT, VoiceSettings(), ReadFrom(TEXT.substringBefore("Third"), "fourth one"))
+        waitUntil { ShadowTextToSpeech.getLastTextToSpeechInstance() != null }
+        shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance()).onInitListener.onInit(TextToSpeech.SUCCESS)
+        waitUntil { said.isNotEmpty() }
+        assertEquals(listOf("Fourth one.", "The end."), said)
+    }
+
+    @Test
+    fun `paused off screen it keeps the sound, goes on from there, and gives it back when Locus is open again`() {
+        read()
+        aloud.onScreen = false
+        aloud.pause()
+        aloud.pause()
+        assertTrue(aloud.paused)
+        assertNull(audio.lastAbandonedAudioFocusRequest)
+        val before = audio.lastAudioFocusRequest
+        aloud.resume()
+        waitUntil { said.isNotEmpty() }
+        assertSame(before, audio.lastAudioFocusRequest)
+        aloud.pause()
+        aloud.onScreen = true
+        assertTrue(aloud.paused)
+        assertNotNull(audio.lastAbandonedAudioFocusRequest)
+    }
+
+    @Test
+    fun `paused off screen, a call's end doesn't start it`() {
+        read()
+        aloud.onScreen = false
+        aloud.pause()
+        focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        focus(AudioManager.AUDIOFOCUS_GAIN)
+        assertTrue(aloud.paused)
+        assertEquals(emptyList(), said)
+        // The sound came back with the call's end, for the lock screen's play, and is given back in Locus.
+        assertNull(audio.lastAbandonedAudioFocusRequest)
+        aloud.onScreen = true
+        assertTrue(aloud.paused)
+        assertNotNull(audio.lastAbandonedAudioFocusRequest)
+    }
+
+    @Test
+    fun `opened during a call, a reply paused off screen gives the sound back too`() {
+        read()
+        aloud.onScreen = false
+        aloud.pause()
+        focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        aloud.onScreen = true
+        assertTrue(aloud.paused)
+        assertNotNull(audio.lastAbandonedAudioFocusRequest)
+    }
+
+    @Test
+    fun `play on the lock screen during a call waits for its end`() {
+        read()
+        aloud.onScreen = false
+        aloud.pause()
+        focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        val before = audio.lastAudioFocusRequest
+        aloud.resume()
+        aloud.resume()
+        idle()
+        assertTrue(aloud.paused)
+        assertEquals(emptyList(), said)
+        focus(AudioManager.AUDIOFOCUS_GAIN)
+        waitUntil { said.isNotEmpty() }
+        assertFalse(aloud.paused)
+        assertSame(before, audio.lastAudioFocusRequest)
+    }
+
+    @Test
+    fun `gone on with off screen, the own voice's reply has the phone's voice and nothing more is asked for`() {
+        ownReadsB()
+        aloud.pause()
+        aloud.onScreen = false
+        aloud.resume()
+        waitUntil { ShadowTextToSpeech.getLastTextToSpeechInstance() != null }
+        assertEquals(0, playing)
+        assertEquals(3, asked.size)
+        assertEquals(reply, aloud.reading)
     }
 }

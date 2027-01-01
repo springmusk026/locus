@@ -47,6 +47,7 @@ import dev.locus.feature.chat.ComposerMentionList
 import dev.locus.feature.chat.ComposerMic
 import dev.locus.feature.chat.ComposerPending
 import dev.locus.feature.chat.ComposerPlaceholder
+import dev.locus.feature.chat.AutoRow
 import dev.locus.feature.chat.ComposerPrompts
 import dev.locus.feature.chat.ComposerSendAction
 import dev.locus.feature.chat.ComposerSendActions
@@ -55,6 +56,7 @@ import dev.locus.feature.chat.ComposerTextSync
 import dev.locus.feature.chat.DictationBox
 import dev.locus.feature.chat.DictationStrip
 import dev.locus.feature.chat.InsertPrompt
+import dev.locus.feature.chat.ModePill
 import dev.locus.feature.chat.R
 import dev.locus.feature.chat.SlashCommand
 import dev.locus.feature.chat.description
@@ -86,7 +88,7 @@ internal fun ExternalComposer(
     val attach = rememberComposerAttach(offer.onAttach ?: { CompletableDeferred(0) })
     val sync = remember { ComposerTextSync() }
     val box = rememberComposerTextState(text, sync, onTextChange)
-    val dictation = rememberComposerDictation(DictationBox(box, sync, offer.currentText, onTextChange), offer.listenInAppLanguage)
+    val dictation = rememberComposerDictation(offer.voice, DictationBox(box, sync, offer.currentText, onTextChange)::insert)
     val flags = dev.locus.feature.chat.agentComposerFlags(
         enabled, state.busy, filled = offer.fills(text.ifBlank { dictation.partial }), attach.importing > 0, dictation.available, dictation.listening,
     )
@@ -126,12 +128,12 @@ internal fun ExternalComposer(
             ComposerSendAction(sendFlags(flags, state), buttons)
         }
     }
-    SheetFor((state to offer).takeIf { more }) { (state, offer) -> MoreSheet(state, offer, acceptPictures, onPrompts = offer.prompts?.let { p -> { p.open(text) } }) { more = false } }
+    SheetFor((state to offer).takeIf { more }) { (state, offer) -> MoreSheet(state, header, offer, acceptPictures, onPrompts = offer.prompts?.let { p -> { p.open(text) } }) { more = false } }
 }
 
-/** The + sheet; while the agent works only Voice mode is offered: the rest would change the turn under it. */
+/** The + sheet; while the agent works only Voice mode and Auto are offered: the rest would change the turn under it. */
 @Composable
-private fun MoreSheet(state: ExternalChatState, offer: ComposerOffer, onAttach: (List<Uri>) -> Unit, onPrompts: (() -> Unit)?, onClose: () -> Unit) {
+private fun MoreSheet(state: ExternalChatState, header: ExternalChatHeader, offer: ComposerOffer, onAttach: (List<Uri>) -> Unit, onPrompts: (() -> Unit)?, onClose: () -> Unit) {
     val working = state.working
     ExternalMoreSheet(
         options = if (working) emptyList() else state.options.filter { it.inMoreSheet },
@@ -143,6 +145,7 @@ private fun MoreSheet(state: ExternalChatState, offer: ComposerOffer, onAttach: 
         onVoiceMode = offer.onVoiceMode?.let { open -> { onClose(); open() } },
         // As in a Locus chat, whose + is off while it works; `/` offers them then too.
         onPrompts = onPrompts?.takeIf { !working }?.let { open -> { onClose(); open() } },
+        auto = offer.onAuto?.let { set -> { AutoRow(header.auto, set) } },
     )
 }
 
@@ -174,11 +177,12 @@ private fun ComposerButtons(state: ExternalChatState, header: ExternalChatHeader
     Row(Modifier.fillMaxWidth().padding(start = Spacing.xs, end = Spacing.sm, bottom = Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
             val controls = enabled && !state.connecting
-            val voice = offer.onVoiceMode != null
             if (offer.hasMore || state.options.any { it.inMoreSheet }) {
-                // While the agent works it still opens, for Voice mode alone.
-                BarButton(LocusIcons.Add, stringResource(R.string.chat_composer_more), enabled = controls && (!state.working || voice), onClick = onMore)
+                // While the agent works it still opens, for Voice mode and Auto.
+                BarButton(LocusIcons.Add, stringResource(R.string.chat_composer_more), enabled = controls && (!state.working || offer.offersWorking), onClick = onMore)
             }
+            // As in a Locus chat: in view while it's on.
+            if (header.auto && offer.onAuto != null) ModePill(stringResource(R.string.chat_mode_auto), LocusIcons.Play, controls, onMore)
             OptionPills(state, header, controls, offer)
         }
         Row(Modifier.padding(start = Spacing.xs)) { send() }

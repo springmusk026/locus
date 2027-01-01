@@ -419,6 +419,7 @@ class LibraryRepository @Inject constructor(
         mcp.forget(id)
         // Adding it again is a first connect: its tools are pinned as they are then.
         mcp.pins.forget(id)
+        mcp.local.protocols.forget(id)
         connector?.let { deleteKeys(it) }
     }
 
@@ -455,8 +456,11 @@ class LibraryRepository @Inject constructor(
 
     /** MCP servers whose last tool listing stopped before the end of the list, and why (docs/design/mcp-connectors.md, "Tool lists in pages"). */
     val partToolLists: kotlinx.coroutines.flow.StateFlow<Map<String, dev.locus.core.data.mcp.McpListing.Partial>> get() = mcp.partLists
-    /** Lists [id]'s tools afresh, so a change made on the server shows up for review. */
-    suspend fun checkTools(id: String): Boolean = mcp.check(id)
+    /** Lists [id]'s tools afresh, and its skills when the user approved any, so a change made on the server shows up for review. */
+    suspend fun checkTools(id: String): Boolean = mcp.check(id).also { if (id in mcp.pins.current().skills) mcp.skills.refresh(id) }
+
+    /** The skills MCP servers provide (docs/design/mcp-connectors.md, "Skills from servers"). */
+    val serverSkills: dev.locus.core.data.mcp.McpSkills get() = mcp.skills
 
     /** Approves [id]'s waiting tools, those that still are as they were [shown] (null: all): they reach chats created from now on. */
     suspend fun approveTools(id: String, shown: List<dev.locus.core.data.mcp.PendingTool>? = null) = mcp.pins.approve(id, shown)

@@ -78,6 +78,8 @@ class ConversationRepository @Inject constructor(
     private val connectorImages: dev.locus.core.data.mcp.ConnectorImages? = null,
     /** Keeps the pictures in models' replies (docs/design/reply-pictures.md). Null in tests without them. */
     private val replyPictures: dev.locus.core.data.mcp.ReplyPictureStore? = null,
+    /** The agent's follow-ups (docs/design/scheduled-runs.md): a deleted chat's never run. Null in tests without them. */
+    private val followUps: dev.locus.core.data.tasks.FollowUpPlans? = null,
 ) : TranscriptStore {
 
     /** A project's name, for a memory write's approval card (docs/design/memory-approval.md); null when unknown. */
@@ -249,7 +251,8 @@ class ConversationRepository @Inject constructor(
         val chosen = runCatching { mcpFirst.choose() }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else emptyMap() }
             // A project that doesn't allow a vendor's MCP server keeps that vendor's built-in tools.
             .filterValues { connector -> projectPrompt?.allowedConnectors?.contains(connector) ?: true }
-        val system = SystemPrompt.forNewChat(custom, { budget -> home.snapshot(budget, projectPrompt, withMemory = !temporary) }, window, recentChats = recent, agentName = home.agentName()) +
+        val serverSkills = dev.locus.core.data.mcp.McpSkillRules.lines(current.mcpToolPins, home.connectors())
+        val system = SystemPrompt.forNewChat(custom, { budget -> home.snapshot(budget, projectPrompt, withMemory = !temporary, serverSkills = serverSkills) }, window, recentChats = recent, agentName = home.agentName()) +
             McpFirst.promptNote(chosen.mapKeys { (id, _) -> Integrations.all.firstOrNull { it.id == id }?.name ?: id }).let { if (it.isEmpty()) "" else "\n\n$it" } +
             // A chat that finds the tools it rarely needs on demand says so (docs/design/tool-discovery.md); frozen like the rest.
             (if (discovery != null) "\n\n" + dev.locus.core.agent.ToolDiscovery.PROMPT_NOTE else "") +
@@ -382,6 +385,7 @@ class ConversationRepository @Inject constructor(
         )
         // The copy uses the backup models the source may (docs/design/fallbacks.md, "Per project and chat").
         settings.copyChatBackupUse(conversationId, id)
+        settings.copyLeftOut(conversationId, id, path.zip(copies).associate { (old, copy) -> old.id to copy.id })
         return conversations.get(id)?.toModel()
     }
 
@@ -532,6 +536,7 @@ class ConversationRepository @Inject constructor(
         settings.forgetChats(ids)
         val cleared = if (io == null) browserPages?.forgetSoon(ids) else kotlinx.coroutines.withContext(io) { browserPages?.forget(ids) }
         kvCache?.forget(ids)
+        followUps?.takeIf { it.mayHave(ids) }?.let { plans -> kotlinx.coroutines.withContext(io ?: kotlinx.coroutines.Dispatchers.IO) { plans.forget(ids) } }
         connectorImages?.sweepSoon()
         return cleared != false
     }
@@ -570,7 +575,8 @@ class ConversationRepository @Inject constructor(
         object : SearchSource {
             override suspend fun chats() = allOnce()
 
-            override suspend fun messages(match: String, tokens: Int, limit: Int) = this@ConversationRepository.messages.search(match, tokens, limit)
+            override suspend fun messages(match: String, tokens: Int, limit: Int, skip: Collection<String>) =
+                this@ConversationRepository.messages.search(match, tokens, limit, skip)
 
             override suspend fun shownBranch(conversationId: String): Set<String> {
                 val links = this@ConversationRepository.messages.links(conversationId)
@@ -584,14 +590,16 @@ class ConversationRepository @Inject constructor(
     /**
      * The user's chats matching [query] (words match as prefixes, "quoted phrases" exactly), one per
      * chat with its newest matching message, newest first. Searches every branch's text and the titles;
-     * helper chats are left out. With [projectId], only that project's chats. See docs/design/search.md.
+     * helper chats are left out. With [projectId], only that project's chats; the messages [skip] aren't looked at.
+     * See docs/design/search.md.
      */
     suspend fun search(
         query: String,
         limit: Int = ChatSearch.DEFAULT_LIMIT,
         snippetTokens: Int = ChatSearch.SNIPPET_TOKENS,
         projectId: String? = null,
-    ): List<ChatSearchHit> = chatSearch.search(query, limit, snippetTokens, projectId)
+        skip: Collection<String> = emptyList(),
+    ): List<ChatSearchHit> = chatSearch.search(query, limit, snippetTokens, projectId, skip)
 
     /** [search] over [listed] chats instead: titles of agent chats match too. */
     private val listedSearch = ChatSearch(

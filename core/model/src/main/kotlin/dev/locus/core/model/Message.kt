@@ -19,7 +19,8 @@ sealed interface Part {
     /**
      * A file the user attached, or an image a tool showed the model ([ToolResult.images]). [path] is
      * absolute on the device; [workspacePath] is how the agent refers to it. [width] and [height] are the
-     * pixels of the bytes at [path], when known (tool images); null for user attachments.
+     * pixels of the bytes at [path], when known (tool images); null for user attachments. [audio] says it is a
+     * recording the model may listen to (docs/design/audio-files.md); like the size, left out of the stored JSON when null.
      */
     @Serializable
     @SerialName("attachment")
@@ -31,6 +32,7 @@ sealed interface Part {
         val sizeBytes: Long,
         val width: Int? = null,
         val height: Int? = null,
+        val audio: AudioInfo? = null,
     ) : Part
 
     @Serializable
@@ -103,6 +105,8 @@ sealed interface Part {
          * summary covers everything before it, as every checkpoint did before.
          */
         val coversUpTo: String? = null,
+        /** The skills that were active in the summarised part (core/agent `SkillScope`): they stay so in a run that starts here. */
+        val activeSkills: List<String> = emptyList(),
     ) : Part
 
     /**
@@ -528,6 +532,8 @@ object ModeNote {
     fun isAgentNote(message: Message): Boolean =
         message.role == Role.USER && message.parts.isNotEmpty() &&
             message.parts.all { it is Part.Text && (isNote(it.text) || isResult(it.text)) } &&
+            // A follow-up's message starts a run of its own, as the user's would.
+            FollowUps.reasonIn(message) == null &&
             message.parts.any { it is Part.Text && isNote(it.text) } &&
             !hasPickedElement(message) && !hasQuotes(message)
 }
@@ -648,6 +654,16 @@ data class TokenUsage(
     val serviceTier: String? = null,
     /** What the provider says it charged for this request, in US dollars (OpenRouter); null when it doesn't say, or not all of it. */
     val chargedUsd: Double? = null,
+    /**
+     * The part of [output] that is pictures, which some providers charge more for. 0 when the reply had pictures and the
+     * provider didn't say how many tokens they were; null without pictures.
+     */
+    val imageOutput: Int? = null,
+    /**
+     * The part of [input] that is the sound of recordings, cached or not, which some providers charge more for. 0 when sound was
+     * sent and the provider didn't say how many tokens it was; null when none was sent.
+     */
+    val audioInput: Int? = null,
 ) {
     val context: Int get() = input + output
 

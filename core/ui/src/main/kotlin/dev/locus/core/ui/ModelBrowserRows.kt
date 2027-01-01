@@ -22,7 +22,7 @@ data class BrowserProvider(
 )
 
 /** The model browser's quick filters, each offered only when some model of the list qualifies. */
-enum class BrowserFilter { YOURS, TOOLS, VISION, LONG_CONTEXT, FREE }
+enum class BrowserFilter { YOURS, TOOLS, VISION, AUDIO, LONG_CONTEXT, FREE }
 
 /**
  * One model in the browser: [chosen] means the model sheet lists it ([isDefault] always is); [listed] is false
@@ -95,6 +95,7 @@ private fun BrowserRow.passes(filter: BrowserFilter): Boolean = when (filter) {
     BrowserFilter.YOURS -> chosen
     BrowserFilter.TOOLS -> caps.tools == Support.YES
     BrowserFilter.VISION -> caps.vision == Support.YES
+    BrowserFilter.AUDIO -> caps.audio == Support.YES
     BrowserFilter.LONG_CONTEXT -> (caps.contextWindow ?: 0) >= LONG_CONTEXT_TOKENS
     BrowserFilter.FREE -> free
 }

@@ -194,6 +194,13 @@ class ChatScreenshots : ScreenshotTest() {
         )
     }
 
+    /** A slow connector that says how far it is, in the live line. */
+    @Test
+    fun connectorProgress() = snap("chat-connector-progress") {
+        val progress = dev.locus.core.agent.ToolProgress("Notion", 40, "Reading page 4 of 10 in the product handbook")
+        Chat(Fx.state(transcriptItems(Fx.runningMessages.take(3)), run = RunState(running = true, step = 3, startedAt = System.currentTimeMillis() - 80_000, toolProgress = mapOf("c" to progress))))
+    }
+
     /** Long thinking with nothing to show of it yet (Claude Opus 5.6 sends its summary at the end). */
     @Test
     fun thinkingUnseen() = snap("chat-thinking-unseen") {

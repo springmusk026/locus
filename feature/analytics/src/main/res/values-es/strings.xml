@@ -137,6 +137,7 @@
     <string name="analytics_cost_note_priced">Según los precios de lista de models.dev; la factura de tu proveedor puede ser distinta.</string>
     <string name="analytics_cost_note_gemini_writes">Las escrituras en la caché de Gemini se calculan con la estimación de Locus, hecha por el tamaño del prompt, porque Google no las informa.</string>
     <string name="analytics_cost_note_rough">Parte del gasto es aproximada: no se conoce el precio exacto de algunas solicitudes.</string>
+    <string name="analytics_cost_note_at_least">Algunas solicitudes cuestan más de lo que se cuenta aquí, porque no se conocen todos los precios: una imagen en una respuesta o un nivel de servicio más rápido.</string>
     <string name="analytics_cost_note_charged">Esto es lo que OpenRouter dice que cobró.</string>
     <string name="analytics_cost_note_part_charged">Cuando OpenRouter dice lo que cobró, cuenta ese importe en lugar de una estimación.</string>
     <string name="analytics_locked_chat">Chat bloqueado</string>

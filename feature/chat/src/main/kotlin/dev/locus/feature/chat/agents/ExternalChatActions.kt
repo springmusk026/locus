@@ -19,6 +19,7 @@ internal class ExternalChatActions(
     val onStopSending: () -> Unit = {},
     val onAnswer: (Long, String?) -> Unit = { _, _ -> },
     val onMode: (String) -> Unit = {},
+    val onAuto: (Boolean) -> Unit = {},
     val onAuthenticate: (String) -> Unit = {},
     val onReconnect: () -> Unit = {},
     /** Sends the message the agent answered with an error again; closes that error. */
@@ -98,6 +99,7 @@ internal class ExternalChrome(
     /** The chat's id, for its folder of shared copies in cache/exports (#713). */
     val chatId: String? = null,
     val lock: dev.locus.feature.chat.ChatMenuItem? = null,
+    val mute: dev.locus.feature.chat.ChatMenuItem? = null,
     val waiting: dev.locus.feature.chat.WaitingBannerState? = null,
     val onOpenWaiting: (String) -> Unit = {},
     val onOpenProject: ((String) -> Unit)? = null,
@@ -127,7 +129,7 @@ internal fun rememberExternalChrome(
     onContinueOn: (() -> Unit)?,
 ) = ExternalChrome(
     title = title, chatId = chatId,
-    lock = dev.locus.feature.chat.rememberChatLockItem(chatId), addToHome = dev.locus.feature.chat.rememberAddToHome(chatId),
+    lock = dev.locus.feature.chat.rememberChatLockItem(chatId), mute = dev.locus.feature.chat.rememberChatMuteItem(chatId), addToHome = dev.locus.feature.chat.rememberAddToHome(chatId),
     waiting = dev.locus.feature.chat.rememberWaitingChats(chatId),
     onOpenWaiting = onOpenChat,
     onOpenProject = onOpenProject,
@@ -177,13 +179,18 @@ internal class ComposerOffer(
     val usage: UsageCommand? = null,
     /** Passages quoted from the agent's replies, above the box (docs/design/quote-reply.md); null for none. */
     val quotes: dev.locus.feature.chat.ComposerQuotes? = null,
-    /** Dictation listens in Locus's language (Settings → Voice), else in the recognizer's own. */
-    val listenInAppLanguage: Boolean = false,
+    /** Settings → Voice: how dictation listens. */
+    val voice: dev.locus.core.model.VoiceSettings = dev.locus.core.model.VoiceSettings(),
     /** The box's text as the screen has it now, newer than the composer's until it's drawn again; null: nobody else sets it. */
     val currentText: (() -> String)? = null,
+    /** Turns Auto on or off ([ExternalChatHeader.auto]); null where it isn't offered. */
+    val onAuto: ((Boolean) -> Unit)? = null,
 ) {
     /** The + sheet has something of Locus's own to offer, whatever options the agent has. */
-    val hasMore: Boolean get() = onAttach != null || onVoiceMode != null || prompts != null
+    val hasMore: Boolean get() = onAttach != null || offersWorking || prompts != null
+
+    /** What the + sheet offers while the agent works: nothing that would change the turn under it. */
+    val offersWorking: Boolean get() = onVoiceMode != null || onAuto != null
 
     /** The box holds something to send: [text], pictures or quotes. */
     fun fills(text: String): Boolean = text.isNotBlank() || attachments.isNotEmpty() || !quotes?.quotes.isNullOrEmpty()

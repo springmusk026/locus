@@ -148,6 +148,7 @@
     <string name="designsystem_approval_change_event">Cambiar un evento del calendario</string>
     <string name="designsystem_approval_delete_event">Eliminar un evento del calendario</string>
     <string name="designsystem_approval_cancel_reminder">Cancelar un recordatorio</string>
+    <string name="designsystem_approval_set_follow_up">Volver a mirar más tarde en este chat: “%1$s”</string>
     <string name="designsystem_approval_ask_clock_timer">Pedir al reloj un temporizador: %1$s</string>
     <string name="designsystem_approval_ask_clock_alarm">Pedir al reloj una alarma a las %1$s</string>
     <string name="designsystem_approval_ask_clock_alarm_days">Pedir al reloj una alarma a las %1$s, cada semana: %2$s</string>
@@ -268,6 +269,8 @@
     <string name="designsystem_tool_draft_provider_unnamed_present">Preparar un proveedor para que lo revises</string>
     <string name="designsystem_tool_draft_task_past">Preparó la tarea “%1$s” para que la revises</string>
     <string name="designsystem_tool_draft_task_present">Preparar la tarea “%1$s” para que la revises</string>
+    <string name="designsystem_tool_set_follow_up_past">Programó un seguimiento: “%1$s”</string>
+    <string name="designsystem_tool_set_follow_up_present">Programar un seguimiento: “%1$s”</string>
     <string name="designsystem_tool_draft_event_past">Preparó el evento “%1$s”</string>
     <string name="designsystem_tool_draft_event_present">Preparar el evento “%1$s”</string>
     <string name="designsystem_tool_ask_clock_timer_past">Pidió un temporizador al reloj</string>
@@ -486,6 +489,8 @@
     <string name="designsystem_tool_run_tool_present">Ejecutar %1$s</string>
     <string name="designsystem_tool_list_connector_tools_past">Listó las herramientas de %1$s</string>
     <string name="designsystem_tool_list_connector_tools_present">Listar las herramientas de %1$s</string>
+    <string name="designsystem_tool_read_connector_resource_past">Obtuvo un archivo enlazado de %1$s</string>
+    <string name="designsystem_tool_read_connector_resource_present">Obtener un archivo enlazado de %1$s</string>
     <string name="designsystem_tool_ask_helper_past">Pidió ayuda a: %1$s</string>
     <string name="designsystem_tool_ask_helper_present">Pedir ayuda a: %1$s</string>
     <string name="designsystem_tool_ask_helper_background_past">Pidió ayuda a: %1$s (en segundo plano)</string>
@@ -813,6 +818,8 @@
     <string name="designsystem_approval_reason_sources_more">%1$s y %2$d más</string>
     <string name="designsystem_approval_reason_taint_keeps">Esta tarea ha leído contenido externo (de %1$s), que podría estar dirigiéndola. Esto guardaría algo para chats posteriores.</string>
     <string name="designsystem_approval_reason_taint_schedules">Esta tarea ha leído contenido externo (de %1$s), que podría estar dirigiéndola. Esto propone una tarea programada: cuando la guardes, su instrucción se ejecutará una y otra vez por sí sola.</string>
+    <string name="designsystem_approval_reason_taint_follow_up">Esta tarea ha leído contenido externo (de %1$s), que podría estar dirigiéndola. Esto programa un seguimiento que se ejecutará solo más tarde.</string>
+    <string name="designsystem_approval_reason_first_follow_up">Es el primer seguimiento en este teléfono, por eso Locus pregunta. A esa hora, este chat se ejecuta una vez solo, usa tu modelo y solo lee. Puedes cancelarlo en Tareas.</string>
     <string name="designsystem_approval_reason_taint_opens_chosen">Esta tarea ha leído contenido externo (de %1$s), que podría estar dirigiéndola. Esto abre una dirección que eligió ella.</string>
     <string name="designsystem_approval_reason_taint_opens_host">Esta tarea ha leído contenido externo (de %1$s), que podría estar dirigiéndola. Esto abre %2$s, que no has nombrado; la propia dirección puede sacar datos.</string>
     <string name="designsystem_approval_reason_taint_page_host">Esta tarea ha leído contenido externo (de %1$s), que podría estar dirigiéndola. Esto actúa en una página de %2$s, que no has nombrado.</string>

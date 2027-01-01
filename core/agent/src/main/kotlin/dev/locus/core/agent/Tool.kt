@@ -205,6 +205,12 @@ interface Tool {
     val reach: ToolReach
         get() = if (risk == ToolRisk.NETWORK) ToolReach.INTERNET else ToolReach.PHONE
 
+    /**
+     * Another tool whose setting holds this call too, the stricter of the two: a skill of an MCP server's is got from the
+     * server, so it follows the tool that asks servers what they offer. Null: only this tool's own setting counts.
+     */
+    fun alsoFollows(args: JsonObject): Tool? = null
+
     /** One line shown to the user when asking for approval and in the activity log. */
     fun describe(args: JsonObject): String
 
@@ -330,7 +336,7 @@ interface Tool {
     /**
      * A "don't ask again" scope this tool works out from more than its arguments, when
      * [ApprovalScopes.derive] has none: the calendar tools' "this calendar", read from Settings → Phone
-     * (docs/design/phone-integrations.md). Null: nothing beyond [ApprovalScopes] can be remembered.
+     * (docs/design/phone-integrations.md), and a connector call with exactly these values. Null: nothing beyond [ApprovalScopes] can be remembered.
      */
     suspend fun rememberScope(args: JsonObject): ApprovalScope? = null
 

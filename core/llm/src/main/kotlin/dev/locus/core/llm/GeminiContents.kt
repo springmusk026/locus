@@ -1,6 +1,7 @@
 package dev.locus.core.llm
 
 import dev.locus.core.model.ApiFormat
+import dev.locus.core.model.AudioType
 import dev.locus.core.model.Message
 import dev.locus.core.model.Part
 import dev.locus.core.model.Role
@@ -42,7 +43,7 @@ internal object GeminiContents {
         }
         for (message in EmptyContent.sendable(messages)) {
             when (message.role) {
-                Role.USER -> append(USER, message.attachments.map { attachmentPart(it, reader) } + message.parts.filterIsInstance<Part.Text>().filter { it.text.isNotBlank() }.map { textPart(it.text) })
+                Role.USER -> append(USER, message.attachments.flatMap { attachmentParts(it, reader) } + message.parts.filterIsInstance<Part.Text>().filter { it.text.isNotBlank() }.map { textPart(it.text) })
                 Role.TOOL -> append(USER, toolParts(message.toolResults, apiIds, reader))
                 Role.ASSISTANT -> append(MODEL, rawParts(message) ?: rebuilt(message))
             }
@@ -116,16 +117,18 @@ internal object GeminiContents {
         // view_image: a label naming the call, then its images (docs/design/view-image.md).
         val images = results.filter { it.images.isNotEmpty() }.flatMap { result ->
             listOf(textPart("Images from ${result.toolName} (call ${result.callId}): ${result.images.joinToString("; ") { toolImageLabel(it) }}")) +
-                result.images.map { attachmentPart(it, reader) }
+                result.images.flatMap { attachmentParts(it, reader) }
         }
         return responses + images
     }
 
-    /** An image or PDF inline (`inlineData`), read through [reader] (#597), else a note that names the workspace file. */
-    private fun attachmentPart(a: Part.Attachment, reader: AttachmentReader): JsonObject = when (val p = payload(a, allowPdf = true, reader)) {
-        is AttachmentPayload.Image -> inline(p.mimeType, p.base64)
-        is AttachmentPayload.Pdf -> inline("application/pdf", p.base64)
-        is AttachmentPayload.Note -> textPart(p.text)
+    /** An image, PDF or recording inline (`inlineData`), read through [reader] (#597), else a note that names the workspace file. */
+    private fun attachmentParts(a: Part.Attachment, reader: AttachmentReader): List<JsonObject> = when (val p = payload(a, allowPdf = true, reader)) {
+        is AttachmentPayload.Image -> listOf(inline(p.mimeType, p.base64))
+        is AttachmentPayload.Pdf -> listOf(inline("application/pdf", p.base64))
+        // The audio guide's own name for M4A is `audio/m4a`; the rest go by the usual ones.
+        is AttachmentPayload.Audio -> listOf(textPart(p.label), inline(if (p.type == AudioType.M4A) "audio/m4a" else p.type.mimeType, p.base64))
+        is AttachmentPayload.Note -> listOf(textPart(p.text))
     }
 
     private fun inline(mimeType: String, base64: String) = buildJsonObject {

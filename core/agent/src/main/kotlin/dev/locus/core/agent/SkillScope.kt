@@ -1,11 +1,16 @@
 package dev.locus.core.agent
 
 import dev.locus.core.agent.home.SkillManifest
+import dev.locus.core.llm.LlmJson
 import dev.locus.core.model.AgentControlTools
+import dev.locus.core.model.DiscoveryTools
 import dev.locus.core.model.LocalNetwork
+import dev.locus.core.model.McpSkillNames
 import dev.locus.core.model.Message
+import dev.locus.core.model.Part
 import dev.locus.core.model.Role
 import dev.locus.core.model.SubagentTools
+import dev.locus.core.model.ToolGroup
 import dev.locus.core.model.ToolCapability
 import kotlinx.serialization.json.JsonObject
 
@@ -19,7 +24,7 @@ data class SkillSeed(val active: Set<String>, val manifests: SkillManifests)
 
 /**
  * Holds a run to the manifests of the skills it has loaded (docs/design/skill-manifests.md). Once a
- * skill that declares a manifest is active in a chat (its `skill_use` ran), a call outside what it
+ * skill that declares a manifest is active in a chat (it was loaded, or a file of it read), a call outside what it
  * declares (a tool group it didn't list, or a host missing from its `network`) goes to Ask with "not
  * declared by skill X". Skills without a manifest add nothing, so they keep the user's normal
  * permissions.
@@ -77,9 +82,9 @@ object SkillScope {
         listOf("write_file", "edit_file", "multi_edit", "move_path", "copy_path", "delete_path", "make_directory", "git_commit", dev.locus.core.model.GitTools.RESTORE_FILE).forEach { put(it, "files.write") }
         listOf("run_command").forEach { put(it, "linux") }
         listOf("web_search", "web_read", "fetch_url", "wikipedia", "weather").forEach { put(it, "web") }
-        listOf("mcp_call", "mcp_list_tools").forEach { put(it, "mcp") }
+        listOf("mcp_call", "mcp_list_tools", dev.locus.core.model.McpResources.TOOL).forEach { put(it, "mcp") }
         put("connector_call", "connectors")
-        listOf("skill_create", "connector_create", SubagentTools.CREATE, dev.locus.core.model.ProviderDrafts.TOOL, dev.locus.core.model.TaskDrafts.TOOL).forEach { put(it, "library") }
+        listOf("skill_create", "connector_create", SubagentTools.CREATE, dev.locus.core.model.ProviderDrafts.TOOL, dev.locus.core.model.TaskDrafts.TOOL, dev.locus.core.model.FollowUps.TOOL).forEach { put(it, "library") }
         listOf(SubagentTools.SPAWN, SubagentTools.SEND).forEach { put(it, "helpers") }
         put("notify_me", "notify")
         dev.locus.core.model.DeviceIntegrations.ALL.forEach { put(it, "device") }
@@ -126,23 +131,43 @@ object SkillScope {
         }
     }
 
-    /** The skills loaded in [history]: every `skill_use` that ran and returned the skill's content. */
+    /** The skills active in [history]: those its calls activated ([activatedBy]), and those a summary of an earlier part kept ([Part.Checkpoint.activeSkills]). */
     fun activeIn(history: List<Message>): Set<String> = buildSet {
-        history.forEach { m -> if (m.role == Role.TOOL) m.toolResults.forEach { r -> if (r.toolName == "skill_use" && !r.isError) loadedName(r.content)?.let(::add) } }
+        val calls = history.asSequence().flatMap { it.toolCalls }.associateBy { it.id }
+        history.forEach { m ->
+            m.parts.forEach { if (it is Part.Checkpoint) addAll(it.activeSkills) }
+            if (m.role == Role.TOOL) m.toolResults.filterNot { it.isError }.forEach { r -> activatedBy(r.toolName, calls[r.callId]?.argumentsJson ?: "{}", r.content)?.let(::add) }
+        }
+    }
+
+    /**
+     * The skill that is active once a call returned [content]: the one `skill_use` loaded, or the one `skill_read_file`
+     * read a file of. Null for every other call. The call is given as
+     * the model made it, through `call_tool` or not.
+     */
+    fun activatedBy(toolName: String, argumentsJson: String, content: String): String? {
+        val (name, args) = DiscoveryTools.unwrap(toolName, argumentsJson)
+        return when (name) {
+            "skill_use" -> loadedName(content)
+            "skill_read_file" -> runCatching { LlmJson.parseToJsonElement(args) as? JsonObject }.getOrNull()?.str("name")
+            else -> null
+        }
     }
 
     /** The name in a `skill_use` result, or null for an error or other text. */
     fun loadedName(content: String): String? = LOADED.find(content)?.groupValues?.get(1)
 
-    private val LOADED = Regex("^<skill_content name=\"([a-z0-9-]{1,64})\">")
+    /** A skill's name, with the connector's id in front and a suffix for one of several of that name when a server provides it ([McpSkillNames]). */
+    private val LOADED = Regex("^<skill_content name=\"((?:[a-z0-9-]+:)?[a-z0-9-]{1,64}(?:~[0-9a-f]+)?)\">")
 
     /**
      * What a call to [toolName] with [args] needs that [manifest] doesn't declare, in plain words, or
      * null when it's within the manifest (or the manifest is undeclared).
      */
     fun missing(toolName: String, args: JsonObject, manifest: SkillManifest): String? {
-        if (!manifest.declared || isBaseline(toolName)) return null
+        if (!manifest.declared) return null
         val caps = manifest.capabilities.toSet()
+        if (isBaseline(toolName)) return missingServer(toolName, args, caps)
         if (toolName in URL_TOOLS) {
             val host = args.str("url")?.let(LocalNetwork::plainHostOf)?.lowercase()
             if (host == null || !hostAllowed(host, manifest.network)) return if (host == null) "an address it didn't list" else "the host $host"
@@ -164,7 +189,7 @@ object SkillScope {
         if (group != null && group in caps) return null
         if (scoped != null && scoped.lowercase() in caps) return null
         return when {
-            scoped != null -> describe(scoped).replaceFirst("Can ", "").let { "permission to ${it.replaceFirstChar(Char::lowercaseChar)}" }
+            scoped != null -> permissionTo(scoped)
             group != null -> "“$group” ($toolName)"
             else -> toolName
         }
@@ -180,6 +205,15 @@ object SkillScope {
         if (outside.isEmpty()) return null
         val names = outside.map { "“${it.first}”" }
         val who = if (names.size == 1) "skill ${names.single()}" else "skills ${names.dropLast(1).joinToString()} and ${names.last()}"
-        return "Not declared by $who: its manifest doesn't include ${outside.first().second}."
+        return outside.firstOrNull { McpSkillNames.connector(it.first) != null }
+            ?.let { (name, what) -> "The skill “$name” comes from a connector. Skills like it don't get $what on their own." }
+            ?: "Not declared by $who: its manifest doesn't include ${outside.first().second}."
     }
 }
+
+/** A skill of an MCP server's is got from that server, so loading it needs what any other call to the server does. */
+private fun missingServer(toolName: String, args: JsonObject, caps: Set<String>): String? = ToolGroup.connectorOf(toolName, args::str)
+    ?.let { "mcp:$it" }?.takeIf { "mcp" !in caps && it.lowercase() !in caps }?.let(::permissionTo)
+
+/** "permission to use the MCP server “x”": [capability] as a call lacks it. */
+private fun permissionTo(capability: String) = SkillScope.describe(capability).replaceFirst("Can ", "").let { "permission to ${it.replaceFirstChar(Char::lowercaseChar)}" }

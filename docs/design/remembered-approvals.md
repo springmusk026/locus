@@ -81,8 +81,32 @@ A rule covers **one tool** and one scope taken from the call's arguments:
 | `write_file`, `edit_file`, `multi_edit`, `make_directory`, `copy_path` (destination) | the file's folder, relative to the workspace or project | covers that folder and below; never absolute paths, `~`, `..`, `.git` or `.locus`; a file at the top offers "in this chat" only, since the folder would be the whole workspace |
 | `device_email`, `device_sms` | exactly one address or number | several recipients are never remembered |
 | `run_command` | a prefix of up to three plain words, e.g. `./gradlew test` | only in `/workspace` or a folder inside it (below); never a dangerous command (below) |
+| `mcp_call` | one connector tool with exactly the values of the call | only for tools that read or plainly add; see [below](#a-connector-call-with-exactly-these-values) |
 
-Deleting and moving files, `email_send`, deploys, SSH, MCP calls and everything else have no scope and can't be remembered. `email_send` always confirms because it sends real mail from the agent's own mailbox.
+Deleting and moving files, `email_send`, deploys, SSH, other connector calls and everything else have no scope and can't be remembered. `email_send` always confirms because it sends real mail from the agent's own mailbox.
+
+### A connector call with exactly these values
+
+Code: `McpExactCalls` (core/data, `mcp/`), `ExactCall` (core/model), `AgentLoop.onlyItsOwn`. Tests: `McpExactCallsTest`, and the last five tests of `RememberedApprovalsTest`.
+
+Locus can't know what a connector's arguments mean, so no part of them is a safe scope: "any issue in this repository" would need to know which argument is the repository, and a server could change that. What can be remembered is the whole call. A rule (`ApprovalScopeKind.VALUE`) holds:
+
+- the connector's id, and a digest of its address, sign-in and command, so another server under the same id isn't covered;
+- the tool's name and the hash of its approved definition ([tool pinning](mcp-connectors.md)): name, description, arguments and hints. A server that changes any of them has another tool, and Locus asks again, also after the user approves the change;
+- every argument, with the keys sorted. One more, one fewer, other capitals, or `1` in place of `"1"` is another call.
+
+**The one confirmation a rule may answer.** A connector tool that writes asks through `mustConfirm`, which no rule answers for any other tool. This kind may, because nothing about the call can differ from what the user saw. It only does so where that question is the whole reason the call asks (`onlyItsOwn`). Outside content in the chat, private data, a skill's limits, a workflow's approval point and a call rebuilt from broken text each add their own reason, and then the user is asked as before and no rule is offered. A connector's replies and its tool list are outside content themselves, so in practice a rule spares the question for a call early in a chat ("add milk to the list", "turn on the lamp"), not in the middle of a long one.
+
+**What is never offered** (`McpExactCalls.allowed`, `scope`):
+
+- a tool that may delete, by its hints or its name, one whose server gives no hints, and one the server doesn't list;
+- a tool whose name has no harmless verb as a word of its own. The list is short: get, list, read, search, find, fetch, show, view, describe, and add, append, create, insert, log, save, set, update, turn;
+- a tool with anything in its name that says it pays, orders, books, sends, publishes, tells other people, gives access, deploys or runs something (`create_invoice`, `add_comment`, `create_event`, `create_issue`), also one that says it only reads. Locus's own tools for those ask every time, so a connector's do too. The parts of words looked for are wide on purpose: a harmless tool caught by one only asks each time;
+- what a home's locks, doors and alarms do, and what the user set to always confirm ([integrations](integrations.md));
+- values the card can't show as they are: over 300 characters, with characters nobody can see, or holding one of the connector's keys;
+- a call with anything in it beside the connector, the tool and the arguments.
+
+The card's line and Settings → Permissions → Remembered both show the values in full. Changing a connector's key, signing in again, updating or removing it drops its rules (`McpToolPinStore.forgetCalls`), since another account may be behind it. Renewing a sign-in the server refused keeps them: it is the same account. When a reviewer looked at the call first, the tool is compared with the rule once more right before it runs.
 
 ### Dangerous commands (`CommandSafety`)
 
@@ -161,7 +185,7 @@ This is a heuristic, not a boundary. A script that downloads something by itself
 
 A call gets no "don't ask again" choice, and no rule applies to it, when:
 
-- **It must be confirmed.** The tool's `mustConfirm` gave a reason: a payment or other sensitive browser action, a URL carrying a lot of data, sending real email.
+- **It must be confirmed.** The tool's `mustConfirm` gave a reason: a payment or other sensitive browser action, a URL carrying a lot of data, sending real email. The one exception is a [connector call with exactly the remembered values](#a-connector-call-with-exactly-these-values).
 - **The reviewer had a say.** It was consulted and didn't clear the call (it said "ask", it was unavailable, or it had no request from the user to check against). A rule's call is still reviewed in "All changes" mode, and if the reviewer doesn't clear it, the user is asked without a remember option.
 - **Taint made it ask** ([taint](taint.md)), or the run is tainted (by outside content as defined under Taint above) and the target came from untrusted content. In a run that has read outside content, a scope is only offered when the user named the target themselves: the host, folder, recipient or command prefix appears in what they typed, as a whole word or path part (`namesTarget`: "happy" doesn't name a folder `app`, "test" doesn't name a prefix `te`, "app.js" doesn't name `app`; "the app folder", "/sdcard/app" and "git status" for `git` do). Text another app sent or shared doesn't count as typed. A page can't talk Locus into remembering anything.
 - **Something else made it ask:** a loaded skill's manifest, or a workflow's declared tools and approval points.
@@ -186,7 +210,7 @@ Remembered approvals are a policy-layer decision in `AgentLoop.authorizeAndRun`,
 1. The chat's and project's restrictions (`restrict`: mode, plan mode, tools switched off, connectors outside the project). A refusal here ends it.
 2. Deny, and read-only (a read-only run denies everything that isn't an observation).
 3. Forced confirmations, taint, skills and workflow escalations, which make the call ask.
-4. **Remembered approvals.** Only when the policy is exactly Ask and nothing in step 3 applied, `ApprovalMemory.match` may turn the Ask into an Allow. The audit records `REMEMBERED_ALLOWED`, and the Activity screen shows "Remembered approval".
+4. **Remembered approvals.** Only when the policy is exactly Ask and nothing in step 3 applied (or only a connector tool's own question did, and the rule is for exactly this call), `ApprovalMemory.match` may turn the Ask into an Allow. The audit records `REMEMBERED_ALLOWED`, and the Activity screen shows "Remembered approval".
 5. The reviewer, for what's left, exactly as for a tool set to Allow.
 
 A rule can't widen a project's restriction. Where the chat's project sets the tool to Ask or Deny itself, no rule applies and none is offered (`ChatApprovalMemory.offers`). Rules are bound to the project they were made in, so one made outside projects never applies inside one, and the reverse.

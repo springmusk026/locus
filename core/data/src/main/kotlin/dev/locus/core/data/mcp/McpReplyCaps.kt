@@ -3,6 +3,7 @@ package dev.locus.core.data.mcp
 import okhttp3.Interceptor
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.asResponseBody
+import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
 import okio.ForwardingSource
 import okio.Source
@@ -20,7 +21,7 @@ class McpReplyTooLarge : IOException("The MCP server replied with more than ${Mc
 /** The cap on what an MCP server may send at once, and what the model reads when it's hit. */
 object McpReplyCaps {
     /**
-     * One number for every reply: the MCP SDK's own frame limit (`ReadBuffer`, 16 MiB, kotlin-sdk 0.16), so Locus's
+     * One number for every reply: the MCP SDK's own frame limit (`ReadBuffer`, 16 MiB, kotlin-sdk 0.17), so Locus's
      * cap is always met first and the model reads Locus's words, not the SDK's.
      */
     const val MAX_MB = 16
@@ -50,7 +51,10 @@ object McpReplyCaps {
  * stream a client opens with GET (`text/event-stream`, which may stay open for hours) is capped per event instead,
  * counted from the blank line that ends the one before: a POST's reply, even as an event stream, is read whole into
  * memory before the SDK sees it, so its total is what counts. A body that says it's over the cap is refused before
- * it's read. An error reply (not 2xx) is cut quietly at [errorMax], never failed, so the status shows through.
+ * it's read. An error reply (not 2xx) is cut quietly at [errorMax], never failed, so the status shows through. A 401's
+ * gets [UNAUTHORIZED] in front: the SDK reports a refusal written as a JSON-RPC error without its status, and only the
+ * status says that the sign-in has to be renewed. The SDK reads leniently, so a bare word there would pass as a JSON
+ * value and lose the status too: the brace makes it broken JSON.
  */
 internal class ReplyCap(private val max: Long = McpReplyCaps.MAX_BYTES, private val errorMax: Long = McpReplyCaps.ERROR_BODY_BYTES) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
@@ -58,10 +62,7 @@ internal class ReplyCap(private val max: Long = McpReplyCaps.MAX_BYTES, private 
         val response = chain.proceed(request)
         val body = response.body
         val type = body.contentType()
-        if (!response.isSuccessful) {
-            val cut = CutSource(body.source(), errorMax).buffer()
-            return response.newBuilder().body(cut.asResponseBody(type, -1)).build()
-        }
+        if (!response.isSuccessful) return refusal(response)
         val events = request.method == "GET" && type?.type == "text" && type.subtype == "event-stream"
         if (!events && body.contentLength() > max) {
             response.close()
@@ -69,6 +70,21 @@ internal class ReplyCap(private val max: Long = McpReplyCaps.MAX_BYTES, private 
         }
         val capped = CappedSource(body.source(), max, events).buffer()
         return response.newBuilder().body(capped.asResponseBody(type, body.contentLength())).build()
+    }
+
+    private fun refusal(response: Response): Response {
+        val type = response.body.contentType()
+        val cut = CutSource(response.body.source(), errorMax).buffer()
+        if (response.code != HTTP_UNAUTHORIZED) return response.newBuilder().body(cut.asResponseBody(type, -1)).build()
+        val marked = (UNAUTHORIZED + cut.use { it.readUtf8() }).take(errorMax.toInt()).toResponseBody(type)
+        return response.newBuilder().removeHeader("Content-Length").body(marked).build()
+    }
+
+    private companion object {
+        const val HTTP_UNAUTHORIZED = 401
+
+        /** Starts with what no JSON can: the SDK takes a bare word for a JSON string, and fails on it without the status. */
+        const val UNAUTHORIZED = ": HTTP 401: "
     }
 }
 

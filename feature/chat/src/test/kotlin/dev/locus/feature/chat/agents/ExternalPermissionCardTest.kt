@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -29,10 +30,13 @@ import dev.locus.core.data.acp.AcpPermissionOption
 import dev.locus.core.data.acp.AcpToolCall
 import dev.locus.core.data.acp.AcpToolContent
 import dev.locus.core.data.acp.AcpToolKind
+import dev.locus.core.data.acp.AcpToolStatus
 import dev.locus.core.data.acp.ExternalAgentSession
+import dev.locus.core.data.acp.ExternalItem
 import dev.locus.core.data.acp.ExternalPermission
 import dev.locus.core.data.acp.cut
 import dev.locus.core.designsystem.LocusTheme
+import dev.locus.core.model.ReviewAudit
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -84,13 +88,12 @@ class ExternalPermissionCardTest {
         still()
     }
 
-    private fun show(call: AcpToolCall, options: List<AcpPermissionOption> = listOf(once, always, reject)) {
+    private fun show(call: AcpToolCall, options: List<AcpPermissionOption> = listOf(once, always, reject)) =
+        show { PermissionCard(ExternalPermission(1, call, options), "Claude") { _, option -> answers += option } }
+
+    private fun show(content: @Composable () -> Unit) {
         scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity {
-            it.setContent {
-                LocusTheme(darkTheme = false) {
-                    Column(Modifier.verticalScroll(rememberScrollState())) { PermissionCard(ExternalPermission(1, call, options), "Claude") { _, option -> answers += option } }
-                }
-            }
+            it.setContent { LocusTheme(darkTheme = false) { Column(Modifier.verticalScroll(rememberScrollState())) { content() } } }
         }
         compose.waitForIdle()
     }
@@ -105,6 +108,23 @@ class ExternalPermissionCardTest {
         sees("Claude wants to run a command")
         compose.onAllNodesWithText(command, substring = true).assertCountEquals(1)
         sees(command)
+    }
+
+    @Test
+    fun `what Auto said no to stays in sight with the reason while the steps are folded`() {
+        fun step(key: String, verdict: String, reason: String, status: AcpToolStatus) =
+            ExternalItem.Tool(key, AcpToolCall(key, "step $key", AcpToolKind.EXECUTE, status), review = ReviewAudit(verdict = verdict, reason = reason))
+        val steps = listOf(
+            step("a", "allow", "You asked for this", AcpToolStatus.COMPLETED),
+            step("b", "deny", "It would overwrite main", AcpToolStatus.FAILED),
+            step("c", "allow", "Part of the task", AcpToolStatus.COMPLETED),
+        )
+        show { ExternalSteps(ExternalRow.Steps(steps), LiveParts({ "" }, { emptyMap() }), TranscriptExtras()) }
+        sees("It would overwrite main")
+        sees("Reviewer blocked")
+        compose.onAllNodesWithText("step a").assertCountEquals(0)
+        // It isn't counted as a failure of the agent's.
+        compose.onAllNodesWithText("failed", substring = true).assertCountEquals(0)
     }
 
     @Test

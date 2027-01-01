@@ -8,6 +8,7 @@ import dev.locus.core.agent.ToolRegistry
 import dev.locus.core.agent.home.AgentHome
 import dev.locus.core.agent.home.SecretResolver
 import dev.locus.core.agent.tools.Workspace
+import dev.locus.core.data.mcp.blankMcpClients
 import dev.locus.core.llm.AnthropicChatModel
 import dev.locus.core.llm.ChatModel
 import dev.locus.core.llm.ChatRequest
@@ -22,10 +23,10 @@ import dev.locus.core.model.Role
 import dev.locus.core.model.ToolSpec
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
-import org.junit.Test
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.assertTrue
+import org.junit.Test
 
 /**
  * Tool-definition tokens per provider, before (every tool declared) and after (tool discovery's v1 core
@@ -45,7 +46,7 @@ class ToolTokensTest {
         return ToolRegistry(
             ToolCatalog.allTools(
                 workspace = Workspace(File(dir, "workspace"), File(dir, "trash")), http = HttpClient(OkHttp), browser = blank(), linux = blank(),
-                home = AgentHome(File(dir, "home")), secrets = SecretResolver { null }, mcp = blank(), ssh = blank(), settings = blank(),
+                home = AgentHome(File(dir, "home")), secrets = SecretResolver { null }, mcp = blankMcpClients(AgentHome(File(dir, "home"))), ssh = blank(), settings = blank(),
                 context = blank<ContextWrapper>(), scripts = blank(), conversations = blank(), asker = dev.locus.core.agent.tools.QuestionDesk(),
                 subagents = { error("not started") },
             ),

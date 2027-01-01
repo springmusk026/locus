@@ -28,7 +28,7 @@ import kotlin.test.assertTrue
 
 /**
  * Attaching any file to a coding agent's message (docs/design/unified-agent-chats.md, "Attachments"): the block each
- * capability calls for, the copy's name and place, the size cap, credentials kept back, and the JSON per the ACP schema.
+ * capability calls for, the copy's name and place, large files, credentials kept back, and the JSON per the ACP schema.
  */
 class AgentAttachmentsTest {
     @get:Rule val tmp = TemporaryFolder()
@@ -58,8 +58,7 @@ class AgentAttachmentsTest {
         assertEquals(AttachPlan.Refuse(AttachRefusal.NO_ROUTE), AttachPlanner.plan(log, none, canCopy = false))
         assertEquals(AttachPlan.Refuse(AttachRefusal.NO_ROUTE), AttachPlanner.plan(pdf, all, canCopy = false))
         assertEquals(AttachPlan.Refuse(AttachRefusal.NO_ROUTE), AttachPlanner.plan(log.copy(size = AgentAttachments.MAX_EMBED + 1), all, canCopy = false))
-        // Too big, or a credential, never goes.
-        assertEquals(AttachPlan.Refuse(AttachRefusal.TOO_BIG), AttachPlanner.plan(pdf.copy(size = AgentAttachments.MAX_BYTES + 1), all, canCopy = true))
+        // A credential never goes.
         assertEquals(AttachPlan.Refuse(AttachRefusal.SECRET), AttachPlanner.plan(file(".env", "text/plain", text = true), all, canCopy = true))
         assertEquals(AttachPlan.Refuse(AttachRefusal.SECRET), AttachPlanner.plan(file("id_ed25519", "application/octet-stream"), all, canCopy = true))
     }
@@ -144,12 +143,10 @@ class AgentAttachmentsTest {
     }
 
     @Test
-    fun `credentials and files over the cap are kept back with the reason`() = runBlocking<Unit> {
+    fun `credentials are kept back with the reason, before the file is read`() = runBlocking<Unit> {
         val where = ExternalWhere.Phone("projects/garden-app")
         val key = picked("deploy.pem", "-----BEGIN PRIVATE KEY-----".toByteArray(), "application/x-pem-file")
-        val big = File(tmp.newFolder(), "video.mp4").also { RandomAccessFile(it, "rw").use { f -> f.setLength(AgentAttachments.MAX_BYTES + 1) } }
-        val results = attachments().blocks(where, all, listOf(key, AgentAttachments.Pending("video.mp4", big.path, "video/mp4", big.length())), day)
-        assertEquals(listOf(AttachResult.Failed("deploy.pem", AttachRefusal.SECRET), AttachResult.Failed("video.mp4", AttachRefusal.TOO_BIG)), results)
+        assertEquals(AttachResult.Failed("deploy.pem", AttachRefusal.SECRET), attachments().blocks(where, all, listOf(key), day).single())
         assertTrue(!File(workspace.base, "projects/garden-app/attachments").exists())
     }
 
@@ -193,7 +190,7 @@ class AgentAttachmentsTest {
 
     @Test
     fun `on the phone the bubble's chip shows the copy in the workspace, and Locus's inbox copy is removed`() = runBlocking<Unit> {
-        val pick = picked("spec.pdf", ByteArray(8) { 3 }, "application/pdf")
+        val (pick, _) = inboxCopy("spec.pdf", ByteArray(8) { 3 }, "application/pdf")
         val a = attachments()
         val sent = assertIs<AttachResult.Sent>(a.blocks(ExternalWhere.Phone("projects/garden-app"), none, listOf(pick), day).single())
         assertTrue(File(pick.path).exists(), "until the message went, a stopped send can be made again")
@@ -201,6 +198,52 @@ class AgentAttachmentsTest {
         val copy = File(workspace.base, "projects/garden-app/attachments/2026-12-16/spec.pdf")
         assertEquals(copy.canonicalPath, File(sent.shown.path).canonicalPath, "a path on the phone, not the agent's /workspace one")
         assertTrue(!File(pick.path).exists(), "the inbox copy is gone once linked")
+    }
+
+    @Test
+    fun `a file already in the session's folder is linked where it is, whatever its size, and never removed`() = runBlocking<Unit> {
+        val value = "sk-live-0123456789abcdef"
+        val where = ExternalWhere.Phone("projects/garden-app")
+        val video = File(workspace.base, "projects/garden-app/media/demo.mp4").apply { parentFile.mkdirs() }
+        RandomAccessFile(video, "rw").use { it.setLength(150L * 1024 * 1024) }
+        // No room for even one copy of it: none is made.
+        val a = attachments(vault = listOf(value), free = { 1_000 })
+        val pick = AgentAttachments.Pending("demo.mp4", video.path, "video/mp4", video.length())
+        val sent = assertIs<AttachResult.Sent>(a.blocks(where, all, listOf(pick), day).single())
+        assertEquals("file:///workspace/projects/garden-app/media/demo.mp4", assertIs<AcpPromptBlock.Link>(sent.block).uri)
+        assertEquals(video.path, sent.shown.path)
+        assertTrue(!File(workspace.base, "projects/garden-app/attachments").exists())
+        a.sent(listOf(pick), listOf(sent))
+        assertTrue(video.exists())
+        // Another chat's folder: a copy is made there, and the user's own file still stays.
+        val elsewhere = ExternalWhere.Phone("projects/other")
+        val notes = File(workspace.base, "projects/garden-app/notes.md").apply { writeText("hello\n") }
+        val copied = assertIs<AttachResult.Sent>(attachments().blocks(elsewhere, all, listOf(AgentAttachments.Pending("notes.md", notes.path, "text/markdown", 6)), day).single())
+        assertEquals("file:///workspace/projects/other/attachments/2026-12-16/notes.md", assertIs<AcpPromptBlock.Link>(copied.block).uri)
+        a.sent(listOf(AgentAttachments.Pending("notes.md", notes.path, "text/markdown", 6)), listOf(copied))
+        assertTrue(notes.exists())
+        // The same checks as for a copy: a saved key in it, or a credential's name.
+        notes.writeText("token: $value\n")
+        val env = File(workspace.base, "projects/garden-app/.env").apply { writeText("A=1\n") }
+        val refused = a.blocks(where, all, listOf(notes, env).map { AgentAttachments.Pending(it.name, it.path, "text/plain", it.length()) }, day)
+        assertEquals(listOf(AttachResult.Failed("notes.md", AttachRefusal.SECRET), AttachResult.Failed(".env", AttachRefusal.SECRET)), refused)
+    }
+
+    @Test
+    fun `in place means the session's folder on the phone, not a folder beside it, a computer or Locus's inbox`() {
+        fun file(path: String) = File(workspace.base, path).apply { parentFile.mkdirs(); writeText("x") }
+        val a = attachments()
+        val app = ExternalWhere.Phone("projects/app")
+        val inside = file("projects/app/src/a.kt")
+        assertTrue(a.inPlace(app, inside))
+        assertTrue(a.inPlace(ExternalWhere.Phone(""), inside))
+        assertTrue(!a.inPlace(app, file("projects/app-2/a.kt")))
+        assertTrue(!a.inPlace(ExternalWhere.Phone(""), file("inbox/a.kt")))
+        assertTrue(!a.inPlace(ssh, inside))
+        assertTrue(!a.inPlace(null, inside))
+        // A link in the folder that leads out of it isn't in it.
+        val link = File(workspace.base, "projects/app/out.kt").also { Files.createSymbolicLink(it.toPath(), File(workspace.base, "projects/app-2/a.kt").toPath()) }
+        assertTrue(!a.inPlace(app, link))
     }
 
     /** Locus's copy in the workspace's inbox, where Linux can write, and Locus's private data beside the workspace. */
@@ -309,17 +352,14 @@ class AgentAttachmentsTest {
     ).associate { (kind, f) -> kind to (AttachPlanner.plan(f, all, canCopy = true) to AttachPlanner.plan(f, all, canCopy = false)) }
 
     @Test
-    fun `up to 25 MB a picture or recording goes in the message, and up to 100 MB everything goes as a copy`() {
+    fun `up to 25 MB a picture or recording goes in the message, and anything larger goes as a copy, whatever its size`() {
         val inline = 25L * 1024 * 1024
-        val copy = 100L * 1024 * 1024
         val stuck = AttachPlan.Refuse(AttachRefusal.NO_ROUTE)
         val linked = AttachPlan.Link to stuck
         for (size in listOf(inline - 1, inline)) {
             assertEquals(mapOf("picture" to (AttachPlan.Image to AttachPlan.Image), "audio" to (AttachPlan.Audio to AttachPlan.Audio), "text" to linked, "other" to linked), ways(size), "$size")
         }
-        for (size in listOf(inline + 1, copy - 1, copy)) assertEquals(setOf(linked), ways(size).values.toSet(), "$size")
-        val refused = AttachPlan.Refuse(AttachRefusal.TOO_BIG)
-        assertEquals(setOf(refused to refused), ways(copy + 1).values.toSet())
+        for (size in listOf(inline + 1, 4 * inline + 1, 4_000_000_000)) assertEquals(setOf(linked), ways(size).values.toSet(), "$size")
     }
 
     /** A file of [size] bytes with [text] at [at]; the rest are zeroes, so it takes no time to write. */
@@ -338,8 +378,8 @@ class AgentAttachmentsTest {
     private val ssh = ExternalWhere.Ssh("h1", "mac-mini", "/home/sam/app")
 
     @Test
-    fun `a 60 MB file goes in pieces, to the computer and to the phone's folder, and leaves no snapshot`() = runBlocking<Unit> {
-        val video = big("video.mp4", "video/mp4", 60L * 1024 * 1024, "the end", at = 60L * 1024 * 1024 - 7)
+    fun `a 120 MB file goes in pieces, to the computer and to the phone's folder, and leaves no snapshot`() = runBlocking<Unit> {
+        val video = big("video.mp4", "video/mp4", 120L * 1024 * 1024, "the end", at = 120L * 1024 * 1024 - 7)
         val hash = sha(File(video.path))
         val pieces = mutableListOf<Long>()
         val fs = FakeFs(onPiece = { pieces += it })
@@ -409,20 +449,34 @@ class AgentAttachmentsTest {
     fun `without room for the copies a file isn't sent, and the reason says so`() = runBlocking<Unit> {
         val video = big("video.mp4", "video/mp4", 1_000)
         val where = ExternalWhere.Phone("app")
-        // Two on the phone: the snapshot and the copy in the session's folder. One over SSH.
-        assertEquals(AttachResult.Failed("video.mp4", AttachRefusal.NO_SPACE), attachments(free = { 1_999 }).blocks(where, all, listOf(video), day).single())
-        assertIs<AttachResult.Sent>(attachments(free = { 2_000 }).blocks(where, all, listOf(video), day).single())
-        assertEquals(AttachResult.Failed("video.mp4", AttachRefusal.NO_SPACE), attachments(FakeFs(), free = { 999 }).blocks(ssh, all, listOf(video), day).single())
-        assertIs<AttachResult.Sent>(attachments(FakeFs(), free = { 1_000 }).blocks(ssh, all, listOf(video), day).single())
+        // With little free, half of it is the most the copies may take (CopyRoom). Two on the phone: the snapshot and the copy in the session's folder. One over SSH.
+        assertEquals(AttachResult.Failed("video.mp4", AttachRefusal.NO_SPACE), attachments(free = { 3_999 }).blocks(where, all, listOf(video), day).single())
+        assertIs<AttachResult.Sent>(attachments(free = { 4_000 }).blocks(where, all, listOf(video), day).single())
+        assertEquals(AttachResult.Failed("video.mp4", AttachRefusal.NO_SPACE), attachments(FakeFs(), free = { 1_999 }).blocks(ssh, all, listOf(video), day).single())
+        assertIs<AttachResult.Sent>(attachments(FakeFs(), free = { 2_000 }).blocks(ssh, all, listOf(video), day).single())
         // One on the phone too for what goes inside the message; two again when the agent doesn't take it there.
         val voice = big("voice.wav", "audio/wav", 1_000)
         val shot = big("shot.png", "image/png", 1_000)
         for (inside in listOf(voice, shot)) {
-            assertIs<AttachResult.Sent>(attachments(free = { 1_000 }).blocks(where, all, listOf(inside), day).single())
-            assertEquals(AttachResult.Failed(inside.name, AttachRefusal.NO_SPACE), attachments(free = { 999 }).blocks(where, all, listOf(inside), day).single())
-            assertEquals(AttachResult.Failed(inside.name, AttachRefusal.NO_SPACE), attachments(free = { 1_999 }).blocks(where, none, listOf(inside), day).single())
+            assertIs<AttachResult.Sent>(attachments(free = { 2_000 }).blocks(where, all, listOf(inside), day).single())
+            assertEquals(AttachResult.Failed(inside.name, AttachRefusal.NO_SPACE), attachments(free = { 1_999 }).blocks(where, all, listOf(inside), day).single())
+            assertEquals(AttachResult.Failed(inside.name, AttachRefusal.NO_SPACE), attachments(free = { 3_999 }).blocks(where, none, listOf(inside), day).single())
         }
         assertEquals(emptyList(), left())
+    }
+
+    @Test
+    fun `a file that is let in has room to be sent, with those that wait before it`() = runBlocking<Unit> {
+        val phone = ExternalWhere.Phone("app")
+        val a = attachments()
+        assertEquals(listOf(3_000L, 2_000L, 3_000L), listOf(phone, ssh, null).map { a.needs(it, emptyList(), 1_000) })
+        // The larger of them as the snapshot, and on the phone each one's copy in the session's folder.
+        assertEquals(10 + 1_000 + 1_010L, a.needs(phone, listOf(1_000), 10))
+        assertEquals(10 + 1_000L, a.needs(ssh, listOf(1_000), 10))
+        // With just that room when it's let in, it goes once Locus's copy has taken its part.
+        val size = 1_000L
+        val free = a.needs(phone, emptyList(), size) * 2
+        assertIs<AttachResult.Sent>(attachments(free = { free - size }).blocks(phone, all, listOf(big("video.mp4", "video/mp4", size)), day).single())
     }
 
     @Test

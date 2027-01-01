@@ -86,7 +86,7 @@ enum class ToolCapability {
             // A task draft only shows a card in the chat; the user creates the task, if at all, on the task sheet.
             classify(READ, TaskDrafts.TOOL)
             classify(OUTWARD, "connector_call", "mcp_call")
-            classify(READ, "mcp_list_tools")
+            classify(READ, "mcp_list_tools", McpResources.TOOL)
             // Integrations.
             classify(READ, "github_repos", "github_issues", "github_read")
             classify(OUTWARD, "github_create_issue", "github_comment")
@@ -124,7 +124,7 @@ enum class ToolCapability {
             // Reminders stay on it. Contacts and "Save as" hand something to another app, as device_* do; a
             // copy puts text where any app can paste it (docs/design/phone-integrations.md).
             classify(OUTWARD, DeviceIntegrations.CALENDAR_CREATE, DeviceIntegrations.CALENDAR_UPDATE, DeviceIntegrations.CALENDAR_DELETE)
-            classify(LOCAL, DeviceIntegrations.REMIND_ME, DeviceIntegrations.REMINDER_CANCEL)
+            classify(LOCAL, DeviceIntegrations.REMIND_ME, DeviceIntegrations.REMINDER_CANCEL, FollowUps.TOOL)
             classify(READ, DeviceIntegrations.REMINDERS_LIST)
             classify(OUTWARD, DeviceIntegrations.CONTACT_ADD, DeviceIntegrations.SAVE_FILE, DeviceIntegrations.COPY, DeviceIntegrations.PLAY_MEDIA)
             // Chat history, checklist, plan, delivery.

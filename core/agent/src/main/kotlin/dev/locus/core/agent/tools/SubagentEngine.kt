@@ -139,6 +139,8 @@ class PreparedChild(
     val modelName: String,
     val providerName: String = "",
     val providerBaseUrl: String = "",
+    /** What [model] can do: whether it gets pictures and recordings ([AgentConfig.vision], [AgentConfig.audio]). */
+    val capabilities: dev.locus.core.llm.ModelCapabilities = dev.locus.core.llm.ModelCapabilities.UNKNOWN,
     /** The parent's own registry: the same tools block, so the provider cache prefix is shared. */
     val tools: ToolRegistry,
     /** The user's policy for each tool (Settings → Permissions), asked for every call. */
@@ -167,6 +169,8 @@ class PreparedChild(
     val priceOf: (model: String, at: Long) -> dev.locus.core.model.ModelPrice? = { _, _ -> null },
     /** Clear old tool results past a cold-cache boundary ([dev.locus.core.agent.ColdClearing]), as the parent chat does. */
     val coldClearing: Boolean = false,
+    /** What the user left out of the helper's own chat ([dev.locus.core.agent.LeftOut]). */
+    val leftOut: dev.locus.core.model.LeftOutMessages? = null,
     /**
      * Something its start and report must say: the helper model was switched off, so it runs on the chat's model
      * instead (docs/design/model-retirements.md). Null for nothing.
@@ -766,6 +770,9 @@ class SubagentEngine(
                 // words, and the parent's skills and workflow still steer it, so none of that loosens here.
                 inherited = run.limits,
                 reviewer = ctx.reviewer,
+                // As in the chat: a fork's transcript can hold pictures and recordings its model can't take.
+                vision = prepared.capabilities.vision,
+                audio = prepared.capabilities.audio,
                 depth = ctx.depth + 1,
                 cacheKey = run.cacheKey,
                 atStepBoundary = run::takeNotes,
@@ -780,6 +787,7 @@ class SubagentEngine(
                 budgetGate = BudgetGate { _, _ -> false },
                 compaction = prepared.compaction,
                 coldClearing = prepared.coldClearing,
+                leftOut = prepared.leftOut,
                 author = ctx.author,
                 // Its file changes show under the parent's turn, where the user can review and undo them.
                 changeOwner = ctx.changeOwner,
@@ -1074,6 +1082,18 @@ class SubagentEngine(
             stop(it.agentId, "the main task was stopped")
             // It finished in this very moment, perhaps after its own check: the same goes for its kept report.
             if (it.result.isCompleted) backend.forgetReport(it.agentId)
+        }
+    }
+
+    /**
+     * A run of [parentConversationId] with nobody there, begun at [since], ended: its helpers stop as with [cancelChildren],
+     * and what they reported since doesn't restart the chat. A report that waited before the run stays for the user's own turn.
+     */
+    fun endUnattended(parentConversationId: String, since: Long) {
+        cancelChildren(parentConversationId)
+        runs.values.filter { it.parentId == parentConversationId && it.background && !it.reported && it.result.isCompleted && (it.state.finishedAt ?: 0) > since }.forEach {
+            it.reported = true
+            backend.forgetReport(it.agentId)
         }
     }
 

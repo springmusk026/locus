@@ -78,6 +78,8 @@ data class MessageActions(
     val rewind: Rewind.Unavailable? = null,
     val summarise: SummariseUnavailable? = null,
     val summariseCount: Int = 0,
+    /** Why it can't be left out of the context or included again ([LeaveOut]); null when it can. */
+    val leaveOut: SummariseUnavailable? = null,
 )
 
 /**
@@ -115,8 +117,15 @@ internal fun messageActions(path: List<Message>, context: List<Message>): Map<St
                 serverFrom[start] -> SummariseUnavailable.SERVER_COMPACTED
                 else -> null
             }
-            m.id to MessageActions(rewind, summarise, if (start != null) context.size - start else 0)
+            m.id to MessageActions(rewind, summarise, if (start != null) context.size - start else 0, leaveOutUnavailable(at, serverFrom))
         }
+}
+
+/** Only what the model still gets word for word can be left out: nothing in a summary, or before what Anthropic compacted on its server. */
+private fun leaveOutUnavailable(at: Int?, serverFrom: BooleanArray): SummariseUnavailable? = when {
+    at == null -> SummariseUnavailable.SUMMARISED
+    serverFrom[at] -> SummariseUnavailable.SERVER_COMPACTED
+    else -> null
 }
 
 /** Why an entry is off, in the user's words; null when it's on. [running]: the agent is working on the chat. */
@@ -138,14 +147,28 @@ internal fun summariseUnavailableText(resources: Resources, running: Boolean, re
 }
 
 /**
- * The two history entries of a message's menu: Rewind here and Summarise from here. An entry that isn't offered
+ * The history entries of a message's menu: Rewind here, Summarise from here, and Leave out of the context (or Include
+ * again) where the chat has [leaveOut], which closes the menu with [close]. An entry that isn't offered
  * stays in the menu, greyed, with the reason under its name.
  */
 @Composable
-internal fun HistoryMenuItems(actions: MessageActions, running: Boolean, onRewind: () -> Unit, onSummarise: () -> Unit) {
+internal fun HistoryMenuItems(
+    actions: MessageActions,
+    running: Boolean,
+    onRewind: () -> Unit,
+    onSummarise: () -> Unit,
+    leaveOut: LeaveOutItem? = null,
+    close: () -> Unit = {},
+) {
     val resources = LocalResources.current
     MenuEntry(stringResource(R.string.chat_history_rewind), LocusIcons.Restore, rewindUnavailableText(resources, running, actions.rewind), onRewind)
     MenuEntry(stringResource(R.string.chat_history_summarise), LocusIcons.Note, summariseUnavailableText(resources, running, actions.summarise), onSummarise)
+    if (leaveOut != null) {
+        MenuEntry(stringResource(leaveOut.label), if (leaveOut.leftOut) LocusIcons.Eye else LocusIcons.EyeOff, summariseUnavailableText(resources, leaveOut.running, leaveOut.unavailable)) {
+            close()
+            leaveOut.set(!leaveOut.leftOut)
+        }
+    }
 }
 
 @Composable

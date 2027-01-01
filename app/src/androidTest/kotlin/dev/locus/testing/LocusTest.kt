@@ -19,6 +19,7 @@ import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.UiDevice
 import androidx.work.Configuration
+import androidx.work.WorkManager
 import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -104,6 +105,9 @@ abstract class LocusTest {
     /** False for a test that starts on first-run setup. */
     open val seedProvider: Boolean = true
 
+    /** True for a test whose work Android's own job scheduler runs, instead of WorkManager's test driver. */
+    open val realScheduler: Boolean = false
+
     private var keepAfter = false
 
     @Before
@@ -111,15 +115,14 @@ abstract class LocusTest {
         hilt.inject()
         // HiltTestApplication isn't the app's Configuration.Provider, so WorkManager gets the test
         // version here, with Hilt's worker factory (https://developer.android.com/develop/background-work/background-tasks/testing/persistent/integration-testing).
-        WorkManagerTestInitHelper.initializeTestWorkManager(
-            context,
-            Configuration.Builder().setWorkerFactory(workerFactory).setExecutor(SynchronousExecutor()).build(),
-        )
+        FakeModel.reset()
+        val work = Configuration.Builder().setWorkerFactory(workerFactory)
+        if (realScheduler) WorkManager.initialize(context, work.build())
+        else WorkManagerTestInitHelper.initializeTestWorkManager(context, work.setExecutor(SynchronousExecutor()).build())
         // The rest of LocusApplication.onCreate, now that the graph exists.
         LocusStartup.afterInjection(LocusTestApplicationBase.rescheduleTasks, backup, integrity, diagnostics, appScope, connectorImages, chatDeleter)
         // Approvals and questions post their notifications from here, as in the app.
         attention.get().start()
-        FakeModel.reset()
         if (seedProvider && !keepBefore) seed()
     }
 

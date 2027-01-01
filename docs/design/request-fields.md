@@ -35,7 +35,8 @@ and no provider is treated specially. ChatGPT sign-ins and the phone's own model
    (`previous_response_id`, `conversation`), compaction, and the prompt cache.
 
 In an object Locus also writes to, only its keys are owned: `output_config.format`, `stream_options.include_obfuscation` and
-`generationConfig.topP` are free, `output_config.effort` isn't. Names are compared without case and underscores, because
+`generationConfig.topP` are free, `output_config.effort` isn't. `speed` (Anthropic) and `service_tier` (OpenAI) are written only for
+[fast mode](cost.md#fast-mode) and stay free: with one of the user's own, Locus writes none. Names are compared without case and underscores, because
 Gemini takes `max_output_tokens` for `maxOutputTokens`. The merge itself also refuses to replace a key.
 
 The second list is what the providers' references had on 2026-12-24: [Messages](https://platform.claude.com/docs/en/api/messages/create),
@@ -44,8 +45,8 @@ The second list is what the providers' references had on 2026-12-24: [Messages](
 [OpenRouter](https://openrouter.ai/docs/api-reference/chat-completion) and Google's
 [discovery document](https://generativelanguage.googleapis.com/$discovery/rest?version=v1beta). A provider can add a field of
 its own that runs tools or switches models; one that isn't listed goes through, since the user typed it. Fields that are
-allowed can still change the price (`service_tier`) or make a model behave differently. Locus's cost figures don't know
-another tier's price, and the page says so; when a reply names one, its cost is marked rough
+allowed can still change the price (`service_tier`) or make a model behave differently. Locus counts
+another tier when the reply names it, at the tier's own price where models.dev lists one, else roughly, and the page says so
 ([cost.md](cost.md#the-model-that-answered-and-its-tier)).
 
 ## Values

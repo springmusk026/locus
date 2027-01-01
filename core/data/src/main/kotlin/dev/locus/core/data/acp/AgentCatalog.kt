@@ -233,12 +233,12 @@ object AgentCatalog {
         val desktopInstall: String get() = "npm install -g $spec"
     }
 
-    // registry.npmjs.org/@agentclientprotocol/codex-acp/2.17.0, 2026-12-24. Not older: 2.17.0 is the first with the mode
-    // Codex needs on the phone ([CODEX_PHONE_MODES]). It bundles Codex 0.179 (`@openai/codex` ^0.179.0).
+    // registry.npmjs.org/@agentclientprotocol/codex-acp/2.18.0, 2027-01-01. Not older than 2.17.0, the first with the mode
+    // Codex needs on the phone ([CODEX_PHONE_MODES]). It bundles Codex 0.180 (`@openai/codex` ^0.180.0).
     internal val CODEX_ACP = NpmPackage(
         "@agentclientprotocol/codex-acp",
-        "2.17.0",
-        "sha512-7Xnm2t5fqT2pU3TIzHA1Mck4mZj6yBHO+N0I0JssANxXnmAYG18YSG09BwoY055tFdTAJ+3GHi1RcxO4c1lREA==",
+        "2.18.0",
+        "sha512-OXeyd7mG8ZOIGGiW+ZwoW6G6Exm1VC/+UH9gVGKa/PwH50fY4e3zTCccPgpFhYVDs1CbfC7cJIQTdE+M0FyPNg==",
     )
 
     /**
@@ -468,10 +468,10 @@ object AgentCatalog {
                     InstallStep.Kind.DOWNLOAD,
                     download(
                         "claude-acp",
-                        "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.119.2/claude-agent-acp-linux-arm64-musl.tar.gz" to
-                            "f608095ad8607143fdddb5b4ddb9153c0bebe5f8a3fa1f46e50aa973fe7000bf",
-                        "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.119.2/claude-agent-acp-linux-x64-musl.tar.gz" to
-                            "1dcbdc0f06caa7123a9ce8fc17dbed25965ce3e2b8ca01cc40af0ded644d0fd8",
+                        "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.120.1/claude-agent-acp-linux-arm64-musl.tar.gz" to
+                            "da0908b0f4454f705f235981ea934a2f8ec29f5083b956a4999dac47e34ee471",
+                        "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.120.1/claude-agent-acp-linux-x64-musl.tar.gz" to
+                            "bb2ce33e26b67b184c92902890e86a72692a33ba30f1789d1078b81fb86b8c0e",
                         "claude-agent-acp",
                         "claude-agent-acp",
                     ),

@@ -43,6 +43,7 @@ import dev.locus.core.designsystem.InlineSpinner
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
+import dev.locus.core.designsystem.durationLabel
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.designsystem.imageGridTilePx
 import dev.locus.core.designsystem.asString
@@ -74,7 +75,7 @@ internal fun SentAttachments(attachments: List<Part.Attachment>, modifier: Modif
         }
         if (files.isNotEmpty()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs, Alignment.End), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                files.forEach { FileChip(it.name, Formatter.formatShortFileSize(context, it.sizeBytes)) }
+                files.forEach { FileChip(it.name, listOfNotNull(it.audio?.durationMs?.let { ms -> durationLabel(resources, ms) }, Formatter.formatShortFileSize(context, it.sizeBytes)).joinToString(" · ")) }
             }
         }
     }

@@ -45,6 +45,7 @@ internal fun ConnectorHost(view: ConnectorsView, ui: ConnectorsTabState, onAddin
             if (!entry.draft) {
                 val pending = view.toolChanges[c.id].orEmpty()
                 if (pending.isNotEmpty()) ToolChangesBanner(pending, onReview = { ui.reviewingTools = c.id })
+                SkillChangesBanner(view.skills[c.id], onReview = { ui.reviewingSkill = it.uri })
                 view.partLists[c.id]?.let { PartToolListBanner(it, onCheckAgain = { done -> actions.checkToolsAgain(c.id, done) }) }
             }
             c.descriptionText(LocalResources.current).takeIf { it.isNotBlank() }?.let { Text(it, style = LocusType.rowSupporting.directedBy(it)) }
@@ -60,6 +61,7 @@ internal fun ConnectorHost(view: ConnectorsView, ui: ConnectorsTabState, onAddin
             } else {
                 RemoteDetails(entry, ui, onAddingMcp, actions)
             }
+            if (c.kind == "mcp" && !entry.draft) ServerSkills(entry, actions.skills, onOpen = { ui.reviewingSkill = it.uri })
             // A command with a part left out of a backup can only be entered again.
             if (entry.draft) ReviewButtons(
                 onReject = { actions.rejectConnector(c.id) }, onApprove = { actions.approveConnector(c) },

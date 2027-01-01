@@ -14,10 +14,11 @@ internal class HistoryA11y(
     val running: Boolean,
     val onRewind: () -> Unit,
     val onSummarise: () -> Unit,
+    val leaveOut: LeaveOutItem? = null,
 )
 
 /**
- * Rewind here and Summarise from here as custom actions. Mirrors [HistoryMenuItems]: an entry the menu greys
+ * Rewind here, Summarise from here and Leave out of the context as custom actions. Mirrors [HistoryMenuItems]: an entry the menu greys
  * (running, or an unavailable reason) is left out.
  */
 @Composable
@@ -25,6 +26,7 @@ internal fun historyCustomActions(history: HistoryA11y?): List<CustomAccessibili
     val resources = LocalResources.current
     val rewind = stringResource(R.string.chat_history_rewind)
     val summarise = stringResource(R.string.chat_history_summarise)
+    val leaveOut = history?.leaveOut?.let { stringResource(it.label) }
     if (history == null) return emptyList()
     return buildList {
         if (rewindUnavailableText(resources, history.running, history.actions.rewind) == null) {
@@ -32,6 +34,9 @@ internal fun historyCustomActions(history: HistoryA11y?): List<CustomAccessibili
         }
         if (summariseUnavailableText(resources, history.running, history.actions.summarise) == null) {
             add(CustomAccessibilityAction(summarise) { history.onSummarise(); true })
+        }
+        history.leaveOut?.takeIf { it.offered && leaveOut != null }?.let { item ->
+            add(CustomAccessibilityAction(leaveOut.orEmpty()) { item.set(!item.leftOut); true })
         }
     }
 }

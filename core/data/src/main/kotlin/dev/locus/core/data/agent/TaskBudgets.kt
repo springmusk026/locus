@@ -80,24 +80,9 @@ internal class TaskBudgets(
     }
 
     /** [limits] as [newBudget] makes them, with prices for the models the task may use. */
-    private suspend fun priced(conversationId: String, conversation: Conversation, current: AppSettings, limits: TaskBudget, runsOn: ModelRef?): RunBudget {
-        val catalog = if (current.modelCatalog) directory.index() else null
-        fun price(providerId: String?, model: String?, at: Long): dev.locus.core.model.ModelPrice? =
-            current.provider(providerId)?.let { p -> catalog?.lookup(p.baseUrl, p.format, model?.ifBlank { null } ?: p.model, at)?.price }
-        val chat = taskModel(current, conversation, runsOn)
-        val chatPrice = chat?.let { price(it.id, it.model, System.currentTimeMillis()) }
-        val why = costUnavailable(limits, current, chat, chatPrice)
-        return RunBudget(
-            limits,
-            price = ::price,
-            costKnown = chatPrice != null,
-            costUnavailable = why,
-            onChange = { b -> slot.update(conversationId) { it.copy(budget = b.meter()) } },
-            estimatedWrites = { providerId, model ->
-                current.provider(providerId)?.let { p -> dev.locus.core.llm.GeminiCacheWrites.estimated(p.format, model?.ifBlank { null } ?: p.model, p.baseUrl) } == true
-            },
-        ).also { b -> slot.update(conversationId) { it.copy(budget = b.meter()) } }
-    }
+    private suspend fun priced(conversationId: String, conversation: Conversation, current: AppSettings, limits: TaskBudget, runsOn: ModelRef?): RunBudget =
+        pricedBudget(directory, current, limits, taskModel(current, conversation, runsOn)) { b -> slot.update(conversationId) { it.copy(budget = b.meter()) } }
+            .also { b -> slot.update(conversationId) { it.copy(budget = b.meter()) } }
 
     /** Pauses the task at a limit until the user answers; unanswered for 30 minutes, it stops. */
     suspend fun ask(conversationId: String, budget: RunBudget, limit: BudgetLimit): Boolean {
@@ -147,6 +132,24 @@ internal class TaskBudgets(
             }
         }
     }
+}
+
+/** [limits] for a task on [chat], with the prices of the models it may use; the cost limit applies only when [chat]'s are known. */
+internal suspend fun pricedBudget(directory: ModelDirectory, current: AppSettings, limits: TaskBudget, chat: ProviderConfig?, onChange: (RunBudget) -> Unit = {}): RunBudget {
+    val catalog = if (current.modelCatalog) directory.index() else null
+    fun price(providerId: String?, model: String?, at: Long): dev.locus.core.model.ModelPrice? =
+        current.provider(providerId)?.let { p -> catalog?.lookup(p.baseUrl, p.format, model?.ifBlank { null } ?: p.model, at)?.price }
+    val chatPrice = chat?.let { price(it.id, it.model, System.currentTimeMillis()) }
+    return RunBudget(
+        limits,
+        price = ::price,
+        costKnown = chatPrice != null,
+        costUnavailable = costUnavailable(limits, current, chat, chatPrice),
+        onChange = onChange,
+        estimatedWrites = { providerId, model ->
+            current.provider(providerId)?.let { p -> dev.locus.core.llm.GeminiCacheWrites.estimated(p.format, model?.ifBlank { null } ?: p.model, p.baseUrl) } == true
+        },
+    )
 }
 
 /** Why a task's cost limit is off while model details (the models.dev catalogue) are turned off. */

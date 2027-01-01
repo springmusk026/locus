@@ -1,5 +1,6 @@
 package dev.locus.core.llm
 
+import dev.locus.core.model.AnthropicCloud
 import dev.locus.core.model.AzureEndpoint
 import dev.locus.core.model.ModelRouter
 import dev.locus.core.model.ProviderConfig
@@ -17,6 +18,7 @@ import kotlinx.serialization.json.doubleOrNull
 internal class ReplyBilling(private val config: ProviderConfig) {
     private var answered: String? = null
     private var tier: String? = null
+    private var pictures = false
 
     /** A chunk's `model` and `service_tier` (`modelVersion` and `usageMetadata.serviceTier` on Gemini), null when it has none. */
     fun seen(model: String?, serviceTier: String?) {
@@ -24,14 +26,20 @@ internal class ReplyBilling(private val config: ProviderConfig) {
         serviceTier?.takeIf { it.isNotBlank() }?.let { tier = it.trim().lowercase() }
     }
 
+    /** A picture came, which may cost more than the same number of text tokens. */
+    fun picture() {
+        pictures = true
+    }
+
     /**
      * The model that answered when it isn't the one asked for, or when a router chose it. On Azure the request names
-     * the user's deployment, and a server on the user's network names the file it loaded: neither is another model.
+     * the user's deployment, on Bedrock and Vertex the platform's own id, and a server on the user's network names the
+     * file it loaded: none is another model.
      */
     val servedModel: String?
         get() = when {
             ModelRouter.isRouter(config.model) -> ModelRouter.chosen(config.model, answered)
-            AzureEndpoint.isAzure(config.baseUrl) || ModelCatalogIndex.isLocalUrl(config.baseUrl) -> null
+            AzureEndpoint.isAzure(config.baseUrl) || AnthropicCloud.parse(config.baseUrl) != null || ModelCatalogIndex.isLocalUrl(config.baseUrl) -> null
             else -> ServedModel.other(config.model, answered)
         }
 
@@ -43,6 +51,8 @@ internal class ReplyBilling(private val config: ProviderConfig) {
         askedModel = config.model.trim().takeIf { servedModel != null && !ModelRouter.isRouter(it) },
         serviceTier = tier?.takeIf { it !in STANDARD }?.take(MAX_TIER),
         chargedUsd = charge(reported),
+        // Pictures without a count: none reported, or none split from the text.
+        imageOutput = usage.imageOutput ?: 0.takeIf { pictures },
     )
 
     /**

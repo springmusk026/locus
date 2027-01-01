@@ -3,6 +3,8 @@ package dev.locus.feature.settings
 import android.content.ComponentName
 import android.content.Context
 import android.content.IntentFilter
+import android.content.pm.ApplicationInfo
+import android.content.pm.ServiceInfo
 import android.speech.RecognitionService
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -19,6 +21,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import dev.locus.core.designsystem.LocusTheme
 import dev.locus.core.model.VoiceSettings
+import kotlin.test.assertEquals
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
@@ -26,7 +29,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import kotlin.test.assertEquals
 
 /** Settings → Voice → Language to listen for. */
 @RunWith(RobolectricTestRunner::class)
@@ -66,6 +68,37 @@ class VoiceLanguageTest {
         assertEquals(VoiceSettings(listenInAppLanguage = true), voice)
         row(app).assertIsSelected()
         row(phone).performClick()
+        compose.waitForIdle()
+        assertEquals(VoiceSettings(), voice)
+    }
+
+    @Test
+    fun `the phone chooses the speech app until the user does, and one that is gone stays listed`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        shadowOf(context.packageManager).run {
+            addActivityIfNotPresent(ComponentName(context, ComponentActivity::class.java))
+            addOrUpdateService(
+                ServiceInfo().apply {
+                    packageName = "com.example.dictation"
+                    name = "com.example.dictation.Listener"
+                    exported = true
+                    applicationInfo = ApplicationInfo().apply { packageName = "com.example.dictation" }
+                },
+            )
+            addIntentFilterForService(ComponentName("com.example.dictation", "com.example.dictation.Listener"), IntentFilter(RecognitionService.SERVICE_INTERFACE))
+        }
+        scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity {
+            it.setContent { LocusTheme(darkTheme = false) { VoiceSettingsPage(voice, onBack = {}, onChange = { change -> voice = change(voice) }) } }
+        }
+        val automatic = context.getString(R.string.settings_voice_app_auto_title)
+        row(automatic).assertIsSelected()
+        row("com.example.dictation").performClick()
+        compose.waitForIdle()
+        assertEquals(VoiceSettings(recognizer = "com.example.dictation/.Listener"), voice)
+        voice = VoiceSettings(recognizer = "com.example.gone/.Listener")
+        compose.waitForIdle()
+        row("com.example.gone").assertIsSelected()
+        row(automatic).performClick()
         compose.waitForIdle()
         assertEquals(VoiceSettings(), voice)
     }

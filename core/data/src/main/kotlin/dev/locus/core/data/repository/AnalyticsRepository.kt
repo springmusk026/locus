@@ -159,21 +159,25 @@ data class CostEstimate(
     val rough: Int = 0,
     /** How many of [priced] count what the provider said it charged rather than an estimate ([RequestCost.charged]). */
     val charged: Int = 0,
+    /** How many of [priced] cost more than what is counted ([RequestCost.atLeast]). */
+    val atLeast: Int = 0,
 ) {
     val requests: Int get() = priced + unpriced
 
     /** Requests ran but none had a price: the spend is unknown, not zero. */
     val unknown: Boolean get() = unpriced > 0 && priced == 0
 
-    /** Some requests had no price, so [usd] is at least what was spent. */
-    val partial: Boolean get() = unpriced > 0 && priced > 0
+    /** Some requests, or parts of them, had no price, so at least [usd] was spent. */
+    val partial: Boolean get() = priced > 0 && unpriced + atLeast > 0
 
     /** Nothing in it is an estimate. */
     val allCharged: Boolean get() = charged > 0 && charged == requests
 
     /** This estimate with one more request, of [cost] or null for an unknown price. */
     operator fun plus(cost: RequestCost?): CostEstimate =
-        if (cost == null) copy(unpriced = unpriced + 1) else copy(usd = usd + cost.usd, priced = priced + 1, rough = rough + cost.rough.toInt(), charged = charged + cost.charged.toInt())
+        if (cost == null) copy(unpriced = unpriced + 1) else copy(
+            usd = usd + cost.usd, priced = priced + 1, rough = rough + cost.rough.toInt(), charged = charged + cost.charged.toInt(), atLeast = atLeast + cost.atLeast.toInt(),
+        )
 
     private fun Boolean.toInt() = if (this) 1 else 0
 }

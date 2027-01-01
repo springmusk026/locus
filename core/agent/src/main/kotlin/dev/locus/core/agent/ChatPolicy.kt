@@ -19,10 +19,8 @@ object ChatPolicy {
         ToolGroup.of(name)?.takeIf { it.key in disabled }?.let {
             return "Not allowed: the user switched off ${it.label} for this chat. Don't call it again: answer the user without it, or ask them to turn it on."
         }
-        if (name in ToolGroup.CONNECTOR_TOOLS) {
-            args.str("connector")?.takeIf { ToolGroup.connectorKey(it) in disabled }?.let {
-                return "Not allowed: the user switched off the connector “$it” for this chat. Don't call it again: answer the user without it, or ask them to turn it on."
-            }
+        ToolGroup.connectorOf(name, args::str)?.takeIf { ToolGroup.connectorKey(it) in disabled }?.let {
+            return "Not allowed: the user switched off the connector “$it” for this chat. Don't call it again: answer the user without it, or ask them to turn it on."
         }
         modeDenial(ChatMode.of(disabled), tool, args)?.let { return it }
         if (planMode && !tool.isObservation(args)) {
@@ -45,9 +43,11 @@ object ChatPolicy {
     )
 
     /** Why a temporary chat may not call [name], or null when it may (or the chat isn't temporary). */
-    fun temporaryDenial(name: String, temporary: Boolean): String? {
-        if (!temporary || name !in TEMPORARY_DENIED) return null
-        return "Not allowed: this is a temporary chat, so memory, past chats and saving skills, connectors or helper types are off. " +
+    fun temporaryDenial(name: String, temporary: Boolean): String? = when {
+        !temporary -> null
+        name == dev.locus.core.model.FollowUps.TOOL -> "Not allowed: this is a temporary chat, deleted when the user leaves it, so it can't have a follow-up. Don't call $name again."
+        name !in TEMPORARY_DENIED -> null
+        else -> "Not allowed: this is a temporary chat, so memory, past chats and saving skills, connectors or helper types are off. " +
             "Don't call $name again; answer from this conversation alone. Files you write still go to the workspace."
     }
 
@@ -66,8 +66,8 @@ object ChatPolicy {
      * run time, so the chat's tool list stays the same (docs/design/projects.md).
      */
     fun projectDenial(tool: Tool, args: JsonObject, project: ProjectPolicy?): String? {
-        if (project == null || tool.spec.name !in ToolGroup.CONNECTOR_TOOLS) return null
-        val id = args.str("connector") ?: return null
+        if (project == null) return null
+        val id = ToolGroup.connectorOf(tool.spec.name, args::str) ?: return null
         if (project.allowsConnector(id)) return null
         return "Not allowed: the connector “$id” isn't enabled for this project. Don't retry; continue without it, or ask the user to " +
             "allow it in the project's permissions."

@@ -1,10 +1,10 @@
 package dev.locus.feature.chat
 
-import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.junit.Test
 
 /** A reply cut for the reader: where a skip goes, and that nothing is lost or said twice in the pieces. */
 class SpokenTextTest {
@@ -57,5 +57,20 @@ class SpokenTextTest {
         val said = SpokenText.of("The password is hunter2. Bye.", "a secret").pieces(0, 100, joined = false).joinToString { it.text }
         assertFalse("hunter2" in said, said)
         assertTrue("a secret" in said, said)
+    }
+
+    @Test
+    fun `a selection is found in the paragraph nearest to where it was made`() {
+        val twice = SpokenText.of("Run it. Then wait.\nDone.\nStop. Run it again.", "a secret")
+        // Sentences: 0 Run it · 1 Then wait · 2 Done · 3 Stop · 4 Run it again
+        assertEquals(1, twice.find("then *wait*", near = 0))
+        assertEquals(0, twice.find("Run it", near = 0))
+        assertEquals(4, twice.find("Run it", near = 2))
+        // A selection over several sentences begins in its first.
+        assertEquals(0, twice.find("it. Then wait.", near = 0))
+        // Nothing like it is said: the paragraph's start, and never past the end.
+        assertEquals(2, twice.find("x^2", near = 1))
+        assertEquals(3, twice.find("", near = 9))
+        assertEquals(0, SpokenText.of("", "a secret").find("x", near = 3))
     }
 }

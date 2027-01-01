@@ -115,6 +115,7 @@
     <string name="settings_find_effort">تفكير، استدلال، أذكى، أسرع، تكلفة</string>
     <string name="settings_find_context">الذاكرة، حد الرموز، محادثات طويلة</string>
     <string name="settings_find_longest_reply">حد المخرجات، أقصى عدد من الرموز، طول الرد، مقطوع</string>
+    <string name="settings_find_fast">سرعة، أسرع، أولوية، إجابات بطيئة، سعر</string>
     <string name="settings_find_picker">إخفاء النماذج، قائمة النماذج، المفضلة، اختيار النموذج</string>
     <string name="settings_find_test">فحص، تجربة، لا يعمل، خطأ</string>
     <string name="settings_find_headers">ترويسة HTTP، تفويض، بوابة</string>
@@ -165,6 +166,7 @@
     <string name="settings_find_say_status">التقدّم، إعلان، نطق</string>
     <string name="settings_find_interrupt">مقاطعة، إيقاف الكلام، ميكروفون</string>
     <string name="settings_find_listen_language">التعرّف على الكلام، إملاء، لهجة، تفريغ</string>
+    <string name="settings_find_listen_app">أداة التعرف على الصوت، بلا اتصال، ميكروفون، تحويل الكلام إلى نص</string>
     <string name="settings_find_when_to_send">توقّف، صمت، يقاطعني، وقت للتفكير</string>
     <string name="settings_find_calendar">أحداث، مواعيد، اجتماعات، تقويم Google</string>
     <string name="settings_find_reminder_timing">منبّه، دقيق، متأخر، تذكيرات</string>
@@ -218,7 +220,7 @@
     <string name="settings_permissions_title">الأذونات</string>
     <string name="settings_permissions_auto_title">تلقائي</string>
     <string name="settings_permissions_auto_subtitle">يعمل من تلقاء نفسه دون أن يسألك.</string>
-    <string name="settings_permissions_auto_note">في الوضع التلقائي يتحقق نموذج ذكاء اصطناعي ثانٍ من الأوامر ومن كل ما يغادر الهاتف. يُنفَّذ العمل المعتاد، ويُحظر ما قد يسبب ضررًا حقيقيًا ويواصل الوكيل بقية العمل. ولا يزال بإمكانك تشغيل خطوة محظورة بنفسك. تظل المدفوعات وبيانات الدخول المحفوظة وأقفال منزلك وأبوابه والأدوات أو خطوات سير العمل التي ضبطتها على السؤال تسألك. وحيث تقول صفحات أخرى إن Locus يسأل أولًا، يقرر تحقق الوضع التلقائي. يرى النموذج رسائلك وإجراءات الوكيل، ولا يرى أبدًا صفحات الويب أو رسائل البريد أو الملفات التي قرأها. لا يوجد هذا التحقق في المحادثات التي تستخدم النموذج على الجهاز، فما يحتاج إليه يُعرض عليك. و«رفض» له الغلبة دائمًا.</string>
+    <string name="settings_permissions_auto_note">في الوضع التلقائي يتحقق نموذج ذكاء اصطناعي ثانٍ من الأوامر ومن كل ما يغادر الهاتف. يُنفَّذ العمل المعتاد، ويُحظر ما قد يسبب ضررًا حقيقيًا ويواصل الوكيل بقية العمل. ولا يزال بإمكانك تشغيل خطوة محظورة بنفسك. تظل المدفوعات وبيانات الدخول المحفوظة وأقفال منزلك وأبوابه والأدوات أو خطوات سير العمل التي ضبطتها على السؤال تسألك. وحيث تقول صفحات أخرى إن Locus يسأل أولًا، يقرر تحقق الوضع التلقائي. يرى النموذج رسائلك وإجراءات الوكيل، ولا يرى أبدًا صفحات الويب أو رسائل البريد أو الملفات التي قرأها. لا يوجد هذا التحقق في المحادثات التي تستخدم النموذج على الجهاز، فما يحتاج إليه يُعرض عليك. عندما يطلب وكيل برمجة مثل Claude Code أو Codex إذنًا، يجيب التحقق نفسه بدلًا منك، لتلك المرة فقط؛ أما خططه والمدفوعات وما يتعذر التحقق منه فتظل تصل إليك. و«رفض» له الغلبة دائمًا.</string>
     <string name="settings_permissions_auto_decides">يقرره الوضع التلقائي</string>
     <string name="settings_permissions_auto_let">اترك القرار للوضع التلقائي</string>
     <string name="settings_permissions_auto_let_done">يقرر الوضع التلقائي بشأنها الآن</string>
@@ -245,7 +247,7 @@
     <string name="settings_permissions_tools_note">«سماح»: تُنفَّذ الأداة بدون سؤال. «سؤال»: يُعرض عليك كل إجراء أولًا. «رفض»: تُحظر الأداة.</string>
     <string name="settings_permissions_always_ask_note">بعض الإجراءات، مثل النقرات الحساسة في المتصفح، تسأل دائمًا بغض النظر عن هذه الإعدادات.</string>
     <string name="settings_permissions_remembered_section">الإجابات المحفوظة</string>
-    <string name="settings_permissions_remembered_note">الإجابات التي أعطيتها باختيار «هذه المحادثة» أو «دائمًا» في بطاقة موافقة. تشمل كل إجابة أداة واحدة وموقعًا أو مجلدًا أو مستلمًا أو أمرًا واحدًا. تستمر «دائمًا» لمدة 30 يومًا. وتبقى الغلبة للرفض وحدود المشاريع والمدفوعات والمراجع.</string>
+    <string name="settings_permissions_remembered_note">الإجابات التي أعطيتها باختيار «هذه المحادثة» أو «دائمًا» في بطاقة موافقة. تشمل كل إجابة أداة واحدة وموقعًا أو مجلدًا أو مستلمًا أو أمرًا واحدًا، أو استدعاء موصل واحدًا بالقيم نفسها تمامًا. تستمر «دائمًا» لمدة 30 يومًا. وتبقى الغلبة للرفض وحدود المشاريع والمدفوعات والمراجع.</string>
     <string name="settings_permissions_remembered_empty_title">لا توجد إجابات محفوظة</string>
     <string name="settings_permissions_remembered_empty_subtitle">كل إجراء مضبوط على «سؤال» يسألك.</string>
     <string name="settings_permissions_revoke">إبطال</string>
@@ -368,7 +370,7 @@
     <string name="settings_privacy_title">أين تذهب بياناتك</string>
     <string name="settings_privacy_intro">ليس لتطبيق Locus خادم ولا حساب. هذا كل ما يمكن أن يغادر هذا الهاتف بحسب إعداداتك الحالية: إلى أين يذهب، ومتى. انقر على صف لتغييره.</string>
     <string name="settings_privacy_models_section">نماذج الذكاء الاصطناعي</string>
-    <string name="settings_privacy_models_note">عندما ترد محادثة، يتلقى نموذجها رسائل المحادثة والملفات والصور التي ترفقها ونتائج الأدوات والتعليمات وملاحظات الذاكرة التي يحمّلها الوكيل.</string>
+    <string name="settings_privacy_models_note">عندما ترد محادثة، يتلقى نموذجها رسائل المحادثة والملفات والصور والتسجيلات التي ترفقها (التسجيلات كصوت إن كان النموذج يستطيع الاستماع) ونتائج الأدوات والتعليمات وملاحظات الذاكرة التي يحمّلها الوكيل.</string>
     <string name="settings_privacy_models_none_title">لا يوجد نموذج بعد</string>
     <string name="settings_privacy_models_none_body">لا يُرسَل شيء إلى أن تضيف نموذجًا.</string>
     <string name="settings_privacy_models_on_phone">يعمل على هذا الهاتف</string>
@@ -384,7 +386,7 @@
     <string name="settings_privacy_helper_automatic">العناوين واقتراحات المتابعة والملخّصات والمساعدون الفرعيون تُرسَل إلى نموذج أرخص لدى مزوّد كل محادثة. المحادثات التي تستخدم النموذج على الجهاز لا تستخدم نموذجًا مساعدًا.</string>
     <string name="settings_privacy_helper_chat">العناوين واقتراحات المتابعة والملخّصات والمساعدون الفرعيون تُرسَل إلى نموذج كل محادثة نفسه. المحادثات التي تستخدم النموذج على الجهاز لا تستخدم نموذجًا مساعدًا.</string>
     <string name="settings_privacy_reviewer_title">مراجع السلامة بالذكاء الاصطناعي</string>
-    <string name="settings_privacy_reviewer_body">مفعّل: تُرسَل الإجراءات التي يتحقق منها إلى النموذج المساعد الذي اخترته، أو إلى نموذج كل محادثة نفسه. لا تُرسَل المحادثات التي تستخدم النموذج على الجهاز للمراجعة، لأن إجراءاتها ستغادر الهاتف: ما كان سيتحقق منه يُعرض عليك أنت بدلًا من ذلك.</string>
+    <string name="settings_privacy_reviewer_body">مفعّل: تُرسَل الإجراءات التي يتحقق منها إلى النموذج المساعد الذي اخترته، أو إلى نموذج كل محادثة نفسه. لا تُرسَل المحادثات التي تستخدم النموذج على الجهاز للمراجعة، لأن إجراءاتها ستغادر الهاتف: ما كان سيتحقق منه يُعرض عليك أنت بدلًا من ذلك. في الوضع التلقائي، يُرسَل ما يطلب وكيل البرمجة الإذن به إلى النموذج المساعد الذي اخترته، أو إلى نموذجك الافتراضي، مع رسائلك في تلك المحادثة.</string>
     <string name="settings_privacy_catalog_title">تفاصيل النماذج</string>
     <string name="settings_privacy_catalog_body">ينزّل Locus القائمة العامة من models.dev. لا يُرسَل شيء عنك.</string>
     <string name="settings_privacy_models_sent">لمعرفة ما أرسله رد بالضبط، افتح قائمته ⋯ ← «ما أُرسل».</string>
@@ -423,7 +425,7 @@
     <string name="settings_privacy_agents_body">يعمل Claude وCodex وKiro وغيرها في Linux على هذا الهاتف أو على حاسوبك عبر SSH. وفقط عندما تبدأ أحدها، يرسل موجّهاتك والملفات التي يقرؤها إلى الشركة المطوّرة له، بتسجيل الدخول الخاص به. ولا يتلقى تعليمات مشروعك إلا إذا سمحت بذلك في محادثة معه. لا يعطيها Locus أيًا من مفاتيحك.</string>
     <string name="settings_privacy_agents_custom">وكلاؤك المخصّصون: %1$s</string>
     <string name="settings_privacy_voice_title">تحويل الكلام إلى نص</string>
-    <string name="settings_privacy_voice_body">يستخدم الوضع الصوتي والإملاء في مربع الرسالة أداة التعرف على الكلام الموجودة على الجهاز إن وُجدت؛ وإلا فإنهما يطلبان من خدمة الكلام في الهاتف العمل بلا اتصال، وقد ترسل تلك الخدمة الصوت إلى مزوّدها رغم ذلك. وإذا لم يعمل أي منهما، يفتح الإملاء تطبيق الكلام الخاص بالهاتف، وقد يرسل الصوت إلى مزوّده. تستخدم القراءة بصوت عالٍ ميزة تحويل النص إلى كلام في الهاتف.</string>
+    <string name="settings_privacy_voice_body">يستخدم الوضع الصوتي والإملاء في مربع الرسالة أداة التعرف على الكلام الموجودة على الجهاز إن وُجدت؛ وإلا فإنهما يطلبان من خدمة الكلام في الهاتف العمل بلا اتصال، وقد ترسل تلك الخدمة الصوت إلى مزوّدها رغم ذلك. وإذا لم يعمل أي منهما، يفتح الإملاء تطبيق الكلام الخاص بالهاتف، وقد يرسل الصوت إلى مزوّده. وإذا اخترت تطبيقًا للتعرّف على الكلام في «الصوت»، فإنه يُستخدم بدلًا منها. تستخدم القراءة بصوت عالٍ ميزة تحويل النص إلى كلام في الهاتف.</string>
     <string name="settings_privacy_locus_section">تطبيق Locus نفسه</string>
     <string name="settings_privacy_updates_daily">مفعّل: مرة في اليوم تقريبًا، طلب واحد إلى %1$s لمعرفة أحدث إصدار، بدون أي شيء عنك.</string>
     <string name="settings_privacy_updates_manual">فقط عند النقر على «التحقق الآن»: طلب واحد إلى %1$s.</string>
@@ -529,6 +531,11 @@
     <string name="settings_voice_language_app_title">لغة Locus نفسها</string>
     <string name="settings_voice_language_app_subtitle">اللغة التي يظهر بها Locus. إذا أفاد الهاتف بأنه لا يستطيع التعرف عليها، يستمع Locus بلغة الهاتف.</string>
     <string name="settings_voice_language_note">للوضع الصوتي وللميكروفون في مربع الرسالة.</string>
+    <string name="settings_voice_app_title">تطبيق التعرّف على الكلام</string>
+    <string name="settings_voice_app_auto_title">تلقائي</string>
+    <string name="settings_voice_app_auto_subtitle">على هذا الهاتف عندما يمكن ذلك، وإلا فأداة التعرّف الخاصة بالهاتف.</string>
+    <string name="settings_voice_app_gone">لم يعد على هذا الهاتف. لا يستمع الوضع الصوتي ولا الإملاء حتى تختار تطبيقًا آخر.</string>
+    <string name="settings_voice_app_note">يسمع التطبيق الذي تختاره ما تقوله في الوضع الصوتي والإملاء. يطلب منه Locus أن يبقى بلا اتصال، أما ما يفعله بصوتك فيعود إلى ذلك التطبيق.</string>
     <string name="settings_voice_pause_title">متى يتم الإرسال</string>
     <string name="settings_voice_pause_quick_title">عند التوقف عن الكلام</string>
     <string name="settings_voice_pause_quick_subtitle">بمجرد أن تلاحظ أداة التعرف على الكلام في الهاتف توقفًا. الأسرع، لكنها قد تقاطعك.</string>
@@ -543,9 +550,9 @@
     <string name="settings_voice_status_subtitle">حالة منطوقة قصيرة أثناء عمل الأدوات، مثل «أعمل على ذلك. جارٍ تشغيل أمر.»</string>
     <string name="settings_voice_interrupt_title">المقاطعة بالكلام</string>
     <string name="settings_voice_interrupt_subtitle">تحدّث أثناء كلام Locus لإيقافه وليسمعك. أوقف هذا الخيار إذا ظل يسمع نفسه عبر مكبر الصوت؛ النقر يعمل دائمًا.</string>
-    <string name="settings_voice_note_on_device">التعرف على الكلام: على هذا الهاتف (أداة التعرف على الجهاز في Android). لا يُحتفظ بأي صوت، ولا يعمل الميكروفون إلا ما دام الوضع الصوتي أو مربع الرسالة يعرض «الميكروفون مفعّل». لا يمكن الرد على طلبات الموافقة بالصوت إلا للإجراءات المضبوطة على «سؤال»؛ أما المدفوعات، وأي شيء بعد أن يقرأ Locus محتوى خارجيًا، وأي شيء ينبّه إليه مراجع السلامة، فتحتاج إلى نقرة.</string>
-    <string name="settings_voice_note_service">التعرف على الكلام: أداة التعرف على الكلام في الهاتف، مع الطلب منها أن تبقى بلا اتصال؛ وقد تستخدم خدمتها الخاصة عندما لا تستطيع ذلك. لا يُحتفظ بأي صوت، ولا يعمل الميكروفون إلا ما دام الوضع الصوتي أو مربع الرسالة يعرض «الميكروفون مفعّل». لا يمكن الرد على طلبات الموافقة بالصوت إلا للإجراءات المضبوطة على «سؤال»؛ أما المدفوعات، وأي شيء بعد أن يقرأ Locus محتوى خارجيًا، وأي شيء ينبّه إليه مراجع السلامة، فتحتاج إلى نقرة.</string>
-    <string name="settings_voice_note_none">لا يُحتفظ بأي صوت، ولا يعمل الميكروفون إلا ما دام الوضع الصوتي أو مربع الرسالة يعرض «الميكروفون مفعّل». لا يمكن الرد على طلبات الموافقة بالصوت إلا للإجراءات المضبوطة على «سؤال»؛ أما المدفوعات، وأي شيء بعد أن يقرأ Locus محتوى خارجيًا، وأي شيء ينبّه إليه مراجع السلامة، فتحتاج إلى نقرة.</string>
+    <string name="settings_voice_note_on_device">التعرف على الكلام: على هذا الهاتف (أداة التعرف على الجهاز في Android). لا يحتفظ Locus بأي صوت من الميكروفون، ولا يعمل الميكروفون إلا ما دام Locus يعرض «الميكروفون مفعّل». لا يمكن الرد على طلبات الموافقة بالصوت إلا للإجراءات المضبوطة على «سؤال»؛ أما المدفوعات، وأي شيء بعد أن يقرأ Locus محتوى خارجيًا، وأي شيء ينبّه إليه مراجع السلامة، فتحتاج إلى نقرة.</string>
+    <string name="settings_voice_note_service">التعرف على الكلام: أداة التعرف على الكلام في الهاتف، مع الطلب منها أن تبقى بلا اتصال؛ وقد تستخدم خدمتها الخاصة عندما لا تستطيع ذلك. لا يحتفظ Locus بأي صوت من الميكروفون، ولا يعمل الميكروفون إلا ما دام Locus يعرض «الميكروفون مفعّل». لا يمكن الرد على طلبات الموافقة بالصوت إلا للإجراءات المضبوطة على «سؤال»؛ أما المدفوعات، وأي شيء بعد أن يقرأ Locus محتوى خارجيًا، وأي شيء ينبّه إليه مراجع السلامة، فتحتاج إلى نقرة.</string>
+    <string name="settings_voice_note_none">لا يحتفظ Locus بأي صوت من الميكروفون، ولا يعمل الميكروفون إلا ما دام Locus يعرض «الميكروفون مفعّل». لا يمكن الرد على طلبات الموافقة بالصوت إلا للإجراءات المضبوطة على «سؤال»؛ أما المدفوعات، وأي شيء بعد أن يقرأ Locus محتوى خارجيًا، وأي شيء ينبّه إليه مراجع السلامة، فتحتاج إلى نقرة.</string>
 
     <!-- Settings → Automation -->
     <string name="settings_automation_title">الأتمتة</string>
@@ -884,7 +891,7 @@
     <string name="settings_fields_none">لا يوجد</string>
     <string name="settings_fields_add">إضافة حقول</string>
     <string name="settings_fields_note">تُضاف إلى بيانات JSON في كل طلب إلى هذا المزوّد، وللعناوين والملخّصات والمساعدين الفرعيين أيضًا. تُشفَّر القيم مثل المفاتيح ولا تُعرض مجددًا أبدًا.</string>
-    <string name="settings_fields_cost_note">بعض الحقول تغيّر تكلفة الطلب، مثل فئة الخدمة. لا تأخذها أرقام التكلفة في Locus في الحسبان.</string>
+    <string name="settings_fields_cost_note">بعض الحقول تغيّر تكلفة الطلب، مثل فئة الخدمة. يحتسب Locus الفئة عندما يذكرها الرد، بسعرها الخاص إذا كان مدرجًا في models.dev. ولا تُحتسب الحقول الأخرى.</string>
     <string name="settings_fields_json">كائن JSON</string>
     <string name="settings_fields_json_hint">الصق أو اكتب الحقول التي يوثّقها مزوّدك أو بوابتك.</string>
     <string name="settings_fields_placeholders">في القيمة النصية، يصبح %1$s معرّفًا مُنشأً لكل محادثة، ويصبح %2$s إصدار Locus.</string>
@@ -1160,6 +1167,14 @@
         <item quantity="many">%1$d أداة موصل تمت الموافقة عليها</item>
         <item quantity="other">%1$d أداة موصل تمت الموافقة عليها</item>
     </plurals>
+    <plurals name="settings_backup_allows_connector_skills">
+        <item quantity="zero">%1$d مهارة موصل تمت الموافقة عليها</item>
+        <item quantity="one">مهارة موصل واحدة تمت الموافقة عليها</item>
+        <item quantity="two">مهارتا موصل تمت الموافقة عليهما (%1$d)</item>
+        <item quantity="few">%1$d مهارات موصلات تمت الموافقة عليها</item>
+        <item quantity="many">%1$d مهارة موصل تمت الموافقة عليها</item>
+        <item quantity="other">%1$d مهارة موصل تمت الموافقة عليها</item>
+    </plurals>
     <plurals name="settings_backup_allows_folders">
         <item quantity="zero">%1$d مجلد متصل</item>
         <item quantity="one">مجلد متصل واحد</item>
@@ -1357,6 +1372,10 @@
     <string name="settings_models_longest_reply_hint">أقصى ما يمكن أن يستخدمه رد واحد، بما في ذلك التفكير. خفّضه إذا كان المزوّد يرفض الطلبات لأنها تطلب رموزًا كثيرة جدًا.</string>
     <string name="settings_models_longest_reply_small">الحد الأدنى لعدد الرموز هو %1$d، لتبقى مساحة للإجابة.</string>
     <string name="settings_models_longest_reply_large">يجب أن يكون هذا أصغر من نافذة السياق.</string>
+    <string name="settings_models_fast">الوضع السريع</string>
+    <string name="settings_models_fast_hint">إجابات أسرع بسعر أعلى، في النماذج التي تدعمه.</string>
+    <string name="settings_models_fast_cost">إجابات أسرع، لكن السعر العادي للنموذج %1$s يُضرب حينها في %2$s. تبقى المهام المجدولة والأعمال الصغيرة مثل عناوين المحادثات بالسرعة العادية.</string>
+    <string name="settings_models_fast_none">لا يتوفر الوضع السريع في %1$s، لذا يجيب بالسرعة والسعر العاديين.</string>
     <string name="settings_models_effort">مستوى الجهد</string>
     <string name="settings_models_effort_default">افتراضي</string>
     <string name="settings_models_effort_low">منخفض</string>

@@ -329,9 +329,9 @@ class AgentService : LifecycleService() {
         /**
          * "Helper finished: tap to continue", when Android refused to start this service for a turn Locus
          * began on its own while in the background (AgentRunner.start). Tapping opens the chat, which
-         * offers Continue; a notification tap also lets Locus start a foreground service again.
+         * offers Continue; a notification tap also lets Locus start a foreground service again. [quiet]: the chat is muted.
          */
-        fun postTapToContinue(context: Context, conversationId: String, title: EngineText, text: EngineText) {
+        fun postTapToContinue(context: Context, conversationId: String, title: EngineText, text: EngineText, quiet: Boolean = false) {
             val manager = NotificationManagerCompat.from(context)
             if (!manager.areNotificationsEnabled()) return
             context.getSystemService(NotificationManager::class.java).createNotificationChannel(
@@ -352,6 +352,7 @@ class AgentService : LifecycleService() {
                     .setContentText(text.asString(context.resources))
                     .setContentIntent(open)
                     .setAutoCancel(true)
+                    .setSilent(quiet)
                     .build(),
             )
         }

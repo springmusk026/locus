@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.inTranscript
 import dev.locus.core.markdown.rememberMathText
+import dev.locus.core.markdown.withRoomFor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
 import kotlin.coroutines.Continuation
@@ -79,21 +80,24 @@ private fun chatColors(text: Color? = null) = if (text == null) {
  * than asynchronously: the async default first lays out an empty loading state, so a message would appear
  * at zero height and then grow, which made the list jump and broke scrolling to the end on open.
  * Maths is typeset (see [rememberMathText]); copying a selection gives its LaTeX source. [quotable]: a reply in a chat
- * that quotes ([LocalQuoteHandler]) offers Quote in its selection's toolbar ([QuotableSelection]).
+ * that quotes ([LocalQuoteHandler]) offers Quote in its selection's toolbar ([QuotableSelection]), and with [onReadFrom] to
+ * read it aloud from there.
  */
 @Composable
-internal fun AssistantMarkdown(text: String, quotable: Boolean = false) {
+internal fun AssistantMarkdown(text: String, quotable: Boolean = false, onReadFrom: ((ReadFrom) -> Unit)? = null) {
     val math = rememberMathText(text, LocusType.body.inTranscript(), MaterialTheme.colorScheme.onBackground)
     val state = rememberSavedMarkdown(math.markdown)
+    val annotator = remember(math.annotator, onReadFrom != null) { if (onReadFrom == null) math.annotator else ReadFrom.annotator(math.annotator) }
+    val readFrom = remember(math.markdown, onReadFrom) { onReadFrom?.let { ReadFromHere(math.markdown, it) } }
     GuardedLinks {
-    QuotableSelection(quotable) {
+    QuotableSelection(quotable, readFrom) {
         Markdown(
             state,
-            typography = chatTypography(),
+            typography = chatTypography().withRoomFor(math),
             colors = chatColors(),
             extendedSpans = inlineCodeChips(),
             components = SavedChatComponents,
-            annotator = math.annotator,
+            annotator = annotator,
             inlineContent = math.inlineContent,
             animations = stillText(),
             modifier = Modifier.fillMaxWidth(),
@@ -113,7 +117,7 @@ internal fun ShareMarkdown(text: String) {
     CompositionLocalProvider(LocalStillPicture provides true) {
         Markdown(
             state,
-            typography = chatTypography(),
+            typography = chatTypography().withRoomFor(math),
             colors = chatColors(),
             extendedSpans = inlineCodeChips(),
             components = SavedChatComponents,
@@ -150,7 +154,7 @@ internal fun ThoughtMarkdown(text: String) {
                 paragraph = body,
                 code = CodeTextStyle,
                 inlineCode = InlineCodeChip.style,
-            ).byContent(),
+            ).byContent().withRoomFor(math),
             components = SavedChatComponents,
             animations = stillText(),
             modifier = Modifier.fillMaxWidth(),

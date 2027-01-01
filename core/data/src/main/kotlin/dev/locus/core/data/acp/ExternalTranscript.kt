@@ -1,5 +1,6 @@
 package dev.locus.core.data.acp
 
+import dev.locus.core.model.ReviewAudit
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -44,7 +45,16 @@ sealed interface ExternalItem {
 
     @Serializable
     @SerialName("tool")
-    data class Tool(override val key: String, val call: AcpToolCall, override val shortened: ExternalShortened? = null) : ExternalItem
+    data class Tool(
+        override val key: String,
+        val call: AcpToolCall,
+        override val shortened: ExternalShortened? = null,
+        /** What the reviewer said when Auto answered the agent's permission question about it ([ExternalAuto]); null: nobody asked it. */
+        val review: ReviewAudit? = null,
+    ) : ExternalItem {
+        /** Auto said no to it, and the agent didn't run it. */
+        val blocked: Boolean get() = review?.verdict == ReviewAudit.DENY && call.status != AcpToolStatus.COMPLETED
+    }
 
     /**
      * "Continue on…" (docs/design/external-agents.md): this chat went on in chat [chatId] ([from] false), or goes on from it.

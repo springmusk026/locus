@@ -4,6 +4,7 @@ import dev.locus.core.model.ApprovalPhrase
 import dev.locus.core.model.ApprovalLineText
 import dev.locus.core.llm.LlmJson
 import dev.locus.core.model.DiscoveryTools
+import dev.locus.core.model.FollowUps
 import dev.locus.core.model.LocalNetwork
 import dev.locus.core.model.Message
 import dev.locus.core.model.ModeNote
@@ -33,7 +34,7 @@ object Taint {
      */
     private val SOURCES = setOf(
         "fetch_url", "web_search", "web_read", "wikipedia",
-        "mcp_call", "mcp_list_tools", "connector_call",
+        "mcp_call", "mcp_list_tools", dev.locus.core.model.McpResources.TOOL, "connector_call",
         "email_list", "email_read",
         "github_issues", "github_read", dev.locus.core.model.GitTools.GITHUB_PR,
         "run_command", "linux_service_start", "linux_service_log", "ssh_exec", "ssh_job_status",
@@ -44,15 +45,18 @@ object Taint {
     /**
      * Calls that write or remove something every later chat reads (memory), that can grow what the agent can do (skills,
      * connectors, providers, helper types: agent_create, #708), or that propose a prompt to run again and again on
-     * its own (task_draft, #681).
+     * its own (task_draft, #681) or start a run nobody watches (follow_up, #983).
      */
     private val PERSISTENT = setOf(
         "memory_save", "memory_forget", "skill_create", "connector_create", dev.locus.core.model.ProviderDrafts.TOOL, dev.locus.core.model.TaskDrafts.TOOL,
-        SubagentTools.CREATE,
+        dev.locus.core.model.FollowUps.TOOL, SubagentTools.CREATE,
     )
 
     /** The URL observation that can also send headers the model wrote ([RequestHeaders]). */
     private const val FETCH = "fetch_url"
+
+    /** What a recording the user attached counts as (docs/design/audio-files.md, "Trust"). */
+    const val AUDIO_SOURCE = "a recording you attached"
 
     /** Observations that open an address the model chose, which carries data out in its path and query. */
     private val URL_OBSERVATIONS = setOf("browser_open", FETCH, "web_read")
@@ -161,6 +165,8 @@ object Taint {
                             add(RuleHooks.taintLabel(info.name))
                         }
                     }
+                    // Anyone can be speaking in a recording, whoever attached it, and the model hears what they say.
+                    if (m.attachments.any { it.audio != null }) add(AUDIO_SOURCE)
                     m.parts.forEach { p ->
                         // A compaction summary of a run that had read outside text (docs/design/compaction.md).
                         if (p is Part.Checkpoint) addAll(if (forFiles) p.outsideSources ?: p.untrustedSources else p.untrustedSources.filterNot { skipLocal && FileOrigin.isOwn(it) })
@@ -173,6 +179,8 @@ object Taint {
                             // An element the user picked in the browser: the page's words came with it (docs/design/browser.md, "Element picker").
                             else if (ModeNote.PICKED_ELEMENT_OPEN in p.text) add("a page element you picked")
                             else if (UntrustedContent.isMarked(p.text)) add("a call you ran")
+                            // A follow-up's check, written after the chat had read these (docs/design/scheduled-runs.md, "Follow-ups").
+                            else addAll(FollowUps.sourcesIn(p.text).filterNot { skipLocal && FileOrigin.isOwn(it) })
                         }
                     }
                 }
@@ -225,6 +233,7 @@ object Taint {
         val addresses = if (observation) addressesOf(tool, args) else null
         return when {
             name == TaskDrafts.TOOL -> ApprovalLineText(ApprovalPhrase.REASON_TAINT_SCHEDULES, from)
+            name == dev.locus.core.model.FollowUps.TOOL -> ApprovalLineText(ApprovalPhrase.REASON_TAINT_FOLLOW_UP, from)
             name in PERSISTENT -> ApprovalLineText(ApprovalPhrase.REASON_TAINT_KEEPS, from)
             // Every address it carries: the first the user hasn't named or set up is the reason.
             addresses != null -> addresses.firstNotNullOfOrNull { urlReason(it, from, trustedHosts) }

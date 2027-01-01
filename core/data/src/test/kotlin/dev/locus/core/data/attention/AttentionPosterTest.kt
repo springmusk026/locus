@@ -62,11 +62,24 @@ class AttentionPosterTest {
         // The same list again: nothing posted twice.
         poster.update(see(a, b), appVisible = false)
         assertEquals(2, sink.log.size)
-        // a answered (here, in Telegram, anywhere): its notification goes at once; one left, so no summary.
+        // a answered (here, in Telegram, anywhere): its notification goes at once. The summary stays for
+        // the one left: Android takes a group's notifications down with its summary.
         poster.update(see(b), appVisible = false)
         assertEquals(listOf(b.key), sink.shown.keys.toList())
         assertEquals("cancel ${a.key}", sink.log.last())
+        assertEquals(listOf(b.key), sink.summary)
+        poster.update(emptyList(), appVisible = false)
         assertEquals(emptyList(), sink.summary)
+        // One alone gets none.
+        poster.update(see(a), appVisible = false)
+        assertEquals(emptyList(), sink.summary)
+    }
+
+    @Test
+    fun `what a muted chat waits for is posted without alerting`() {
+        val sink = FakeSink()
+        AttentionPoster(sink).update(see(a, b).map { it.copy(muted = it.key == a.key) }, appVisible = false)
+        assertEquals(listOf("show ${a.key} quiet", "show ${b.key} alert"), sink.log)
     }
 
     @Test

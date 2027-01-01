@@ -255,7 +255,7 @@ class AttentionNotifier @Inject constructor(
             is Attention.Approval -> EngineText.Plain(listOfNotNull(a.request.summary, a.request.reviewerNote).joinToString("\n"))
             is Attention.Question -> questionBody(a.question)
             is Attention.Budget -> EngineText.Plain(a.pause.reached?.let { phrases.budgetReached(context.resources, it) } ?: a.pause.message)
-            is Attention.AgentPermission -> EngineText.Plain(a.permission.call.asked())
+            is Attention.AgentPermission -> EngineText.Plain(listOfNotNull(a.permission.call.asked(), a.permission.note).joinToString("\n"))
             is Attention.AgentQuestion -> agentQuestionText(a.question.request, AskButton.AGENT_ANSWER.offered(lock, android.os.Build.VERSION.SDK_INT))
             is Attention.AgentSignIn -> EngineText.Res(R.string.data_notif_agent_sign_in_text)
             is Attention.HandOver -> EngineText.Res(R.string.data_notif_browser_text)

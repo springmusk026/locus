@@ -2,6 +2,7 @@ package dev.locus.core.data.history
 
 import dev.locus.core.agent.ChatScope
 import dev.locus.core.agent.EarlierChats
+import dev.locus.core.agent.LeftOut
 import dev.locus.core.agent.ObjectSchema
 import dev.locus.core.agent.QuotedReplies
 import dev.locus.core.agent.SecretScrubber
@@ -17,6 +18,7 @@ import dev.locus.core.data.repository.ConversationRepository
 import dev.locus.core.data.search.ChatSearchHit
 import dev.locus.core.data.search.Highlighted
 import dev.locus.core.model.Conversation
+import dev.locus.core.model.LeftOutMessages
 import dev.locus.core.model.MemoryScope
 import dev.locus.core.model.Message
 import dev.locus.core.model.ModeNote
@@ -41,8 +43,10 @@ import kotlinx.serialization.json.JsonObject
  */
 fun chatHistoryTools(
     conversations: ConversationRepository,
+    /** What the user left out of each chat's context (docs/design/leave-out.md): a search doesn't find it, and reading the chat shows it as left out too. */
+    leftOut: suspend () -> Map<String, LeftOutMessages> = { emptyMap() },
     scrubber: suspend () -> SecretScrubber = { SecretScrubber() },
-): List<Tool> = listOf(ChatHistorySearch(conversations), ChatHistoryRead(conversations, scrubber))
+): List<Tool> = listOf(ChatHistorySearch(conversations, leftOut), ChatHistoryRead(conversations, { leftOut()[it] }, scrubber))
 
 private fun stamp(millis: Long) = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, Locale.ENGLISH).format(Date(millis))
 
@@ -56,14 +60,17 @@ private fun onlyProject(): String? = ChatScope.current()?.takeIf { it.memory == 
  * Whether the user named chat [id] in the calling chat, as "Continue in a project…" does in its draft. Only what they
  * typed there counts, all of it: not a file's name or what another app shared, not what the agent read, and not a helper's task, which the agent wrote.
  */
-private suspend fun namedByUser(id: String, conversations: ConversationRepository): Boolean {
+private suspend fun namedByUser(id: String, conversations: ConversationRepository, leftOut: suspend (String) -> LeftOutMessages?): Boolean {
     val call = currentCoroutineContext()[ToolCallContext]?.takeIf { it.depth == 0 } ?: return false
-    return conversations.history(call.conversationId).any { m ->
+    return LeftOut.standing(conversations.history(call.conversationId), leftOut(call.conversationId)).any { m ->
         m.role == Role.USER && m.parts.none { it is Part.Checkpoint } && !ModeNote.isFromAnotherApp(m) && id in m.userText
     }
 }
 
-private class ChatHistorySearch(private val conversations: ConversationRepository) : Tool {
+private class ChatHistorySearch(
+    private val conversations: ConversationRepository,
+    private val leftOut: suspend () -> Map<String, LeftOutMessages>,
+) : Tool {
     override val risk = ToolRisk.READ
     override val defaultPolicy = ToolPolicy.ALLOW
     override val spec = ToolSpec(
@@ -90,7 +97,8 @@ private class ChatHistorySearch(private val conversations: ConversationRepositor
         }
         // The same full-text index as the app's search: newest match first, the words around it so the
         // model can tell which chat is meant.
-        val hits = conversations.search(query, limit = limit, snippetTokens = SNIPPET_TOKENS, projectId = project)
+        val skip = leftOut().values.flatMap { it.ids }
+        val hits = conversations.search(query, limit = limit, snippetTokens = SNIPPET_TOKENS, projectId = project, skip = skip)
         if (hits.isEmpty()) return ToolResult("No chats mention “$query”.")
         return ToolResult(listing(hits.map { hit -> hit.conversation to line(hit.conversation) + hit.message?.let { "\n    …${snippet(it.snippet)}…" }.orEmpty() }, origins(hits)))
     }
@@ -151,6 +159,7 @@ private class ChatHistorySearch(private val conversations: ConversationRepositor
  */
 internal class ChatHistoryRead(
     private val conversations: ConversationRepository,
+    private val leftOut: suspend (conversationId: String) -> LeftOutMessages? = { null },
     private val scrubber: suspend () -> SecretScrubber,
 ) : Tool {
     override val risk = ToolRisk.READ
@@ -182,7 +191,8 @@ internal class ChatHistoryRead(
         val max = (args.int("max_chars") ?: 12_000).coerceIn(1_000, 60_000)
         val offset = args.int("offset")
         val withResults = args.bool("include_tool_results") == true
-        val history = conversations.history(id)
+        val stored = conversations.history(id)
+        val history = LeftOut.view(stored, leftOut(id))
         val numbers = history.withIndex().associate { (i, m) -> m.id to i }
         val scrub = scrubber()
         // The entry a page starts at is whole, or what a query finds deep in a tool's output couldn't be read.
@@ -199,7 +209,7 @@ internal class ChatHistoryRead(
         val facts = "started ${stamp(chat.createdAt)}, last active ${stamp(chat.updatedAt)}, ${history.size} entries:\n\n"
         // The title goes with the text: it was written in, or from, the same chat.
         val titled = "Chat “${chat.title}”\n\n$body"
-        val origin = originOf(history, withResults)
+        val origin = originOf(stored, withResults)
         val text = when {
             // An imported chat is outside content (docs/design/import-chats.md, "Taint"): its text is marked,
             // so reading it taints the run like a web page or an email would. "You" there was another assistant.
@@ -219,7 +229,7 @@ internal class ChatHistoryRead(
     private suspend fun readable(id: String): Conversation? {
         val project = onlyProject()
         return conversations.get(id)?.takeUnless { it.external }
-            ?.takeIf { project == null || it.projectId == project || id == currentCoroutineContext()[ToolCallContext]?.conversationId || namedByUser(id, conversations) }
+            ?.takeIf { project == null || it.projectId == project || id == currentCoroutineContext()[ToolCallContext]?.conversationId || namedByUser(id, conversations, leftOut) }
     }
 
     /** Entry [i] as a query looks through it: whole and scrubbed. A summary's own entry says nothing of the chat, so it's left out. */

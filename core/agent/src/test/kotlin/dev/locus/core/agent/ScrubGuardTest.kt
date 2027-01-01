@@ -109,11 +109,11 @@ class ScrubGuardTest {
     fun `every key shape gives the same wherever it is, in any case, beside any script and in JSON`() {
         val random = Random(906)
         val matched = BooleanArray(SecretScrubber.RULES.size)
-        Fragments.shapes(random).forEach { key ->
+        val texts = Fragments.shapes(random).flatMap { key ->
             SecretScrubber.RULES.forEachIndexed { i, regex -> if (regex.containsMatchIn(key)) matched[i] = true }
-            places(key).forEach(::assertSame)
-            listOf(key.lowercase(), key.uppercase(), mixedCase(key, random)).forEach { places(it).forEach(::assertSame) }
+            listOf(key, key.lowercase(), key.uppercase(), mixedCase(key, random)).flatMap(::places)
         }
+        texts.parallelStream().forEach { assertSame(it) }
         val missing = SecretScrubber.RULES.filterIndexed { i, _ -> !matched[i] }
         assertTrue(missing.isEmpty(), "no sample for ${missing.map { it.pattern.take(40) }}")
     }
@@ -121,8 +121,8 @@ class ScrubGuardTest {
     @Test
     fun `random texts of key fragments and ordinary words give the same`() {
         val random = Random(906)
-        var changed = 0
-        repeat(RANDOM_TEXTS) { if (assertSame(Fragments.text(random))) changed++ }
+        // Made one after the other, so they are the same each time; checked on all cores.
+        val changed = List(RANDOM_TEXTS) { Fragments.text(random) }.parallelStream().filter(::assertSame).count()
         // Both kinds: texts with something to take out, and texts without.
         assertTrue(changed in RANDOM_TEXTS / 10..RANDOM_TEXTS * 9 / 10, "$changed of $RANDOM_TEXTS change")
     }

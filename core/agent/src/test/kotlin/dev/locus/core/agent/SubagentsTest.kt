@@ -416,6 +416,12 @@ class SubagentsTest {
         val records = mutableMapOf<String, HelperRecord>()
         val chats = mutableMapOf<String, Conversation>()
         val continues = mutableListOf<ContinueRequest>()
+        /** What the user left out of a helper's own chat, for its next run. */
+        var leftOut: dev.locus.core.model.LeftOutMessages? = null
+
+        /** What the helper's model can do, and the files in the chat a fork copies. */
+        var capabilities = dev.locus.core.llm.ModelCapabilities.UNKNOWN
+        var forked = emptyList<Part>()
 
         override suspend fun prepare(request: ChildRequest): PreparedChild {
             requests += request
@@ -427,13 +433,13 @@ class SubagentsTest {
                 SubagentStatus.RUNNING, request.fork, steps = 0, tokens = 0,
             )
             // Like the app: the task is the first row of the helper's own chat; a fork's prefix only lives in memory.
-            val prefix = if (request.fork) listOf(Message("fork-prefix", "parent", Role.USER, listOf(Part.Text("the parent chat")), 0)) else emptyList()
+            val prefix = if (request.fork) listOf(Message("fork-prefix", "parent", Role.USER, forked + Part.Text("the parent chat"), 0)) else emptyList()
             val task = Message("t-${request.agentId}", request.agentId, Role.USER, listOf(Part.Text(request.task)), 0)
             store.append(task)
             store.failing = storeFails
             return PreparedChild(
                 conv, prefix + task,
-                model(), "test-model", tools = registry, userPolicy = { userPolicy }, store = store, forkPrefix = prefix, compaction = compaction,
+                model(), "test-model", tools = registry, userPolicy = { userPolicy }, store = store, forkPrefix = prefix, compaction = compaction, capabilities = capabilities,
                 priceOf = { m, at -> priceAt?.invoke(at) ?: if (m == "test-model") price else prices[m] },
             )
         }
@@ -452,7 +458,7 @@ class SubagentsTest {
             val prefix = request.previous?.forkPrefix.orEmpty()
             return PreparedChild(
                 chats.getValue(id), prefix + store.messages.toList(),
-                request.previous?.model ?: model(), "test-model", tools = registry, userPolicy = { userPolicy }, store = store, forkPrefix = prefix,
+                request.previous?.model ?: model(), "test-model", tools = registry, userPolicy = { userPolicy }, store = store, forkPrefix = prefix, leftOut = leftOut,
             )
         }
         override suspend fun requestApproval(parentConversationId: String, request: ApprovalRequest): Boolean {
@@ -687,6 +693,20 @@ class SubagentsTest {
         model.seen.clear()
         engine.spawn(ctx, "researcher", task, fork = true)
         assertEquals(setOf(dev.locus.core.llm.PromptCacheKey.forChat("parent")), model.seen.map { it.cacheKey }.toSet())
+    }
+
+    @Test
+    fun `a helper's model that can't listen or see gets notes, as the chat's would`() = runTest {
+        val recording = Part.Attachment("note.mp3", "audio/mpeg", "/x/note.mp3", "inbox/note.mp3", 9, audio = dev.locus.core.model.AudioInfo(dev.locus.core.model.AudioType.MP3, 60_000))
+        for ((audio, hold) in listOf(dev.locus.core.llm.Support.YES to null, dev.locus.core.llm.Support.NO to dev.locus.core.model.AudioHold.MODEL)) {
+            val model = Scripted(listOf(Turn("done")))
+            val backend = Backend({ model }).apply {
+                forked = listOf(recording)
+                capabilities = dev.locus.core.llm.ModelCapabilities(audio = audio)
+            }
+            engine(work(), backend).spawn(ctx, "researcher", task, fork = true)
+            assertEquals(hold, model.seen.first().messages.first().attachments.single().audio?.heldBack, "$audio")
+        }
     }
 
     @Test
@@ -1110,6 +1130,18 @@ class SubagentsTest {
         assertEquals(1_100L, state.tokens)
         assertEquals("call-1", state.parentCallId, "the agent_spawn row keeps showing it")
         assertEquals(listOf(SubagentStatus.COMPLETED, SubagentStatus.COMPLETED), backend.finished.map { it.first.status })
+    }
+
+    @Test
+    fun `what the user left out of a helper's own chat isn't sent when it goes on`() = runTest {
+        val model = Scripted(listOf(Turn("WRONG report."), Turn("Second report.")))
+        val backend = Backend({ model })
+        val engine = engine(work(), backend)
+        engine.spawn(ctx, "researcher", task)
+        backend.leftOut = dev.locus.core.model.LeftOutMessages().with(backend.stores.getValue("agent-1").messages[1].id, true, 9)
+        engine.send(ctx, "agent-1", followUp)
+        val texts = model.seen.last().messages.map { it.text }
+        assertTrue(texts.none { "WRONG" in it } && LeftOut.REPLY in texts, texts.toString())
     }
 
     @Test

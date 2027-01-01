@@ -1,5 +1,5 @@
-"""Tests for tools/app_driver.py and the two scripts on it (update_test.py, release_screens_test.py), without an
-emulator. Run: python3 -m unittest discover -s tools -p 'test_*.py'"""
+"""Tests for tools/app_driver.py and the scripts on it (update_test.py, release_screens_test.py, stops_test.py), without
+an emulator. Run: python3 -m unittest discover -s tools -p 'test_*.py'"""
 
 import argparse
 import contextlib
@@ -20,6 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import app_driver  # noqa: E402
 import prerelease  # noqa: E402
 import release_screens_test  # noqa: E402
+import stops_test  # noqa: E402
 import update_test  # noqa: E402
 
 CHECKS = {c["id"]: c for c in prerelease.load_list()["checks"]}
@@ -32,7 +33,7 @@ def read(*path):
 
 class SerialTest(unittest.TestCase):
     def test_only_emulators(self):
-        for script, rest in ((update_test, ["--old", "a.apk", "--new", "b.apk"]), (release_screens_test, ["--apk", "a.apk"])):
+        for script, rest in ((update_test, ["--old", "a.apk", "--new", "b.apk"]), (release_screens_test, ["--apk", "a.apk"]), (stops_test, ["--apk", "a.apk"])):
             for serial in ("R5CT1234", "192.168.1.5:5555", "localhost:5555", "emulator-", "emulator-5554 ", "xemulator-5554", "emulator-5554\n"):
                 with self.subTest(script=script.__name__, serial=serial), mock.patch.object(sys, "argv", ["x", f"--serial={serial}", *rest]), \
                         mock.patch.object(app_driver.subprocess, "run", side_effect=AssertionError("adb was called")), \
@@ -172,6 +173,43 @@ class FakeModelTest(unittest.TestCase):
         self.assertNotIn("tool_calls", after)
         self.assertNotIn("tool_calls", self.ask(said))
         self.assertNotIn("tool_calls", self.ask(said, tools=self.TOOLS[:1]))
+
+
+class HeldModelTest(unittest.TestCase):
+    def body(self, *more):
+        tools = [{"type": "function", "function": {"name": "write_file"}}]
+        return {"messages": [{"role": "user", "content": stops_test.CUT}, *more], "tools": tools}
+
+    def test_only_the_request_after_the_step_waits(self):
+        model = stops_test.HeldModel()
+        self.addCleanup(model.server.server_close)
+        self.addCleanup(model.server.shutdown)
+        self.assertEqual("tool_calls", model.answer(self.body())[1])
+        self.assertFalse(model.held.is_set())
+        answers = []
+        asked = threading.Thread(target=lambda: answers.append(model.answer(self.body({"role": "tool", "content": "ok"}))), daemon=True)
+        asked.start()
+        self.assertTrue(model.held.wait(5))
+        self.assertEqual([], answers)
+        model.open.set()
+        asked.join(5)
+        self.assertEqual(stops_test.CUT_REPLY, answers[0][0]["content"])
+
+
+class EndProcessTest(unittest.TestCase):
+    def test_it_waits_until_the_process_is_another_one(self):
+        phone = mock.Mock()
+        pids = iter(["41\n", "41\n", ""])
+        phone.adb.side_effect = lambda *command, **_: next(pids) if "pidof" in command else ""
+        with mock.patch.object(stops_test.time, "sleep"):
+            stops_test.end_process(phone)
+        self.assertIn(mock.call("shell", "su", "0", "kill", "-9", "41"), phone.adb.mock_calls)
+
+    def test_a_process_that_is_already_gone_fails(self):
+        phone = mock.Mock()
+        phone.adb.return_value = ""
+        with self.assertRaises(AssertionError):
+            stops_test.end_process(phone)
 
 
 class AllowTest(unittest.TestCase):
@@ -340,8 +378,9 @@ class TourTest(unittest.TestCase):
 
 class ListTest(unittest.TestCase):
     def test_the_counts_are_read_from_what_the_scripts_print(self):
-        for check, line in (("update-lane", "The update kept everything: 8 things checked."), ("release-opens-every-screen", "41 screens opened.")):
-            self.assertEqual([line.split()[4] if check == "update-lane" else "41"], re.findall(CHECKS[check]["count"]["output"], f"x\n{line}\ny"))
+        for check, line in (("update-lane", "The update kept everything: 8 things checked."), ("release-opens-every-screen", "41 screens opened."),
+                            ("stops", "Every stop held: 4 things checked.")):
+            self.assertEqual(re.findall(r"\d+", line), re.findall(CHECKS[check]["count"]["output"], f"x\n{line}\ny"))
             self.assertEqual([], re.findall(CHECKS[check]["count"]["output"], "7 of 41 screens opened. Problems:"))
 
     def test_the_real_key_is_never_named(self):

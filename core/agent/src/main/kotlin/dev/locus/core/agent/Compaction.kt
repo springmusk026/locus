@@ -4,6 +4,7 @@ import dev.locus.core.agent.tools.Todos
 import dev.locus.core.llm.AssistantTurn
 import dev.locus.core.llm.ChatRequest
 import dev.locus.core.llm.StopReason
+import dev.locus.core.model.LeftOutMessages
 import dev.locus.core.model.Message
 import dev.locus.core.model.ModeNote
 import dev.locus.core.model.Part
@@ -230,12 +231,16 @@ object Compaction {
         contextWindow: Int? = null,
         tainted: Set<String> = emptySet(),
         outside: Set<String> = tainted,
+        /** What the user left out of the chat's context: not kept word for word either ([LeftOut]). */
+        leftOut: LeftOutMessages? = null,
     ): Part.Checkpoint =
         Part.Checkpoint(
-            summary.trim(), transcript.size, keep(userMessages(transcript), keptTokens(contextWindow)), todos(transcript),
+            summary.trim(), transcript.size, keep(userMessages(LeftOut.standing(transcript, leftOut)), keptTokens(contextWindow)), todos(transcript),
             // The summary may repeat outside text it read: a run that starts from it is tainted too.
             untrustedSources = (tainted + Taint.sourcesIn(transcript)).sorted(),
             outsideSources = (outside + Taint.outsideFor(transcript)).sorted(),
+            // It may repeat a skill's instructions too, so the skill keeps holding the chat to its manifest.
+            activeSkills = SkillScope.activeIn(transcript).sorted(),
         )
 
     /**
@@ -405,10 +410,11 @@ object Compaction {
         contextWindow: Int? = null,
         tainted: Set<String> = emptySet(),
         clearing: ColdClearing.Policy? = null,
+        leftOut: LeftOutMessages? = null,
     ): Part.Checkpoint {
-        if (start <= 0) return checkpoint(summary, context, contextWindow, tainted)
+        if (start <= 0) return checkpoint(summary, context, contextWindow, tainted, leftOut = leftOut)
         val tail = context.drop(start)
-        return checkpoint(summary, tail, contextWindow, tainted).copy(
+        return checkpoint(summary, tail, contextWindow, tainted, leftOut = leftOut).copy(
             from = context[start].id,
             clearedResults = ColdClearing.clearedBefore(context, start, clearing),
         )
@@ -464,7 +470,7 @@ object Compaction {
 
     /**
      * About what [messages] add to the next request: their text, tool calls and results, summaries, and
-     * [dev.locus.core.llm.ModelRequirements.IMAGE_TOKENS] for each image (a tool's, or the user's). For the step's tail
+     * [dev.locus.core.llm.ModelRequirements.IMAGE_TOKENS] for each image (a tool's, or the user's), and a recording's length in sound. For the step's tail
      * after the reply whose usage was reported, at the compaction check.
      */
     fun estimateTokens(messages: List<Message>): Int = messages.sumOf { m ->
@@ -473,7 +479,7 @@ object Compaction {
                 is Part.Text -> estimateTokens(p.text)
                 is Part.ToolCall -> estimateTokens(p.name) + estimateTokens(p.argumentsJson)
                 is Part.ToolResult -> estimateTokens(p.content) + p.images.size * dev.locus.core.llm.ModelRequirements.IMAGE_TOKENS
-                is Part.Attachment -> if (dev.locus.core.llm.ModelRequirements.isImage(p)) dev.locus.core.llm.ModelRequirements.IMAGE_TOKENS else estimateTokens(p.name)
+                is Part.Attachment -> if (dev.locus.core.llm.ModelRequirements.isImage(p)) dev.locus.core.llm.ModelRequirements.IMAGE_TOKENS else estimateTokens(p.name) + dev.locus.core.llm.AudioInput.contextTokens(p)
                 is Part.Checkpoint -> estimateTokens(p.summary)
                 else -> 0
             }

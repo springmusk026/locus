@@ -1,5 +1,5 @@
-"""Drives Locus's release build on an emulator from outside, for tools/update_test.py and
-tools/release_screens_test.py (docs/TESTING.md, "Update test" and "The release build's screens").
+"""Drives Locus's release build on an emulator from outside, for tools/update_test.py,
+tools/release_screens_test.py and tools/stops_test.py (docs/TESTING.md, "Update test" and what follows it).
 
 A release build can't be instrumented by the debug test APK, so this reads the screen with
 `uiautomator dump` and acts with `input`, as a person would. It finds things by their English labels.

@@ -20,7 +20,7 @@ with server-side compaction were covered.
 After a step, once every call of that step has its result, the loop checks the last request's
 reported usage (`TokenUsage.context`, input plus output) plus a rough estimate of everything added after
 that reply (`Compaction.estimateTokens(messages)`: the tool results, the after-edit rules' output that
-follows them, and about 1,600 tokens for each image; before #303 only the tool results' text counted, so a
+follows them, and about 1,600 tokens for each image and 32 for each second of a [recording](audio-files.md); before #303 only the tool results' text counted, so a
 long failing test run could push the next request over the window and into overflow recovery) (four characters a token, but one token for each Chinese, Japanese or Korean character: `Compaction.estimateTokens`, since real tokenizers spend 0.7 to 1.5 on one and four characters a token put 2,100 Chinese characters at 525). If that's above 80% of the model's window
 (`Compaction.THRESHOLD`, the same threshold as before), the loop compacts before the next request.
 
@@ -140,7 +140,7 @@ and render as summary plus pointer. The view keeps the `Checkpoint` part next to
 send only text parts), so a later compaction can carry its kept messages forward and the safety
 reviewer never counts the summary as something the user typed.
 
-The checkpoint also records what the run had read from outside (`untrustedSources`, the run's
+The checkpoint also records which skills were active (`activeSkills`, see [skill manifests](skill-manifests.md)) and what the run had read from outside (`untrustedSources`, the run's
 taint; docs/design/taint.md). The summary may repeat that text, and a later run starts from the view
 rather than the tool results, so `Taint.sourcesIn` reads the sources off the checkpoint and that run
 starts tainted too.

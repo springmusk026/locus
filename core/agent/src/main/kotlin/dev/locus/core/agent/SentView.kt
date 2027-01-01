@@ -60,7 +60,7 @@ data class SentView(
 
     /** The request's estimated cost ([dev.locus.core.model.RequestCost]), as receipts and Insights price it. */
     sealed interface Cost {
-        data class Known(val usd: Double, val rough: Boolean = false, val charged: Boolean = false) : Cost
+        data class Known(val usd: Double, val rough: Boolean = false, val charged: Boolean = false, val atLeast: Boolean = false) : Cost
 
         /** Model details (models.dev), where the prices come from, are switched off. */
         data object PricesOff : Cost
@@ -282,6 +282,7 @@ data class SentView(
                     blocks += when (part.str("type")) {
                         "text" -> SentBlock.Text(part.str("text").orEmpty())
                         "image_url" -> SentBlock.Attachment((part["image_url"] as? JsonObject)?.str("url").orEmpty())
+                        "input_audio" -> SentBlock.Attachment((part["input_audio"] as? JsonObject)?.str("data").orEmpty())
                         else -> SentBlock.Other(part.str("type") ?: "part", prettyOf(part))
                     }
                 }
@@ -312,6 +313,7 @@ data class SentView(
                                 add(role, when (part.str("type")) {
                                     "input_text", "output_text" -> SentBlock.Text(part.str("text").orEmpty())
                                     "input_image" -> SentBlock.Attachment(part.str("image_url").orEmpty())
+                                    "input_audio" -> SentBlock.Attachment(part.str("audio_url").orEmpty())
                                     else -> SentBlock.Other(part.str("type") ?: "part", prettyOf(part))
                                 })
                             }

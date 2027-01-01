@@ -121,6 +121,8 @@ sealed interface ChatItem {
         val sources: List<dev.locus.core.model.WebSource> = emptyList(),
         /** The pictures the reply came with, or why they aren't shown ([ReplyPicturesView]); [text] may then be blank. */
         val pictures: List<dev.locus.core.model.ToolExtra> = emptyList(),
+        /** A follow-up's reply that holds only the marker for "nothing new": [text] is English, [shown] is what the screen says. */
+        val nothingNew: Boolean = false,
     ) : ChatItem
 
     /** The end of a turn that has no reply text) (it stopped, failed or ended on a step): its branch controls. */
@@ -137,17 +139,20 @@ sealed interface ChatItem {
         val ranAnyway: Boolean = false,
         /** A proposal of this chat's run the user approved in Needs you (docs/design/needs-you.md). */
         val approvedProposal: Boolean = false,
+        /** What started this turn: a follow-up the agent had set, whose reason is [text] (docs/design/scheduled-runs.md). */
+        val followUp: Boolean = false,
         /** A project rule's run (docs/design/rules.md): [text] is its English line, [ruleOutput] what it printed. */
         val rule: dev.locus.core.model.RuleNote.Info? = null,
         val ruleOutput: String? = null,
     ) : ChatItem {
         /** Narration, which the model wrote; the other notes are Locus's own words (docs/design/ai-marks.md). */
-        val byModel: Boolean get() = !ranAnyway && !approvedProposal && rule == null
+        val byModel: Boolean get() = !ranAnyway && !approvedProposal && !followUp && rule == null
 
         /** What the screen shows for this note. */
         fun shown(resources: android.content.res.Resources): String = when {
             ranAnyway -> resources.getString(R.string.chat_note_ran_anyway, text)
             approvedProposal -> resources.getString(R.string.chat_note_proposal_approved, text)
+            followUp -> resources.getString(R.string.chat_note_follow_up, text)
             rule != null -> ruleLine(resources, rule)
             else -> text
         }
@@ -205,6 +210,9 @@ sealed interface ChatItem {
      * [proposal] is what the call asked for, read back from the transcript.
      */
     data class TaskDraft(override val key: String, val callId: String, val proposal: dev.locus.core.model.TaskProposal) : ChatItem
+
+    /** A follow-up the agent set (docs/design/scheduled-runs.md, "Follow-ups"), as a card; [id] finds where it stands on this phone. */
+    data class FollowUpSet(override val key: String, val id: String?, val reason: String) : ChatItem
 
     /**
      * What the turn saved to memory or the profile, as a quiet "Noted: …" row under its reply with Undo and Edit
@@ -509,6 +517,8 @@ class ChatViewModel @AssistedInject constructor(
     retirementNotices: dev.locus.core.data.repository.RetirementNotices? = null,
     /** Each chat's quotes waiting in its composer (docs/design/quote-reply.md); null keeps this chat's in memory (tests). */
     quoteDrafts: dev.locus.core.data.repository.QuoteDrafts? = null,
+    /** The agent's follow-ups (docs/design/scheduled-runs.md); null in tests that don't need them. */
+    private val followUps: dev.locus.core.data.tasks.FollowUpPlans? = null,
 ) : ViewModel() {
     private val retirements = retirementNotices ?: dev.locus.core.data.repository.RetirementNotices(null)
 
@@ -579,6 +589,18 @@ class ChatViewModel @AssistedInject constructor(
     /** Dismiss on the banner: gone for this chat until the model reaches its next phase (switched off) or changes. */
     fun dismissRetirement(notice: ChatRetirementNotice) {
         viewModelScope.launch(compute) { retirements.dismiss(conversationId, notice.model, notice.status.phase) }
+    }
+
+    /** Where this chat's follow-ups stand, by id, for their cards. */
+    val followUpPlans: StateFlow<Map<String, dev.locus.core.model.FollowUp>> =
+        (followUps?.changes ?: kotlinx.coroutines.flow.emptyFlow())
+            .map { stored -> stored.list.filter { it.conversationId == conversationId }.associateBy { it.id } }
+            .flowOn(compute)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /** Cancel on a follow-up's card. */
+    fun cancelFollowUp(id: String) {
+        viewModelScope.launch(compute) { followUps?.cancel(id) }
     }
 
     /** Dismiss on a task_draft card: it stays in the chat as dismissed. */
@@ -797,7 +819,7 @@ class ChatViewModel @AssistedInject constructor(
         val chat = ModelRef(provider.id, provider.model)
         val lists = state.picker.lists
         // The quotes go with it, so the estimate counts them.
-        val estimate = compareEstimate(state.providers, state.picker.catalog, state.tokens.context, text + quotesText(spoken), pending.value, chat, other)
+        val estimate = compareEstimate(state.providers, state.picker, text + quotesText(spoken), chat, other)
         val confirm = CompareConfirm(
             text, pending.value, CompareChoice(chat, compareTitle(chat, lists)), CompareChoice(other, compareTitle(other, lists)), estimate,
             first = !compareConfirmed.value, spoken = spoken,
@@ -1234,7 +1256,8 @@ class ChatViewModel @AssistedInject constructor(
      * derived once per change of this chat, off the main thread. See docs/design/transcript-reads.md.
      */
     private val transcript = combine(
-        conversations.observeThread(conversationId),
+        // With what the user left out of the context (docs/design/leave-out.md).
+        combine(conversations.observeThread(conversationId), settings.settings.map { it.leftOut[conversationId] }.distinctUntilChanged(), ::Pair),
         // Both re-emit on writes to their tables from any chat; equal results change nothing here.
         // With the notes about commands whose changes weren't tracked (docs/design/shell-snapshots.md).
         combine(changes.observe(conversationId).distinctUntilChanged(), changes.observeNotes(conversationId), ::Pair),
@@ -1242,7 +1265,7 @@ class ChatViewModel @AssistedInject constructor(
         combine(receipts.inputs(conversationId).distinctUntilChanged(), runState.map { it.waitingCall }.distinctUntilChanged()) { stored, call -> stored.copy(waitingCall = call) },
         // With recent on-device reply speeds, which live in memory only; only an on-device chat follows them.
         onDeviceSpeeds(onDeviceChat, onDevice.recentTurns),
-    ) { thread, (changed, shellNotes), inputs, (onDeviceProvider, speeds) ->
+    ) { (thread, leftOut), (changed, shellNotes), inputs, (onDeviceProvider, speeds) ->
         val receiptList = inputs.receipts(thread.messages, changed)
         // A project chat's sent files live in its folder, as send_file resolved them (ChatScope).
         val scope = projectRepository?.scopeOf(conversations.get(conversationId))
@@ -1254,9 +1277,9 @@ class ChatViewModel @AssistedInject constructor(
             rowKeeper.keep(groupSteps(items)),
             tokens(thread.messages, window = null),
             currentTodos(thread.messages),
-            chatNeeds(thread.messages),
+            chatNeeds(thread.messages, leftOut = leftOut),
             outsideContent = dev.locus.core.agent.Taint.sourcesIn(thread.messages).isNotEmpty(),
-            typedHosts = dev.locus.core.agent.LinkGuard.namedHosts(thread.messages, emptyList()),
+            typedHosts = dev.locus.core.agent.LinkGuard.namedHosts(dev.locus.core.agent.LeftOut.standing(thread.messages, leftOut), emptyList()),
             actions = messageActions(thread.messages, dev.locus.core.agent.Compaction.modelContext(thread.messages)),
             halfPlaces = dev.locus.core.data.agent.HalfReply.places(thread.messages),
             continuation = thread.continuation,
@@ -1522,7 +1545,7 @@ class ChatViewModel @AssistedInject constructor(
         // The quotes go with it: they count toward the context too.
         val needs = (picker.needs ?: return null).let { it.copy(contextTokens = it.contextTokens + (text.length + quotesText(spoken).length + 3) / 4) }
         val byId = state.providers.associateBy { it.id }
-        val current = capabilitiesOf(byId[provider.id] ?: provider, provider.model, picker.lists, picker.catalog)
+        val current = capabilitiesOf(byId[provider.id] ?: provider, provider.model, picker.lists, picker.catalog).forRecordings(state.pendingAttachments, provider, provider.model)
         val refs = (picker.favorites + picker.recents + picker.backups + state.providers.map { ModelRef(it.id, it.model) })
             .distinct()
             .filterNot { it.providerId == provider.id && it.model == provider.model }
@@ -1531,7 +1554,7 @@ class ChatViewModel @AssistedInject constructor(
             val title = (picker.lists[p.id] as? ModelList.Loaded)?.models?.firstOrNull { it.id == ref.model }?.displayName?.takeIf { it != ref.model }
                 ?: picker.catalog?.lookup(p.baseUrl, p.format, ref.model)?.name
                 ?: ref.model
-            Triple(ref, title, capabilitiesOf(p, ref.model, picker.lists, picker.catalog))
+            Triple(ref, title, capabilitiesOf(p, ref.model, picker.lists, picker.catalog).forRecordings(state.pendingAttachments, p, ref.model))
         }
         // The provider's saved name goes beside the title on screen, worded there (providerName).
         return sendWarning(needs, current, provider.model, candidates, text)?.let { w -> w.copy(suggestionProvider = w.suggestion?.let { byId[it.providerId]?.name }, spoken = spoken) }
@@ -2011,7 +2034,7 @@ internal fun transcriptItems(
         ended.onReply?.let { r -> items = items.mapIndexed { i, item -> if (i == reply) (item as ChatItem.Assistant).copy(receipt = r, resultBelow = ended.resultBelow) else item } }
         val turnRows = when {
             info == null -> items
-            reply >= 0 && items.drop(reply + 1).all { it is ChatItem.SentFile || it is ChatItem.ProviderDraft || it is ChatItem.TaskDraft || it is ChatItem.Changes || it is ChatItem.Noted } ->
+            reply >= 0 && items.drop(reply + 1).all { it is ChatItem.SentFile || it is ChatItem.ProviderDraft || it is ChatItem.TaskDraft || it is ChatItem.FollowUpSet || it is ChatItem.Changes || it is ChatItem.Noted } ->
                 items.mapIndexed { i, item -> if (i == reply) (item as ChatItem.Assistant).copy(turn = info, model = if (info.branch != null) replyModel(turn, item.key) else null) else item }
             info.branch != null || info.last -> items + ChatItem.TurnEnd("${start}:end", info)
             else -> items
@@ -2036,6 +2059,12 @@ internal fun transcriptItems(
             Role.USER -> {
                 flushTurn()
                 from = message.id
+                // A follow-up's own run: no words of the user's, so its turn starts with the line that says what it looks at.
+                if (dev.locus.core.model.FollowUps.reasonIn(message) != null) {
+                    turn += message
+                    endedHere += ends
+                    return@forEach
+                }
                 // A summary the user corrected shows once, as the corrected one; the earlier text stays stored.
                 if (message.id in superseded) return@forEach
                 out += message.parts.filterIsInstance<Part.Checkpoint>().lastOrNull()
@@ -2114,8 +2143,10 @@ internal fun turnItems(turn: List<Message>, results: Map<String, Part.ToolResult
     // Every call with its result, for the reply's Sources row (docs/design/web-sources.md).
     val calls = mutableListOf<Pair<Part.ToolCall, Part.ToolResult?>>()
     val entries = buildList<ChatItem> {
+        val ownRun = turn.any { dev.locus.core.model.FollowUps.reasonIn(it) != null }
         turn.forEach { message ->
             if (message.role == Role.USER) {
+                dev.locus.core.model.FollowUps.reasonIn(message)?.let { add(ChatItem.Note("${message.id}:follow-up", it, followUp = true)) }
                 ModeNote.ranAnyway(message)?.let { add(ChatItem.Note("${message.id}:ran", it, ranAnyway = true)) }
                 ModeNote.proposalApproved(message)?.let { add(ChatItem.Note("${message.id}:proposal", it, approvedProposal = true)) }
                 // A project rule's run (docs/design/rules.md): one step per rule, with what it printed.
@@ -2125,8 +2156,11 @@ internal fun turnItems(turn: List<Message>, results: Map<String, Part.ToolResult
                 return@forEach
             }
             message.reasoning?.let { r -> add(ChatItem.Thought("${message.id}:thought", r.content, r.durationMs, inSteps = message.toolCalls.isNotEmpty())) }
-            if (message.text.isNotBlank() || message.replyPictures.isNotEmpty()) {
-                add(ChatItem.Assistant(message.id, message.text, fallbackNote = fallbackNote(message), replyModel = message.reply?.model?.ifBlank { null }, pictures = message.replyPictures))
+            // The marker a follow-up ends with when it found nothing is for Locus, not for the reader.
+            val quiet = if (ownRun) dev.locus.core.data.tasks.NoNews.parse(message.text).takeIf { it.noNews } else null
+            val text = quiet?.text ?: message.text
+            if (text.isNotBlank() || message.replyPictures.isNotEmpty()) {
+                add(ChatItem.Assistant(message.id, text, fallbackNote = fallbackNote(message), replyModel = message.reply?.model?.ifBlank { null }, pictures = message.replyPictures, nothingNew = text == dev.locus.core.data.tasks.NoNews.NO_NEWS_TEXT && quiet != null))
             }
             message.toolCalls.forEach { made ->
                 // A tool run through call_tool shows as that tool (docs/design/tool-discovery.md).
@@ -2156,6 +2190,12 @@ internal fun turnItems(turn: List<Message>, results: Map<String, Part.ToolResult
                         // Like a provider draft: the step stays, and a card that the call went through joins the end of the turn.
                         add(ChatItem.ToolCall(key, call.name, call.argumentsJson, result))
                         if (proposal != null && result != null && !result.isError) sent += ChatItem.TaskDraft("$key:task", key, proposal)
+                    }
+                    dev.locus.core.model.FollowUps.TOOL -> {
+                        val result = results[dev.locus.core.model.ToolPairs.key(message.id, call.id)]
+                        val set = dev.locus.core.model.FollowUps.call(call.argumentsJson, result?.content)
+                        add(ChatItem.ToolCall(key, call.name, call.argumentsJson, result))
+                        if (set != null && result != null && !result.isError) sent += ChatItem.FollowUpSet("$key:follow-up", set.id, set.reason)
                     }
                     dev.locus.core.agent.tools.SendFile.NAME -> {
                         val result = results[dev.locus.core.model.ToolPairs.key(message.id, call.id)]

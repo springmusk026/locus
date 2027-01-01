@@ -99,6 +99,9 @@ class MachineAgents @Inject constructor(
     /** The agent by its id; tests put a harmless one there. */
     internal var find: (id: String, custom: List<CustomAgent>) -> ExternalAgentSpec? = AgentCatalog::find
 
+    /** How long stopping a sign-in waits to hear which program it is. Tests shorten it. */
+    internal var announceMs = MachineProgram.ANNOUNCE_TIMEOUT_MS
+
     private val _states = MutableStateFlow<Map<MachineAgent, MachineAgentState>>(emptyMap())
     val states: StateFlow<Map<MachineAgent, MachineAgentState>> = _states.asStateFlow()
 
@@ -243,7 +246,7 @@ class MachineAgents @Inject constructor(
     /** [hostId] for a sign-in to run on ([AgentSignIns.start]). */
     internal fun login(hostId: String, projectId: String?) = LoginMachine(hostId) { tty, block ->
         if (!allowed(settings.current(), projectId)) throw SshRefusedException("Commands on SSH machines are set to Deny.")
-        ssh.withOpenClient(hostId) { client, host -> block(MachineLogin(ssh, client, host, tty)) }
+        ssh.withOpenClient(hostId) { client, host -> block(MachineLogin(ssh, client, host, tty, announceMs)) }
     }
 
     companion object {
@@ -327,13 +330,14 @@ private class MachineLogin(
     private val client: SshClient,
     private val host: SshHost,
     private val tty: Boolean,
+    private val announceMs: Long,
 ) : LoginLauncher {
     @Volatile override var mayStillRun = false
         private set
 
     // [env] is in the command already ([AgentLogin.machineCommand]).
     override suspend fun start(command: String, env: Map<String, String>): LoginProcess {
-        val program = MachineProgram.open(ssh, client, host)
+        val program = MachineProgram.open(ssh, client, host, announceMs)
         var begun = false
         try {
             program.begin(if (tty) command else "exec 2>&1\n$command", tty)

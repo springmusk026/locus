@@ -17,6 +17,9 @@ and budget tokens go through `TaskBudget.budgetTokens`.
 | Anthropic 1-hour write (`cacheWrite1h`) | 2x input | Anthropic [prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching) |
 | OpenAI 12-hour write (`cacheWrite12h`) | 2.5x input | OpenAI prompt caching |
 | Output, thinking included | `cost.output` | models.dev |
+| Pictures in the output (`imageOutput`) | their own price on the Gemini API, else `cost.output` and "at least" | [Pictures in a reply](#pictures-in-a-reply) |
+| Sound in the input (`audioInput`) | `cost.input_audio`, else `cost.input`; "at least" without a count, or with some of it cached | [Audio files](audio-files.md#cost) |
+| On another service tier (`serviceTier`) | the tier's `cost` in `experimental.modes`, else the standard price, rough | models.dev |
 | Server-side compaction (`serverCompaction`) | priced as a request of its own | Anthropic [threshold compaction](https://platform.claude.com/docs/en/build-with-claude/compaction-threshold) |
 
 ### The model that answered, and its tier
@@ -29,7 +32,8 @@ asked model. Pages in this section were read on 2026-12-27.
 
 `ReplyBilling` (core/llm) reads `model` from Chat Completions chunks and Responses events, and `modelVersion` ("The model
 version used to generate the response", [API reference](https://aistudio.google.com/api-reference/generate-content/generate-content))
-from Gemini chunks. What Google writes there after it rerouted a request is unproven: no page says, and no live key was
+from Gemini chunks, and the Messages API's `message_start.message.model`, which a gateway in that format uses too; where
+Claude fell back to another model on the server, `usage.iterations` still says so. What Google writes there after it rerouted a request is unproven: no page says, and no live key was
 used to try it.
 
 - **Same model or another.** `ServedModel` (core/model) compares the two ids without vendor, `:variant`, snapshot date
@@ -47,8 +51,8 @@ used to try it.
   carries wasn't tried.
 - **Presets.** `model@preset/x` is compared without the preset. A bare `@preset/x` names no model, so it's treated like a router
   ([presets](https://openrouter.ai/docs/guides/features/presets)).
-- **Not compared.** On Azure the request names the user's deployment, and a server on the user's own network names the
-  file it loaded. Neither says that another model answered.
+- **Not compared.** On Azure the request names the user's deployment, on Bedrock and Vertex the platform's own id, and a server
+  on the user's own network names the file it loaded. None says that another model answered.
 - **What it does.** The reply is stored as the model that answered, with the asked one in `fallbackFrom` as a bare id
   (`ReplyInfo.switchedFrom`), and says "Answered by X instead of Y". The provider gives no reason, so Locus doesn't either.
 - **The price.** The model that answered, when models.dev lists a price for it, else the asked one's
@@ -57,14 +61,69 @@ used to try it.
   setting can. The reply says what it ran on: `service_tier` ("based on the processing mode actually used",
   [OpenAI](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)),
   `usageMetadata.serviceTier` on Gemini. models.dev's list prices are the standard tier's (`default`, `standard`, Groq's
-  [`on_demand`](https://console.groq.com/docs/service-tiers)). Locus has no price for any other, so the request is counted at
-  the standard price and called rough. `TokenUsage.serviceTier` keeps the name.
+  [`on_demand`](https://console.groq.com/docs/service-tiers)). `TokenUsage.serviceTier` keeps the name of any other.
+- **The tier's price.** models.dev lists other ways to run a model under `experimental.modes`, each with its `cost` and the
+  request field that asks for it (`service_tier: priority`, `speed: fast`; 169 models on 2027-01-01, OpenAI's and Claude's among them).
+  `ModelPrice.tierPrices` keeps them by that value, which is what the reply names, and the request is counted at it. `fast` and `priority` are
+  two names of one tier. Tiers are listed without price steps, so for a prompt over the model's first step the step's prices are taken, as many
+  times higher or lower as the tier is below it, and the cost is rough. A tier without a listed price (all of Google's) counts at the
+  standard price and is rough too; `priority`, `fast` and `ultrafast` cost more than that, so such a figure is also "at least".
+- **Claude.** `usage.speed` "shows whether the request ran at `"fast"` or `"standard"` speed", and fast mode costs more for every
+  kind of token ([fast mode](https://platform.claude.com/docs/en/build-with-claude/fast-mode)). Anthropic's Priority Tier
+  (`usage.service_tier: priority`) is capacity bought ahead, no longer sold ([service tiers](https://platform.claude.com/docs/en/api/service-tiers)):
+  it's kept as `commitment`, and the estimate at list prices is rough. Both pages were read on 2027-01-01.
 
 `RequestCost.of` (core/model) applies this for budgets, receipts, Insights, helpers and "What was sent" alike. Titles, suggestions,
 side questions, text actions and summaries asked for by hand are stored as the model that answered too. A running helper looks up
 the price of a model its provider switched to; its figure has only "≈" for a rough cost. Rough costs
 say so in the budget sheet, the receipt, Insights and the Cost row. Both fields are optional parts of the usage JSON, so the
-database schema is unchanged and older replies read as before. Anthropic's own `usage.service_tier` isn't read yet.
+database schema is unchanged and older replies read as before.
+
+### Pictures in a reply
+
+Some providers charge more for the tokens of a picture than for text, 4 to 20 times as much on Google's
+[price page](https://aistudio.google.com/docs/pricing) (read 2027-01-01). `TokenUsage.imageOutput` is the part of the output that is pictures.
+
+- **The count.** Gemini: the `IMAGE` entry of `usageMetadata.candidatesTokensDetails`. Chat Completions:
+  `completion_tokens_details.image_tokens` ("Tokens generated by the model for image output", [OpenRouter's schema](https://openrouter.ai/openapi.json)).
+  Responses has none: `usage` is the chat model's own tokens "in addition to image generation costs"
+  ([image generation](https://developers.openai.com/api/docs/guides/image-generation)). When a picture came and no count did, it's 0; without pictures it's null.
+- **The price.** models.dev has no field for it (read 2027-01-01: `cost` has `input`, `output`, `cache_read`, `cache_write`, `tiers`,
+  `context_over_200k`, `input_audio`, `output_audio` and `reasoning`). `GeminiImagePrices` (core/llm) holds Google's six for the host
+  `generativelanguage.googleapis.com`, in `ModelPrice.imageOutput`. A gateway sets its own prices, so there it stays unknown. When Google
+  adds a model or changes a price, this table has to follow.
+- **Without a price or a count** the picture counts as text and the cost is a floor (`RequestCost.atLeast`): "≈$0.04+" and "at least this much"
+  on the receipt, in "What was sent" and the budget sheet, a note in Insights, "+" on a helper's row. A floor under a cent is "≈$0.00+".
+- **Limits.** The task budget counts the same figure, so a cost limit is reached by what a picture really costs where its price is
+  known. Where it isn't, the limit can only go by the floor, and may stop later than the real spend.
+- **A request that breaks off** after a picture counts as one without a count, unless its last report had one.
+- OpenRouter's charge already holds it, and wins as before. Replies stored before this keep their old, too low cost: nothing in them says how
+  many tokens the pictures were.
+
+### Fast mode
+
+Status: built, *not yet tried against a live provider*. Issue: #901. Code: `core/model/.../FastMode.kt` (models, factors),
+`core/llm/.../FastSpeed.kt` (asking, falling back).
+
+Settings → Models → Anthropic or OpenAI → **Fast mode**: the same model answers faster for a higher price. Off by default,
+one switch per provider (`ProviderConfig.fast`), and its text names the chosen model and how many times its price it costs.
+
+- **Where.** Anthropic's and OpenAI's own APIs only. Gateways and clouds have their own terms and prices, and a ChatGPT
+  sign-in has no price per token. On Anthropic: Claude Fable 5.2, Mythos 5.2 and Opus 5.5 (`speed: "fast"`,
+  [docs](https://platform.claude.com/docs/en/build-with-claude/fast-mode)). Opus 5.6 has it only on Google Cloud, and Opus 5
+  needs an agreement with Anthropic, so neither is offered. On OpenAI: the models of its
+  [fast mode page](https://openai.com/api-priority-processing/) (`service_tier: "fast"`,
+  [docs](https://developers.openai.com/api/docs/guides/priority-processing)). Read 2027-01-01; a new model is a line in `FastMode`.
+- **Price.** Twice the standard price, 2.5 times for GPT-5.5, the cache's prices too. It's charged for what the reply says it
+  ran on (`usage.speed`, `service_tier`), not for what was asked: OpenAI runs a request at the standard tier and price when it
+  has no room, and says so.
+- **When it isn't possible.** Anthropic answers 429 or 529 when fast mode's own limit is reached, and either provider may refuse the
+  field. The request goes once more at the normal speed, and that provider's requests stay there for half an hour: the two
+  speeds don't share a prompt cache, so going back and forth would pay for the whole chat each time.
+- **What never uses it.** Runs nobody waits for: scheduled tasks and other background runs with their helpers, and side jobs with a short output limit, such
+  as titles.
+- **The user's own field wins.** A `speed` or `service_tier` in [Extra request fields](request-fields.md) is sent as it is, and Locus
+  then writes none.
 
 ### What OpenRouter charged
 

@@ -1,5 +1,6 @@
 package dev.locus.core.data.agent
 
+import dev.locus.core.agent.LeftOut
 import dev.locus.core.agent.QuotedReplies
 import dev.locus.core.data.repository.ConversationRepository
 import dev.locus.core.data.repository.LibraryRepository
@@ -83,7 +84,8 @@ internal class TitleAndSuggestions(
         val title = conversations.get(conversationId)?.title
         // A title is shown to later chats as Locus's own words, so one from a chat that read outside content
         // comes from what the user wrote (docs/design/taint.md, "Chat titles").
-        val titled = if (QuotedReplies.originOf(history) == QuoteOrigin.OUTSIDE) history.filter { it.role == Role.USER } else history
+        val shown = LeftOut.without(history, s.leftOut[conversationId])
+        val titled = if (QuotedReplies.originOf(history) == QuoteOrigin.OUTSIDE) shown.filter { it.role == Role.USER } else shown
         if (s.autoTitle && s.telegramRemote.chatId != conversationId && HelperModel.shouldTitle(userTexts, title)) {
             helper.complete(
                 provider, HelperModel.titlePrompt(HelperModel.excerpt(titled, turns = 4, perMessage = 500), s), maxOutputTokens = 60,
@@ -95,7 +97,7 @@ internal class TitleAndSuggestions(
         }
         if (s.suggestFollowUps) {
             val ideas = helper.complete(
-                provider, HelperModel.suggestionsPrompt(HelperModel.excerpt(history, turns = 6, perMessage = 600), s), maxOutputTokens = 200,
+                provider, HelperModel.suggestionsPrompt(HelperModel.excerpt(shown, turns = 6, perMessage = 600), s), maxOutputTokens = 200,
                 source = dev.locus.core.model.UsageSource.SUGGESTIONS, conversationId = conversationId, quick = true,
             )
                 ?.let(HelperModel::cleanSuggestions).orEmpty()

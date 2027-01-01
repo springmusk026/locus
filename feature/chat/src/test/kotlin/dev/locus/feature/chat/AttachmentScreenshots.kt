@@ -7,6 +7,12 @@ import android.graphics.Paint
 import android.graphics.Shader
 import androidx.compose.runtime.Composable
 import androidx.test.core.app.ApplicationProvider
+import dev.locus.core.llm.CatalogModel
+import dev.locus.core.llm.CatalogProvider
+import dev.locus.core.llm.ModelCatalogIndex
+import dev.locus.core.model.AudioInfo
+import dev.locus.core.model.AudioType
+import dev.locus.core.model.ModelPrice
 import dev.locus.core.model.Part
 import dev.locus.core.model.Role
 import dev.locus.core.model.TokenUsage
@@ -68,6 +74,34 @@ class AttachmentScreenshots : ScreenshotTest() {
         )
     }
 
+    @Test
+    fun recordingGoes() = snap("attachments-recording") { WithRecordings(Fx.router.copy(model = GEMINI)) }
+
+    @Test
+    fun recordingStays() = snap("attachments-recording-not-heard") { WithRecordings(Fx.anthropic) }
+
+    /** One recording sent, another waiting in the composer, on [provider]'s model. */
+    @Composable
+    private fun WithRecordings(provider: ChatProvider) {
+        val prices = CatalogModel(audio = true, price = ModelPrice(2.0, 12.0, inputAudio = 4.0))
+        val state = Fx.state(
+            transcriptItems(
+                listOf(msg("u1", Role.USER, Part.Text("What did she ask me to bring?"), recording), msg("a1", Role.ASSISTANT, Part.Text("The blue folder and your passport."), usage = TokenUsage(6_200, 140))),
+            ),
+            title = "Voice notes",
+            provider = provider,
+        )
+        Chat(
+            state.copy(
+                pendingAttachments = listOf(recording.copy(name = "Lecture 4.m4a", audio = AudioInfo(AudioType.M4A, 42 * 60_000L))),
+                controls = state.controls.copy(model = provider.model),
+                picker = state.picker.copy(catalog = ModelCatalogIndex(mapOf("openrouter" to CatalogProvider(Fx.router.baseUrl, mapOf(GEMINI to prices))))),
+            ),
+        )
+    }
+
+    private val recording = Part.Attachment("PTT-20270101-WA0003.opus", "audio/ogg", "/nonexistent/ptt.opus", "inbox/ptt.opus", 96_000, audio = AudioInfo(AudioType.OGG, 34_000))
+
     private val dir: File by lazy {
         File(ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir, "attachment-shots").apply { mkdirs() }
     }
@@ -100,6 +134,7 @@ class AttachmentScreenshots : ScreenshotTest() {
     }
 
     private companion object {
+        const val GEMINI = "google/gemini-3-pro"
         const val REPLY = "The lower leaves are yellowing from the edges in, which usually means overwatering rather than too little light."
     }
 }

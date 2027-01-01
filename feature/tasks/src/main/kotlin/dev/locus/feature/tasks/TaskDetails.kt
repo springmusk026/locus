@@ -46,7 +46,7 @@ internal fun TaskDetails(row: TaskRowState, modifier: Modifier = Modifier, surfa
     val delivery = row.item.delivery
     Column(modifier, verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         Text(WorkflowRender.visible(task.prompt), Modifier.fillMaxWidth(), style = LocusType.rowSupporting.copy(textDirection = TextDirection.Content))
-        row.item.retirement?.let { TaskRetirementWarning(it, onSwitch = { row.list.onSwitchModel(task) }) }
+        row.item.retirement?.takeIf { TaskButton.MODEL !in offered }?.let { TaskRetirementWarning(it, onSwitch = { row.list.onSwitchModel(task) }) }
         // The row says when it runs next, or that it runs: its schedule and how the last run went stand here.
         if (surface == TaskSays.NOTHING && (row.item.active != null || row.item.saysNextRun)) SupportingText(row.item.statusLine(row.list.clock))
         StartsWith(row, surface)

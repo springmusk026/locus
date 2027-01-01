@@ -179,10 +179,12 @@ fun ConversationsRoute(
             onOpenResult = { r -> viewModel.markResultRead(r.taskId); onOpenConversation(r.chatId) },
             onMarkRead = viewModel::markResultRead,
             onMarkAllRead = viewModel::markAllResultsRead,
+            onChooseModel = { tasks -> tasks.forEach { viewModel.markResultRead(it.taskId) }; onOpenTasks() },
         )
     }
     val chatLock: ChatLockViewModel = hiltViewModel()
     val locker = rememberChatLocker(chatLock)
+    val muter = rememberChatMuter()
     val waitingChats: WaitingChatsViewModel = hiltViewModel()
     val waiting by waitingChats.entries.collectAsStateWithLifecycle()
     // Android 17 blocks LAN providers (Ollama, LM Studio…) until the user allows local network access.
@@ -283,6 +285,7 @@ fun ConversationsRoute(
             onOpenBackup = { settingsLinks?.open(SettingsDestination.Backup) ?: onOpenSettings() },
             onDismissBackup = viewModel::dismissBackupOffer,
             onSetLocked = { row, locked -> locker.toggle(row.conversation.id, locked, row.redacted) },
+            onSetMuted = { row, muted -> muter(row.conversation.id, muted) },
             homeShortcut = rememberHomeShortcut(),
         ),
     )
@@ -316,6 +319,8 @@ internal class HomeActions(
     val onDismissSetup: (SetupItem) -> Unit = {},
     /** Lock this chat, or remove its lock (docs/design/app-lock.md). */
     val onSetLocked: (ConversationRow, Boolean) -> Unit = { _, _ -> },
+    /** Mute this chat's notifications, or unmute them (docs/design/needs-you.md, "A muted chat"). */
+    val onSetMuted: (ConversationRow, Boolean) -> Unit = { _, _ -> },
     /** The empty Home's import card: Settings → Backup & restore → Import from ChatGPT or Claude (docs/design/import-chats.md). */
     val onImportChats: () -> Unit = {},
     /** The import card's close button: it doesn't come back. */
@@ -449,6 +454,7 @@ internal fun ConversationsScreen(
         // Only where the phone has a screen lock to ask with; a locked chat can always have its lock removed.
         lock = { row -> if (ready?.chatLockAvailable == true || row.locked) actions.onSetLocked(row, !row.locked) },
         lockAvailable = ready?.chatLockAvailable == true,
+        mute = { row -> actions.onSetMuted(row, !row.muted) },
         // Home's menu: All chats opens with this chat selected.
         select = { row -> selected = setOf(row.conversation.id); focusSearch = false; allChats = true },
         homeShortcut = actions.homeShortcut,
@@ -589,7 +595,7 @@ private fun HomeList(
     val pinned = chats.pinned.take(HOME_PINNED)
     val recent = chats.recent.take(HOME_RECENT)
     val chatActions = remember(rowActions, chats) { rowActions.copy(namesProvider = namesProvider(pinned + recent)) }
-    val tiles = remember(chats, needsYou, state) { homeTiles(chats.working, needsYou.results, state.counts.latestResult, state.rows) }
+    val tiles = remember(chats, needsYou, state) { homeTiles(chats.working, needsYou.results - needsYou.withoutModel.toSet(), state.counts.latestResult, state.rows) }
     var allProposals by rememberSaveable { mutableStateOf(false) }
     val places = remember { AskPlaces() }
     val asks = places.order(needsYouAsks(needsYou, needsYouActions, now, allProposals)).map { it.key }
@@ -879,6 +885,7 @@ internal fun ConversationRowItem(
                                 actions.namesProvider -> providerName(row.providerName)
                                 else -> ""
                             },
+                            mutedLabel(row),
                         )
                             .filter { it.isNotBlank() }.joinToString(" · "),
                         maxLines = 1,

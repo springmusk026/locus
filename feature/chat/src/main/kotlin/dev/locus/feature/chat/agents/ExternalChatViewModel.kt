@@ -69,6 +69,8 @@ data class ExternalChatHeader(
     val machineCommands: Boolean = true,
     /** In a project, on a machine or in a folder that isn't the one the project is linked to: the header says where. */
     val awayFromLink: Boolean = false,
+    /** Auto is on: the reviewer answers the agent's permission questions (docs/design/auto-mode.md, "Coding agents"). */
+    val auto: Boolean = false,
 ) {
     /** On a machine that was removed from Settings: it can be read, not go on. */
     val machineGone: Boolean get() = (where as? ExternalWhere.Ssh)?.hostLabel?.isEmpty() == true
@@ -145,7 +147,7 @@ class ExternalChatViewModel @AssistedInject constructor(
             emptyFlow()
         } else {
             val rules = external.chats.map { rows -> rows.firstOrNull { it.id == chatId }?.projectId }.distinctUntilChanged().flatMapLatest(external.machines::rules)
-            combine(external.chats, conversations.observe(chatId), projects.all, rules) { rows, chat, all, machine ->
+            combine(external.chats, conversations.observe(chatId), projects.all, rules, external.auto.on) { rows, chat, all, machine, auto ->
                 val on = s.where as? ExternalWhere.Ssh
                 val row = rows.firstOrNull { it.id == chatId }
                 // Made from a Locus chat: it still has the prompt that chat was made with (an agent's own has none).
@@ -156,6 +158,7 @@ class ExternalChatViewModel @AssistedInject constructor(
                     createdAt = chat?.createdAt ?: 0,
                     machineCommands = machine.commands,
                     awayFromLink = on != null && (machine.link?.hostId != on.hostId || machine.link?.folder != on.cwd),
+                    auto = auto,
                 )
             }
         }
@@ -396,15 +399,21 @@ class ExternalChatViewModel @AssistedInject constructor(
 
     /**
      * Copies picked, shot or pasted files in, as a Locus chat does, but within what an agent may get: a credential's
-     * name or a file over the cap or too large for the phone's free space is kept out before it's copied, and one holding a vault value is removed once read
-     * (the inbox is the agent's to read); the dock says which and why. Completes with how many couldn't be read.
+     * name or a file the phone hasn't room to send is kept out before it's copied, and one holding a vault value is removed once read
+     * (the inbox is the agent's to read); the dock says which and why. A file picked from the session's own folder isn't copied. Completes with how many couldn't be read.
      */
     fun attach(uris: List<android.net.Uri>): Deferred<Int> = viewModelScope.async {
-        val limit = dev.locus.core.data.repository.ImportLimit(dev.locus.core.data.acp.AgentAttachments.MAX_BYTES, refuseName = dev.locus.core.remote.SyncRules::isSecretName)
+        val where = session.value?.where
+        val waiting = _attachments.value.toMutableList()
+        val limit = dev.locus.core.data.repository.ImportLimit(
+            inPlace = { attachFiles.inPlace(where, it) },
+            needs = { size -> attachFiles.needs(where, waiting.filterNot { attachFiles.inPlace(where, java.io.File(it.path)) }.map { it.sizeBytes }, size) },
+            refuseName = dev.locus.core.remote.SyncRules::isSecretName,
+        )
         val refused = mutableListOf<Pair<String, dev.locus.core.data.acp.AttachRefusal>>()
         val (added, failed) = importEach(uris, { a -> a?.let { workspace.discardImported(it) } }) { uri ->
             try {
-                workspace.importAttachment(uri, limit = limit)
+                workspace.importAttachment(uri, limit = limit).also { waiting += it }
             } catch (e: dev.locus.core.data.repository.AttachmentRefusedException) {
                 refused += e.name to e.why
                 null
@@ -582,6 +591,9 @@ class ExternalChatViewModel @AssistedInject constructor(
     fun dismissQuestion(id: Long) {
         session.value?.dismissQuestion(id)
     }
+
+    /** Auto on or off, for every chat. */
+    fun setAuto(on: Boolean) = viewModelScope.launch { external.auto.set(on) }
 
     fun setMode(modeId: String) = session.value?.setMode(modeId)
 

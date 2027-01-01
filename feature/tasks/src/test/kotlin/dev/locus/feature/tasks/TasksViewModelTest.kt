@@ -121,6 +121,30 @@ class TasksViewModelTest {
     }
 
     @Test
+    fun `cancelling a follow-up offers Undo, which plans it again`() = runTest {
+        try {
+            val g = graph()
+            val set = g.followUps.add(g.conversations.create(null).id, System.currentTimeMillis() + 36 * 3_600_000L, "Look again", "Look it up.")
+            val lock = dev.locus.core.data.lock.AppLock.forTest(g.settingsRepository, { true }, backgroundScope)
+            val feed = dev.locus.core.data.tasks.FollowUpFeed(g.followUps, g.conversations, lock)
+            val vm = host.add(TasksViewModel(g.tasks, g.settingsRepository, g.secretResolver, FakeCalendarReader(), g.reminders, g.io, followUpFeed = feed))
+            val events = mutableListOf<TaskEvent>()
+            backgroundScope.launchCollect(vm, events)
+
+            vm.cancelFollowUp(set.id)
+            advanceUntilIdle()
+            assertEquals(listOf<TaskEvent>(TaskEvent.FollowUpCancelled(set.id)), events)
+            assertTrue(g.followUpWork.waiting.isEmpty())
+
+            vm.restoreFollowUp(set.id)
+            advanceUntilIdle()
+            assertEquals(setOf(set.id), g.followUpWork.waiting.keys)
+        } finally {
+            host.clear()
+        }
+    }
+
+    @Test
     fun `cancelling a one-off reminder offers Undo, which puts it back with its alarm (#555)`() = runTest {
         try {
             val g = graph()

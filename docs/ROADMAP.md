@@ -28,10 +28,9 @@ Best value first.
 3. **On-device models under the new memory limits** (#772, #658). Test them under Android 18's background limits and Google Play's thresholds from 2027-02-15.
 4. **What pictures in a reply cost** (#1015). They are priced like text today, except through OpenRouter.
 5. **MCP: the newer Kotlin SDK, for old and new servers** (#978), then skills and events from servers (#775, #776).
-6. **Tall formulas in a sentence** (#896). Compose 1.13, which they waited for, is in.
-7. **Faster cold start** (#557). Home no longer waits for keys, notes and connectors; a baseline profile is the next step.
-8. **Open security issues** (#376, #370, #687).
-9. **Small wins** (#901, #984).
+6. **Faster cold start** (#557). Home no longer waits for keys, notes and connectors; a baseline profile is the next step.
+7. **Open security issues** (#376, #370, #687).
+8. **Small wins** (#901, #984).
 
 ## Later
 
