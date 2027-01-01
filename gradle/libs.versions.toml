@@ -6,8 +6,8 @@
 ndk = "29.0.14206865"
 androidGradlePlugin = "9.5.3"
 androidDesugarJdkLibs = "2.1.5"
-kotlin = "2.4.21"
-ksp = "2.3.14"
+kotlin = "2.5.0"
+ksp = "2.3.16"
 # Compose 1.13.1. It needs compileSdk 37.1 (COMPILE_SDK_MINOR in build-logic) and Kotlin 2.2 or later:
 # https://developer.android.com/jetpack/androidx/releases/compose-ui.
 composeBom = "2026.12.00"
