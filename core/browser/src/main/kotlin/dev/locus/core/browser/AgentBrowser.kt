@@ -24,6 +24,7 @@ import androidx.webkit.WebViewFeature
 import androidx.webkit.WebViewRenderProcess
 import androidx.webkit.WebViewRenderProcessClient
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.locus.core.agent.RedirectRule
 import dev.locus.core.agent.ToolCallContext
 import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.tools.SendFile.Companion.readableSize
@@ -396,6 +397,9 @@ class AgentBrowser @Inject constructor(
         var hasPage = false
         var pageLoad: CompletableDeferred<Unit>? = null
 
+        /** Where the page browser_open is loading here may redirect to; null when no such call waits for this tab. */
+        var redirects: OpenRedirects? = null
+
         /** The history entry [pageLoad] goes to, until a page starts loading for it ([PageLoads.withinPage]). */
         var awaitedEntry: String? = null
 
@@ -584,13 +588,33 @@ class AgentBrowser @Inject constructor(
         }
     }
 
-    /** Loads [url], in a new tab when [newTab]; throws with an explanation when it can't be loaded. */
-    suspend fun open(url: String, newTab: Boolean = false) = action {
+    /** Loads [url], in a new tab when [newTab], following redirects as [rule] lets it; throws with an explanation when it can't be loaded. */
+    suspend fun open(url: String, rule: RedirectRule, newTab: Boolean = false) = action {
         if (newTab && active?.hasPage == true) {
             if (tabs.size >= MAX_TABS) throw ToolException("$MAX_TABS tabs are open. Close one with browser_tabs first.")
             activate(newTab(this, null))
         }
-        navigate { it.loadUrl(url) }
+        val tab = activeTab()
+        val redirects = OpenRedirects(url, rule).also { tab.redirects = it }
+        try {
+            navigate { it.loadUrl(url) }
+        } finally {
+            tab.redirects = null
+        }
+        // One the page made itself, after it had loaded.
+        redirects.stopped?.let { throw ToolException(it) }
+    }
+
+    /** Whether [request], made while browser_open loads [tab], is a redirect it may not follow; the waiting call then says so. */
+    private fun redirectStopped(tab: Tab, request: WebResourceRequest): Boolean {
+        val redirects = tab.redirects ?: return false
+        val stops = redirects.stops(request.url.toString(), byPerson = request.hasGesture())
+        if (stops) {
+            tab.loadError = redirects.stopped
+            if (tab === tab.session.active) tab.session.state.update { it.copy(loading = false) }
+            tab.pageLoad?.complete(Unit)
+        }
+        return stops
     }
 
     suspend fun back(): Boolean = action {
@@ -1845,7 +1869,7 @@ class AgentBrowser @Inject constructor(
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 // Only web pages; intent://, tel:, market: and the like never leave the agent browser.
                 val scheme = request.url.scheme ?: return true
-                return scheme != "http" && scheme != "https"
+                return (scheme != "http" && scheme != "https") || (request.isForMainFrame && redirectStopped(tab, request))
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {

@@ -787,6 +787,10 @@
     <string name="designsystem_approval_reason_network_url">一个 URL</string>
     <string name="designsystem_approval_reason_network_inline">提到网络的 %1$s 内联代码</string>
     <string name="designsystem_approval_reason_network_server">其他设备可以打开的服务器</string>
+    <string name="designsystem_approval_reason_private_opens_chosen">此任务读取了你的私人数据（通过 %1$s）。此操作会打开它自己选的地址。</string>
+    <string name="designsystem_approval_reason_private_opens_host">此任务读取了你的私人数据（通过 %1$s）。此操作会打开你没有提到过的 %2$s；地址本身就可能把这些数据带出去。</string>
+    <string name="designsystem_approval_reason_private_host_name">此任务读取了你的私人数据（通过 %1$s）。此操作会打开你没有提到过的 %2$s；主机名本身就可能把这些数据带出去。</string>
+    <string name="designsystem_approval_reason_private_headers">此任务读取了你的私人数据（通过 %1$s）。此操作会打开你没有提到过的 %2$s；请求头本身就可能把这些数据带出去。</string>
     <string name="designsystem_approval_reason_typing_private">此任务读取了你的私人数据（通过 %1$s）。此操作会把它选的文字输入到 %2$s 上的页面，该页面可能会发布或转发这些文字。</string>
     <string name="designsystem_approval_reason_connector_destructive">此操作会删除或不可逆地更改 %1$s 中的数据。</string>
     <string name="designsystem_approval_reason_connector_outward">此操作会从你的 %1$s 账户发布或发送他人可见的内容。</string>

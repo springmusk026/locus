@@ -30,6 +30,9 @@ class FetchUrlTest {
         "example.com" to "93.184.215.14",
         "cdn.example.net" to "151.101.1.1",
         "router.sneaky.test" to "192.168.1.1",
+        "www.example.com" to "93.184.215.14",
+        "login.example.com" to "93.184.215.15",
+        "other.example" to "93.184.215.16",
         "ollama.home" to "192.168.1.50",
     )
     private val resolve: suspend (String) -> List<InetAddress> = { host ->
@@ -157,6 +160,101 @@ class FetchUrlTest {
     fun `https never downgrades to http on a redirect`() = runTest {
         val fetch = tool { respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "http://example.com/plain")) }
         assertFailsWith<ToolException> { fetch.execute(args("https://example.com/")) }
+    }
+
+    /** Answers the first request with [status] and a redirect to [to], every later one with a page. */
+    private fun redirecting(status: HttpStatusCode, to: String, allowed: Set<String> = emptySet()): Tool {
+        seen.clear()
+        return tool(allowed) {
+            if (seen.size == 1) respond("", status, headersOf(HttpHeaders.Location, to)) else respond("arrived", headers = headersOf(HttpHeaders.ContentType, "text/plain"))
+        }
+    }
+
+    private fun post(url: String, method: String = "POST", body: String? = "the note") = args(url) {
+        put("method", method)
+        body?.let { put("body", it) }
+    }
+
+    private fun HttpRequestData.sent() = (body as? io.ktor.http.content.TextContent)?.text
+
+    @Test
+    fun `a request that changes something stops at a redirect to another origin`() = runTest {
+        val kept = listOf(HttpStatusCode.TemporaryRedirect, HttpStatusCode.PermanentRedirect)
+        for (status in kept) {
+            listOf(
+                "https://example.com/in" to "https://other.example/in", "https://example.com/in" to "https://example.com:8443/in",
+                "https://example.com/in" to "https://login.example.com/in", "http://example.com/in" to "https://other.example/in",
+                "http://example.com/in" to "http://192.168.1.5:11434/in",
+            ).forEach { (from, to) ->
+                for (call in listOf(post(from), post(from, "DELETE", body = null))) {
+                    val fetch = redirecting(status, to, allowed = setOf("http://192.168.1.5:11434"))
+                    val e = assertFailsWith<ToolException>("$status $to") { fetch.execute(call) }
+                    assertTrue(to in e.message.orEmpty() && UntrustedContent.isMarked(e.message.orEmpty()), e.message)
+                    assertEquals(1, seen.size, "$status $to")
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `a request body follows a redirect on the same host`() = runTest {
+        listOf(
+            "https://example.com/in" to "https://example.com/v2/in", "https://example.com/in" to "/v2/in",
+            "http://example.com/in" to "https://example.com/in",
+            "https://example.com/in" to "https://www.example.com/in", "http://www.example.com/in" to "https://example.com/in",
+        ).forEach { (from, to) ->
+            for (status in listOf(HttpStatusCode.TemporaryRedirect, HttpStatusCode.PermanentRedirect)) {
+                redirecting(status, to).execute(post(from))
+                assertEquals(listOf("the note", "the note"), seen.map { it.sent() }, "$status $from $to")
+                assertEquals("POST", seen[1].method.value)
+            }
+        }
+    }
+
+    @Test
+    fun `a POST answered with 302 or 303 arrives elsewhere as a GET without its body`() = runTest {
+        for (status in listOf(HttpStatusCode.MovedPermanently, HttpStatusCode.Found, HttpStatusCode.SeeOther)) {
+            redirecting(status, "https://other.example/done").execute(post("https://example.com/in"))
+            assertEquals("GET", seen[1].method.value)
+            assertEquals(null, seen[1].sent())
+        }
+    }
+
+    private suspend fun Tool.executeIn(seed: TaintSeed, args: JsonObject, setUp: Set<String> = emptySet()) =
+        kotlinx.coroutines.withContext(ToolCallContext("c", "k", 0, null, run = RunScope(taint = seed, trustedHosts = { setUp }))) { execute(args) }
+
+    private val afterPage = TaintSeed(setOf("web_read"), setOf("example.com"))
+    private val afterFile = TaintSeed(emptySet(), setOf("example.com"), privateReads = setOf("read_file"))
+
+    @Test
+    fun `a redirect to another site is checked like the first address`() = runTest {
+        for (seed in listOf(afterPage, afterFile)) {
+            for (to in listOf("https://other.example/in?d=4821", "https://4821.other.example/")) {
+                val fetch = redirecting(HttpStatusCode.Found, to)
+                val e = assertFailsWith<ToolException>(to) { fetch.executeIn(seed, args("https://example.com/go")) }
+                assertTrue(to in e.message.orEmpty() && UntrustedContent.isMarked(e.message.orEmpty()), e.message)
+                assertEquals(1, seen.size, to)
+            }
+        }
+    }
+
+    @Test
+    fun `ordinary redirects are followed in any task`() = runTest {
+        for (seed in listOf(afterPage, afterFile, TaintSeed(emptySet(), emptySet()))) {
+            listOf(
+                "http://example.com/a" to "https://example.com/a", "https://example.com/a" to "https://www.example.com/a",
+                "https://www.example.com/a" to "https://example.com/b?page=2", "https://example.com/a" to "https://login.example.com/start?next=%2Fa",
+            ).forEach { (from, to) ->
+                assertTrue("arrived" in redirecting(HttpStatusCode.Found, to).executeIn(seed, args(from)).content, "$seed $from $to")
+            }
+        }
+        // On a site the user never named but approved, its own login host is the same site too.
+        val approved = TaintSeed(setOf("web_read"), emptySet())
+        assertTrue("arrived" in redirecting(HttpStatusCode.Found, "https://login.example.com/start").executeIn(approved, args("https://example.com/a")).content)
+        // A host the user set up or named.
+        assertTrue("arrived" in redirecting(HttpStatusCode.Found, "https://other.example/x").executeIn(afterPage, args("https://example.com/a"), setOf("other.example")).content)
+        // A task that read neither: nothing to carry.
+        assertTrue("arrived" in redirecting(HttpStatusCode.Found, "https://other.example/x").executeIn(TaintSeed(emptySet(), emptySet()), args("https://example.com/a")).content)
     }
 
     @Test

@@ -2587,6 +2587,7 @@ class AgentLoop(
         var siteAllowed = false
         var taintText: dev.locus.core.model.ApprovalLineText? = null
         var taintReason: String? = null
+        var disclosureText: dev.locus.core.model.ApprovalLineText? = null
         var disclosure: String? = null
         var typingText: dev.locus.core.model.ApprovalLineText? = null
         var typing: String? = null
@@ -2670,7 +2671,8 @@ class AgentLoop(
      * even in an untainted run and in read-only or Workspace mode (Taint.disclosureReason).
      */
     private suspend fun disclosureGate(c: CallCheck): Authorized? = with(c) {
-        disclosure = if (basePolicy == ToolPolicy.DENY || siteAllowed) null else taint.disclosure(tool, args)
+        disclosureText = if (basePolicy == ToolPolicy.DENY || siteAllowed) null else taint.disclosureText(tool, args)
+        disclosure = disclosureText?.english
         cantAsk(c, disclosure)
     }
 
@@ -2714,7 +2716,7 @@ class AgentLoop(
             }
         }
         // The reasons the card can word in the user's language; any other line shows as it is.
-        reasonTexts = listOfNotNull(ownText, taintText, typingText)
+        reasonTexts = listOfNotNull(ownText, taintText ?: disclosureText, typingText)
         // A call rebuilt from text the model runtime couldn't parse may be page text posing as a call: it asks
         // whatever the policy, and no remembered approval covers it (GemmaCallRepair).
         val repairedReason = if (basePolicy == ToolPolicy.DENY || call.id !in taint.repaired) null else REPAIRED_CALL_REASON
@@ -3160,9 +3162,9 @@ class AgentLoop(
 
         suspend fun typingText(tool: Tool, args: JsonObject): dev.locus.core.model.ApprovalLineText? = Taint.typingText(tool, args, privateReads)
 
-        suspend fun disclosure(tool: Tool, args: JsonObject): String? {
+        suspend fun disclosureText(tool: Tool, args: JsonObject): dev.locus.core.model.ApprovalLineText? {
             if (privateReads.isEmpty()) return null
-            return Taint.disclosureReason(tool, args, privateReads, userHosts + limits.trustedHosts?.invoke().orEmpty(), reached)
+            return Taint.disclosureText(tool, args, privateReads, userHosts + limits.trustedHosts?.invoke().orEmpty(), reached)
         }
 
         /** [Taint.holdsLink] for this run, with the hosts trusted now. */

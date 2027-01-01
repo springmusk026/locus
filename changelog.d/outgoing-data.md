@@ -1,0 +1,3 @@
+### Security
+- **The check on outgoing addresses looks at the whole request.** After a task has read your private data, a new address also asks when its host name or the request's headers could carry that data, and the card says which part it is, in your language. Ordinary names and headers don't ask. Not tried on a phone yet.
+- **A redirect to another site is checked like the first address.** A request that changes something goes on only to the server you approved. After a task has read outside content or private data, fetch_url and the agent's browser stop at a redirect to another site, and the agent has to open that address itself, which asks where it would have asked before. Redirects within a site go on as before. Not tried on a phone yet.
