@@ -157,12 +157,15 @@ class SkillScopeTest {
 
     private val skillUse = homeTools(home, HttpClient(MockEngine { respond("") }), dev.locus.core.agent.home.SecretResolver { null }, origins = { emptySet() }).first { it.spec.name == "skill_use" }
 
-    private suspend fun run(turns: List<AssistantTurn>, gate: Gate = Gate(), readOnly: Boolean = false, model: Scripted = Scripted(turns + done), use: Tool = skillUse): Store {
+    private suspend fun run(
+        turns: List<AssistantTurn>, gate: Gate = Gate(), readOnly: Boolean = false, model: Scripted = Scripted(turns + done), use: Tool = skillUse,
+        policy: (Tool) -> ToolPolicy = { ToolPolicy.ALLOW },
+    ): Store {
         val store = Store()
         var n = 0
         val tools = listOf(use, Fake("read_file"), Fake("run_command", ToolRisk.EXECUTE, observation = false), Fake("fetch_url", ToolRisk.NETWORK))
         AgentLoop(
-            model, ToolRegistry(tools), { ToolPolicy.ALLOW }, gate, store,
+            model, ToolRegistry(tools), { policy(it) }, gate, store,
             AgentConfig(readOnly = readOnly, skillManifests = SkillManifests { home.skillManifest(it) }),
             ids = { "id${n++}" },
         ).run(conversation, listOf(Message("u", "c", Role.USER, listOf(Part.Text("make the pdf")), 0))).toList()
@@ -211,6 +214,63 @@ class SkillScopeTest {
         assertTrue(Taint.isSource("skill_use", loaded))
         assertEquals(1, Regex(Regex.escape(UntrustedContent.CLOSE)).findAll(loaded).count(), "the skill can't end its own block")
         assertTrue("scripts/a.sh" in loaded.substringBefore(UntrustedContent.CLOSE))
+    }
+
+    private fun skillTool(name: String, servers: ServerSkills = ServerSkills.None) =
+        homeTools(home, HttpClient(MockEngine { respond("") }), dev.locus.core.agent.home.SecretResolver { null }, origins = { emptySet() }, serverSkills = servers).first { it.spec.name == name }
+
+    @Test
+    fun `reading a skill's file holds the chat to its manifest as loading it does`() = runTest {
+        install("pdf", "capabilities: [files.read]")
+        val gate = Gate()
+        val store = run(
+            listOf(calls("skill_read_file" to """{"name":"pdf","path":"nope.md"}"""), calls("run_command" to """{"command":"ls"}"""), calls("skill_read_file" to """{"name":"pdf","path":"SKILL.md"}"""), calls("run_command" to """{"command":"ls"}""")),
+            gate, use = skillTool("skill_read_file"),
+        )
+        assertEquals(listOf(ApprovalDecision.AUTO_ALLOWED, ApprovalDecision.USER_APPROVED), store.decisions("run_command"))
+        assertTrue("Not declared by skill “pdf”" in gate.asked.single().summary)
+        assertEquals(setOf("pdf"), SkillScope.activeIn(store.messages))
+    }
+
+    @Test
+    fun `a skill read through call_tool, and one a summary replaced, are still active`() {
+        fun turn(id: String, tool: String, a: String, result: String, error: Boolean = false) = listOf(
+            Message("a$id", "c", Role.ASSISTANT, listOf(Part.ToolCall(id, tool, a)), 0),
+            Message("t$id", "c", Role.TOOL, listOf(Part.ToolResult(id, tool, result, isError = error)), 0),
+        )
+        val history = turn("1", "call_tool", """{"name":"skill_read_file","arguments":{"name":"files:pdf","path":"SKILL.md"}}""", "text") +
+            turn("2", "skill_read_file", """{"name":"gone","path":"a"}""", "No such file in that skill.", error = true) +
+            turn("3", "skill_use", """{"name":"notes"}""", "<skill_content name=\"notes\">\nbody\n</skill_content>")
+        assertEquals(setOf("files:pdf", "notes"), SkillScope.activeIn(history))
+        val summary = Compaction.view(Message("s", "c", Role.USER, listOf(Compaction.checkpoint("What happened.", history)), 0))
+        assertEquals(setOf("files:pdf", "notes"), SkillScope.activeIn(listOf(summary)))
+        // A summary of that summary keeps them as well.
+        assertEquals(listOf("files:pdf", "notes"), Compaction.checkpoint("Again.", listOf(summary)).activeSkills)
+    }
+
+    @Test
+    fun `a connector's skill follows the setting for asking servers, and one of Locus's own doesn't`() = runTest {
+        install("notes", "license: MIT")
+        val servers = object : ServerSkills by ServerSkills.None {
+            override val asksServers = Fake("mcp_list_tools")
+            override suspend fun load(name: String) = ServerSkillText("Do it.", "Files")
+        }
+        suspend fun decisions(setting: ToolPolicy): List<ApprovalDecision> = run(
+            listOf(calls("skill_use" to """{"name":"notes"}"""), calls("skill_use" to """{"name":"files:pdf"}""")),
+            use = skillTool("skill_use", servers), policy = { if (it.spec.name == "mcp_list_tools") setting else ToolPolicy.ALLOW },
+        ).decisions("skill_use")
+        assertEquals(listOf(ApprovalDecision.AUTO_ALLOWED, ApprovalDecision.AUTO_ALLOWED), decisions(ToolPolicy.ALLOW))
+        assertEquals(listOf(ApprovalDecision.AUTO_ALLOWED, ApprovalDecision.USER_APPROVED), decisions(ToolPolicy.ASK))
+        assertEquals(listOf(ApprovalDecision.AUTO_ALLOWED, ApprovalDecision.POLICY_DENIED), decisions(ToolPolicy.DENY))
+    }
+
+    @Test
+    fun `a skill that doesn't declare the server asks before it gets another skill from it`() {
+        val theirs = args("name" to "files:pdf")
+        assertEquals("permission to use the MCP server “files”", SkillScope.missing("skill_use", theirs, manifest("capabilities: [files.read]")))
+        assertNotNull(SkillScope.missing("skill_read_file", theirs, manifest("capabilities: [\"mcp:other\"]")))
+        assertNull(SkillScope.missing("skill_use", theirs, manifest("capabilities: [\"mcp:files\"]")))
+        assertNull(SkillScope.missing("skill_read_file", theirs, manifest("capabilities: [mcp]")))
     }
 
     @Test

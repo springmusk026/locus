@@ -205,6 +205,12 @@ interface Tool {
     val reach: ToolReach
         get() = if (risk == ToolRisk.NETWORK) ToolReach.INTERNET else ToolReach.PHONE
 
+    /**
+     * Another tool whose setting holds this call too, the stricter of the two: a skill of an MCP server's is got from the
+     * server, so it follows the tool that asks servers what they offer. Null: only this tool's own setting counts.
+     */
+    fun alsoFollows(args: JsonObject): Tool? = null
+
     /** One line shown to the user when asking for approval and in the activity log. */
     fun describe(args: JsonObject): String
 

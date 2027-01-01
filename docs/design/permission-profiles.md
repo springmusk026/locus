@@ -32,6 +32,8 @@ A new read tool that contacts anything must override `reach`. `PermissionProfile
 
 A profile is a one-off set of overrides, so it can't know about projects linked later. Routed calls are covered where the policy is read instead: in a linked project, `run_command` and the service tools are also held to the SSH tool they stand for, and the stricter policy wins ([remote execution](remote-execution.md#rules)). So Autonomous's Allow for `run_command` covers the phone, not the machine: there Auto's check decides, and without Auto it asks.
 
+The same goes for a skill that an MCP server provides: `skill_use` and `skill_read_file` are reads on the phone, but for such a skill they ask the server, so that call is also held to `mcp_list_tools` ([Skills from servers](mcp-connectors.md#skills-from-servers-775)).
+
 The project editor's permissions list (`ProjectEditorViewModel.refreshPermissions`) shows what applies in the project's chats, this included, and for a routed tool in a linked project says which SSH tool it also follows.
 
 ## Not done

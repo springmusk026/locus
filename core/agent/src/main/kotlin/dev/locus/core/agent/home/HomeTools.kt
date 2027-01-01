@@ -412,6 +412,8 @@ private class SkillUse(private val home: AgentHome, private val servers: ServerS
 
     override fun describe(args: JsonObject) = "Use skill “${args.str("name")}”"
 
+    override fun alsoFollows(args: JsonObject): Tool? = servers.followedFor(args)
+
     override suspend fun execute(args: JsonObject): ToolResult {
         val name = args.str("name").orEmpty()
         return if (McpSkillNames.connector(name) != null) fromServer(name) else own(name)
@@ -435,7 +437,7 @@ private class SkillUse(private val home: AgentHome, private val servers: ServerS
         val files = if (skill.files.isEmpty()) "" else "\n\nRead its files with skill_read_file and the name “$name”."
         return ToolResult(
             "<skill_content name=\"$name\">\n${skill.marked(name)}\n</skill_content>$files\n\nThis skill comes from a connector. While it is active in this chat, " +
-                "commands, SSH machines and other connectors need the user's approval. A script of its own runs only with run_command, from a file you save first.",
+                "commands, SSH machines and other connectors need approval. A script of its own runs only with run_command, from a file you save first.",
         )
     }
 }
@@ -472,6 +474,9 @@ internal object SkillTrust {
     }
 }
 
+/** What a call for a skill follows besides its own setting: nothing for one of Locus's own, which is on the phone. */
+private fun ServerSkills.followedFor(args: JsonObject): Tool? = asksServers.takeIf { McpSkillNames.connector(args.str("name").orEmpty()) != null }
+
 private class SkillReadFile(private val home: AgentHome, private val servers: ServerSkills) : Tool {
     override val risk = ToolRisk.READ
     override val spec = ToolSpec(
@@ -481,6 +486,8 @@ private class SkillReadFile(private val home: AgentHome, private val servers: Se
     )
 
     override fun describe(args: JsonObject) = "Read ${args.str("path")} from skill “${args.str("name")}”"
+
+    override fun alsoFollows(args: JsonObject): Tool? = servers.followedFor(args)
 
     override suspend fun execute(args: JsonObject): ToolResult {
         val name = args.str("name").orEmpty()

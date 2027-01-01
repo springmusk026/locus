@@ -3,16 +3,24 @@ package dev.locus.core.data.mcp
 import dev.locus.core.agent.Taint
 import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.ToolResult
+import dev.locus.core.agent.UntrustedContent
 import dev.locus.core.agent.home.Connector
+import dev.locus.core.agent.mcp.OAuthSession
+import dev.locus.core.datastore.SecretStore
 import dev.locus.core.testing.ScriptedProvider
 import dev.locus.core.testing.TestGraph
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.headersOf
 import java.util.Base64
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -112,7 +120,8 @@ class McpSkillsTest {
         assertEquals(listOf("skill://pdf/SKILL.md"), server.asked.filter { it.method == "resources/read" }.map { (it.params["uri"] as JsonPrimitive).content })
         val file = read("references/FORMS.md").content
         assertTrue("Field names are in the form." in file && Taint.isSource("skill_read_file", file), file)
-        assertTrue("No such file" in refused { read("../other/SKILL.md") })
+        val noSuch = refused { read("../other/SKILL.md") }
+        assertTrue("No such file" in noSuch.substringBefore(UntrustedContent.OPEN) && "references/FORMS.md" in noSuch.substringAfter(UntrustedContent.OPEN), noSuch)
         assertTrue("files:pdf" in g.tools.registry["skill_use"]!!.execute(JsonObject(mapOf("name" to JsonPrimitive("nope")))).content)
     }
 
@@ -236,6 +245,38 @@ class McpSkillsTest {
     }
 
     @Test
+    fun `only so many skills are read, and the page says there are more`() = runBlocking<Unit> {
+        connect()
+        server.skills = (0..McpSkillList.MAX_SKILLS).map { entry(pdf, "skill://$it/pdf/") }
+        skills.refresh("files")
+        assertEquals(McpSkillList.Phase.PARTIAL to McpSkillList.MAX_SKILLS, skills.lists.value.getValue("files").run { phase to this.skills.size })
+    }
+
+    @Test
+    fun `renewing the sign-in keeps the skills on the page, and a new key drops them to be listed again`() = runBlocking<Unit> {
+        serve("skill://pdf/" to pdf)
+        server.token = "old"
+        g.home.addConnector(Connector(id = "files", kind = "mcp", name = "Files", description = "d", baseUrl = server.url, auth = Connector.Auth("oauth", secret = "files-oauth"), createdBy = "user"))
+        val session = OAuthSession(
+            issuer = "https://auth.test", clientId = "c", tokenEndpoint = "https://auth.test/token", resource = server.url,
+            accessToken = "old", refreshToken = "rt", expiresAt = System.currentTimeMillis() + 3_600_000,
+        )
+        g.secrets.put(SecretStore.mcpOAuthSession("files-oauth"), Json.encodeToString(OAuthSession.serializer(), session))
+        g.http = { respond("""{"access_token":"new","refresh_token":"rt","expires_in":3600}""", headers = headersOf(HttpHeaders.ContentType, "application/json")) }
+        skills.refresh("files")
+        assertEquals("pdf", shown().single().label)
+        val seen = mutableListOf<Boolean>()
+        val watching = launch(Dispatchers.Unconfined) { skills.lists.collect { seen += "files" in it } }
+        server.token = "new"
+        skills.refresh("files")
+        assertEquals(McpSkillList.Phase.READY to null, skills.lists.value.getValue("files").run { phase to error })
+        assertFalse(false in seen)
+        g.mcp.forget("files")
+        watching.cancel()
+        assertNull(skills.lists.value["files"])
+    }
+
+    @Test
     fun `a skill Locus can't hold to anything can't be approved`() = runBlocking<Unit> {
         val good = entry(pdf)
         fun with(vararg change: Pair<String, JsonElement>) = JsonObject(good + change)
@@ -248,6 +289,8 @@ class McpSkillsTest {
             McpSkillDef.Problem.TOO_LARGE to with(files(JsonObject(file("skill://pdf/big", "x") + ("size" to JsonPrimitive(McpSkillDef.MAX_BYTES))))),
             McpSkillDef.Problem.INVALID to with(files(file("skill://other/a", "x"))),
             McpSkillDef.Problem.INVALID to with(files(file("skill://pdf/../a", "x"))),
+            McpSkillDef.Problem.INVALID to with(files(file("skill://pdf/" + "a".repeat(McpSkillDef.MAX_PATH + 1), "x"))),
+            McpSkillDef.Problem.INVALID to with(front("description", "d" + " ".repeat(5_000) + "More.")),
             McpSkillDef.Problem.INVALID to with(files(file("skill://pdf/SKILL.md", "x"))),
             McpSkillDef.Problem.INVALID to with(files(JsonObject(file("skill://pdf/a", "x") + ("digest" to JsonPrimitive("sha1:0"))))),
             McpSkillDef.Problem.INVALID to with("resources" to JsonArray(listOf(file("skill://pdf/a", "x")))),

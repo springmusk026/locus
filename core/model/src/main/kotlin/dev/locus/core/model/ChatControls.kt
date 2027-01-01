@@ -182,7 +182,8 @@ enum class ToolGroup(val label: String, val description: String) {
         /** Tools that address a connector by a `connector` argument. */
         private val CONNECTOR_TOOLS = setOf("connector_call", "mcp_call", "mcp_list_tools", McpResources.TOOL)
 
-        private val SKILL_TOOLS = setOf("skill_use", "skill_read_file")
+        /** Tools that bring a skill's text into the chat. */
+        val SKILL_TOOLS = setOf("skill_use", "skill_read_file")
 
         /** The connector a call to [toolName] goes to, from its arguments ([arg]): the one it names, or the one whose skill it loads ([McpSkillNames]). */
         fun connectorOf(toolName: String, arg: (String) -> String?): String? = when (toolName) {

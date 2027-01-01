@@ -239,6 +239,8 @@ object Compaction {
             // The summary may repeat outside text it read: a run that starts from it is tainted too.
             untrustedSources = (tainted + Taint.sourcesIn(transcript)).sorted(),
             outsideSources = (outside + Taint.outsideFor(transcript)).sorted(),
+            // It may repeat a skill's instructions too, so the skill keeps holding the chat to its manifest.
+            activeSkills = SkillScope.activeIn(transcript).sorted(),
         )
 
     /**

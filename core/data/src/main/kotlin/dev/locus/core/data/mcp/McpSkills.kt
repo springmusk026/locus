@@ -1,5 +1,6 @@
 package dev.locus.core.data.mcp
 
+import dev.locus.core.agent.Tool
 import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.UntrustedContent
 import dev.locus.core.agent.auth.ServerReason
@@ -22,9 +23,14 @@ import io.modelcontextprotocol.kotlin.sdk.types.ReadResourceRequest
 import io.modelcontextprotocol.kotlin.sdk.types.ReadResourceRequestParams
 import io.modelcontextprotocol.kotlin.sdk.types.SKILLS_EXTENSION_ID
 import java.nio.charset.CharacterCodingException
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /** What Locus knows of a connector's skills in this run, for its page. */
 data class McpSkillList(
@@ -34,13 +40,18 @@ data class McpSkillList(
     /** The server said in this run that it has skills. */
     val offered: Boolean = false,
 ) {
+    companion object {
+        /** As many as tools ([McpToolPages.MAX_TOOLS]): past that nobody reads the list, and each one is hashed and kept in memory. */
+        const val MAX_SKILLS = 1_000
+    }
+
     enum class Phase {
         /** Asking the server whether it has skills at all: nothing to show for it yet. */
         CHECKING,
         LOADING,
         READY,
 
-        /** The server has more skills than Locus reads. */
+        /** The server has more skills than Locus reads ([MAX_SKILLS], within as many pages as [McpSkillSource] asks for). */
         PARTIAL,
         FAILED,
 
@@ -61,8 +72,8 @@ data class McpSkillList(
 }
 
 /** What a server sent for a file of a skill isn't what its entry says. */
-class McpSkillFileDiffers(val path: String, server: String) :
-    ToolException("What “$server” sent for “$path” isn't the file it lists in this skill (another size or SHA-256), so Locus didn't use it.")
+class McpSkillFileDiffers(server: String) :
+    ToolException("What “$server” sent isn't the file it lists in this skill (another size or SHA-256), so Locus didn't use it.")
 
 /**
  * The skills MCP servers provide (docs/design/mcp-connectors.md, "Skills from servers"): their lists, the user's
@@ -70,6 +81,7 @@ class McpSkillFileDiffers(val path: String, server: String) :
  * server for the skill's entry again and holds it to the approval before a file is read ([McpSkillSource]).
  */
 class McpSkills internal constructor(private val clients: McpClients, private val home: AgentHome) : ServerSkills {
+    override val asksServers: Tool = McpListTools(clients)
     private val source = McpSkillSource(clients)
     private val _lists = MutableStateFlow<Map<String, McpSkillList>>(emptyMap())
 
@@ -77,9 +89,9 @@ class McpSkills internal constructor(private val clients: McpClients, private va
     val lists: StateFlow<Map<String, McpSkillList>> = _lists
 
     /** Lists [id]'s skills afresh. A local server that isn't running stays so. */
-    suspend fun refresh(id: String) {
-        val connector = home.connector(id)?.takeIf { it.kind == "mcp" } ?: return forget(id)
-        if (connector.isLocalMcp && clients.local.health.value[id] !is LocalMcpHealth.Running) return show(connector, McpSkillList.Phase.STOPPED)
+    suspend fun refresh(id: String): Unit = withContext(Dispatchers.Default) {
+        val connector = home.connector(id)?.takeIf { it.kind == "mcp" } ?: return@withContext forget(id)
+        if (connector.isLocalMcp && clients.local.health.value[id] !is LocalMcpHealth.Running) return@withContext show(connector, McpSkillList.Phase.STOPPED)
         show(connector, McpSkillList.Phase.CHECKING)
         runCatchingCancellable { source.list(id, onOffered = { show(connector, McpSkillList.Phase.LOADING) }) }
             .onSuccess { (phase, defs) -> show(connector, phase, defs) }
@@ -102,7 +114,7 @@ class McpSkills internal constructor(private val clients: McpClients, private va
     }
 
     /** The bytes of [file] of a skill of [id], for the user to read: nothing else is fetched. */
-    suspend fun read(id: String, file: McpSkillFile): ByteArray = runCatchingCancellable { source.fetch(id, file) }
+    suspend fun read(id: String, file: McpSkillFile): ByteArray = runCatchingCancellable { withContext(Dispatchers.Default) { source.fetch(id, file) } }
         .getOrElse { throw it as? McpSkillFileDiffers ?: ToolException(source.plain(id, it)) }
 
     fun forget(id: String) = _lists.update { it - id }
@@ -121,7 +133,7 @@ class McpSkills internal constructor(private val clients: McpClients, private va
 
     override suspend fun file(name: String, path: String): ServerSkillText {
         val (id, def) = approved(name)
-        val file = def.files.firstOrNull { it.path == path.removePrefix("./") } ?: throw ToolException("No such file in that skill. Its files: ${def.files.joinToString { it.path }}.")
+        val file = def.files.firstOrNull { it.path == path.removePrefix("./") } ?: throw noSuchFile(def, clients.displayName(id))
         return ServerSkillText(clients.scrub(id, source.text(id, file)), clients.displayName(id))
     }
 
@@ -142,8 +154,11 @@ class McpSkills internal constructor(private val clients: McpClients, private va
         show(connector, now.phase, now.defs.filter { it.uri != seen?.uri } + listOfNotNull(seen), now.error)
     }
 
+    /** One at a time, so a list read before an approval doesn't take the approval's place. */
+    private val showing = Mutex()
+
     /** Puts [defs] (without them, the ones known so far) on the connector's page, against the approvals as they are now. */
-    private suspend fun show(connector: Connector, phase: McpSkillList.Phase, defs: List<McpSkillDef>? = null, error: String? = null) {
+    private suspend fun show(connector: Connector, phase: McpSkillList.Phase, defs: List<McpSkillDef>? = null, error: String? = null): Unit = showing.withLock {
         val pins = clients.pins.current().skills[connector.id].orEmpty()
         val before = _lists.value[connector.id]
         val offered = when (phase) {
@@ -151,10 +166,15 @@ class McpSkills internal constructor(private val clients: McpClients, private va
             McpSkillList.Phase.NOT_OFFERED -> false
             else -> before?.offered == true
         }
-        val skills = McpSkillRules.states(defs ?: before?.defs.orEmpty(), pins, McpSkillRules.place(connector))
+        val skills = withContext(Dispatchers.Default) { McpSkillRules.states(defs ?: before?.defs.orEmpty(), pins, McpSkillRules.place(connector)) }
         _lists.update { it + (connector.id to McpSkillList(phase, skills, error, offered)) }
     }
 }
+
+/** The server named the files, so what it calls them is outside content too. */
+private fun noSuchFile(def: McpSkillDef, server: String) = ToolException(
+    "No such file in that skill.\n" + UntrustedContent.wrap(ServerSkillText.fileNames(def.files.map { it.path }), UntrustedContent.note("how the MCP server “$server” names the skill's files")),
+)
 
 /** What [McpSkills] asks servers: which skills they have, one skill's entry, and one file, checked against its entry. */
 @OptIn(ExperimentalMcpApi::class)
@@ -171,31 +191,33 @@ internal class McpSkillSource(private val clients: McpClients) {
         val sent = mutableSetOf<String>()
         var cursor: String? = null
         do {
-            val page = client.listSkills(ListSkillsRequest(cursor?.let { PaginatedRequestParams(cursor = it) }), OPTIONS)
+            val page = client.listSkills(ListSkillsRequest(cursor?.let { PaginatedRequestParams(cursor = it) }), ASKING)
             defs += page.skills.map(McpSkillDef::of)
             cursor = page.nextCursor
-        } while (cursor != null && sent.add(cursor) && sent.size < MAX_PAGES)
-        return (if (cursor == null) McpSkillList.Phase.READY else McpSkillList.Phase.PARTIAL) to defs
+            val room = sent.size + 1 < MAX_PAGES && defs.size < McpSkillList.MAX_SKILLS
+        } while (cursor != null && room && sent.add(cursor))
+        val whole = cursor == null && defs.size <= McpSkillList.MAX_SKILLS
+        return (if (whole) McpSkillList.Phase.READY else McpSkillList.Phase.PARTIAL) to defs.take(McpSkillList.MAX_SKILLS)
     }
 
     /** The skill at [uri] as [id]'s server gives it now. */
     suspend fun entry(id: String, uri: String): McpSkillDef = ask(id) { client ->
         if (!offers(client)) throw ToolException("“$id” doesn't offer skills any more.")
-        McpSkillDef.of(client.getSkill(GetSkillRequest(GetSkillRequestParams(uri)), OPTIONS).skill)
+        McpSkillDef.of(client.getSkill(GetSkillRequest(GetSkillRequestParams(uri)), ASKING).skill)
     }
 
     /** [file]'s bytes, when they are the ones its entry names. */
     suspend fun fetch(id: String, file: McpSkillFile): ByteArray {
-        val sent = ask(id) { it.readResource(ReadResourceRequest(ReadResourceRequestParams(file.uri)), OPTIONS).contents }
+        val sent = ask(id) { it.readResource(ReadResourceRequest(ReadResourceRequestParams(file.uri)), FETCHING).contents }
         val bytes = sent.singleOrNull()?.let { McpFileSource.of(EmbeddedResource(it)) }?.bytes()
-        if (bytes == null || bytes.size.toLong() != file.size || sha256(bytes) != file.digest) throw McpSkillFileDiffers(file.path, clients.displayName(id))
+        if (bytes == null || bytes.size.toLong() != file.size || sha256(bytes) != file.digest) throw McpSkillFileDiffers(clients.displayName(id))
         return bytes
     }
 
     suspend fun text(id: String, file: McpSkillFile): String = try {
         fetch(id, file).decodeToString(throwOnInvalidSequence = true)
     } catch (_: CharacterCodingException) {
-        throw ToolException("“${file.path}” isn't text, so it can't be read here.")
+        throw ToolException("This file isn't text, so it can't be read here.")
     }
 
     /** [e] for the user: without the markers the model's copy has, secrets or hidden characters. */
@@ -211,6 +233,11 @@ internal class McpSkillSource(private val clients: McpClients) {
     private companion object {
         /** A round trip each, and no one reads through more. */
         const val MAX_PAGES = 20
-        val OPTIONS = RequestOptions(timeout = McpProgress.CALL_TIMEOUT)
+
+        /** For a list or an entry: a small answer, and a chat or the connector's page waits for it. */
+        val ASKING = RequestOptions(timeout = 30.seconds)
+
+        /** For a file, which may be large. */
+        val FETCHING = RequestOptions(timeout = McpProgress.CALL_TIMEOUT)
     }
 }

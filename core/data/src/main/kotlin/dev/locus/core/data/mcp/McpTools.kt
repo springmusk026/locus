@@ -128,11 +128,11 @@ class McpClients @Inject constructor(
             // write after any error at all, could run it twice. A write drops the connection so the next
             // call signs in afresh, and the agent decides whether to call again.
             if (!idempotent && connector.auth.type == "oauth" && isAuthFailure(e)) {
-                forget(id)
+                reconnect(id)
                 throw ToolException("“$id” refused the sign-in, so Locus renewed it. The call may not have run: check before calling it again.")
             }
             if (e is kotlinx.coroutines.CancellationException || connector.auth.type != "oauth" || !isAuthFailure(e)) throw e
-            forget(id)
+            reconnect(id)
             renewed(connector) { signIn.forceRefresh(connector.auth.secret, connector.baseUrl) } ?: throw signInExpired(id)
             // The retry's reply is capped the same way.
             capped(id) { block(client(id).second) }
@@ -354,8 +354,14 @@ class McpClients @Inject constructor(
 
     /** Drops a cached connection (or stops a local server), e.g. after the connector or its key changed. */
     suspend fun forget(id: String) {
-        toolLists.remove(id)
+        reconnect(id)
+        // Last: whoever shows them asks again at once, on a new connection.
         skills.forget(id)
+    }
+
+    /** [forget] but for what the screens show of [id]: the connector is as it was, only its connection has to be made anew. */
+    private suspend fun reconnect(id: String) {
+        toolLists.remove(id)
         _partLists.update { it - id }
         // Its settings changed: what we saw of it before no longer says anything.
         _health.update { h -> h.copy(working = h.working - id, failing = h.failing - id, generation = h.generation + 1) }
@@ -378,7 +384,7 @@ data class RemoteMcpHealth(
 
 fun mcpTools(clients: McpClients): List<Tool> = listOf(McpListTools(clients), McpCall(clients), McpReadResource(clients))
 
-private class McpListTools(private val clients: McpClients) : Tool {
+internal class McpListTools(private val clients: McpClients) : Tool {
     override val risk = ToolRisk.READ
 
     // Asks the servers for their tools.

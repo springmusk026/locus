@@ -42,22 +42,27 @@ data class McpSkillDef(
         INVALID,
     }
 
-    val name: String get() = text("name")
+    // Worked out once, off the main thread: a server may list a thousand skills, and lists read these for every row.
+    val name: String = text("name")
 
     /** As screens and prompts give it: one line, without hidden characters. */
-    val description: String get() = text("description")
+    val description: String = text("description")
 
-    val bytes: Long get() = files.sumOf { it.size.coerceIn(0, MAX_BYTES + 1) }
+    val bytes: Long = files.sumOf { it.size.coerceIn(0, MAX_BYTES + 1) }
 
-    val hash: String get() = hashed(
-        buildJsonObject {
-            put("uri", uri)
-            put("frontmatter", McpPinning.canonical(frontmatter))
-            put("files", JsonArray(files.sortedBy { it.uri }.map { JsonArray(listOf(JsonPrimitive(it.uri), JsonPrimitive(it.digest), JsonPrimitive(it.size))) }))
-        },
-    )
+    val hash: String by lazy {
+        hashed(
+            buildJsonObject {
+                put("uri", uri)
+                put("frontmatter", McpPinning.canonical(frontmatter))
+                put("files", JsonArray(files.sortedBy { it.uri }.map { JsonArray(listOf(JsonPrimitive(it.uri), JsonPrimitive(it.digest), JsonPrimitive(it.size))) }))
+            },
+        )
+    }
 
-    private fun text(field: String) = HiddenText.strip((frontmatter[field] as? JsonPrimitive)?.contentOrNull.orEmpty()).replace(SPACES, " ").trim()
+    private fun raw(field: String) = (frontmatter[field] as? JsonPrimitive)?.contentOrNull.orEmpty()
+
+    private fun text(field: String) = HiddenText.strip(raw(field).take(MAX_TEXT)).replace(SPACES, " ").trim()
 
     /** Whether SKILL.md's own fields ([front]) are the ones the entry gave: the same ones, and the same words where they are text. */
     fun saysTheSame(front: Map<String, String>): Boolean = front.keys == frontmatter.keys && frontmatter.all { (key, value) ->
@@ -67,7 +72,7 @@ data class McpSkillDef(
     /** The name and description follow the rules for a skill's, and its folder has its name. */
     private fun wellNamed(): Boolean =
         uri.endsWith("/$SKILL_MD") && uri.removeSuffix("/$SKILL_MD").substringAfterLast('/') == name && frontmatter["name"] == JsonPrimitive(name) &&
-            SkillFrontmatter.problem(frontmatter.mapValues { text(it.key) }) == null
+            raw("description").length <= MAX_TEXT && SkillFrontmatter.problem(frontmatter.mapValues { text(it.key) }) == null
 
     /** Every file is in the skill's folder, listed once, and has a SHA-256 and a size; SKILL.md is one of them. */
     private fun wellListed(): Boolean {
@@ -76,7 +81,7 @@ data class McpSkillDef(
             files.all { it.uri == folder + it.path && it.size >= 0 && DIGEST.matches(it.digest) && inFolder(it.path) }
     }
 
-    private fun inFolder(path: String) = path.split('/').none { it.isEmpty() || it == "." || it == ".." } && path.none { it.isISOControl() || it in "<>" } && HiddenText.count(path) == 0
+    private fun inFolder(path: String) = path.length <= MAX_PATH && path.split('/').none { it.isEmpty() || it == "." || it == ".." } && path.none { it.isISOControl() || it in "<>" } && HiddenText.count(path) == 0
 
     @OptIn(ExperimentalMcpApi::class)
     companion object {
@@ -86,13 +91,20 @@ data class McpSkillDef(
         const val MAX_FILES = 512
         const val MAX_BYTES = 16L * 1024 * 1024
 
+        /** Longer than any real file's: the path is shown to the user and told to the model. */
+        const val MAX_PATH = 256
+
+        /** How much of a name or description is looked at; more than either may have. */
+        private const val MAX_TEXT = 4_000
+
         private val DIGEST = Regex("sha256:[0-9a-f]{64}")
         private val SPACES = Regex("\\s+")
 
         fun of(skill: Skill): McpSkillDef {
             val folder = skill.uri.removeSuffix(SKILL_MD)
             val listed = (skill.resources as? SkillResources.Manifest)?.files
-            val def = McpSkillDef(skill.uri, skill.frontmatter, listed.orEmpty().map { McpSkillFile(it.uri.removePrefix(folder), it.uri, it.digest, it.size) })
+            // One with too many is never used, so the rest isn't kept.
+            val def = McpSkillDef(skill.uri, skill.frontmatter, listed.orEmpty().take(MAX_FILES + 1).map { McpSkillFile(it.uri.removePrefix(folder), it.uri, it.digest, it.size) })
             return def.copy(
                 problem = when {
                     listed == null -> Problem.DYNAMIC
@@ -168,9 +180,10 @@ internal object McpSkillRules {
     /** [defs], and the approved skills not among them, as they stand against [pins]. */
     fun states(defs: List<McpSkillDef>, pins: Map<String, McpSkillPin>, place: String): List<McpServerSkill> {
         val listed = defs.distinctBy { it.uri }
+        val names = listed.groupingBy { it.name }.eachCount()
         val here = listed.map { def ->
             val pin = pins[def.uri]
-            McpServerSkill(def.uri, pin?.label ?: label(def, listed, pins), def, pin, state(def, pin, place), moved = pin != null && pin.server != place)
+            McpServerSkill(def.uri, pin?.label ?: label(def, names.getValue(def.name) > 1, pins), def, pin, state(def, pin, place), moved = pin != null && pin.server != place)
         }
         val others = (pins - listed.map { it.uri }.toSet()).map { (uri, pin) -> McpServerSkill(uri, pin.label, null, pin, state(null, pin, place), moved = pin.server != place) }
         return here + others
@@ -185,8 +198,8 @@ internal object McpSkillRules {
     }
 
     /** [def]'s name, with a piece of its address's hash behind it when the server has another skill of that name: both are shown, neither takes the other's place. */
-    private fun label(def: McpSkillDef, listed: List<McpSkillDef>, pins: Map<String, McpSkillPin>): String {
-        val taken = listed.any { it.uri != def.uri && it.name == def.name } || pins.any { (uri, pin) -> uri != def.uri && pin.label == def.name }
+    private fun label(def: McpSkillDef, shared: Boolean, pins: Map<String, McpSkillPin>): String {
+        val taken = shared || pins.any { (uri, pin) -> uri != def.uri && pin.label == def.name }
         return if (taken) def.name + "~" + hashed(JsonPrimitive(def.uri)).removePrefix("sha256:").take(SUFFIX) else def.name
     }
 
