@@ -60,7 +60,7 @@ internal fun ModelGoneTask(row: TaskRowState, index: Int, count: Int, modifier: 
 
 /** "Open the run", and the switch: to the maker's replacement, or to the page where the default is chosen. A project's model is changed in the project. */
 @Composable
-private fun ModelButtons(row: TaskRowState, replacement: TaskRetirement?, lost: LostModel, modifier: Modifier) {
+private fun ModelButtons(row: TaskRowState, replacement: TaskRetirement?, lost: LostModel, modifier: Modifier = Modifier) {
     val look = row.task.lastConversationId?.let { chat -> ButtonSpec(stringResource(R.string.tasks_failed_open_run), { row.actions.onOpenChat(chat) }) }
     val settings = Locus.settings
     val change = when {
