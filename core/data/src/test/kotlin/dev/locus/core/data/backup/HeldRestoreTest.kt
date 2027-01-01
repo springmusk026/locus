@@ -112,7 +112,8 @@ class HeldRestoreTest {
         assertEquals(own, restored.triggers())
         val messages = restored.room.daos.messageDao
         messages.insertAsLeaf(MessageEntity(id = "m", conversationId = "chat", role = "USER", partsJson = "[]", createdAt = 2, format = null, rawPayload = null, searchText = "blueberry pancakes"), 2)
-        assertEquals(1, messages.search("pancakes", 8, 10).size)
+        assertEquals(1, messages.search("pancakes", 8, 10, emptyList()).size)
+        assertEquals(0, messages.search("pancakes", 8, 10, listOf("m")).size)
         assertEquals(emptyList(), restored.enabledTasks())
     }
 

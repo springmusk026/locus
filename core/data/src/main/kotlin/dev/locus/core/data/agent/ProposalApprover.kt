@@ -160,6 +160,7 @@ internal class ProposalApprover(
             escalate = { tool, args ->
                 call.workflowPlan?.let { plan -> WorkflowScope.escalation(plan, tool, args) } ?: PROPOSAL_ESCALATION
             },
+            leftOut = call.current.leftOut[p.conversationId],
             trustedHosts = { tools.userHosts(settings.current()) + tools.addressBarHosts(p.conversationId) },
             skillManifests = SkillManifests { library.skillManifest(it) },
             scope = call.scope,

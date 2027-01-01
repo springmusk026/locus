@@ -1,6 +1,7 @@
 package dev.locus.core.data.mcp
 
 import dev.locus.core.agent.ObjectSchema
+import dev.locus.core.agent.ReviewerClearance
 import dev.locus.core.agent.Tool
 import dev.locus.core.agent.ToolCallContext
 import dev.locus.core.agent.ToolException
@@ -102,6 +103,10 @@ internal class McpReadResource(private val clients: McpClients) : Tool {
 
     override suspend fun mustConfirm(args: JsonObject): String? =
         if (linked(args) != null) null else "${args.str("connector")} didn't link to this address in this chat, so Locus can't tell where it came from."
+
+    /** An address the connector didn't give goes to the reviewer in Auto, as other outgoing addresses do; otherwise the user decides, never the reviewer alone. */
+    override suspend fun reviewerClearance(args: JsonObject): ReviewerClearance =
+        if (linked(args) != null) ReviewerClearance.REVIEWER else ReviewerClearance.USER_UNLESS_AUTO
 
     override suspend fun precheck(args: JsonObject): String? = when {
         !clients.connected(args.str("connector").orEmpty()) -> "There's no MCP connector “${args.str("connector")}” (it may have been removed), so nothing was read."

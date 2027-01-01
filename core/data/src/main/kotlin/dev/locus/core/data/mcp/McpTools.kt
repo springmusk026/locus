@@ -26,6 +26,7 @@ import io.ktor.client.request.header
 import io.modelcontextprotocol.kotlin.sdk.client.Client
 import io.modelcontextprotocol.kotlin.sdk.client.StreamableHttpClientTransport
 import io.modelcontextprotocol.kotlin.sdk.client.StreamableHttpError
+import io.modelcontextprotocol.kotlin.sdk.shared.RequestOptions
 import io.modelcontextprotocol.kotlin.sdk.types.ListToolsResult
 import io.modelcontextprotocol.kotlin.sdk.types.Tool as McpTool
 import java.util.concurrent.ConcurrentHashMap
@@ -128,11 +129,11 @@ class McpClients @Inject constructor(
             // write after any error at all, could run it twice. A write drops the connection so the next
             // call signs in afresh, and the agent decides whether to call again.
             if (!idempotent && connector.auth.type == "oauth" && isAuthFailure(e)) {
-                forget(id)
+                startOver(id)
                 throw ToolException("“$id” refused the sign-in, so Locus renewed it. The call may not have run: check before calling it again.")
             }
             if (e is kotlinx.coroutines.CancellationException || connector.auth.type != "oauth" || !isAuthFailure(e)) throw e
-            forget(id)
+            startOver(id)
             renewed(connector) { signIn.forceRefresh(connector.auth.secret, connector.baseUrl) } ?: throw signInExpired(id)
             // The retry's reply is capped the same way.
             capped(id) { block(client(id).second) }
@@ -271,7 +272,7 @@ class McpClients @Inject constructor(
         if (!refresh) toolLists[id]?.let { return it }
         val earlier = toolLists[id]
         val progress = McpToolPages.Progress()
-        val list = runCatching { use(id, idempotent = true) { c -> McpToolPages.read(progress) { cursor -> withoutBroken(id, c, c.listTools(McpToolPages.request(cursor))) } } }
+        val list = runCatching { use(id, idempotent = true) { c -> McpToolPages.read(progress) { cursor -> withoutBroken(id, c, c.listTools(McpToolPages.request(cursor), RequestOptions(timeout = McpProgress.CALL_TIMEOUT))) } } }
             .map { McpToolList(progress.pages, it) }
             .recoverCatching { e -> McpToolPages.afterFailure(e, progress, earlier) { scrub(id, it) } ?: throw e }
             .also { noteHealth(id, it.exceptionOrNull()) }
@@ -351,14 +352,19 @@ class McpClients @Inject constructor(
 
     /** Drops a cached connection (or stops a local server), e.g. after the connector or its key changed. */
     suspend fun forget(id: String) {
-        toolLists.remove(id)
-        _partLists.update { it - id }
-        // Its settings changed: what we saw of it before no longer says anything.
-        _health.update { h -> h.copy(working = h.working - id, failing = h.failing - id, generation = h.generation + 1) }
-        lockOf(id).withLock { disconnect(id) }
+        startOver(id)
         local.stop(id, "Stopped: its settings changed")
         // Another key or account may be behind the same address now: what the user allowed was for the one before.
         pins.forgetCalls(id)
+    }
+
+    /** The next use of [id] connects and lists its tools afresh, which also renews a refused sign-in. Its account is the same, so what the user allowed stays. */
+    private suspend fun startOver(id: String) {
+        toolLists.remove(id)
+        _partLists.update { it - id }
+        // What we saw of it before no longer says anything.
+        _health.update { h -> h.copy(working = h.working - id, failing = h.failing - id, generation = h.generation + 1) }
+        lockOf(id).withLock { disconnect(id) }
     }
 }
 

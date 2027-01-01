@@ -29,7 +29,7 @@ internal interface SearchSource {
     suspend fun chats(): List<Conversation>
 
     /** See `MessageDao.search`. */
-    suspend fun messages(match: String, tokens: Int, limit: Int): List<MessageHitRow>
+    suspend fun messages(match: String, tokens: Int, limit: Int, skip: Collection<String>): List<MessageHitRow>
 
     /** Ids of the messages on the branch the chat shows. */
     suspend fun shownBranch(conversationId: String): Set<String>
@@ -40,13 +40,19 @@ internal interface SearchSource {
  * from the FTS5 index (every branch; see docs/design/search.md), titles are matched here.
  */
 internal class ChatSearch(private val source: SearchSource) {
-    /** With [projectId], only that project's chats are found, and the limit counts only them. */
-    suspend fun search(raw: String, limit: Int = DEFAULT_LIMIT, snippetTokens: Int = SNIPPET_TOKENS, projectId: String? = null): List<ChatSearchHit> {
+    /** With [projectId], only that project's chats are found, and the limit counts only them. The messages [skip] aren't looked at. */
+    suspend fun search(
+        raw: String,
+        limit: Int = DEFAULT_LIMIT,
+        snippetTokens: Int = SNIPPET_TOKENS,
+        projectId: String? = null,
+        skip: Collection<String> = emptyList(),
+    ): List<ChatSearchHit> {
         val query = SearchQuery.parse(raw)
         if (query.isEmpty) return emptyList()
         val chats = source.chats().filter { projectId == null || it.projectId == projectId }.associateBy { it.id }
         // The index knows no projects: it gives every chat's match, and the project's newest are kept.
-        val rows = query.match?.let { source.messages(it, snippetTokens.coerceIn(1, 64), if (projectId == null) limit else Int.MAX_VALUE) }.orEmpty()
+        val rows = query.match?.let { source.messages(it, snippetTokens.coerceIn(1, 64), if (projectId == null) limit else Int.MAX_VALUE, skip) }.orEmpty()
         val byMessage = rows.mapNotNull { row -> chats[row.conversationId]?.let { it to row } }.take(limit).map { (chat, row) ->
             ChatSearchHit(
                 chat,

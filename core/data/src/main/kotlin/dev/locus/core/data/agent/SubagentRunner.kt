@@ -306,6 +306,7 @@ class SubagentRunner @Inject constructor(
             priceOf = priceOf,
             spill = tools.outputSpill,
             coldClearing = current.clearColdToolResults,
+            leftOut = current.leftOut[helperChat.id],
         )
     }
 

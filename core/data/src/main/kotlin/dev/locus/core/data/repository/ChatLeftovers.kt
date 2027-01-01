@@ -16,6 +16,7 @@ import dev.locus.core.database.ConversationDao
 import dev.locus.core.linux.LinuxEnvironment
 import dev.locus.core.model.ChatScopeSpec
 import dev.locus.core.model.DiscoveryTools
+import dev.locus.core.model.MemoryScope
 import dev.locus.core.model.SubagentTools
 import dev.locus.core.model.TaskDrafts
 import dev.locus.core.model.ToolPairs
@@ -174,7 +175,9 @@ class ChatLeftovers @Inject constructor(
     /** Back through the chat's own saves, newest first, to the note as it was before them; what is still the chat's is deleted. */
     private suspend fun removeNote(made: Made, item: Leftover): Boolean {
         val saves = made.calls.mapNotNull { call -> call.noted()?.takeIf { !it.profile && it.topic == item.id }?.let { call.chatId to it } }
-        val undone = saves.asReversed().count { (chatId, save) -> library.undoNoted(chatId, save, made.scope) == UndoOutcome.UNDONE }
+        // Only in the memory the note is in: a project's can have one of the same name.
+        val memory = item.projectId?.let { ChatScopeSpec(it, folder = "", MemoryScope.PROJECT_ONLY) }
+        val undone = saves.asReversed().count { (chatId, save) -> library.undoNoted(chatId, save, memory) == UndoOutcome.UNDONE }
         val left = notes(made, library.library.first()).any { it.key == item.key }
         return (left && library.forgetMemory(item.id, item.projectId)) || undone > 0
     }

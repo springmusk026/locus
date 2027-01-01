@@ -43,6 +43,10 @@ object LeftOut {
     fun standing(messages: List<Message>, out: LeftOutMessages?): List<Message> =
         if (out == null || out.ids.isEmpty()) messages else messages.filterNot { it.role == Role.USER && it.id in out.ids }
 
+    /** [messages] for a job that only reads them, such as a title or a draft: what is left out is gone, without a line in its place. */
+    fun without(messages: List<Message>, out: LeftOutMessages?): List<Message> =
+        view(messages, out).filterNot { it.id in out?.ids.orEmpty() && it.toolCalls.isEmpty() }
+
     /** Whether something changed since the last reply of [messages]: the size its usage tells isn't the next request's. */
     fun changedSinceReply(messages: List<Message>, out: LeftOutMessages?): Boolean =
         out != null && messages.lastOrNull { it.role == Role.ASSISTANT }?.let { it.createdAt <= out.at } == true

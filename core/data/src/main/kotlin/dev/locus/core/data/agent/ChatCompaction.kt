@@ -151,8 +151,9 @@ internal class ChatCompaction(
         val startedAt = System.currentTimeMillis()
         val chatTools = tools.forChat(conversation)
         val clearing = ColdClearing.policyFor(model.format, current.clearColdToolResults)
-        val prompt = Compaction.fromPrompt(HelperPrompts.compaction(current), context, from.start, instructions)
-        val request = compactionRequest(conversation, models.sendable(provider, LeftOut.view(context, leftOut)), chatTools.specs, current, clearing = clearing, prompt = prompt).copy(deferredTools = chatTools.requestDeferred())
+        val shown = LeftOut.view(context, leftOut)
+        val prompt = Compaction.fromPrompt(HelperPrompts.compaction(current), shown, from.start, instructions)
+        val request = compactionRequest(conversation, models.sendable(provider, shown), chatTools.specs, current, clearing = clearing, prompt = prompt).copy(deferredTools = chatTools.requestDeferred())
         val turn = model.stream(request).filterIsInstance<ChatEvent.Completed>().first().turn
         models.record(conversationId, provider, turn, startedAt)
         Compaction.summaryProblem(turn)?.let { error(it) }
