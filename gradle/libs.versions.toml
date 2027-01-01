@@ -18,7 +18,7 @@ composeMaterial3 = "1.5.0"
 # app/build.gradle.kts lifts it to a release with GHSA-xxph-c9ww-hj94 (CVE-2026-102554) fixed.
 guava = "33.7.2-android"
 activityCompose = "1.13.0"
-coreKtx = "1.19.1"
+coreKtx = "1.20.0"
 lifecycle = "2.11.0"
 navigation3 = "1.2.0"
 hilt = "2.60.1"
