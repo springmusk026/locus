@@ -118,14 +118,16 @@ class ApprovalTest : LocusTest() {
     /**
      * Two chats wait in the background, each with a notification of its own: Allow on one and Deny on the other reach
      * their own chat. The buttons are pressed as the shade presses them, by their intents, so nothing else's is touched.
+     * The files' names are short, as above: Allow is there only when one line of a small phone holds the call.
      */
     @Test
     fun eachNotificationAnswersItsOwnChat() {
         val moves = mapOf("first" to newChat("First"), "second" to newChat("Second"))
-        moves.keys.forEach { workspace.resolve("$it.txt").writeText("$it\n") }
+        val files = mapOf("first" to ("a.txt" to "c.txt"), "second" to ("b.txt" to "d.txt"))
+        files.values.forEach { (from, _) -> workspace.resolve(from).writeText("yes\n") }
         FakeModel.script { r ->
             val name = moves.keys.single { it in r.lastUserText }
-            if (r.toolResults == 0) FakeModel.toolCall("call_$name", "move_path", """{"from":"$name.txt","to":"$name-b.txt"}""") else FakeModel.text("Finished.")
+            if (r.toolResults == 0) FakeModel.toolCall("call_$name", "move_path", files.getValue(name).let { (from, to) -> """{"from":"$from","to":"$to"}""" }) else FakeModel.text("Finished.")
         }
         launchHome()
         moves.forEach { (name, chat) -> runner.send(chat, "Move $name") }
@@ -133,13 +135,13 @@ class ApprovalTest : LocusTest() {
         device.pressHome()
         waitUntil("Locus to go to the background") { !appVisible() }
 
-        press("first.txt", "Allow")
+        press("a.txt", "Allow")
         awaitRunEnd(moves.getValue("first"))
-        assertTrue(workspace.resolve("first-b.txt").exists())
+        assertTrue(workspace.resolve("c.txt").exists())
         assertEquals("The other chat still waits", 1, state(moves.getValue("second")).approvals.size)
-        press("second.txt", "Deny")
+        press("b.txt", "Deny")
         awaitRunEnd(moves.getValue("second"))
-        assertFalse(workspace.resolve("second-b.txt").exists())
+        assertFalse(workspace.resolve("d.txt").exists())
         assertEquals(ApprovalDecision.USER_APPROVED, decisionFor(moves.getValue("first"), "move_path"))
         assertEquals(ApprovalDecision.USER_DENIED, decisionFor(moves.getValue("second"), "move_path"))
     }
