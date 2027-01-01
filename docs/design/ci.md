@@ -215,11 +215,11 @@ llama.cpp), so after changing the NDK, run it by hand.
 - `gradle.properties` already turns on the Gradle build cache (`org.gradle.caching`), the configuration
   cache and parallel execution. KSP tasks still run one at a time, on purpose (`Ksp.kt`,
   google/ksp#3286).
-- [`gradle/actions/setup-gradle`](https://github.com/gradle/actions/blob/v6.4.1/docs/setup-gradle.md)
+- [`gradle/actions/setup-gradle`](https://github.com/gradle/actions/blob/v6.5.0/docs/setup-gradle.md)
   saves Gradle User Home after each job, including `caches/build-cache-1`, the local build cache.
   Cache keys include the job id and a hash of the matrix values, so each Gradle job gets its own
   entry. By default only the default branch writes to the cache; PRs only read from it
-  ([cache-read-only](https://github.com/gradle/actions/blob/v6.4.1/docs/setup-gradle.md#using-the-cache-read-only)).
+  ([cache-read-only](https://github.com/gradle/actions/blob/v6.5.0/docs/setup-gradle.md#using-the-cache-read-only)).
   Every merge refreshes these entries, and so does the nightly run ([below](#each-merge-runs-on-main)).
 - `ci.yml` and `instrumentation.yml` turn off the action's own clean-up (`cache-cleanup: never`) and use
   `tools/ci_gradle.py cache-start` and `cache-trim` instead. The action's clean-up removes every file a run
@@ -245,7 +245,7 @@ llama.cpp), so after changing the NDK, run it by hand.
   ([AGP 7.0: lint tasks can be UP-TO-DATE](https://developer.android.com/build/releases/past-releases/agp-7-0-0-release-notes#lint-behavior-changes)).
   Their results come from the build cache for modules a PR doesn't touch.
 - The configuration cache works locally and inside each CI job. setup-gradle has a
-  [`cache-encryption-key`](https://github.com/gradle/actions/blob/v6.4.1/docs/setup-gradle.md#cache-encryption-key)
+  [`cache-encryption-key`](https://github.com/gradle/actions/blob/v6.5.0/docs/setup-gradle.md#cache-encryption-key)
   input for configuration-cache data it stores in the Actions cache; it isn't set here. Configuring
   the build takes about 15 seconds per job, so carrying the configuration cache between jobs would
   save little.
