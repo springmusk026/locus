@@ -1704,6 +1704,7 @@
     <string name="chat_needs_you_busy">它的聊天正在工作。完成后再试一次。</string>
     <string name="chat_needs_you_declined">已拒绝。它不会执行。</string>
     <string name="chat_note_proposal_approved">已在“待你处理”中批准：%1$s</string>
+    <string name="chat_note_follow_up">回访：%1$s</string>
     <string name="chat_rule_now_passes">规则“%1$s”现已通过</string>
     <string name="chat_rule_timed_out">规则“%1$s”超时</string>
     <string name="chat_rule_after_edit_passed">规则“%1$s”在编辑后通过</string>
@@ -2712,6 +2713,26 @@
     <string name="chat_taskdraft_tainted_title">读取外部内容后起草</string>
     <string name="chat_taskdraft_tainted">智能体是在读取 %1$s 之后起草的，而该内容可能会指示它写什么。保存前请确认指令正是你要求的。</string>
     <string name="chat_taskdraft_review_again">再次审核</string>
+    <string name="chat_export_follow_up_set">已设置回访：%1$s</string>
+    <string name="chat_follow_up_kind">回访 · %1$s</string>
+    <string name="chat_follow_up_kind_unknown">回访</string>
+    <string name="chat_follow_up_cancel">取消回访</string>
+    <string name="chat_follow_up_planned">已计划</string>
+    <string name="chat_follow_up_planned_note">Locus 会在那个时间前后在这里再看一次，有新情况才会通知你。</string>
+    <string name="chat_follow_up_running">进行中</string>
+    <string name="chat_follow_up_running_note">Locus 正在查看。</string>
+    <string name="chat_follow_up_done">已完成</string>
+    <string name="chat_follow_up_done_note">结果在此对话的下方。</string>
+    <string name="chat_follow_up_no_news">没有新情况</string>
+    <string name="chat_follow_up_no_news_note">Locus 又看了一次，没有发现新情况。</string>
+    <string name="chat_follow_up_failed">未完成</string>
+    <string name="chat_follow_up_failed_note">回访未能完成。如果仍然需要，请在这里提问。</string>
+    <string name="chat_follow_up_cancelled">已取消</string>
+    <string name="chat_follow_up_cancelled_note">它不会运行。</string>
+    <string name="chat_follow_up_missed">已错过</string>
+    <string name="chat_follow_up_missed_note">手机在预定时间之后关机或离线超过一天，所以它没有运行。</string>
+    <string name="chat_follow_up_unknown">未计划</string>
+    <string name="chat_follow_up_unknown_note">此手机上没有为它计划回访。</string>
     <!-- The open chat's status line, read by TalkBack (#664). -->
     <string name="chat_status_reply_ready">回复已就绪</string>
     <string name="chat_status_approval">Locus 需要你的批准：%1$s</string>

@@ -236,10 +236,17 @@
     <string name="tasks_reminders_in_minutes">خلال %1$d د</string>
     <string name="tasks_reminders_in_hours">خلال %1$d س</string>
     <string name="tasks_reminders_snoozed">مؤجّل</string>
+    <string name="tasks_follow_ups_title">المتابعات</string>
+    <string name="tasks_follow_ups_note">ضبطها الوكيل في دردشة لينظر مجددًا مرة واحدة. لن تُبلَّغ إلا إذا كان هناك جديد.</string>
+    <string name="tasks_follow_ups_locked">متابعة في دردشة مقفلة</string>
+    <string name="tasks_follow_ups_cancel">إلغاء المتابعة: %1$s</string>
+    <string name="tasks_follow_ups_cancelled">أُلغيت المتابعة</string>
 
     <string name="tasks_failure_list">تعذّرت قراءة قائمة المهام.</string>
     <string name="tasks_failure_cancel_reminder">تعذّر إلغاء التذكير.</string>
     <string name="tasks_failure_restore_reminder">تعذّرت إعادة التذكير.</string>
+    <string name="tasks_failure_cancel_follow_up">تعذّر إلغاء المتابعة.</string>
+    <string name="tasks_failure_restore_follow_up">تعذّرت إعادة المتابعة.</string>
     <string name="tasks_failure_reminder_repeat">تعذّر تغيير التذكير.</string>
     <string name="tasks_reminder_sheet_next">التالي: %1$s</string>
     <string name="tasks_reminder_sheet_save">حفظ</string>

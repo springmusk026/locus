@@ -225,6 +225,10 @@ class TestGraph(
     var chatWindowRule: dev.locus.core.data.repository.ChatWindowRule? = null
     /** What browser steps' pages looked like (docs/design/browser.md, "The page as it was"), shared by the browser and the chats. */
     val browserPages = dev.locus.core.browser.BrowserPages(context)
+    /** The agent's follow-ups (docs/design/scheduled-runs.md), kept in memory, with the runs they ask for recorded. */
+    val followUpWork = FakeFollowUpWork()
+    var followUpClock: () -> Long = System::currentTimeMillis
+    val followUps = dev.locus.core.data.tasks.FollowUpPlans(null, followUpWork, { followUpClock() }, { java.time.ZoneOffset.UTC })
     val conversations = ConversationRepository(
         daos.conversationDao, daos.messageDao, daos.auditDao, settingsRepository, home, mcpPreference, projects,
         // Read at each use: the directory is made below, and tests may swap the rule.
@@ -234,6 +238,7 @@ class TestGraph(
         windowRule = { p, m -> (chatWindowRule ?: dev.locus.core.data.repository.ModelChatWindowRule(settingsRepository, directory)).contextWindow(p, m) },
         connectorImages = connectorImages,
         replyPictures = dev.locus.core.data.mcp.ReplyPictureStore(currentDecoder, connectorImages),
+        followUps = followUps,
     )
     val library = LibraryRepository(home, secrets, mcp, mcpSignIn, linux, httpClient, secretResolver, context, io, daos.conversationDao, daos.projectDao, keyOrigins, scope)
     val ssh = SshService(dev.locus.core.data.repository.SavedSshMachines(settingsRepository))
@@ -306,6 +311,7 @@ class TestGraph(
     val tools = ToolCatalog(
         workspace, httpClient, browser, linux, home, secretResolver, mcp, ssh, settingsRepository, context,
         SandboxScriptEngine(context), conversations, { subagentRunner }, questions, fileReads, changes, secrets, remote,
+        followUps = followUps,
     )
     val subagents = SubagentRunner(scope, access, conversations, settingsRepository, tools, helper, home, workspace, usage, directory).also { subagentRunner = it }
 

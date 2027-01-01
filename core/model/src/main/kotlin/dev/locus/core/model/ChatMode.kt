@@ -124,7 +124,7 @@ enum class ToolCapability {
             // Reminders stay on it. Contacts and "Save as" hand something to another app, as device_* do; a
             // copy puts text where any app can paste it (docs/design/phone-integrations.md).
             classify(OUTWARD, DeviceIntegrations.CALENDAR_CREATE, DeviceIntegrations.CALENDAR_UPDATE, DeviceIntegrations.CALENDAR_DELETE)
-            classify(LOCAL, DeviceIntegrations.REMIND_ME, DeviceIntegrations.REMINDER_CANCEL)
+            classify(LOCAL, DeviceIntegrations.REMIND_ME, DeviceIntegrations.REMINDER_CANCEL, FollowUps.TOOL)
             classify(READ, DeviceIntegrations.REMINDERS_LIST)
             classify(OUTWARD, DeviceIntegrations.CONTACT_ADD, DeviceIntegrations.SAVE_FILE, DeviceIntegrations.COPY, DeviceIntegrations.PLAY_MEDIA)
             // Chat history, checklist, plan, delivery.

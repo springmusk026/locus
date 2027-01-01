@@ -124,6 +124,9 @@ sealed interface TaskEvent {
 
     /** A one-off reminder still to come was cancelled: the message offers Undo, which puts [reminder] back. */
     data class ReminderCancelled(val reminder: dev.locus.core.model.Reminder) : TaskEvent
+
+    /** Follow-up [id] was cancelled: the message offers Undo, which sets it for the same time again. */
+    data class FollowUpCancelled(val id: String) : TaskEvent
 }
 
 /** The task sheet's save: under way ([running]), or why the last one failed ([problem]). */
@@ -361,6 +364,8 @@ class TasksViewModel @Inject constructor(
     private val retirements: RetirementNotices = RetirementNotices(null),
     /** Where a workflow task's project, and so maybe its model, is read; null in tests that don't need it. */
     private val projects: ProjectRepository? = null,
+    /** The follow-ups the agent set in chats (docs/design/scheduled-runs.md); null in tests that don't need them. */
+    private val followUpFeed: dev.locus.core.data.tasks.FollowUpFeed? = null,
 ) : ViewModel() {
     internal var clock: () -> Long = System::currentTimeMillis
 
@@ -368,6 +373,22 @@ class TasksViewModel @Inject constructor(
     val reminders: StateFlow<List<dev.locus.core.model.Reminder>> = reminderStore.all
         .catch { emit(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** The follow-ups still to come, soonest first. */
+    val followUps: StateFlow<List<dev.locus.core.data.tasks.WaitingFollowUp>> = (followUpFeed?.waiting ?: kotlinx.coroutines.flow.emptyFlow())
+        .catch { emit(emptyList()) }
+        .flowOn(io)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun cancelFollowUp(id: String) = mutate(UiText.Res(R.string.tasks_failure_cancel_follow_up)) {
+        val gone = kotlinx.coroutines.withContext(io) { followUpFeed?.plans?.cancel(id) }
+        if (gone != null) events.send(TaskEvent.FollowUpCancelled(id))
+    }
+
+    /** The Undo after [cancelFollowUp]; says so when its chat has another one by now. */
+    fun restoreFollowUp(id: String) = mutate(UiText.Res(R.string.tasks_failure_restore_follow_up), localized = true) {
+        check(kotlinx.coroutines.withContext(io) { followUpFeed?.plans?.restore(id) } == true)
+    }
 
     /** Whether reminders are timed exactly ("Alarms & reminders" allowed). */
     fun exactReminders(): Boolean = reminderStore.exactTiming()

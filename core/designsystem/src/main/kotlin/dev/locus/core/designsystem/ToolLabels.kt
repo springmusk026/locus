@@ -157,6 +157,7 @@ private val phraseRes: Map<ToolPhrase, PhraseRes> = EnumMap<ToolPhrase, PhraseRe
             ToolPhrase.ADD_TO_CALENDAR to PhraseRes(past = R.string.designsystem_tool_add_to_calendar_past, present = R.string.designsystem_tool_add_to_calendar_present),
             ToolPhrase.CHANGE_EVENT to PhraseRes(past = R.string.designsystem_tool_change_event_past, present = R.string.designsystem_tool_change_event_present),
             ToolPhrase.DELETE_EVENT to PhraseRes(past = R.string.designsystem_tool_delete_event_past, present = R.string.designsystem_tool_delete_event_present),
+            ToolPhrase.SET_FOLLOW_UP to PhraseRes(past = R.string.designsystem_tool_set_follow_up_past, present = R.string.designsystem_tool_set_follow_up_present),
             ToolPhrase.SET_REMINDER to PhraseRes(past = R.string.designsystem_tool_set_reminder_past, present = R.string.designsystem_tool_set_reminder_present),
             ToolPhrase.CHECK_REMINDERS to PhraseRes(past = R.string.designsystem_tool_check_reminders_past, present = R.string.designsystem_tool_check_reminders_present),
             ToolPhrase.CANCEL_REMINDER to PhraseRes(past = R.string.designsystem_tool_cancel_reminder_past, present = R.string.designsystem_tool_cancel_reminder_present),

@@ -128,6 +128,7 @@ enum class ToolPhrase(val past: String, val present: String, val pastOne: String
     ADD_TO_CALENDAR("Added “%1\$s” to your calendar", "Add “%1\$s” to your calendar"),
     CHANGE_EVENT("Changed a calendar event", "Change a calendar event"),
     DELETE_EVENT("Deleted a calendar event", "Delete a calendar event"),
+    SET_FOLLOW_UP("Set a follow-up: “%1\$s”", "Set a follow-up: “%1\$s”"),
     SET_REMINDER("Set a reminder: “%1\$s”", "Set a reminder: “%1\$s”"),
     CHECK_REMINDERS("Checked your reminders", "Check your reminders"),
     CANCEL_REMINDER("Cancelled a reminder", "Cancel a reminder"),

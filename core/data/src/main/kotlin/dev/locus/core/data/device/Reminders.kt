@@ -373,7 +373,7 @@ internal class RemindMe(private val reminders: Reminders, private val zone: () -
 
     override suspend fun execute(args: JsonObject): ToolResult {
         val text = args.str("text")?.trim()?.takeIf { it.isNotEmpty() } ?: throw ToolException("Give the reminder's text.")
-        val (at, wallClock) = time(args)
+        val (at, wallClock) = askedTime(args, zone(), now())
         val rule = repeatRule(args)
         val chat = currentCoroutineContext()[ToolCallContext]?.conversationId
         val reminder = try {
@@ -432,22 +432,30 @@ internal class RemindMe(private val reminders: Reminders, private val zone: () -
         DayOfWeek.entries.firstOrNull { word.length >= 2 && it.name.lowercase().startsWith(word) }?.value
             ?: throw ToolException("on_days takes days like mon,wed,fri; \"$word\" isn't one.")
     }
-
-    /** The instant asked for, and the wall-clock time too when the user gave one without an offset. */
-    private fun time(args: JsonObject): Pair<Long, LocalDateTime?> {
-        val minutes = args.int("in_minutes")
-        val at = args.str("at")?.trim()?.takeIf { it.isNotEmpty() }
-        if ((minutes == null) == (at == null)) throw ToolException("Give either at or in_minutes.")
-        if (minutes != null) {
-            if (minutes !in 1..525_600) throw ToolException("in_minutes must be 1–525600.")
-            return (now() + minutes * 60_000L) to null
-        }
-        runCatching { return OffsetDateTime.parse(at).toInstant().toEpochMilli() to null }
-        runCatching { return Instant.parse(at).toEpochMilli() to null }
-        return runCatching { LocalDateTime.parse(at).let { it.atZone(zone()).toInstant().toEpochMilli() to it } }.getOrNull()
-            ?: throw ToolException("at must be a date-time like 2026-11-10T17:00 (the phone's time zone).")
-    }
 }
+
+/** The instant asked for with `at` or `in_minutes`, and the wall-clock time too when `at` has no offset. */
+internal fun askedTime(args: JsonObject, zone: ZoneId, now: Long): Pair<Long, LocalDateTime?> {
+    val minutes = args.int("in_minutes")
+    val at = args.str("at")?.trim()?.takeIf { it.isNotEmpty() }
+    val problem = when {
+        (minutes == null) == (at == null) -> "Give either at or in_minutes."
+        minutes != null && minutes !in 1..MAX_MINUTES_AHEAD -> "in_minutes must be 1–$MAX_MINUTES_AHEAD."
+        else -> null
+    }
+    if (problem != null) throw ToolException(problem)
+    if (minutes != null) return (now + minutes * MINUTE_MS) to null
+    val local = runCatching { LocalDateTime.parse(at) }.getOrNull()
+    val instant = local?.atZone(zone)?.toInstant()
+        ?: runCatching { OffsetDateTime.parse(at).toInstant() }.getOrNull()
+        ?: runCatching { Instant.parse(at) }.getOrNull()
+        ?: throw ToolException("at must be a date-time like 2026-11-10T17:00 (the phone's time zone).")
+    return instant.toEpochMilli() to local
+}
+
+/** A year. */
+private const val MAX_MINUTES_AHEAD = 525_600
+private const val MINUTE_MS = 60_000L
 
 internal class RemindersList(private val reminders: Reminders, private val zone: () -> ZoneId) : Tool {
     override val risk = ToolRisk.READ

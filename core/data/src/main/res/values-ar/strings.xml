@@ -380,6 +380,8 @@
     <string name="data_notif_download_failed">لم يتم تنزيل %1$s</string>
     <string name="data_notif_task_failed">%1$s: فشلت</string>
     <string name="data_notif_task_stopped">%1$s: تم إيقافها</string>
+    <string name="data_notif_follow_up">متابعة: %1$s</string>
+    <string name="data_notif_follow_up_locked">متابعة</string>
     <string name="data_notif_reminder_line">تذكير من Locus · %1$s</string>
     <string name="data_notif_reminder_late">متأخر: كان موعده %1$s (كان الهاتف مطفأً أو في وضع السكون)</string>
     <string name="data_notif_telegram_title">وضع Telegram عن بُعد مفعّل</string>

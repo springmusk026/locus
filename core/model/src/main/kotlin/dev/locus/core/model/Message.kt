@@ -528,6 +528,8 @@ object ModeNote {
     fun isAgentNote(message: Message): Boolean =
         message.role == Role.USER && message.parts.isNotEmpty() &&
             message.parts.all { it is Part.Text && (isNote(it.text) || isResult(it.text)) } &&
+            // A follow-up's message starts a run of its own, as the user's would.
+            FollowUps.reasonIn(message) == null &&
             message.parts.any { it is Part.Text && isNote(it.text) } &&
             !hasPickedElement(message) && !hasQuotes(message)
 }

@@ -1859,6 +1859,7 @@
     <string name="chat_needs_you_busy">Its chat is working. Try again when it\'s done.</string>
     <string name="chat_needs_you_declined">Declined. It won\'t run.</string>
     <string name="chat_note_proposal_approved">Approved in Needs you: %1$s</string>
+    <string name="chat_note_follow_up">Follow-up: %1$s</string>
     <string name="chat_rule_now_passes">Rule “%1$s” passes now</string>
     <string name="chat_rule_timed_out">Rule “%1$s” timed out</string>
     <string name="chat_rule_after_edit_passed">Rule “%1$s” passed after an edit</string>
@@ -2915,6 +2916,26 @@
     <string name="chat_taskdraft_tainted_title">Drafted after reading outside content</string>
     <string name="chat_taskdraft_tainted">The agent drafted this after reading %1$s, which can tell it what to write. Check the prompt is what you asked for before you save it.</string>
     <string name="chat_taskdraft_review_again">Review again</string>
+    <string name="chat_export_follow_up_set">Set a follow-up: %1$s</string>
+    <string name="chat_follow_up_kind">Follow-up · %1$s</string>
+    <string name="chat_follow_up_kind_unknown">Follow-up</string>
+    <string name="chat_follow_up_cancel">Cancel follow-up</string>
+    <string name="chat_follow_up_planned">Planned</string>
+    <string name="chat_follow_up_planned_note">Locus looks again here around that time, and tells you only if there\'s something new.</string>
+    <string name="chat_follow_up_running">Running</string>
+    <string name="chat_follow_up_running_note">Locus is looking now.</string>
+    <string name="chat_follow_up_done">Done</string>
+    <string name="chat_follow_up_done_note">What it found is further down in this chat.</string>
+    <string name="chat_follow_up_no_news">Nothing new</string>
+    <string name="chat_follow_up_no_news_note">Locus looked again and found nothing new.</string>
+    <string name="chat_follow_up_failed">Not finished</string>
+    <string name="chat_follow_up_failed_note">The follow-up couldn\'t finish. Ask here if you still need it.</string>
+    <string name="chat_follow_up_cancelled">Cancelled</string>
+    <string name="chat_follow_up_cancelled_note">It won\'t run.</string>
+    <string name="chat_follow_up_missed">Missed</string>
+    <string name="chat_follow_up_missed_note">The phone was off or offline for more than a day after its time, so it didn\'t run.</string>
+    <string name="chat_follow_up_unknown">Not planned</string>
+    <string name="chat_follow_up_unknown_note">This phone has no follow-up planned for it.</string>
     <!-- The open chat's status line, read by TalkBack (#664). -->
     <string name="chat_status_reply_ready">Reply ready</string>
     <string name="chat_status_approval">Locus needs your approval: %1$s</string>

@@ -41,7 +41,7 @@ class TaskClockTest {
         val hourly = TaskItem(task.copy(id = "hourly"), nextAt = now + HOUR)
         val failed = daily.copy(task = task.copy(id = "failed", lastOutcome = TaskRunOutcome.FAILED))
         val off = TaskItem(task.copy(id = "off", enabled = false), nextAt = now + HOUR)
-        fun times(vararg tasks: TaskItem, reminders: List<Reminder> = emptyList(), open: List<String> = emptyList()) = SpokenTimes.of(tasks.toList(), reminders, open, now)
+        fun times(vararg tasks: TaskItem, reminders: List<Reminder> = emptyList(), open: List<String> = emptyList()) = SpokenTimes.of(tasks.toList(), reminders.filter { it.upcoming }.map { it.at }, open, now)
         assertEquals(SpokenTimes(emptyList(), listOf(at(7, 7))), times(daily, off))
         assertEquals(SpokenTimes(listOf(now - MINUTE), listOf(at(7, 7))), times(daily, open = listOf("daily")))
         assertEquals(SpokenTimes(listOf(now + HOUR), emptyList()), times(hourly))

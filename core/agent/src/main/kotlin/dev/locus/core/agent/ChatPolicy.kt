@@ -45,9 +45,11 @@ object ChatPolicy {
     )
 
     /** Why a temporary chat may not call [name], or null when it may (or the chat isn't temporary). */
-    fun temporaryDenial(name: String, temporary: Boolean): String? {
-        if (!temporary || name !in TEMPORARY_DENIED) return null
-        return "Not allowed: this is a temporary chat, so memory, past chats and saving skills, connectors or helper types are off. " +
+    fun temporaryDenial(name: String, temporary: Boolean): String? = when {
+        !temporary -> null
+        name == dev.locus.core.model.FollowUps.TOOL -> "Not allowed: this is a temporary chat, deleted when the user leaves it, so it can't have a follow-up. Don't call $name again."
+        name !in TEMPORARY_DENIED -> null
+        else -> "Not allowed: this is a temporary chat, so memory, past chats and saving skills, connectors or helper types are off. " +
             "Don't call $name again; answer from this conversation alone. Files you write still go to the workspace."
     }
 

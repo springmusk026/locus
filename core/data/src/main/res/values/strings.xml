@@ -329,6 +329,8 @@
     <!-- %1$s: the scheduled task's title. -->
     <string name="data_notif_task_failed">%1$s: failed</string>
     <string name="data_notif_task_stopped">%1$s: stopped</string>
+    <string name="data_notif_follow_up">Follow-up: %1$s</string>
+    <string name="data_notif_follow_up_locked">Follow-up</string>
     <!-- %1$s: when the reminder was due, "17:00" or "Tue 3 Nov, 17:00". -->
     <string name="data_notif_reminder_line">Reminder from Locus · %1$s</string>
     <string name="data_notif_reminder_late">Late: it was due at %1$s (the phone was off or asleep)</string>

@@ -474,7 +474,7 @@ class ScheduledRun @Inject constructor(
             // Also to the user's reach-me channels (ntfy, Telegram, Gotify, a webhook) when any is set up, so the answer reaches their other devices.
             // A channel that fails is queued in the outbox and retried (docs/design/reach-me-channels.md, "Outbox"). Not for a run the user took over: they were there.
             // Its links follow the run's address rules there, as a notify_me's would (AgentRunner.forChannels); the chat keeps the reply as it is.
-            if (!takenOver) tasks.deliver(conversationId, title(taskTitle, outcome), runner.forChannels(conversationId, summary))
+            if (!takenOver) tasks.deliver(conversationId, channelTitle(taskTitle, outcome), runner.forChannels(conversationId, summary))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -583,7 +583,7 @@ private suspend fun proposedSince(
  * How a run ended, as the task records it, with the text that goes with it. [run] is null when it didn't finish
  * within [budget].
  */
-private fun outcomeOf(run: BackgroundRun?, budget: Duration): Pair<TaskRunOutcome, String> = when {
+internal fun outcomeOf(run: BackgroundRun?, budget: Duration): Pair<TaskRunOutcome, String> = when {
     run == null -> TaskRunOutcome.STOPPED to "Stopped: it took longer than ${budget.inWholeMinutes} minutes, the limit for a scheduled run. The chat has what it found so far."
     run.error != null -> TaskRunOutcome.FAILED to "Failed: ${run.error}"
     // The user sent a message or tapped Stop in the chat: it stopped at a step boundary, and their message runs there as a normal turn.
@@ -594,23 +594,26 @@ private fun outcomeOf(run: BackgroundRun?, budget: Duration): Pair<TaskRunOutcom
     else -> TaskRunOutcome.DONE to (run.answer ?: "Finished with no answer.")
 }
 
+/** What a run that nobody watches may do, told to the model with its prompt; a follow-up's too ([FollowUpRun]). */
+internal const val UNATTENDED_RULES = "You can open and read web pages, files and connectors, but not click or type. Sending an email, adding a calendar event, " +
+    "writing a file, setting a timer or alarm, playing music or getting directions isn't done now: Locus records it as a proposal the user approves later. Reply with a short plain-text " +
+    "summary the user will see in a notification, including anything you proposed."
+
 internal fun prompt(text: String, fromEvent: Boolean = false, news: Boolean = false) =
     "$text${ScheduledRun.RUN_NOTE}" +
         (if (fromEvent) ", started by the event described in the note below" else "") +
-        ". You can open and read web pages, files and connectors, but not click or type. Sending an email, adding a calendar event, " +
-        "writing a file, setting a timer or alarm, playing music or getting directions isn't done now: Locus records it as a proposal the user approves later. Reply with a short plain-text " +
-        "summary the user will see in a notification, including anything you proposed." +
+        ". $UNATTENDED_RULES" +
         (if (news) " ${ScheduledRun.NO_NEWS_INSTRUCTION}" else "") + ")"
 
 /** The title the reach-me channels get, in English: "Weather: failed". */
-private fun title(task: String, outcome: TaskRunOutcome) = when (outcome) {
+internal fun channelTitle(task: String, outcome: TaskRunOutcome) = when (outcome) {
     TaskRunOutcome.DONE -> task
     TaskRunOutcome.FAILED -> "$task: failed"
     TaskRunOutcome.STOPPED -> "$task: stopped"
 }
 
 /**
- * The result notification's title, worded in the app's language when posted ([title] in English). The
+ * The result notification's title, worded in the app's language when posted ([channelTitle] in English). The
  * text under it is the run's summary as recorded, which Tasks shows too, so it stays as stored.
  */
 internal fun titleText(task: String, outcome: TaskRunOutcome): EngineText = when (outcome) {

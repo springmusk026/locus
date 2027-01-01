@@ -534,6 +534,14 @@ find_tools | <every argument> | true => Phrase(FIND_TOOLS, done=true, args=[Stri
 find_tools | <every argument> | false => Phrase(FIND_TOOLS, done=false, args=[String:v_query], count=null) => Look for tools: “v_query” => Look for tools: “v_query”
 find_tools | <every flag> | true => Phrase(FIND_TOOLS, done=true, args=[String:true], count=null) => Looked for tools: “true” => Looked for tools: “true”
 find_tools | <every flag> | false => Phrase(FIND_TOOLS, done=false, args=[String:true], count=null) => Look for tools: “true” => Look for tools: “true”
+follow_up | {} | true => Phrase(SET_FOLLOW_UP, done=true, args=[String:…], count=null) => Set a follow-up: “…” => Set a follow-up: “…”
+follow_up | {} | false => Phrase(SET_FOLLOW_UP, done=false, args=[String:…], count=null) => Set a follow-up: “…” => Set a follow-up: “…”
+follow_up | not json | true => Phrase(SET_FOLLOW_UP, done=true, args=[String:…], count=null) => Set a follow-up: “…” => Set a follow-up: “…”
+follow_up | not json | false => Phrase(SET_FOLLOW_UP, done=false, args=[String:…], count=null) => Set a follow-up: “…” => Set a follow-up: “…”
+follow_up | <every argument> | true => Phrase(SET_FOLLOW_UP, done=true, args=[String:…], count=null) => Set a follow-up: “…” => Set a follow-up: “…”
+follow_up | <every argument> | false => Phrase(SET_FOLLOW_UP, done=false, args=[String:…], count=null) => Set a follow-up: “…” => Set a follow-up: “…”
+follow_up | <every flag> | true => Phrase(SET_FOLLOW_UP, done=true, args=[String:…], count=null) => Set a follow-up: “…” => Set a follow-up: “…”
+follow_up | <every flag> | false => Phrase(SET_FOLLOW_UP, done=false, args=[String:…], count=null) => Set a follow-up: “…” => Set a follow-up: “…”
 git_commit | {} | true => Phrase(COMMIT, done=true, args=[String:…], count=null) => Committed “…” => Committed “…”
 git_commit | {} | false => Phrase(COMMIT, done=false, args=[String:…], count=null) => Commit “…” => Commit “…”
 git_commit | not json | true => Phrase(COMMIT, done=true, args=[String:…], count=null) => Committed “…” => Committed “…”

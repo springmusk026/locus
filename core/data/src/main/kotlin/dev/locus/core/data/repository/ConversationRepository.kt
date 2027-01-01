@@ -78,6 +78,8 @@ class ConversationRepository @Inject constructor(
     private val connectorImages: dev.locus.core.data.mcp.ConnectorImages? = null,
     /** Keeps the pictures in models' replies (docs/design/reply-pictures.md). Null in tests without them. */
     private val replyPictures: dev.locus.core.data.mcp.ReplyPictureStore? = null,
+    /** The agent's follow-ups (docs/design/scheduled-runs.md): a deleted chat's never run. Null in tests without them. */
+    private val followUps: dev.locus.core.data.tasks.FollowUpPlans? = null,
 ) : TranscriptStore {
 
     /** A project's name, for a memory write's approval card (docs/design/memory-approval.md); null when unknown. */
@@ -532,6 +534,7 @@ class ConversationRepository @Inject constructor(
         settings.forgetChats(ids)
         val cleared = if (io == null) browserPages?.forgetSoon(ids) else kotlinx.coroutines.withContext(io) { browserPages?.forget(ids) }
         kvCache?.forget(ids)
+        followUps?.let { plans -> kotlinx.coroutines.withContext(io ?: kotlinx.coroutines.Dispatchers.IO) { plans.forget(ids) } }
         connectorImages?.sweepSoon()
         return cleared != false
     }

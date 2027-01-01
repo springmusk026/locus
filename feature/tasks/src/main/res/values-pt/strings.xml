@@ -217,9 +217,16 @@
     <string name="tasks_reminders_in_minutes">em %1$d min</string>
     <string name="tasks_reminders_in_hours">em %1$d h</string>
     <string name="tasks_reminders_snoozed">adiado</string>
+    <string name="tasks_follow_ups_title">Acompanhamentos</string>
+    <string name="tasks_follow_ups_note">O agente marcou estes em uma conversa para olhar de novo uma vez. Você só é avisado se houver novidade.</string>
+    <string name="tasks_follow_ups_locked">Acompanhamento em uma conversa bloqueada</string>
+    <string name="tasks_follow_ups_cancel">Cancelar acompanhamento: %1$s</string>
+    <string name="tasks_follow_ups_cancelled">Acompanhamento cancelado</string>
     <string name="tasks_failure_list">Não foi possível ler a lista de tarefas.</string>
     <string name="tasks_failure_cancel_reminder">Não foi possível cancelar o lembrete.</string>
     <string name="tasks_failure_restore_reminder">Não foi possível recuperar o lembrete.</string>
+    <string name="tasks_failure_cancel_follow_up">Não foi possível cancelar o acompanhamento.</string>
+    <string name="tasks_failure_restore_follow_up">Não foi possível recuperar o acompanhamento.</string>
     <string name="tasks_failure_reminder_repeat">Não foi possível alterar o lembrete.</string>
     <string name="tasks_reminder_sheet_next">Próximo: %1$s</string>
     <string name="tasks_reminder_sheet_save">Salvar</string>

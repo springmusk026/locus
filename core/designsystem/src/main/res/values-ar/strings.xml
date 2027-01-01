@@ -172,6 +172,7 @@
     <string name="designsystem_approval_change_event">تغيير حدث في التقويم</string>
     <string name="designsystem_approval_delete_event">حذف حدث من التقويم</string>
     <string name="designsystem_approval_cancel_reminder">إلغاء تذكير</string>
+    <string name="designsystem_approval_set_follow_up">النظر مجددًا لاحقًا في هذه الدردشة: «%1$s»</string>
     <string name="designsystem_approval_ask_clock_timer">طلب مؤقّت من تطبيق الساعة: %1$s</string>
     <string name="designsystem_approval_ask_clock_alarm">طلب منبّه من تطبيق الساعة في %1$s</string>
     <string name="designsystem_approval_ask_clock_alarm_days">طلب منبّه من تطبيق الساعة في %1$s، يتكرر كل أسبوع: %2$s</string>
@@ -292,6 +293,8 @@
     <string name="designsystem_tool_draft_provider_unnamed_present">إعداد مسودّة للمزوّد «مزوّد» لتراجعها</string>
     <string name="designsystem_tool_draft_task_past">تم إعداد مسودّة للمهمة «%1$s» لتراجعها</string>
     <string name="designsystem_tool_draft_task_present">إعداد مسودّة للمهمة «%1$s» لتراجعها</string>
+    <string name="designsystem_tool_set_follow_up_past">تم ضبط متابعة: «%1$s»</string>
+    <string name="designsystem_tool_set_follow_up_present">ضبط متابعة: «%1$s»</string>
     <string name="designsystem_tool_draft_event_past">تم إعداد مسودّة للحدث «%1$s»</string>
     <string name="designsystem_tool_draft_event_present">إعداد مسودّة للحدث «%1$s»</string>
     <string name="designsystem_tool_ask_clock_timer_past">تم طلب مؤقّت من تطبيق الساعة</string>
@@ -854,6 +857,8 @@
     <string name="designsystem_approval_reason_sources_more">%1$s و%2$d غيرها</string>
     <string name="designsystem_approval_reason_taint_keeps">قرأت هذه المهمة محتوى خارجيًا (من %1$s) قد يكون هو ما يوجّهها. سيحتفظ هذا بشيء لمحادثات لاحقة.</string>
     <string name="designsystem_approval_reason_taint_schedules">قرأت هذه المهمة محتوى خارجيًا (من %1$s) قد يكون هو ما يوجّهها. يقترح هذا مهمة مجدولة: بمجرد أن تحفظها، يعمل موجّهها مرارًا وتكرارًا من تلقاء نفسه.</string>
+    <string name="designsystem_approval_reason_taint_follow_up">قرأت هذه المهمة محتوى خارجيًا (من %1$s) قد يكون هو ما يوجّهها. يضبط هذا متابعة تعمل من تلقاء نفسها لاحقًا.</string>
+    <string name="designsystem_approval_reason_first_follow_up">هذه أول متابعة على هذا الهاتف، لذا يسألك Locus. في ذلك الوقت تعمل هذه الدردشة مرة واحدة من تلقاء نفسها، وتستخدم نموذجك، وتقرأ فقط. يمكنك إلغاؤها في «المهام».</string>
     <string name="designsystem_approval_reason_taint_opens_chosen">قرأت هذه المهمة محتوى خارجيًا (من %1$s) قد يكون هو ما يوجّهها. يفتح هذا عنوانًا اختاره الوكيل بنفسه.</string>
     <string name="designsystem_approval_reason_taint_opens_host">قرأت هذه المهمة محتوى خارجيًا (من %1$s) قد يكون هو ما يوجّهها. يفتح هذا %2$s، ولم تذكره أنت؛ والعنوان نفسه قد ينقل بيانات إلى الخارج.</string>
     <string name="designsystem_approval_reason_taint_page_host">قرأت هذه المهمة محتوى خارجيًا (من %1$s) قد يكون هو ما يوجّهها. ينفّذ هذا إجراءً في صفحة على %2$s، ولم تذكره أنت.</string>
