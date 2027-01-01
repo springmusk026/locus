@@ -113,7 +113,7 @@ class CompareModelsUiTest {
 
     @Test
     fun `the estimate uses the catalogue's prices, unknown without them`() {
-        val e = compareEstimate(Fx.providers, catalog = null, contextTokens = 40_000, text = "a".repeat(400), attachments = emptyList(), chat = opus, other = gpt)
+        val e = compareEstimate(Fx.providers, ModelPickerData(needs = dev.locus.core.llm.ModelRequirements(contextTokens = 40_000)), text = "a".repeat(400), chat = opus, other = gpt)
         assertEquals(40_100, e.promptTokens)
         assertNull(e.chat)
         assertNull(e.other)

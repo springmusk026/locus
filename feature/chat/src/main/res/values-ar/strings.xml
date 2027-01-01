@@ -1010,6 +1010,7 @@
     <string name="chat_audio_stays_type">لا يستطيع %1$s الاستماع إلى هذا النوع من التسجيلات. يعمل MP3 وWAV مع كل نموذج يمكنه الاستماع.</string>
     <string name="chat_audio_stays_size">هذا صوت أكثر مما تتسع له رسالة واحدة (%1$s). ما لا يتسع له المكان يُرسَل كملف بدون الصوت.</string>
     <string name="chat_audio_stays_length">يستمع %1$s إلى تسجيلات تصل مدتها إلى %2$s. هذا التسجيل أطول، لذا سيحصل على الملف بدون الصوت.</string>
+    <string name="chat_audio_stays_refused">رفض %1$s تسجيلًا كهذا قبل قليل. سيحصل على الملف بدون الصوت.</string>
     <string name="chat_composer_paste_busy">يمكن إضافة الصور بعد أن ينتهي Locus: الصقها مرة أخرى حينها.</string>
     <plurals name="chat_composer_paste_refused">
         <item quantity="zero">يمكن لصق الصور فقط هنا: لم يُضَف %1$d ملف. أرفق الملفات الأخرى باستخدام +.</item>

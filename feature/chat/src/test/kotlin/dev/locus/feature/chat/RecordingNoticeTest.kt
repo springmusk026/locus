@@ -5,6 +5,7 @@ import dev.locus.core.llm.CatalogModel
 import dev.locus.core.llm.CatalogProvider
 import dev.locus.core.llm.ModelCatalogIndex
 import dev.locus.core.llm.ModelRequirements
+import dev.locus.core.llm.RejectedFields
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.AudioHold
 import dev.locus.core.model.AudioInfo
@@ -46,7 +47,7 @@ class RecordingNoticeTest {
     @Test
     fun `it says who gets the recording, how long it is and about what it costs`() {
         val goes = notice(openAi, recording()) as RecordingNotice.Goes
-        // Ten minutes at 1,200 tokens a minute, at 8 dollars a million.
+        // Ten minutes at 600 tokens a minute, at twice 8 dollars a million.
         assertEquals(0.096, goes.usd!!, 1e-9)
         assertEquals("OpenAI gets what you attached as sound: 10m 00s · ≈$0.10 the first time it listens", words(goes))
         assertEquals("OpenAI gets what you attached as sound.", words(notice(openAi, recording(minutes = null))))
@@ -56,7 +57,7 @@ class RecordingNoticeTest {
     @Test
     fun `sound's own price is used where the catalogue has one`() {
         val own = picker.copy(catalog = ModelCatalogIndex(mapOf("openai" to CatalogProvider("https://api.openai.com/v1", mapOf("gpt-6.3-astra" to CatalogModel(audio = true, price = ModelPrice(8.0, 40.0, inputAudio = 32.0)))))))
-        assertEquals(0.384, (recordingNotice(listOf(recording()), openAi, openAi.model, own) as RecordingNotice.Goes).usd!!, 1e-9)
+        assertEquals(0.192, (recordingNotice(listOf(recording()), openAi, openAi.model, own) as RecordingNotice.Goes).usd!!, 1e-9)
     }
 
     @Test
@@ -77,6 +78,29 @@ class RecordingNoticeTest {
         // A call recorder's AMR: no provider takes it.
         assertEquals(AudioHold.TYPE, why(openAi, Part.Attachment("call.amr", "audio/amr", "/x/a", "inbox/a", 9)))
         assertTrue("up to 20m 00s" in words(notice(openAi, recording(minutes = 21))))
+    }
+
+    @Test
+    fun `after the provider refused one, it says the sound stays and why, and offers another model`() {
+        val config = ProviderConfig("l", "Home server", ApiFormat.OPENAI_CHAT, "http://192.168.1.5:8080/v1", "mystery")
+        RejectedFields.reject(config, RejectedFields.Field.AUDIO, "mp3")
+        try {
+            assertEquals("Mystery refused a recording like this a short while ago. It gets the file without the sound.", words(notice(local, recording())))
+            assertTrue(notice(local, recording(AudioType.WAV)) is RecordingNotice.Goes)
+            val caps = capabilitiesOf(local, local.model, emptyMap(), picker.catalog).forRecordings(listOf(recording()), local, local.model)
+            assertNotNull(sendWarning(ModelRequirements(audio = true), caps, "mystery", emptyList()))
+        } finally {
+            RejectedFields.clear()
+        }
+    }
+
+    @Test
+    fun `a comparison counts a recording for the model that gets it`() {
+        val needs = chatNeeds(emptyList()).withComposer(listOf(recording()), chosenEffort = null)
+        fun estimate(other: ChatProvider) = compareEstimate(listOf(openAi, claude, local), picker.copy(needs = needs), "", ModelRef("a", claude.model), ModelRef(other.id, other.model))
+        assertEquals(50, estimate(claude).promptTokens)
+        // Ten minutes at 32 tokens a second.
+        assertEquals(50 + 19_200, estimate(openAi).promptTokens)
     }
 
     @Test

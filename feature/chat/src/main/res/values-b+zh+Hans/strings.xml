@@ -804,6 +804,7 @@
     <string name="chat_audio_stays_type">%1$s 无法收听这种格式的录音。所有能收听的模型都支持 MP3 和 WAV。</string>
     <string name="chat_audio_stays_size">声音超出了一条消息的上限（%1$s）。放不下的部分会作为文件发送，不含声音。</string>
     <string name="chat_audio_stays_length">%1$s 最长可收听 %2$s 的录音。这段更长，因此它只会收到文件，听不到声音。</string>
+    <string name="chat_audio_stays_refused">%1$s 刚刚拒绝过这类录音，只会收到文件，听不到声音。</string>
     <string name="chat_composer_paste_busy">Locus 完成后才能添加图片，届时请再粘贴一次。</string>
     <plurals name="chat_composer_paste_refused">
         <item quantity="other">这里只能粘贴图片：%1$d 个文件未添加。请用 + 附加。</item>

@@ -896,6 +896,7 @@
     <string name="chat_audio_stays_type">%1$s no puede escuchar este tipo de grabación. MP3 y WAV funcionan con todos los modelos que escuchan.</string>
     <string name="chat_audio_stays_size">Es más sonido del que cabe en un mensaje (%1$s). Lo que no cabe va como archivo, sin el sonido.</string>
     <string name="chat_audio_stays_length">%1$s escucha grabaciones de hasta %2$s. Esta es más larga, así que recibe el archivo sin el sonido.</string>
+    <string name="chat_audio_stays_refused">%1$s rechazó una grabación como esta hace poco. Recibe el archivo sin el sonido.</string>
     <string name="chat_composer_paste_busy">Podrás agregar imágenes cuando Locus termine: vuelve a pegar entonces.</string>
     <plurals name="chat_composer_paste_refused">
         <item quantity="one">Aquí solo se pueden pegar imágenes. Adjunta otros archivos con +.</item>
