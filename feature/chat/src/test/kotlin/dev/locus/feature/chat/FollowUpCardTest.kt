@@ -55,5 +55,17 @@ class FollowUpCardTest {
         val reply = items.filterIsInstance<ChatItem.Assistant>().last()
         assertEquals("Still on its way.", reply.text.trim())
         assertTrue(items.indexOf(note) < items.indexOf(reply))
+        assertFalse(reply.nothingNew)
+    }
+
+    @Test
+    fun `a reply of only the marker is said in the app's language`() {
+        val items = transcriptItems(set + run.dropLast(1) + Message("a2", "c", Role.ASSISTANT, listOf(Part.Text(NoNews.MARKER)), 4))
+        assertTrue(items.filterIsInstance<ChatItem.Assistant>().last().nothingNew)
+        val exported = ChatExport.markdown("Parcel", 0, items, words = ExportWords(nothingNew = "Nichts Neues."))
+        assertTrue("Nichts Neues." in exported && NoNews.NO_NEWS_TEXT !in exported, exported)
+        // The same words in the user's own turn are the model's.
+        val own = listOf(Message("u", "c", Role.USER, listOf(Part.Text("Any news?")), 0), Message("a", "c", Role.ASSISTANT, listOf(Part.Text(NoNews.NO_NEWS_TEXT)), 1))
+        assertFalse(transcriptItems(own).filterIsInstance<ChatItem.Assistant>().single().nothingNew)
     }
 }

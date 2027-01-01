@@ -1083,6 +1083,18 @@ class SubagentEngine(
     }
 
     /**
+     * A run of [parentConversationId] with nobody there, begun at [since], ended: its helpers stop as with [cancelChildren],
+     * and what they reported since doesn't restart the chat. A report that waited before the run stays for the user's own turn.
+     */
+    fun endUnattended(parentConversationId: String, since: Long) {
+        cancelChildren(parentConversationId)
+        runs.values.filter { it.parentId == parentConversationId && it.background && !it.reported && it.result.isCompleted && (it.state.finishedAt ?: 0) > since }.forEach {
+            it.reported = true
+            backend.forgetReport(it.agentId)
+        }
+    }
+
+    /**
      * Chat [parentConversationId] is being deleted: its helpers stop as with [cancelChildren], and this returns once
      * each has ended, its last writes (the answers of calls it was cancelled in) stored, or after [waitMs]. Helpers
      * can't start helpers ([SubagentPolicy]), so its direct ones are all there are. True when they all ended in time.

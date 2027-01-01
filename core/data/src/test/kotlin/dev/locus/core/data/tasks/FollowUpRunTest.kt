@@ -1,11 +1,13 @@
 package dev.locus.core.data.tasks
 
+import dev.locus.core.agent.Taint
 import dev.locus.core.data.agent.BackgroundRun
 import dev.locus.core.data.needsyou.ProposalOrigin
 import dev.locus.core.model.AppSettings
 import dev.locus.core.model.FollowUp
 import dev.locus.core.model.FollowUpState
 import dev.locus.core.model.FollowUps
+import dev.locus.core.model.Message
 import dev.locus.core.model.Part
 import dev.locus.core.model.Role
 import dev.locus.core.model.TaskOutcome
@@ -51,9 +53,21 @@ class FollowUpRunTest {
         suspend fun set() = apply {
             g.followUpClock = { now }
             val chat = g.conversations.create(null)
-            followUp = g.followUps.add(chat.id, at(11, 9), "See if the parcel has arrived", "Look up the parcel.")
+            followUp = g.followUps.add(chat.id, at(11, 9), "See if the parcel has arrived", "Look up the parcel.", listOf("web_read"))
+            say("ask", Role.USER, Part.Text("Where is my parcel?"))
+            say("call", Role.ASSISTANT, Part.ToolCall("t0", FollowUps.TOOL, "{}"))
+            say("set", Role.TOOL, Part.ToolResult("t0", FollowUps.TOOL, "Set. ${FollowUps.idNote(followUp.id)}"))
             g.followUpWork.waiting.clear()
             now = at(11, 9)
+        }
+
+        suspend fun say(id: String, role: Role, part: Part) =
+            g.conversations.append(Message("${followUp.conversationId}-$id", followUp.conversationId, role, listOf(part), now))
+
+        /** The chat goes on from its first message, without the call that set the follow-up. */
+        suspend fun goBack() {
+            g.conversations.setActiveLeaf(followUp.conversationId, "${followUp.conversationId}-ask")
+            say("other", Role.ASSISTANT, Part.Text("Nothing known yet."))
         }
 
         suspend fun go(hot: Boolean = false) = run.run(followUp.id, hot)
@@ -73,8 +87,9 @@ class FollowUpRunTest {
         assertEquals(TaskRunOutcome.DONE, result.outcome)
         assertEquals("It arrived at 08:12.", result.text)
         assertEquals(FollowUpState.DONE, f.state)
-        val started = f.g.conversations.allMessages(f.followUp.conversationId).first { it.role == Role.USER }
+        val started = f.g.conversations.allMessages(f.followUp.conversationId).last { it.role == Role.USER }
         assertEquals("See if the parcel has arrived", FollowUps.reasonIn(started))
+        assertEquals(setOf("web_read"), Taint.sourcesIn(listOf(started)), "its check was written after that page")
         assertTrue(started.parts.filterIsInstance<Part.Text>().none { it.text.startsWith("Look up") })
     }
 
@@ -129,6 +144,42 @@ class FollowUpRunTest {
     }
 
     @Test
+    fun `a chat deleted while it runs has nothing to tell`() = runTest {
+        lateinit var f: Fixture
+        f = fixture {
+            f.g.conversations.delete(f.followUp.conversationId)
+            said("It arrived.")
+        }
+        assertNull(f.go())
+        assertEquals(1, f.sent)
+    }
+
+    @Test
+    fun `a chat that went back to before it was set skips it, and one that came back runs it`() = runTest {
+        val back = fixture { said("It arrived.") }
+        back.goBack()
+        assertNull(back.go())
+        assertEquals(0, back.sent)
+        assertEquals(FollowUpState.SKIPPED, back.state)
+
+        val again = fixture { said("It arrived.") }
+        again.goBack()
+        again.g.conversations.switchBranch(again.followUp.conversationId, "${again.followUp.conversationId}-set")
+        assertNotNull(again.go())
+    }
+
+    @Test
+    fun `due while the step that set it is still being stored, it waits a little`() = runTest {
+        val f = Fixture(TestGraph(backgroundScope, settings)) { said("It arrived.") }
+        f.g.followUpClock = { f.now }
+        f.followUp = f.g.followUps.add(f.g.conversations.create(null).id, f.now + 1, "Look", "Look it up.")
+        f.now += 2
+        assertNull(f.go())
+        assertEquals(FollowUpState.WAITING, f.state)
+        assertEquals(15 * 60_000L, f.again)
+    }
+
+    @Test
     fun `one stopped half way is never sent again, and says so`() = runTest {
         val f = fixture { said("x") }
         f.g.followUps.move(f.followUp.id, FollowUpState.WAITING, FollowUpState.RUNNING)
@@ -154,7 +205,7 @@ class FollowUpRunTest {
         )
         f.go()
         assertEquals(1, f.g.followUps.now.list.size)
-        val results = f.g.conversations.allMessages(f.followUp.conversationId).flatMap { it.toolResults }
+        val results = f.g.conversations.allMessages(f.followUp.conversationId).flatMap { it.toolResults }.filter { it.callId == "t1" }
         assertTrue(results.single().isError, results.toString())
     }
 }

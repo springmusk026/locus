@@ -10,6 +10,7 @@ class LeftoversScreenshots : ScreenshotTest() {
     private val items = listOf(
         note,
         Leftover(Leftover.Kind.TASK, "t", "Morning news", "Read the three newspapers I like and tell me what changed since yesterday", readOutside = true),
+        Leftover(Leftover.Kind.FOLLOW_UP, "f", "See if the parcel has arrived", "Look up the parcel; news is a new status"),
         Leftover(Leftover.Kind.CONNECTOR, "shop", "Shop prices", "https://shop.example/api", waiting = true, readOutside = true),
         Leftover(Leftover.Kind.SERVICE, "web", "web", "python3 -m http.server 8000"),
     )

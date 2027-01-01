@@ -74,6 +74,9 @@ internal class FollowUpFile(private val prefs: Lazy<SharedPreferences?>) {
 
     val now: StateFlow<StoredFollowUps> get() = state.value
 
+    /** [now] when that reads no file: it was read before, or there is none. Null otherwise. */
+    val loaded: StoredFollowUps? get() = if (state.isInitialized() || (prefs.isInitialized() && prefs.value == null)) now.value else null
+
     fun write(stored: StoredFollowUps) {
         // Committed, not applied: a run is marked as running before it is sent, so it is never sent twice.
         prefs.value?.edit()?.putString(KEY, JSON.encodeToString(StoredFollowUps.serializer(), stored))?.commit()
@@ -121,12 +124,16 @@ class FollowUpPlans internal constructor(
     /** When a follow-up asked for at [at] runs: then, or when the quiet hours it falls in end. */
     fun timeFor(at: Long): Long = OutboxPolicy.quietUntil(FollowUps.QUIET, at, zone()) ?: at
 
-    /** Why chat [conversationId] can't have a follow-up at [at] now, for the model; null when it can. */
-    fun problem(conversationId: String, at: Long): String? {
+    /**
+     * Why chat [conversationId] can't have a follow-up at [at] now, for the model; null when it can. With [answered] the
+     * user has said yes: that took its time, so [at] may be near by now, or a little past.
+     */
+    fun problem(conversationId: String, at: Long, answered: Boolean = false): String? {
         val today = day(clock())
         val list = now.list
         return when {
-            at < clock() + MIN_AHEAD_MS -> "A follow-up is at least ${MIN_AHEAD_MS / MINUTE_MS} minutes ahead."
+            !answered && at < clock() + MIN_AHEAD_MS -> "A follow-up is at least ${MIN_AHEAD_MS / MINUTE_MS} minutes ahead."
+            at < clock() - MAX_WAITED_MS -> "The time you gave has passed by now. Set the follow-up again for a later one if it's still worth it."
             at > clock() + MAX_AHEAD_MS -> "A follow-up is at most ${MAX_AHEAD_MS / DAY_MS} days ahead. For something later, suggest a reminder or a scheduled task."
             list.any { it.conversationId == conversationId && it.open } -> "This chat already has a follow-up waiting, and only one can. The user can cancel it on its card in the chat or in Tasks."
             list.count { day(it.createdAt) == today } >= FollowUps.MAX_PER_DAY -> "That's enough follow-ups for today: Locus sets at most ${FollowUps.MAX_PER_DAY} a day, in all chats together."
@@ -134,11 +141,15 @@ class FollowUpPlans internal constructor(
         }
     }
 
-    /** Sets a follow-up in [conversationId], which the user agreed to. Throws [ToolException] with its [problem]. */
+    /**
+     * Sets a follow-up in [conversationId], which the user agreed to; one whose time came while they were asked runs as
+     * soon as the chat is free. [outsideSources]: what the chat had read from outside. Throws [ToolException] when it can't be set.
+     */
     @Synchronized
-    fun add(conversationId: String, at: Long, reason: String, check: String): FollowUp {
-        problem(conversationId, at)?.let { throw ToolException(it) }
-        val added = FollowUp(UUID.randomUUID().toString(), conversationId, timeFor(at), reason, check, createdAt = clock())
+    fun add(conversationId: String, at: Long, reason: String, check: String, outsideSources: List<String> = emptyList()): FollowUp {
+        problem(conversationId, at, answered = true)?.let { throw ToolException(it) }
+        val time = timeFor(at.coerceAtLeast(clock()))
+        val added = FollowUp(UUID.randomUUID().toString(), conversationId, time, reason, check, createdAt = clock(), outsideSources = outsideSources)
         file.write(StoredFollowUps(agreed = true, list = now.list.kept(clock()) + added))
         work.schedule(added.id, added.at - clock())
         return added
@@ -173,6 +184,9 @@ class FollowUpPlans internal constructor(
     /** [id], waiting, tries again [delayMillis] from now: its chat was busy, the phone hot, or the hour quiet. */
     fun putOff(id: String, delayMillis: Long) = work.schedule(id, delayMillis)
 
+    /** Whether [forget] may have something to do for [conversationIds]; known without reading the file once it was read, so safe on any thread. */
+    fun mayHave(conversationIds: Collection<String>): Boolean = file.loaded?.list?.any { it.conversationId in conversationIds } ?: true
+
     /** Deleted chats' follow-ups go with them, and never run. */
     @Synchronized
     fun forget(conversationIds: Collection<String>) {
@@ -193,6 +207,9 @@ class FollowUpPlans internal constructor(
 
         const val MIN_AHEAD_MS = 10 * MINUTE_MS
         const val MAX_AHEAD_MS = 14 * DAY_MS
+
+        /** How long past its time the user's yes still sets one. */
+        private const val MAX_WAITED_MS = 60 * MINUTE_MS
     }
 }
 

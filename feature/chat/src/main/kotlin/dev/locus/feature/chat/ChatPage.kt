@@ -22,6 +22,7 @@ internal data class PageLabels(
     val subtitle: String = "%1\$s · Published from Locus",
     val noDate: String = "Published from Locus",
     val summarised: String = "Earlier messages were summarised here.",
+    val nothingNew: String = "Locus looked again and found nothing new.",
     /** "Attached: %1$s". */
     val attached: String = "Attached: %1\$s",
     /** "Sent %1$s". */
@@ -136,7 +137,7 @@ internal object ChatPage {
                     block("<p class=\"note\">" + PublishPage.escape(labels.summarised) + "</p>")
                 }
                 is ChatItem.Assistant -> {
-                    val text = if (item.text.isBlank()) "" else md(item.text)
+                    val text = if (item.text.isBlank()) "" else md(if (item.nothingNew) labels.nothingNew else item.text)
                     val pictures = item.pictures.shownPictures().map { it to picture(it, replyImage) }
                     val onPage = pictures.mapNotNull { it.second }
                     val html = text + if (onPage.isEmpty()) "" else "<p>" + onPage.joinToString(" ") + "</p>"

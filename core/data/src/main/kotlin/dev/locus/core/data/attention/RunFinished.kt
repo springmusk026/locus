@@ -17,6 +17,7 @@ import dev.locus.core.data.di.ApplicationScope
 import dev.locus.core.data.linux.LinuxOperation
 import dev.locus.core.data.linux.LinuxSetup
 import dev.locus.core.data.linux.LinuxSetupState
+import dev.locus.core.data.tasks.AndroidTaskResultNotices
 import dev.locus.core.linux.EngineText
 import dev.locus.core.ondevice.ModelState
 import dev.locus.core.ondevice.OnDeviceModels
@@ -48,6 +49,8 @@ object ChatPresence {
         val manager = NotificationManagerCompat.from(context)
         manager.cancel(FinishedNotices.finishedId(chatId))
         manager.cancel(FinishedNotices.continueId(chatId))
+        // What a task's run or a follow-up told about it.
+        AndroidTaskResultNotices(context).clearChat(chatId)
     }
 
     fun hidden(chatId: String) = _shown.update { it - chatId }

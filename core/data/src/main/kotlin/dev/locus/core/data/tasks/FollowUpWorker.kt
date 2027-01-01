@@ -11,8 +11,10 @@ import dev.locus.core.data.R
 import dev.locus.core.data.agent.AgentRunner
 import dev.locus.core.data.agent.WakeLockBudget
 import dev.locus.core.data.agent.counted
+import dev.locus.core.data.attention.ChatPresence
 import dev.locus.core.data.lock.AppLock
 import dev.locus.core.data.needsyou.NeedsYouNotifier
+import dev.locus.core.data.repository.ConversationRepository
 import dev.locus.core.data.repository.SettingsRepository
 import dev.locus.core.llm.DeviceConditions
 import javax.inject.Inject
@@ -50,6 +52,8 @@ class FollowUpTeller @Inject constructor(
     private val needsYou: NeedsYouNotifier,
     private val tasks: TaskRepository,
     private val runner: AgentRunner,
+    private val conversations: ConversationRepository,
+    private val settings: SettingsRepository,
 ) {
     suspend fun tell(id: String, result: FollowUpResult) {
         // What it proposed waits in Needs you, whose one summary notification stands for the result too.
@@ -57,9 +61,15 @@ class FollowUpTeller @Inject constructor(
         val notices = ResultNotifications(context, appLock)
         val lock = notices.lockNow(listOf(result.conversationId))
         val locked = result.conversationId in lock.lockedChats
+        // Read after the lock: deleting a chat also drops its lock, and a deleted chat is never named.
+        val chatTitle = conversations.get(result.conversationId)?.title ?: return
         // The chat's name is its content: a locked one isn't named.
-        val title = if (locked) context.getString(R.string.data_notif_follow_up_locked) else context.getString(R.string.data_notif_follow_up, result.chatTitle)
-        notices.post(TaskResultLink("follow-up:$id", result.conversationId), titleText(title, result.outcome), result.text, lock)
-        if (!locked) tasks.deliver(result.conversationId, channelTitle("Follow-up: ${result.chatTitle}", result.outcome), runner.forChannels(result.conversationId, result.text))
+        val title = if (locked) context.getString(R.string.data_notif_follow_up_locked) else context.getString(R.string.data_notif_follow_up, chatTitle)
+        // On screen, the chat itself shows it.
+        if (!ChatPresence.onScreen(result.conversationId)) {
+            val quiet = result.conversationId in settings.current().mutedChats
+            notices.post(TaskResultLink("follow-up:$id", result.conversationId), titleText(title, result.outcome), result.text, lock, quiet)
+        }
+        if (!locked) tasks.deliver(result.conversationId, channelTitle("Follow-up: $chatTitle", result.outcome), runner.forChannels(result.conversationId, result.text))
     }
 }

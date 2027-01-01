@@ -1875,7 +1875,7 @@
     <string name="chat_mute_label">Silenciado</string>
     <string name="chat_left_title">O que este chat deixou</string>
     <string name="chat_left_subtitle">O que ele salvou ou iniciou fora do chat e ainda está lá. Os arquivos que ele alterou não aparecem aqui.</string>
-    <string name="chat_left_empty">Nada. Não resta nenhuma nota de memória, tarefa, habilidade, conector, ajudante ou serviço deste chat.</string>
+    <string name="chat_left_empty">Nada. Não resta nenhuma nota de memória, tarefa, acompanhamento, habilidade, conector, ajudante ou serviço deste chat.</string>
     <string name="chat_left_loading">Procurando…</string>
     <string name="chat_left_failed">Não foi possível ler o que este chat deixou.</string>
     <string name="chat_left_note">Nota de memória</string>
@@ -3054,6 +3054,8 @@
     <string name="chat_follow_up_cancelled_note">Não será executado.</string>
     <string name="chat_follow_up_missed">Perdido</string>
     <string name="chat_follow_up_missed_note">O telefone ficou desligado ou sem conexão por mais de um dia depois do horário, então não foi executado.</string>
+    <string name="chat_follow_up_skipped">Ignorado</string>
+    <string name="chat_follow_up_skipped_note">O chat continuou de um ponto anterior, sem este acompanhamento, então não foi executado.</string>
     <string name="chat_follow_up_unknown">Não marcado</string>
     <string name="chat_follow_up_unknown_note">Este telefone não tem nenhum acompanhamento marcado para isto.</string>
     <!-- The open chat's status line, read by TalkBack (#664). -->

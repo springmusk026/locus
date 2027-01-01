@@ -217,6 +217,7 @@ internal fun exportWords(context: Context, replier: String? = null): ExportWords
         modelsPage = settingsPath(res, SettingsDestination.Models),
         taskDraft = res.getString(R.string.chat_export_task_draft),
         followUp = res.getString(R.string.chat_note_follow_up),
+        nothingNew = res.getString(R.string.chat_follow_up_no_news_note),
         followUpSet = res.getString(R.string.chat_export_follow_up_set),
         changed = res.getString(R.string.chat_export_changed),
         changedUndone = res.getString(R.string.chat_export_changed_undone),

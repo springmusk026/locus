@@ -15,8 +15,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.time.ZoneId
 import javax.inject.Inject
 
-/** What a follow-up's run has to say: a result for the user in chat [conversationId], titled with its chat's name. */
-data class FollowUpResult(val conversationId: String, val chatTitle: String, val outcome: TaskRunOutcome, val text: String, val proposed: Boolean)
+/** What a follow-up's run has to say: a result for the user in chat [conversationId]. */
+data class FollowUpResult(val conversationId: String, val outcome: TaskRunOutcome, val text: String, val proposed: Boolean)
 
 /**
  * Runs a follow-up in its own chat under the rules of a scheduled run (docs/design/scheduled-runs.md, "Follow-ups"):
@@ -48,7 +48,7 @@ class FollowUpRun internal constructor(
             f == null -> null
             title == null -> null.also { plans.forget(listOf(f.conversationId)) }
             // Still marked as running: an earlier try of this work was stopped after its message went out, which is never sent again.
-            !f.waiting -> ended(f, FollowUpState.FAILED, FollowUpResult(f.conversationId, title, TaskRunOutcome.STOPPED, STOPPED_EARLY, proposed = false))
+            !f.waiting -> ended(f, FollowUpState.FAILED, FollowUpResult(f.conversationId, TaskRunOutcome.STOPPED, STOPPED_EARLY, proposed = false))
             else -> start(f, title, hot)
         }
     }
@@ -59,10 +59,19 @@ class FollowUpRun internal constructor(
         return when {
             now > f.at + LATE_MS -> null.also { plans.move(f.id, from = FollowUpState.WAITING, to = FollowUpState.MISSED) }
             wait != null -> null.also { plans.putOff(f.id, wait) }
+            !isStillInChat(f) -> null.also { skip(f, now) }
             // Only one that still waits: the user may have cancelled it a moment ago.
             plans.move(f.id, from = FollowUpState.WAITING, to = FollowUpState.RUNNING) == null -> null
             else -> send(f, title)
         }
+    }
+
+    /** Whether the call that set [f] is on the branch the chat is on: after a rewind, an edit or a switch its check belongs to another talk. */
+    private suspend fun isStillInChat(f: FollowUp) = FollowUps.isSetIn(conversations.history(f.conversationId), f.id)
+
+    /** [f]'s call isn't there: skipped, unless it was set a moment ago and the step that set it is still being stored. */
+    private fun skip(f: FollowUp, now: Long) {
+        if (now < f.createdAt + AGAIN_MS) plans.putOff(f.id, AGAIN_MS) else plans.move(f.id, from = FollowUpState.WAITING, to = FollowUpState.SKIPPED)
     }
 
     private suspend fun send(f: FollowUp, title: String): FollowUpResult? {
@@ -77,11 +86,11 @@ class FollowUpRun internal constructor(
             }
             // The user took the chat over, so they are in it: nothing to tell.
             run?.takenOver == true -> null.also { plans.move(f.id, from = FollowUpState.RUNNING, to = FollowUpState.DONE) }
-            else -> result(f, title, run, startedAt)
+            else -> result(f, run, startedAt)
         }
     }
 
-    private suspend fun result(f: FollowUp, title: String, run: BackgroundRun?, startedAt: Long): FollowUpResult? {
+    private suspend fun result(f: FollowUp, run: BackgroundRun?, startedAt: Long): FollowUpResult? {
         val (outcome, text) = outcomeOf(run, ScheduledRun.RUN_BUDGET)
         val reply = if (outcome == TaskRunOutcome.DONE) NoNews.parse(text) else NoNews.Reply(noNews = false, text = text)
         // One that proposed something is never "no news"; when that can't be read, it counts as having proposed.
@@ -91,12 +100,13 @@ class FollowUpRun internal constructor(
             reply.noNews && !proposed -> FollowUpState.NO_NEWS
             else -> FollowUpState.DONE
         }
-        return ended(f, state, FollowUpResult(f.conversationId, title, outcome, reply.text, proposed))
+        return ended(f, state, FollowUpResult(f.conversationId, outcome, reply.text, proposed))
     }
 
+    /** Nothing is told when the plan is gone by now (its chat was deleted while it ran). */
     private fun ended(f: FollowUp, state: FollowUpState, result: FollowUpResult): FollowUpResult? {
-        plans.move(f.id, from = FollowUpState.RUNNING, to = state)
-        return result.takeUnless { state == FollowUpState.NO_NEWS }
+        val ended = plans.move(f.id, from = FollowUpState.RUNNING, to = state) != null
+        return result.takeIf { ended && state != FollowUpState.NO_NEWS }
     }
 
     private companion object {

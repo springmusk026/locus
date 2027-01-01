@@ -579,6 +579,8 @@ class AgentRunner @Inject constructor(
 
             override suspend fun requestReply(parentConversationId: String, request: ApprovalRequest) = awaitReply(parentConversationId, request)
 
+            override fun unattended(parentConversationId: String) = _states.value[parentConversationId]?.scheduled == true
+
             override fun backgroundFinished(parentConversationId: String) {
                 scope.launch { continueWithHelperReports(parentConversationId) }
             }
@@ -2447,13 +2449,9 @@ class AgentRunner @Inject constructor(
     ): BackgroundRun {
         // Not before startup recovery is done; waiting before the slot is taken, a worker cancelled meanwhile holds nothing.
         recovered.await()
-        // A marker for the slot: not cancelled by Stop (the worker owns this run's end), not counted as busy.
-        val slot = Job()
-        quietJobs += slot
-        if (jobs.putIfAbsent(conversationId, slot) != null) {
-            quietJobs -= slot
-            return BackgroundRun(text = null, error = BackgroundRun.BUSY, outcome = dev.locus.core.model.TaskOutcome.FAILED)
-        }
+        val slot = backgroundSlot(conversationId)
+            ?: return BackgroundRun(text = null, error = BackgroundRun.BUSY, outcome = dev.locus.core.model.TaskOutcome.FAILED)
+        val startedAt = System.currentTimeMillis()
         val record = RunRecord(UUID.randomUUID().toString())
         runRecords[conversationId] = record
         if (origin != null) proposers[conversationId] = origin
@@ -2481,7 +2479,8 @@ class AgentRunner @Inject constructor(
                 taskId?.let { receipts.finish(it, end.outcome, end.detail) }
                 budgets.finish(conversationId)
                 // Helpers of a scheduled run end with it: a late report must never restart this chat as a normal (writable) turn.
-                subagents.engine.cancelChildren(conversationId)
+                // All that still work are its own: it doesn't start while the user's do ([backgroundSlot]).
+                subagents.engine.endUnattended(conversationId, startedAt)
                 // No longer a scheduled run's chat: the widget, waiting chats and receipts treat it as the user's again (#341).
                 update(conversationId) {
                     it.copy(running = false, scheduled = false, streamingText = "", progress = "", activeTool = null, approvals = emptyList(), servedWindow = null, fellBack = false)
@@ -2497,8 +2496,29 @@ class AgentRunner @Inject constructor(
             slot.complete()
             // The user took over: their message, queued meanwhile, now runs as a normal turn.
             if (takeover.requested) continueAfterTakeover(conversationId)
+            // A report of the user's own helpers that was waiting: nothing could hand it over while this run had the chat.
+            else scope.launch { continueWithHelperReports(conversationId) }
         }
         return record.result.await()
+    }
+
+    /**
+     * Takes [conversationId]'s slot for a run nobody attends, or null when the chat is busy: a run has it, or helpers the
+     * user's last turn started still work for it (their reports are that turn's, and this run's end stops its helpers).
+     */
+    private fun backgroundSlot(conversationId: String): kotlinx.coroutines.CompletableJob? {
+        // A marker for the slot: not cancelled by Stop (the worker owns this run's end), not counted as busy.
+        val slot = Job()
+        quietJobs += slot
+        val taken = jobs.putIfAbsent(conversationId, slot) == null
+        if (taken && subagents.engine.activeFor(conversationId) == 0) return slot
+        if (taken) {
+            jobs.remove(conversationId, slot)
+            // One that ended in this moment found the slot taken.
+            scope.launch { continueWithHelperReports(conversationId) }
+        }
+        quietJobs -= slot
+        return null
     }
 
     /**

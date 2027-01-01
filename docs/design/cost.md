@@ -120,7 +120,7 @@ one switch per provider (`ProviderConfig.fast`), and its text names the chosen m
 - **When it isn't possible.** Anthropic answers 429 or 529 when fast mode's own limit is reached, and either provider may refuse the
   field. The request goes once more at the normal speed, and that provider's requests stay there for half an hour: the two
   speeds don't share a prompt cache, so going back and forth would pay for the whole chat each time.
-- **What never uses it.** Runs nobody waits for: scheduled tasks and other background runs, and side jobs with a short output limit, such
+- **What never uses it.** Runs nobody waits for: scheduled tasks and other background runs with their helpers, and side jobs with a short output limit, such
   as titles.
 - **The user's own field wins.** A `speed` or `service_tier` in [Extra request fields](request-fields.md) is sent as it is, and Locus
   then writes none.

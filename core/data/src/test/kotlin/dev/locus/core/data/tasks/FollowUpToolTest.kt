@@ -5,6 +5,7 @@ import dev.locus.core.agent.ReviewerClearance
 import dev.locus.core.agent.RunScope
 import dev.locus.core.agent.SkillScope
 import dev.locus.core.agent.Taint
+import dev.locus.core.agent.TaintSeed
 import dev.locus.core.agent.ToolCallContext
 import dev.locus.core.agent.ToolDiscovery
 import dev.locus.core.agent.ToolException
@@ -36,7 +37,14 @@ class FollowUpToolTest {
         put("at", at)
     }
 
-    private fun chat(depth: Int = 0, readOnly: Boolean = false) = ToolCallContext("c", "call", depth, reviewer = null, run = RunScope(readOnly = readOnly))
+    private fun chat(depth: Int = 0, readOnly: Boolean = false, read: Set<String>? = null) =
+        ToolCallContext("c", "call", depth, reviewer = null, run = RunScope(readOnly = readOnly, taint = read?.let { TaintSeed(it, emptySet()) }))
+
+    @Test
+    fun `it keeps what the chat had read from outside`() = runTest {
+        withContext(chat(read = setOf("web_read", "mcp_call"))) { tool.execute(args()) }
+        assertEquals(listOf("mcp_call", "web_read"), plans.now.list.single().outsideSources)
+    }
 
     @Test
     fun `it sets one in its own chat and its result names it for the card`() = runTest {

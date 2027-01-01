@@ -619,6 +619,7 @@ private fun rememberPageLabels(): PageLabels {
             subtitle = resources.getString(R.string.chat_publish_page_subtitle),
             noDate = resources.getString(R.string.chat_publish_page_no_date),
             summarised = resources.getString(R.string.chat_publish_page_summarised),
+            nothingNew = resources.getString(R.string.chat_follow_up_no_news_note),
             attached = resources.getString(R.string.chat_publish_page_attached),
             sent = resources.getString(R.string.chat_publish_page_sent),
             result = resources.getString(R.string.chat_publish_page_result),
@@ -1749,7 +1750,7 @@ private fun TranscriptItem(
     LocalTranscriptRowProbe.current?.invoke(item.key)
     when (item) {
         is ChatItem.User -> UserRow(item, state, own.messageActions, ui, actions)
-        is ChatItem.Assistant -> AssistantRow(item, state, own, ui, actions)
+        is ChatItem.Assistant -> AssistantRow(item.shown(), state, own, ui, actions)
         is ChatItem.TurnEnd -> if (!state.running && state.importedFrom == null) TurnEndRow(item.turn, onRegenerate = actions.branches.regenerate, onSwitch = actions.branches.switchTo)
         is ChatItem.Checkpoint -> CheckpointCard(
             item,

@@ -535,7 +535,7 @@ class ConversationRepository @Inject constructor(
         settings.forgetChats(ids)
         val cleared = if (io == null) browserPages?.forgetSoon(ids) else kotlinx.coroutines.withContext(io) { browserPages?.forget(ids) }
         kvCache?.forget(ids)
-        followUps?.let { plans -> kotlinx.coroutines.withContext(io ?: kotlinx.coroutines.Dispatchers.IO) { plans.forget(ids) } }
+        followUps?.takeIf { it.mayHave(ids) }?.let { plans -> kotlinx.coroutines.withContext(io ?: kotlinx.coroutines.Dispatchers.IO) { plans.forget(ids) } }
         connectorImages?.sweepSoon()
         return cleared != false
     }

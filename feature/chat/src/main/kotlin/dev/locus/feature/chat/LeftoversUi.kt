@@ -188,6 +188,7 @@ private fun words(kind: Leftover.Kind): KindWords = when (kind) {
     Leftover.Kind.ABOUT_YOU -> KindWords(R.string.chat_left_about_you, LocusIcons.Note, R.string.chat_left_remove_line)
     Leftover.Kind.LESSON -> KindWords(R.string.chat_left_lesson, LocusIcons.Note, R.string.chat_left_remove_line)
     Leftover.Kind.TASK -> KindWords(R.string.chat_left_task, LocusIcons.Clock, R.string.chat_left_remove_task)
+    Leftover.Kind.FOLLOW_UP -> KindWords(R.string.chat_follow_up_kind_unknown, LocusIcons.Clock, R.string.chat_follow_up_cancelled_note)
     Leftover.Kind.SKILL -> KindWords(R.string.chat_left_skill, LocusIcons.Library, R.string.chat_left_remove_files)
     Leftover.Kind.CONNECTOR -> KindWords(R.string.chat_left_connector, LocusIcons.Plug, R.string.chat_left_remove_connector)
     Leftover.Kind.HELPER -> KindWords(R.string.chat_left_helper, LocusIcons.Sparkle, R.string.chat_left_remove_files)

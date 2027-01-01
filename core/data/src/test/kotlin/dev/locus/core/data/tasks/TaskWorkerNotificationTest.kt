@@ -93,9 +93,9 @@ class TaskWorkerNotificationTest {
         f.tasks.recordRun(TASK, "a-newer-chat", "Nothing new.")
         f.tasks.delete(TASK)
 
-        notices.chatLocked("another-chat")
+        notices.clearChat("another-chat")
         assertEquals(1, f.results().size, "another chat's lock leaves it")
-        notices.chatLocked(chat)
+        notices.clearChat(chat)
         assertTrue(f.results().isEmpty())
     }
 
