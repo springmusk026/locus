@@ -86,17 +86,18 @@ class SecretScrubberTimingTest {
     @Test
     fun `scrubbing crafted text takes time in line with its length`() {
         val works = mapOf<String, (String) -> Any?>("scrub" to scrubber::scrub, "deploy guard" to SiteSafety::tokenAt, "Activity log" to audit::text)
-        val slow = adversarial.flatMap { (name, text) -> works.filterValues { rescans(text, it) }.keys.map { "$name: $it" } }
+        val slow = adversarial.flatMap { (name, text) -> works.filterValues { work -> rescans(text) { processorTime { work(it) } } }.keys.map { "$name: $it" } }
         assertEquals(emptyList(), slow)
     }
 
-    private fun rescans(text: String, work: (String) -> Any?): Boolean {
+    /** Whether [cost] grows faster than the text it is asked about. */
+    private fun rescans(text: String, cost: (String) -> Long): Boolean {
         val quarter = text.take(text.length / SMALLER)
         var whole = Long.MAX_VALUE
         var part = Long.MAX_VALUE
         repeat(MOST_TURNS) {
-            part = minOf(part, processorTime { work(quarter) })
-            whole = minOf(whole, processorTime { work(text) })
+            part = minOf(part, cost(quarter))
+            whole = minOf(whole, cost(text))
             if (whole <= GROWTH * part) return false
         }
         return true
@@ -115,7 +116,9 @@ class SecretScrubberTimingTest {
         val quadratic = Regex("a+[0-9]")
         val text = "a".repeat(QUADRATIC_SIZE)
         assertTrue(growth(text, quadratic) > GROWTH)
-        assertTrue(rescans(text) { quadratic.find(it) })
+        // Counted here too: on cold code or a busy machine, times alone can make the short text look slow.
+        assertTrue(rescans(text) { reads(it, quadratic) })
+        assertFalse(rescans(text) { it.length.toLong() })
         assertTrue(growth(text, Regex("(?<!a)a++[0-9]")) <= GROWTH)
     }
 
