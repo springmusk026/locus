@@ -1787,6 +1787,32 @@
     <string name="chat_mute_muted">Chat muted. Its notifications still come, without a sound or a pop-up.</string>
     <string name="chat_mute_unmuted">Chat unmuted</string>
     <string name="chat_mute_label">Muted</string>
+    <!-- A chat's menu and the sheet it opens: memory notes, tasks, skills… the chat made outside itself. -->
+    <string name="chat_left_title">What this chat left behind</string>
+    <string name="chat_left_subtitle">What it saved or started outside the chat and is still there. Files it changed aren\'t listed here.</string>
+    <string name="chat_left_empty">Nothing. No memory note, task, skill, connector, helper or service from this chat is left.</string>
+    <string name="chat_left_loading">Looking…</string>
+    <string name="chat_left_failed">Couldn\'t read what this chat left behind.</string>
+    <string name="chat_left_note">Memory note</string>
+    <string name="chat_left_about_you">About you</string>
+    <string name="chat_left_lesson">Lesson</string>
+    <string name="chat_left_task">Task</string>
+    <string name="chat_left_skill">Skill</string>
+    <string name="chat_left_connector">Connector</string>
+    <string name="chat_left_helper">Helper</string>
+    <string name="chat_left_service">Service in Linux</string>
+    <string name="chat_left_waiting">Needs review</string>
+    <string name="chat_left_outside">The chat had read outside content before this</string>
+    <string name="chat_left_stop">Stop</string>
+    <string name="chat_left_remove_title">Remove “%1$s”?</string>
+    <string name="chat_left_stop_title">Stop “%1$s”?</string>
+    <string name="chat_left_remove_note">The note goes back to what it said before this chat. If it was new, or the old text is no longer kept, it\'s deleted.</string>
+    <string name="chat_left_remove_line">Locus deletes this line and won\'t know it in new chats.</string>
+    <string name="chat_left_remove_task">It no longer runs. The chats of its past runs stay.</string>
+    <string name="chat_left_remove_connector">Locus deletes it and its saved key or sign-in from this phone. Chats can\'t use it any more.</string>
+    <string name="chat_left_remove_files">Locus stops using it. Its files are deleted from this phone.</string>
+    <string name="chat_left_stop_body">It stops now and doesn\'t start again with Locus.</string>
+    <string name="chat_left_remove_failed">Couldn\'t remove it. Try again.</string>
     <!-- Saved prompts in the composer (docs/design/saved-prompts.md) -->
     <string name="chat_composer_prompts">Insert a prompt</string>
     <string name="chat_composer_prompts_hint">Fill the box with text you saved. Nothing is sent until you tap Send.</string>

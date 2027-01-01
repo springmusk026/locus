@@ -470,6 +470,9 @@ private class SkillReadFile(private val home: AgentHome) : Tool {
             ?: ToolResult.error("No such file in that skill.")
 }
 
+/** The name skill_create saves [asked] under: one in the user's own script ("周报") becomes a latin id rather than an error the model has to fix. */
+fun draftSkillName(asked: String): String = asked.trim().let { if (it.isEmpty() || AgentHome.SKILL_NAME.matches(it)) it else TitleIds.from(it, "skill") }
+
 private class SkillCreate(private val home: AgentHome) : Tool {
     override val risk = ToolRisk.WRITE
     override val defaultPolicy = ToolPolicy.ALLOW
@@ -492,8 +495,7 @@ private class SkillCreate(private val home: AgentHome) : Tool {
     override suspend fun execute(args: JsonObject): ToolResult {
         val files = (args["files"] as? JsonObject)?.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.contentOrNull?.let { k to it } }?.toMap().orEmpty()
         val asked = args.str("name").orEmpty().trim()
-        // A name in the user's own script ("周报") becomes a latin id rather than an error the model has to fix.
-        val name = if (asked.isEmpty() || AgentHome.SKILL_NAME.matches(asked)) asked else TitleIds.from(asked, "skill")
+        val name = draftSkillName(asked)
         try {
             home.draftSkill(name, args.str("description").orEmpty(), args.str("instructions").orEmpty(), files)
         } catch (e: IllegalArgumentException) {

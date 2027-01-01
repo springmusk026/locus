@@ -344,11 +344,13 @@ fun ChatRoute(
     // "Continue in Locus" on an imported archive: a new chat whose first message (a draft the user sends) names this one.
     val continueDraft = state.importedFrom?.let { stringResource(R.string.chat_imported_continue_draft, state.title, it.displayName, conversationId) }
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().hiddenUnderVoice(voiceOpen)) {
+    LeftoversHost()
     ChatScreen(
         waiting = waiting,
         onOpenWaiting = { id -> onOpenChat(id, null) },
         lock = lock,
         mute = rememberChatMuteItem(conversationId),
+        leftovers = rememberLeftoversItem(conversationId),
         onContinueImported = { viewModel.continueImported { id -> onOpenChat(id, continueDraft) } },
         onVoiceMode = if (canVoice) ({ voiceOpen = true }) else null,
         state = withWebPages,
@@ -642,6 +644,8 @@ internal fun ChatScreen(
     lock: ChatMenuItem? = null,
     /** Mute or unmute this chat's notifications ([rememberChatMuteItem]). */
     mute: ChatMenuItem? = null,
+    /** What this chat left behind ([rememberLeftoversItem]). */
+    leftovers: ChatMenuItem? = null,
     /** Where the chat's short messages show (above the composer); the route shares it with what it sets up. */
     feedbackState: LocusFeedbackState = rememberLocusFeedbackState(),
     onBack: () -> Unit,
@@ -812,7 +816,7 @@ internal fun ChatScreen(
     // The chat hosts its own messages, so they show above the composer rather than over it.
     ChatFrame(
             feedbackState, title = if (state.loading) "" else shownChatTitle(state.title),
-            topBar = { ChatTopBar(state, ui, ChatHeaderSlots(projectHeader, lock, mute, waiting, onOpenWaiting), onBack, onSaveExport, chatId) },
+            topBar = { ChatTopBar(state, ui, ChatHeaderSlots(projectHeader, lock, mute, leftovers, waiting, onOpenWaiting), onBack, onSaveExport, chatId) },
             dock = {
                 val dock = DockActions(
                     onSend = onSend, onStop = status.stop, onResume = onResume, onDismissMessages = onDismissMessages, onCompact = onCompact,
@@ -1027,6 +1031,7 @@ private class ChatHeaderSlots(
     val projectHeader: (@Composable () -> Unit)?,
     val lock: ChatMenuItem?,
     val mute: ChatMenuItem?,
+    val leftovers: ChatMenuItem?,
     val waiting: WaitingBannerState?,
     val onOpenWaiting: (String) -> Unit,
 )
@@ -1508,7 +1513,7 @@ private fun rememberReceiptActions(
 /**
  * The header. The model is shown (and changed) in the composer's bar, so it has just the title, and under
  * it the chat's project (and where its commands run); then what needs a look now (a nearly spent budget, a nearly full
- * memory), Share, and the menu with the rest: the task's budget, the memory in use, mute and the lock.
+ * memory), Share, and the menu with the rest: the task's budget, the memory in use, mute, what the chat left behind and the lock.
  */
 @Composable
 private fun ChatTopBar(
@@ -1548,7 +1553,7 @@ private fun ChatTopBar(
         actions = {
             // Nothing to share until the chat has a message.
             if (state.items.isNotEmpty()) ShareChatButton(state.title, state.createdAt, state.items, onSaveExport, chatId = chatId)
-            ChatMenu(listOfNotNull(budget?.let { budgetMenuItem(it, openBudget) }, tokens.takeIf { it.context > 0 }?.let { memoryMenuItem(it.fraction, it.context.toLong(), openTokens) }, slots.mute.takeIf { state.importedFrom == null }, slots.lock))
+            ChatMenu(listOfNotNull(budget?.let { budgetMenuItem(it, openBudget) }, tokens.takeIf { it.context > 0 }?.let { memoryMenuItem(it.fraction, it.context.toLong(), openTokens) }, slots.mute.takeIf { state.importedFrom == null }, slots.leftovers.takeIf { state.items.isNotEmpty() }, slots.lock))
         },
         // Other chats waiting for the user sit under the title.
         below = { WaitingChatsSlot(slots.waiting, slots.onOpenWaiting, Modifier.padding(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.xs)) },
