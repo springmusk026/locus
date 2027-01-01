@@ -372,7 +372,9 @@ class ScheduledRun @Inject constructor(
             report(result)
             afterRecord()
             // From here the outcome is final: a failure of what follows is logged and changes nothing (#640).
-            announce(task.title, mode, outcome, summary, quiet, proposed, run?.takenOver == true, chatId, notify)
+            // A model that is gone fails every run until the user picks another: the first says so, then Needs you keeps asking.
+            val told = modelGone(outcome, summary) && task.toModel().modelGone
+            if (!told) announce(task.title, mode, outcome, summary, quiet, proposed, run?.takenOver == true, chatId, notify)
             // Released even when taken over: the prompt was sent once, and the user's own turn needs no claim.
             withContext(NonCancellable) { release() }
             afterRelease()

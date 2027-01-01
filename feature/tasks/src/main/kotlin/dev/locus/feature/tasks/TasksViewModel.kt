@@ -77,6 +77,8 @@ data class TaskItem(
     val delivery: DeliveryStatus? = null,
     /** The model its runs inherit when that model is retiring or switched off on its provider; null otherwise. */
     val retirement: TaskRetirement? = null,
+    /** Its last run failed because the provider no longer has its model ([LostModel]); null otherwise. */
+    val lostModel: LostModel? = null,
     /** When its schedule runs it next, at the earliest ([dev.locus.core.data.tasks.ScheduleState]); null for an event task, one that's off, and until WorkManager has said. */
     val nextAt: Long? = null,
     /** Its schedule's own run is going. */
@@ -426,7 +428,7 @@ class TasksViewModel @Inject constructor(
         .flatMapLatest {
             repository.tasks
                 // Each task's time of day, read off the main thread (a preferences file beside the database).
-                .combine(inherited) { list, from -> list.map { TaskItem(it, timeOfDay = timeOfDay(it), retirement = retirementOf(it, from)) } }
+                .combine(inherited) { list, from -> list.map { TaskItem(it, timeOfDay = timeOfDay(it), retirement = retirementOf(it, from), lostModel = lostModelOf(it, from)) } }
                 .flowOn(io)
                 .flatMapLatest(::withRunStatus)
                 .catch { e -> emit(TasksUiState.Error(e.message?.let(UiText::Plain) ?: UiText.Res(R.string.tasks_failure_list))) }
@@ -491,6 +493,10 @@ class TasksViewModel @Inject constructor(
     /** [task]'s inherited model's retirement now, read from [from]. */
     private fun retirementOf(task: ScheduledTask, from: Pair<AppSettings, List<Project>>?): TaskRetirement? =
         from?.let { (s, p) -> inheritedModel(task, s, p) }?.retirement(retirements.now())
+
+    /** What became of [task]'s model when its last run failed for want of it, read from [from]. */
+    private fun lostModelOf(task: ScheduledTask, from: Pair<AppSettings, List<Project>>?): LostModel? =
+        from?.let { (s, p) -> LostModel.of(task, inheritedModel(task, s, p)) }
 
     /**
      * The "Switch to" of [taskId]'s retirement warning: sets the model its runs inherit to the replacement, through

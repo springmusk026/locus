@@ -39,6 +39,8 @@
     <string name="tasks_failed_check">检查失败</string>
     <string name="tasks_failed_open_run">打开这次运行</string>
     <string name="tasks_failed_run_again">重新运行</string>
+    <string name="tasks_model_gone">无法运行：所用模型已不存在</string>
+    <string name="tasks_model_gone_choose">选择模型</string>
     <string name="tasks_failed_check_again">重新检查</string>
     <string name="tasks_row_delete_title">删除“%1$s”？</string>
     <string name="tasks_row_delete_message_event">它将停止监听事件，其历史记录也会删除。之前运行产生的对话会保留。</string>

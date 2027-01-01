@@ -43,6 +43,8 @@
     <string name="tasks_failed_check">A verificação falhou</string>
     <string name="tasks_failed_open_run">Abrir a execução</string>
     <string name="tasks_failed_run_again">Executar de novo</string>
+    <string name="tasks_model_gone">Não pode ser executada: o modelo dela não existe mais</string>
+    <string name="tasks_model_gone_choose">Escolher um modelo</string>
     <string name="tasks_failed_check_again">Verificar de novo</string>
     <string name="tasks_row_delete_title">Excluir “%1$s”?</string>
     <string name="tasks_row_delete_message_event">Ela para de escutar eventos e o histórico é apagado. Os chats de execuções anteriores são mantidos.</string>

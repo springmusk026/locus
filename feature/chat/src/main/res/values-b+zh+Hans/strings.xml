@@ -1667,6 +1667,10 @@
     <string name="chat_needs_you_locked_proposal">提议了一项操作</string>
     <string name="chat_needs_you_question">向你提问</string>
     <string name="chat_needs_you_budget">已达预算，已暂停</string>
+    <string name="chat_needs_you_model_gone">请选择其他模型：提供商已不再提供当前模型。</string>
+    <plurals name="chat_needs_you_model_gone_tasks">
+        <item quantity="other">%1$d 个任务</item>
+    </plurals>
     <string name="chat_needs_you_agent_plan">%1$s 已为你准备好计划</string>
     <string name="chat_needs_you_agent_question">%1$s 向你提问</string>
     <string name="chat_needs_you_agent_sign_in_title">登录 %1$s</string>

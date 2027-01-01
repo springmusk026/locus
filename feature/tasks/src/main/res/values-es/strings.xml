@@ -43,6 +43,8 @@
     <string name="tasks_failed_check">La comprobación falló</string>
     <string name="tasks_failed_open_run">Abrir la ejecución</string>
     <string name="tasks_failed_run_again">Ejecutar de nuevo</string>
+    <string name="tasks_model_gone">No se puede ejecutar: su modelo ya no existe</string>
+    <string name="tasks_model_gone_choose">Elegir un modelo</string>
     <string name="tasks_failed_check_again">Comprobar de nuevo</string>
     <string name="tasks_row_delete_title">¿Eliminar “%1$s”?</string>
     <string name="tasks_row_delete_message_event">Deja de escuchar eventos y se borra su historial. Se conservan los chats de sus ejecuciones anteriores.</string>

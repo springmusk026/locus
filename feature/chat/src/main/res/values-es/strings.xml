@@ -1881,6 +1881,12 @@
     <string name="chat_needs_you_locked_proposal">Propuso una acción</string>
     <string name="chat_needs_you_question">Te hace una pregunta</string>
     <string name="chat_needs_you_budget">En pausa por su presupuesto</string>
+    <string name="chat_needs_you_model_gone">Elige otro modelo: el proveedor ya no tiene este.</string>
+    <plurals name="chat_needs_you_model_gone_tasks">
+        <item quantity="one">%1$d tarea</item>
+        <item quantity="many">%1$d de tareas</item>
+        <item quantity="other">%1$d tareas</item>
+    </plurals>
     <string name="chat_needs_you_agent_plan">%1$s tiene un plan listo para ti</string>
     <string name="chat_needs_you_agent_question">%1$s te hace una pregunta</string>
     <string name="chat_needs_you_agent_sign_in_title">Inicia sesión en %1$s</string>

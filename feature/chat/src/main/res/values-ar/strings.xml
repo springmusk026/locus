@@ -2178,6 +2178,15 @@
     <string name="chat_needs_you_locked_proposal">اقترحت إجراءً</string>
     <string name="chat_needs_you_question">تطرح عليك سؤالًا</string>
     <string name="chat_needs_you_budget">متوقفة مؤقتًا عند ميزانيتها</string>
+    <string name="chat_needs_you_model_gone">اختر نموذجًا آخر: لم يعد هذا النموذج متوفرًا لدى المزوّد.</string>
+    <plurals name="chat_needs_you_model_gone_tasks">
+        <item quantity="zero">%1$d مهمة</item>
+        <item quantity="one">مهمة واحدة (%1$d)</item>
+        <item quantity="two">مهمتان (%1$d)</item>
+        <item quantity="few">%1$d مهام</item>
+        <item quantity="many">%1$d مهمة</item>
+        <item quantity="other">%1$d مهمة</item>
+    </plurals>
     <string name="chat_needs_you_agent_plan">لدى %1$s خطة جاهزة لك</string>
     <string name="chat_needs_you_agent_question">يطرح عليك %1$s سؤالًا</string>
     <string name="chat_needs_you_agent_sign_in_title">تسجيل الدخول إلى %1$s</string>

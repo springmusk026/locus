@@ -453,6 +453,12 @@ class HomeScreenshots : ScreenshotTest() {
     @Test
     fun needsYouResults() = snap("home-needs-you-results", heightDp = 1400, variants = Variant.look) { Home(calmHome, projects, needsYou = NeedsYouFeed(results = results)) }
 
+    /** Tasks that can't run until another model is picked (#668): one ask, no tile each. */
+    @Test
+    fun needsYouModelGone() = snap("home-needs-you-model-gone", heightDp = 1000, variants = Variant.look) {
+        Home(calmHome, projects, needsYou = NeedsYouFeed(waiting = waiting.take(1), results = results.take(3).mapIndexed { i, r -> if (i == 0) r else r.copy(modelGone = true) }))
+    }
+
     /** Everything at once: a morning after a few scheduled runs. */
     @Test
     fun needsYouAll() = snap("home-needs-you-all", heightDp = 2400, variants = Variant.look + Variant.wide) {

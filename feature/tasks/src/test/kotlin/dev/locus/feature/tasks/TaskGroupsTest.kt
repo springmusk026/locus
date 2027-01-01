@@ -4,6 +4,8 @@ import dev.locus.core.data.tasks.RunNowStatus
 import dev.locus.core.data.tasks.ScheduledRun
 import dev.locus.core.llm.LlmErrorText
 import dev.locus.core.llm.LlmErrorText.Kind
+import dev.locus.core.model.ApiFormat
+import dev.locus.core.model.ProviderConfig
 import dev.locus.core.model.ScheduledTask
 import dev.locus.core.model.TaskRunOutcome
 import dev.locus.core.model.TaskTrigger
@@ -48,6 +50,18 @@ class TaskGroupsTest {
         assertEquals(listOf("listening", "offline"), ids(g.waiting))
         assertEquals(listOf("off"), ids(g.paused))
         assertEquals(items.size, listOf(g.needsYou, g.failed, g.running, g.comingUp, g.waiting, g.paused).sumOf { it.size })
+    }
+
+    /** #668: it asks for another model while the one that is gone is still the one it runs on. */
+    @Test
+    fun `a task whose model is gone needs the user, until another model is set`() {
+        val gone = task("t", TaskRunOutcome.FAILED, "Failed: OpenAI switched off GPT-4o on 14 January 2027. Its replacement is GPT-6 Luna.", ranAt = 10)
+        fun model(id: String) = TaskModel(ProviderConfig("o", "OpenAI", ApiFormat.OPENAI_RESPONSES, "https://api.openai.com/v1", id), id)
+        fun groups(now: String) = TaskGroups.of(listOf(TaskItem(gone, lostModel = LostModel.of(gone, model(now)))))
+        assertEquals(listOf("t"), ids(groups("gpt-4o").needsYou))
+        assertEquals(listOf("t"), ids(groups("gpt-6-luna-2").failed))
+        assertEquals(listOf("t"), ids(TaskGroups.of(listOf(TaskItem(gone.copy(enabled = false), lostModel = LostModel.of(gone, model("gpt-4o"))))).paused))
+        assertEquals(null, LostModel.of(gone.copy(lastSummary = "Failed: No network."), model("gpt-4o")))
     }
 
     @Test

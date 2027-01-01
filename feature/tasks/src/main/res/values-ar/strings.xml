@@ -49,6 +49,8 @@
     <string name="tasks_failed_check">فشل التحقق</string>
     <string name="tasks_failed_open_run">فتح التشغيل</string>
     <string name="tasks_failed_run_again">تشغيل مجددًا</string>
+    <string name="tasks_model_gone">يتعذّر تشغيلها: لم يعد نموذجها موجودًا</string>
+    <string name="tasks_model_gone_choose">اختيار نموذج</string>
     <string name="tasks_failed_check_again">التحقق مجددًا</string>
 
     <string name="tasks_row_delete_title">هل تريد حذف «%1$s»؟</string>

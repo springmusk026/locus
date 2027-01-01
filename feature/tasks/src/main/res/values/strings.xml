@@ -47,6 +47,8 @@
     <string name="tasks_failed_check">Check failed</string>
     <string name="tasks_failed_open_run">Open the run</string>
     <string name="tasks_failed_run_again">Run again</string>
+    <string name="tasks_model_gone">Can\'t run: its model is gone</string>
+    <string name="tasks_model_gone_choose">Choose a model</string>
     <string name="tasks_failed_check_again">Check again</string>
 
     <!-- A task row -->

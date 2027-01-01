@@ -29,7 +29,10 @@ import dev.locus.core.model.SettingsDestination
 
 /** The tasks: first what needs the user and what failed, each one surface in its state's colour, then the rest by what happens next. */
 internal fun LazyListScope.taskSections(groups: TaskGroups, list: TaskListActions, reminders: LazyListScope.() -> Unit) {
-    itemsIndexed(groups.needsYou, key = { _, item -> item.task.id }) { i, item -> NeedsYouTask(rememberTaskRow(item, list), i, groups.needsYou.size, Modifier.animateItem()) }
+    itemsIndexed(groups.needsYou, key = { _, item -> item.task.id }) { i, item ->
+        val row = rememberTaskRow(item, list)
+        if (item.needsModel) ModelGoneTask(row, i, groups.needsYou.size, Modifier.animateItem()) else NeedsYouTask(row, i, groups.needsYou.size, Modifier.animateItem())
+    }
     itemsIndexed(groups.failed, key = { _, item -> item.task.id }) { i, item ->
         val apart = if (i == 0 && groups.needsYou.isNotEmpty()) Modifier.padding(top = Spacing.md) else Modifier
         FailedTask(rememberTaskRow(item, list), i, groups.failed.size, Modifier.animateItem().then(apart))

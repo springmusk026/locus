@@ -22,6 +22,8 @@ Home tells each job once, in the first of these places that fits it (`HomeNow.kt
 3. **Working.** A chat at work is a quiet tile with its title and what it does right now; a locked chat's says only that it works.
 4. **Results to read.** The latest result of each scheduled or triggered task that the user hasn't opened since it arrived is a tile in its outcome's colour: the task's title, how it ended in words and when; one that has the width to itself also shows the first line of its answer (the receipt is in the chat). Tapping opens the run's chat and marks it read, and so does opening that chat any other way (Tasks, the result's notification, the chat list: `TaskRepository.markSeenForChat` when the chat screen opens); the cross marks it read without opening it, and "Mark all read" stands under the tiles when there are several. When none is unread, the last result of the past day stays as a quiet tile that opens its chat (Tasks, if the chat was deleted); a locked chat's isn't shown.
 
+Tasks whose last run failed because the provider no longer has their model (#668) aren't tiles: one amber row after the proposals asks to choose another and opens Tasks ([model retirements](model-retirements.md#a-task-whose-model-is-gone)).
+
 Two tiles stand side by side, one under the other at a large font, and four show before "Show N more".
 
 Approving shows one line in Locus's feedback channel: done, ran but failed, stopped by Locus's checks, expired, already answered, or "its chat is working, try again when it's done".
