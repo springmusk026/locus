@@ -89,7 +89,7 @@ internal object GeminiErrors {
      * input too. Thinking is billed as output ("response pricing is the sum of output tokens and thinking
      * tokens", thinking guide), so output is `candidatesTokenCount + thoughtsTokenCount`, with the thoughts also
      * as [TokenUsage.reasoning]. Pictures are in `candidatesTokenCount`, and `candidatesTokensDetails` says how much of
-     * it they are ([TokenUsage.imageOutput]). The API reports no cache writes: Gemini 4's are estimated from the prompt size by
+     * it they are ([TokenUsage.imageOutput]), as `promptTokensDetails` does for sound ([TokenUsage.audioInput]). The API reports no cache writes: Gemini 4's are estimated from the prompt size by
      * [GeminiCacheWrites], which [GeminiStream] applies to this.
      */
     fun usage(u: JsonObject): TokenUsage {
@@ -99,13 +99,14 @@ internal object GeminiErrors {
             output = (u.int("candidatesTokenCount") ?: 0) + thoughts,
             cacheRead = u.int("cachedContentTokenCount") ?: 0,
             reasoning = thoughts,
-            imageOutput = pictureTokens(u),
+            imageOutput = tokensOf(u, "candidatesTokensDetails", "IMAGE"),
+            audioInput = tokensOf(u, "promptTokensDetails", "AUDIO"),
         )
     }
 
-    /** The `IMAGE` part of `candidatesTokensDetails` (`ModalityTokenCount`: `modality`, `tokenCount`), null when there is none. */
-    private fun pictureTokens(u: JsonObject): Int? = (u["candidatesTokensDetails"] as? JsonArray).orEmpty()
-        .mapNotNull { it as? JsonObject }.filter { it.string("modality") == "IMAGE" }.sumOf { it.int("tokenCount") ?: 0 }.takeIf { it > 0 }
+    /** The [modality] part of [details] (`ModalityTokenCount`s: `modality`, `tokenCount`), null when there is none. */
+    private fun tokensOf(u: JsonObject, details: String, modality: String): Int? = (u[details] as? JsonArray).orEmpty()
+        .mapNotNull { it as? JsonObject }.filter { it.string("modality") == modality }.sumOf { it.int("tokenCount") ?: 0 }.takeIf { it > 0 }
 
     private const val HTTP_ERRORS = 400
     private const val SERVER_ERRORS = 500

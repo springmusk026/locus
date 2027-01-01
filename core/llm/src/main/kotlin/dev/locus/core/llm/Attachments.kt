@@ -15,7 +15,7 @@ import java.util.Base64
 internal sealed interface AttachmentPayload {
     data class Image(val mimeType: String, val base64: String) : AttachmentPayload
     data class Pdf(val base64: String) : AttachmentPayload
-    /** [label] goes before the sound: which file it is, and that what is said in it isn't the user speaking. */
+    /** [base64] is the recording's mark in a request to send ([SoundParts]). [label] goes before the sound: which file it is, and that what is said in it isn't the user speaking. */
     data class Audio(val type: AudioType, val base64: String, val label: String) : AttachmentPayload
     data class Note(val text: String) : AttachmentPayload
 }
@@ -92,18 +92,26 @@ fun interface AttachmentReader {
             runCatching { NoFollowFiles.opener.openRead(file.toPath()).use { readAtMost(it.input, max) } }.getOrNull()
         }
 
-        /** At most [max] bytes from [input], or null when there are more. */
+        /**
+         * At most [max] bytes from [input], or null when there are more. Read into one array of the size [input] says it has, as a
+         * growing one would hold a large recording two or three times over.
+         */
         fun readAtMost(input: InputStream, max: Long): ByteArray? {
-            val out = java.io.ByteArrayOutputStream()
-            val buf = ByteArray(BUFFER)
-            var total = 0L
-            while (true) {
-                val n = input.read(buf)
-                if (n < 0) return out.toByteArray()
-                total += n
-                if (total > max) return null
-                out.write(buf, 0, n)
+            var bytes = ByteArray(input.available().toLong().coerceAtMost(max).toInt().coerceAtLeast(BUFFER))
+            var size = 0
+            while (size <= max) {
+                // Full: one more byte says whether that was all.
+                val next = if (size < bytes.size) input.read(bytes, size, bytes.size - size) else input.read()
+                when {
+                    next < 0 -> return if (size == bytes.size) bytes else bytes.copyOf(size)
+                    size < bytes.size -> size += next
+                    else -> {
+                        bytes = bytes.copyOf(minOf(size * 2L, max + 1).toInt())
+                        bytes[size++] = next.toByte()
+                    }
+                }
             }
+            return null
         }
 
         private const val BUFFER = 64 * 1024
@@ -125,9 +133,8 @@ internal fun payload(a: Part.Attachment, allowPdf: Boolean, reader: AttachmentRe
     }
 }
 
-/** A recording [AudioInput.fitted] let through, or a note when its file is gone or grew past the cap since. */
+/** A recording [AudioInput.fitted] let through: its mark in a request to send ([SoundParts]), or a note when its file is gone or grew past the cap since. */
 private fun audioPayload(a: Part.Attachment, sound: AudioInfo, reader: AttachmentReader): AttachmentPayload {
-    val file = File(a.path)
-    val bytes = if (file.isFile && file.length() <= AudioInput.MAX_BYTES) reader.read(file, AudioInput.MAX_BYTES) else null
-    return if (bytes == null) AttachmentPayload.Note(note(a)) else AttachmentPayload.Audio(sound.type, Base64.getEncoder().encodeToString(bytes), AudioInput.label(a, sound))
+    val data = sound.mark ?: SoundParts.readSound(a, reader)?.let { Base64.getEncoder().encodeToString(it) }
+    return if (data == null) AttachmentPayload.Note(note(a)) else AttachmentPayload.Audio(sound.type, data, AudioInput.label(a, sound))
 }

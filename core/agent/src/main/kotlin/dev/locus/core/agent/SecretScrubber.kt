@@ -1,5 +1,6 @@
 package dev.locus.core.agent
 
+import dev.locus.core.llm.SoundParts
 import dev.locus.core.model.SplitSecrets
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -83,7 +84,8 @@ class SecretScrubber(
             obj.mapValues { (key, value) ->
                 if (base64Source && key == "data") {
                     val media = if (sound) "audio/" else (obj[if (gemini) "mimeType" else "media_type"] as? JsonPrimitive)?.contentOrNull.orEmpty()
-                    JsonPrimitive(label(kindOf(media), decodedSize((value as JsonPrimitive).content)))
+                    val data = (value as JsonPrimitive).content
+                    JsonPrimitive(label(kindOf(media), SoundParts.namedSize(data) ?: decodedSize(data)))
                 } else {
                     scrub(value)
                 }
@@ -92,6 +94,8 @@ class SecretScrubber(
     }
 
     private fun scrubString(text: String): String {
+        // A recording in a body to look at is named by its size, never read.
+        if (text.startsWith("data:")) SoundParts.namedSize(text)?.let { return label("recording", it) }
         DATA_URL.matchEntire(text)?.let { m -> return label(kindOf(m.groupValues[1]), decodedSize(m.groupValues[2])) }
         if (text.length >= MIN_BLOB && BASE64.matches(text)) return label("base64 data", decodedSize(text))
         return scrub(text)

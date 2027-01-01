@@ -96,7 +96,7 @@ class ModelCatalogIndex(
      *
      * The price is the one a request sent [at] pays: a Gemini 4 model on the Gemini API gets the cache-write price
      * models.dev doesn't list from 2027-01-12 on ([GeminiCacheWrites.priced]), a Gemini image model there the price of
-     * pictures ([GeminiImagePrices]), and DeepSeek's own API costs more at peak hours ([DeepSeekPeak]).
+     * pictures ([GeminiImagePrices]), GPT-6.3 Astra the price of sound ([SoundPrices]), and DeepSeek's own API costs more at peak hours ([DeepSeekPeak]).
      */
     fun lookup(baseUrl: String, format: ApiFormat, modelId: String, at: Long = now()): CatalogModel? {
         if (format == ApiFormat.ON_DEVICE) return null
@@ -107,7 +107,7 @@ class ModelCatalogIndex(
             providersFor(baseUrl, format).firstNotNullOfOrNull { pid -> byProviderLower[pid]?.get(id) }
                 ?: if (hostOf(baseUrl)?.let(::isLocal) == true) null else anywhere(id)
         }
-        return listed?.let { DeepSeekPeak.priced(GeminiImagePrices.priced(GeminiCacheWrites.priced(it, baseUrl, id, at), baseUrl, id), baseUrl, at) }
+        return listed?.let { DeepSeekPeak.priced(SoundPrices.priced(GeminiImagePrices.priced(GeminiCacheWrites.priced(it, baseUrl, id, at), baseUrl, id), baseUrl, id), baseUrl, at) }
     }
 
     /** The entry of lower-case [id] at any provider, or without its `vendor/` prefix. */

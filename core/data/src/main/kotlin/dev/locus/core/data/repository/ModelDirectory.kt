@@ -34,6 +34,7 @@ fun resolveCapabilities(provider: ProviderConfig, model: String, listed: List<Re
         listed = listed?.firstOrNull { it.id == model },
         catalog = catalog?.lookup(provider.baseUrl, provider.format, model),
         configuredContext = provider.contextWindow?.takeIf { model == provider.model },
+        providerId = provider.id,
     )
 
 /** A provider's model list for the model sheet. */

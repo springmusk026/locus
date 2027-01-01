@@ -5,15 +5,17 @@ import dev.locus.core.model.AudioHold
 import dev.locus.core.model.AudioInfo
 import dev.locus.core.model.AudioType
 import dev.locus.core.model.Message
+import dev.locus.core.model.ModelPrice
 import dev.locus.core.model.Part
 import dev.locus.core.model.ProviderConfig
 import dev.locus.core.model.Role
+import dev.locus.core.model.TokenUsage
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.toByteArray
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
-import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteReadChannel
 import kotlinx.coroutines.flow.toList
@@ -70,7 +72,8 @@ class AudioInputTest {
 
     /** The parts of the one user message [config] sends for [messages]. */
     private fun parts(config: ProviderConfig, vararg messages: Message): List<JsonObject> {
-        val body = model(config).wireBody(request(*messages))!!
+        // The adapter itself: around it, a body to look at names the sound instead ([SoundParts.named]).
+        val body = (model(config) as RecordingsChatModel).inner.wireBody(request(*AudioInput.fitted(config, messages.toList()).toTypedArray()))!!
         val list = (body["messages"] ?: body["contents"] ?: body["input"])!!.jsonArray
         val message = list.last().jsonObject
         return ((message["content"] ?: message["parts"]) as JsonArray).map { it.jsonObject }
@@ -133,7 +136,7 @@ class AudioInputTest {
     /** Refuses a body with sound in it with [status] and [error]; answers any other. */
     private fun server(bodies: MutableList<String>, status: Int, error: String) = HttpClient(
         MockEngine { req ->
-            val sent = (req.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()
+            val sent = req.body.toByteArray().decodeToString()
             bodies += sent
             if ("input_audio" in sent) {
                 respond(ByteReadChannel(error), HttpStatusCode.fromValue(status), headersOf(HttpHeaders.ContentType, "application/json"))
@@ -212,9 +215,101 @@ class AudioInputTest {
     fun `sound counts toward the context and the bill by its length`() {
         assertEquals(125 * 32, AudioInput.contextTokens(recording()))
         assertEquals(0, AudioInput.contextTokens(sendable(listOf(user(recording())), Support.YES, Support.NO)[0].attachments[0]))
-        assertEquals(2_400, AudioInput.billedTokens("gpt-6.3-astra", 120_000))
-        assertEquals(3_840, AudioInput.billedTokens("google/gemini-3-pro", 120_000))
-        assertNull(AudioInput.billedTokens("mystery", 120_000))
+        assertEquals(1_200, SoundPrices.inputTokens("gpt-6.3-astra", 120_000))
+        assertEquals(3_840, SoundPrices.inputTokens("google/gemini-3-pro", 120_000))
+        assertNull(SoundPrices.inputTokens("mystery", 120_000))
+    }
+
+    @Test
+    fun `the body sent is the one with the sound in it, byte for byte, and every attempt has it again`() = runTest {
+        // Sizes around a group of three and a piece, so the base64 joins up.
+        for (size in listOf(1, 2, 3, 48 * 1024 - 1, 48 * 1024, 48 * 1024 + 1, 100_000)) {
+            val a = recording(name = "a$size.mp3").also { File(it.path).writeBytes(ByteArray(size) { i -> i.toByte() }) }.copy(sizeBytes = size.toLong())
+            for (config in listOf(responses, router, gemini)) {
+                val engine = RecordingEngine(HttpStatusCode.Unauthorized, body = "{}")
+                val asked = request(user(a, recording(), text = "é, 好"))
+                repeat(2) { runCatching { model(config, engine.client).stream(asked).toList() } }
+                val whole = LlmJson.encodeToString(JsonObject.serializer(), (model(config) as RecordingsChatModel).inner.wireBody(asked)!!)
+                assertEquals(2, engine.requests.size)
+                for (sent in engine.requests) {
+                    assertEquals(whole, sent.body.toByteArray().decodeToString(), "${config.name}, $size bytes")
+                    assertEquals(whole.toByteArray().size.toLong(), sent.body.contentLength)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `a body to look at names each recording by its size`() {
+        val big = recording().copy(sizeBytes = 14_000_000)
+        for (config in listOf(responses, router, gemini)) {
+            val shown = model(config).wireBody(request(user(big))).toString()
+            assertFalse(base64 in shown, shown)
+            assertTrue("recording:14000000" in shown, shown)
+        }
+        assertEquals(14_000_000, SoundParts.namedSize("recording:14000000"))
+        assertEquals(60, SoundParts.namedSize("data:audio/mpeg;base64,recording:60"))
+        assertNull(SoundParts.namedSize("a recording:60"))
+    }
+
+    @Test
+    fun `a reply says how much of its input was sound, or that there was some`() = runTest {
+        suspend fun usage(details: String, vararg a: Part.Attachment): Int? {
+            val reply = sse(
+                null to """{"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}""",
+                null to """{"choices":[],"usage":{"prompt_tokens":900,"completion_tokens":5$details}}""", null to "[DONE]",
+            )
+            val last = model(router, RecordingEngine(body = reply).client).stream(request(user(*a))).toList().last()
+            return assertIs<ChatEvent.Completed>(last).turn.usage?.audioInput
+        }
+        assertEquals(700, usage(""","prompt_tokens_details":{"audio_tokens":700}""", recording()))
+        assertEquals(0, usage("", recording()))
+        assertNull(usage(""))
+        val gemini = LlmJson.parseToJsonElement("""{"promptTokenCount":900,"promptTokensDetails":[{"modality":"TEXT","tokenCount":200},{"modality":"AUDIO","tokenCount":700}]}""")
+        assertEquals(700, GeminiErrors.usage(gemini.jsonObject).audioInput)
+    }
+
+    @Test
+    fun `a model is only charged with the sound it would be sent`() {
+        fun of(c: ProviderConfig, audio: Boolean? = true) = ModelCapabilityResolver.resolve(c.format, c.baseUrl, c.model, RemoteModel(c.model, contextWindow = 32_000, audio = audio), providerId = c.id)
+        // 20 minutes: 38,400 tokens of sound.
+        val needs = ModelRequirements.of(request(user(recording(ms = 20 * 60_000L))))
+        assertTrue(needs.contextTokens < 100, "the sound is counted apart: ${needs.contextTokens}")
+        assertEquals(listOf(Need.CONTEXT), of(responses).fit(needs).lacks)
+        assertEquals(0, of(claude).soundTokens(needs.recordings))
+        assertEquals(0, of(router, audio = false).soundTokens(needs.recordings))
+        // A kind it doesn't take, one too long, and one its server just refused.
+        assertEquals(0, of(responses).soundTokens(ModelRequirements.recordings(listOf(recording(AudioType.FLAC)))))
+        assertEquals(0, of(responses).soundTokens(ModelRequirements.recordings(listOf(recording(ms = 21 * 60_000L)))))
+        RejectedFields.reject(router, RejectedFields.Field.AUDIO, "mp3")
+        assertEquals(0, of(router).soundTokens(needs.recordings))
+        assertEquals(listOf<AudioHold?>(AudioHold.REFUSED), holds(router, user(recording())))
+        // Held back from the model serving the chat, it still counts for one that would get it.
+        val held = request(*AudioInput.without(listOf(user(recording())), AudioHold.MODEL).toTypedArray())
+        assertEquals(125 * 32, of(gemini).soundTokens(ModelRequirements.of(held).recordings))
+    }
+
+    @Test
+    fun `sound the provider counted is taken out for a model that isn't sent it`() {
+        fun needs(sound: Int?): ModelRequirements {
+            val answer = Message("a", "c", Role.ASSISTANT, listOf(Part.Text("done")), 1, usage = TokenUsage(20_000, 100, audioInput = sound))
+            return ModelRequirements.of(request(user(recording()), answer, user(recording(name = "new.mp3"), id = "u2", text = "")))
+        }
+        val own = 125 * 32
+        assertEquals(20_100 - 12_000 + 50, needs(12_000).contextTokens)
+        assertEquals(listOf(own, 12_000), needs(12_000).recordings.map { it.tokens })
+        // No number for it: it can't be told apart. And none sent: a model that listens would get it on top.
+        assertEquals(20_150 to listOf(own, 0), needs(0).let { it.contextTokens to it.recordings.map { r -> r.tokens } })
+        assertEquals(20_150 to listOf(own, own), needs(null).let { it.contextTokens to it.recordings.map { r -> r.tokens } })
+    }
+
+    @Test
+    fun `GPT-6,3 Astra's sound costs twice its input where the catalogue has no price for it`() {
+        fun price(url: String, listed: Double? = null) =
+            SoundPrices.priced(CatalogModel(price = ModelPrice(8.0, 40.0, inputAudio = listed)), url, "gpt-6.3-astra").price?.inputAudio
+        assertEquals(16.0, price(responses.baseUrl))
+        assertEquals(20.0, price(responses.baseUrl, listed = 20.0))
+        assertNull(price("https://openrouter.ai/api/v1"))
     }
 
     @Test

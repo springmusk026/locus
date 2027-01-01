@@ -61,6 +61,8 @@ data class AudioInfo(
     val durationMs: Long? = null,
     /** Set on a request's copy only, never stored: the model answering it gets a note, with why, instead of the sound. */
     @Transient val heldBack: AudioHold? = null,
+    /** Set on a request's copy only, never stored: what stands for the sound in the request's JSON (core/llm `SoundParts`). */
+    @Transient val mark: String? = null,
 )
 
 /** Why a recording's sound isn't in a request. */
@@ -74,6 +76,9 @@ enum class AudioHold(
     LENGTH("it is longer than this model takes"),
     REFUSED("the provider refused it"),
 }
+
+/** This recording as the chat has it, whatever was held back from one request; itself when it isn't a recording. */
+val Part.Attachment.asAttached: Part.Attachment get() = if (audio?.heldBack == null) this else copy(audio = audio.copy(heldBack = null))
 
 /** The recording's info when its sound is meant to be sent; null for any other file, or one held back. */
 val Part.Attachment.sound: AudioInfo? get() = audio?.takeIf { it.heldBack == null }

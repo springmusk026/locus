@@ -46,7 +46,7 @@ object ChatModels {
             )
             ApiFormat.ON_DEVICE -> throw LlmException("On-device models are created by the app, not over HTTP.")
         }
-        val listening = RecordingsChatModel(model, config)
+        val listening = RecordingsChatModel(model, config, attachments)
         return if (added.isEmpty()) listening else AddedFieldsChatModel(listening, config.name, added)
     }
 

@@ -655,6 +655,11 @@ data class TokenUsage(
      * provider didn't say how many tokens they were; null without pictures.
      */
     val imageOutput: Int? = null,
+    /**
+     * The part of [input] that is the sound of recordings, cached or not, which some providers charge more for. 0 when sound was
+     * sent and the provider didn't say how many tokens it was; null when none was sent.
+     */
+    val audioInput: Int? = null,
 ) {
     val context: Int get() = input + output
 

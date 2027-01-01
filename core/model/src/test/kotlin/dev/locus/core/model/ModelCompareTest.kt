@@ -35,6 +35,16 @@ class ModelCompareTest {
     }
 
     @Test
+    fun `each model pays for the recordings it gets, at its price for sound`() {
+        val listens = otherPrice.copy(inputAudio = 10.0)
+        val e = ModelCompare.estimate(contextTokens = 10_000, newTokens = 0, chatPrice = chatPrice, otherPrice = listens, chatSound = 0, otherSound = 50_000)
+        assertEquals(60_000, e.promptTokens)
+        assertEquals(0.03, e.chat!!, 1e-9)
+        assertEquals(0.0125 + 0.5, e.other!!, 1e-9)
+        assertEquals(0.0125 + 0.5, ModelCompare.estimate(10_000, 0, listens, null, chatSound = 50_000).chat!!, 1e-9)
+    }
+
+    @Test
     fun `an unknown price is unknown, and so is the total`() {
         val e = ModelCompare.estimate(contextTokens = 5_000, newTokens = 100, chatPrice = chatPrice, otherPrice = null)
         assertEquals(5_100 * 3.0 / 1_000_000, e.chat!!, 1e-12)

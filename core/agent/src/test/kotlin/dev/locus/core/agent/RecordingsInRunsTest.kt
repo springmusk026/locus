@@ -82,6 +82,19 @@ class RecordingsInRunsTest {
     }
 
     @Test
+    fun `a backup isn't passed over for sound it wouldn't get`() = runTest {
+        val quota = LlmException("out of credit", 402, kind = LlmFailure.QUOTA)
+        // Three hours of sound: 345,600 tokens, for a model that gets it.
+        val long = user.copy(parts = listOf(recording.copy(audio = AudioInfo(AudioType.MP3, 3 * 3_600_000)), Part.Text("sum it up")))
+        val later = listOf(long, Message("a", "c", Role.ASSISTANT, listOf(Part.Text("ok")), 1), Message("u2", "c", Role.USER, listOf(Part.Text("thanks")), 2))
+        for ((audio, asked) in listOf(Support.NO to 1, Support.YES to 0)) {
+            val small = Model()
+            run(Model(quota), Support.YES, later, FallbackModel("p2", "small", "Small", ModelCapabilities(audio = audio, contextWindow = 100_000)) { small })
+            assertEquals(asked, small.requests.size, "$audio")
+        }
+    }
+
+    @Test
     fun `what is said in a recording is outside content, a plain file isn't`() {
         assertEquals(setOf(Taint.AUDIO_SOURCE), Taint.sourcesIn(listOf(user)))
         assertEquals(setOf(Taint.AUDIO_SOURCE), Taint.sourcesIn(listOf(user), skipLocal = true))
@@ -109,6 +122,7 @@ class RecordingsInRunsTest {
             val shown = scrubber.scrub(LlmJson.parseToJsonElement(part)).toString()
             assertFalse(bytes in shown, shown)
             assertTrue("[recording, 60 B]" in shown, shown)
+            assertEquals(shown, scrubber.scrub(LlmJson.parseToJsonElement(part.replace(bytes, "recording:60"))).toString())
         }
     }
 }
