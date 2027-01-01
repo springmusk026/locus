@@ -75,6 +75,19 @@
       "timeout_minutes": 45
     },
     {
+      "id": "small-heap",
+      "title": "A very long chat and voice on a small heap",
+      "where": "ci",
+      "protects": "A chat of 6,000 messages opens and its last reply is read aloud by a voice of the user's own in 256 MB.",
+      "run": [
+        ["env", "LOCUS_SMALL_HEAP=256", "./gradlew", "--no-build-cache", ":feature:chat:testDebugUnitTest", "--rerun", "--tests", "*LongChatHeapTest"],
+        ["grep", "-rhoE", "Long chat: [0-9]+ messages opened and read aloud, in [0-9]+ MB", "feature/chat/build/test-results/testDebugUnitTest"]
+      ],
+      "expect": ["Long chat: 6000 messages opened and read aloud, in 256 MB"],
+      "needs": ["java", "robolectric"],
+      "timeout_minutes": 30
+    },
+    {
       "id": "screenshots",
       "title": "Screenshot tests and the render guard",
       "where": "ci",

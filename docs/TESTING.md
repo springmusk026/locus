@@ -638,6 +638,15 @@ It's the pre-release check `stops`, and runs in the same workflow as the update 
 `must_fail`. **It hasn't run yet** (written 2027-01-01): only its parts that need no emulator are tested, in
 `tools/test_app_driver.py`.
 
+## A very long chat on a small heap
+
+`LongChatHeapTest` (`:feature:chat`) opens a long chat in the real chat view model and has its last reply read aloud by
+a voice of the user's own (#984). On a pull request the chat has 40 messages. The pre-release check `small-heap` sets
+`LOCUS_SMALL_HEAP=256`: then the test starts a Java process of its own with 256 MB, where the chat has 6,000 messages of
+3,000 characters, and fails if that one ends with an error, OutOfMemoryError above all (as it does with 96 MB). The stored chat and Robolectric
+are in those 256 MB too, so it is stricter than a phone in that, but it isn't a phone: pictures, the drawn screen, the
+microphone and an on-device model aren't in it.
+
 ## Known gaps
 
 - **UI on the JVM**: Compose screens have no JVM tests; the instrumentation suite opens every
