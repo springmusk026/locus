@@ -26,6 +26,8 @@ import java.security.Security
  * Locus's no-credentials login sends); with [publicKey], that key. [port] 0 picks a free one; pass the
  * old port and the same [keyDir] to bring the "same machine" back after [close].
  *
+ * A command's whole-second pauses are shorter than it asks for ([BriskSleep]).
+ *
  * With [halfOpen], a command gets the client's input, and one whose connection ended keeps running with its input open,
  * as under a real sshd that hasn't noticed a dropped link.
  */
@@ -74,7 +76,7 @@ class TestSshServer(
         /** Started before the client's request is answered, as OpenSSH does. SHELL is the login shell, which sshd always sets. */
         private val process: Process = ProcessBuilder("/bin/sh", "-c", command)
             .directory(home)
-            .apply { environment().apply { clear(); put("HOME", home.path); put("SHELL", "/bin/sh"); put("PATH", System.getenv("PATH") ?: "/usr/bin:/bin") } }
+            .apply { environment().apply { clear(); put("HOME", home.path); put("SHELL", "/bin/sh"); put("PATH", BriskSleep.before(File(keyDir, "bin")) + (System.getenv("PATH") ?: "/usr/bin:/bin")) } }
             .start()
             .also { onStarted(command) }
 

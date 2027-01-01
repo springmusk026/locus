@@ -127,6 +127,9 @@ class RemoteExecution @Inject constructor(
     /** How often a running job is checked. Tests shorten it. */
     internal var pollMs = 1_000L
 
+    /** How long a service just started may take to fail before it counts as running. Tests shorten it. */
+    internal var settleMs = SERVICE_SETTLE_MS
+
     /** How long to wait before reconnecting after the connection dropped mid-wait. */
     internal var reconnectMs = 3_000L
 
@@ -332,7 +335,7 @@ class RemoteExecution @Inject constructor(
                 if (probe(client, host, id).running) ssh.execOn(client, host, RemoteJobs.stop(id), 30_000)
                 val reply = ssh.execOn(client, host, RemoteJobs.start(id, script), 30_000)
                 if (!reply.startsWith("Exit code 0.")) throw ToolException("Couldn't start “$name” on ${host.alias}: ${reply.substringAfter('\n')}")
-                delay(SERVICE_SETTLE_MS)
+                delay(settleMs)
                 up to probe(client, host, id)
             }
         }

@@ -46,7 +46,8 @@ class RemoteHarness(vault: VaultAccess = VaultAccess.AlwaysOpen, /** Runs as the
     fun machine(path: String) = File(remoteFolder, path)
 
     suspend fun setUp() {
-        graph.remote.pollMs = 200
+        graph.remote.pollMs = 50
+        graph.remote.settleMs = 1_000
         project = graph.projects.create("App", "projects/app")!!
         chatId = graph.conversations.create(null, project.id).id
         phone("a.txt").apply { parentFile.mkdirs() }.writeText("first\n")

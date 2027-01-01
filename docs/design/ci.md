@@ -76,6 +76,33 @@ changed: users on that version would then fail Room's integrity check. Two check
 tests CI fails when `git status` shows any change or untracked file under `core/database/schemas`
 (docs/TESTING.md, "Database schema").
 
+## Where the unit tests' time goes
+
+Measured on 2027-01-01, from the JUnit reports of a full run on a Mac and the job times of three pull requests.
+`unit-tests` is the longest job (20 to 27 minutes; `lint` 4 to 14, `screenshots` 7 to 19). Gradle runs the modules
+side by side, but a module's own tests run one after another in one process, so `:core:data` ends alone, about 220
+seconds after the last other module. What makes `:core:data` faster makes the job faster; elsewhere it hardly shows.
+
+Its time was mostly waiting: real scripts that sleep, commands with a `sleep 2` in them, and limits of seconds that a
+test sat through. Those now wait for a fifth of the time, or for a file (`BriskSleep`, docs/TESTING.md, "How the tests are built"); every test still checks what it did. Seconds, before in the full run and after in a run of these classes alone,
+so a part of the difference is the quieter machine:
+
+| Test class | Before | After |
+|---|---|---|
+| `KeptScriptsTest` | 56.2 | 25.7 |
+| `DeleteStoppedAtEveryStepTest` | 41.5 | 19.6 |
+| `KeptSessionTest` | 37.1 | 10.2 |
+| `MachineAgentsTest` | 25.2 | 7.9 |
+| `CodingPathTest` | 16.2 | 4.2 |
+| `RemoteExecutionTest` | 15.7 | 7.4 |
+| `RemoteCommandLogTest` | 13.2 | 1.1 |
+| `RemoteExecutionConflictTest` | 5.4 | 2.4 |
+| `ScrubGuardTest` (`:core:agent`) | 17.7 | 6.7 |
+
+These eight of `:core:data` took 210 of its 369 seconds, and take 79 now. In the modules with pictures, the first
+screen drawn in each process costs 20 to 35 seconds, whatever it shows: fewer modules with pictures would help there,
+faster tests wouldn't.
+
 ## Test timeout
 
 Every unit-test task (`test…`; not `:bench:bench`, whose real runs take longer by design) has a 20-minute timeout (`TEST_TIMEOUT_MINUTES` in `build-logic/.../UnitTests.kt`;

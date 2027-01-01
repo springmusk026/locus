@@ -96,14 +96,20 @@ class KeptSessionTest {
         )
     }
 
-    private fun session(initial: ExternalTranscript = ExternalTranscript(), run: KeptRun? = null, id: String? = null, on: CoroutineScope = scope): ExternalAgentSession {
+    private fun session(
+        initial: ExternalTranscript = ExternalTranscript(),
+        run: KeptRun? = null,
+        id: String? = null,
+        on: CoroutineScope = scope,
+        stopGrace: Duration = 10.seconds,
+    ): ExternalAgentSession {
         val keeper = KeptOverSsh(
             graph.ssh, runs, MutableStateFlow(0L), scope, { limit },
-            KeptTimings(pauses = listOf(200.milliseconds), beat = 1.seconds), { KeptLimits(it, tick = 1.seconds) },
+            KeptTimings(pauses = listOf(200.milliseconds), beat = 200.milliseconds), { KeptLimits(it, tick = 1.seconds) },
         )
         return ExternalAgentSession(
             chatId = "c1", spec = spec, where = where, initial = initial, sessionId = id, launcher = AgentLauncher(graph.linux, graph.ssh, keeper), store = store,
-            files = null, parent = on, persistDelayMs = 10, savedRun = run,
+            files = null, parent = on, persistDelayMs = 10, savedRun = run, stopGrace = stopGrace,
         )
     }
 
@@ -117,9 +123,9 @@ class KeptSessionTest {
     private fun agentPid() = File(home, ".locus-jobs/agents/c1/${folders().single()}/prog").readText().substringBefore(' ').toLong()
     private fun alive(pid: Long) = ProcessHandle.of(pid).map { it.isAlive }.orElse(false)
 
-    private suspend fun started(server: TestSshServer): ExternalAgentSession {
+    private suspend fun started(server: TestSshServer, stopGrace: Duration = 10.seconds): ExternalAgentSession {
         trust(server)
-        val s = session()
+        val s = session(stopGrace = stopGrace)
         s.send("Fix the build")
         s.until("the reply starts") { "one" in it.reply }
         return s
@@ -248,7 +254,8 @@ class KeptSessionTest {
     @Test
     fun `a chat whose machine can't be reached says it can't tell, and the agent is stopped at the next contact`() = runBlocking {
         val first = server()
-        val s = started(first)
+        // The turn can't end with the connection down, so the whole wait for it passes.
+        val s = started(first, stopGrace = 500.milliseconds)
         val pid = agentPid()
         first.close()
         s.until("away") { it.away }

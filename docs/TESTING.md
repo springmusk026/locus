@@ -197,7 +197,9 @@ the full table). Compose UI is most of what's uncovered in the feature modules.
   a process's end with `ProcessHandle.onExit()` (`RemoteJobsTest`), a service's exit watcher with
   `Service.awaitExitNoted` (`LinuxKillReasonTest`), background deletion with
   `BrowserPages.awaitForgetting`, a view model's state with `StateFlow.first { … }`. A timeout there
-  only bounds a broken run. There's no `Thread.sleep` in `src/test`; keep it that way.
+  only bounds a broken run. A test that runs the real scripts on this machine gives them a `sleep` that takes a fifth
+  of the time (`BriskSleep`), and a command that must still run while the test looks waits for a file, not for
+  seconds. There's no `Thread.sleep` in `src/test`; keep it that way.
 - **Ordering by timestamp**: a list sorted by `createdAt` or `updatedAt` can't rely on rows made a
   few milliseconds apart (a fast run makes them in the same millisecond). Stamp the times the test
   needs through the DAO, and compare wall-clock values against a time read before the action
