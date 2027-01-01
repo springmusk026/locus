@@ -208,7 +208,7 @@ class WorkspaceRepositoryTest {
     @Test
     fun `a limited import refuses a credential's name before reading a byte, and stops a stream past the free space`() = runTest {
         val g = TestGraph(backgroundScope)
-        val limit = ImportLimit(freeBytes = { 1_000 }, refuseName = { it == ".env" })
+        val limit = ImportLimit(freeBytes = { 2_000 }, refuseName = { it == ".env" })
         var opened = false
         val credential = assertFailsWith<AttachmentRefusedException> {
             g.workspaceRepository.importStream(".env", "text/plain", declaredSize = 10, limit = limit) { opened = true; "KEY=1".byteInputStream() }
@@ -239,7 +239,7 @@ class WorkspaceRepositoryTest {
     @Test
     fun `a limited import on a full phone says so, before the copy or when the space runs out, and leaves nothing`() = runTest {
         val g = TestGraph(backgroundScope)
-        val limit = ImportLimit(freeBytes = { 999 }, refuseName = { false })
+        val limit = ImportLimit(freeBytes = { 1_998 }, refuseName = { false })
         var opened = false
         val full = assertFailsWith<AttachmentRefusedException> {
             g.workspaceRepository.importStream("video.mp4", "video/mp4", declaredSize = 1_000, limit = limit) { opened = true; java.io.InputStream.nullInputStream() }
@@ -255,6 +255,30 @@ class WorkspaceRepositoryTest {
         }
         assertEquals("stream.bin" to AttachRefusal.NO_SPACE, ranOut.name to ranOut.why)
         assertEquals(listOf("notes.txt"), g.workspace.resolve("inbox").list()?.toList())
+    }
+
+    @Test
+    fun `an import leaves the phone its reserve, and room for the copies made to send the file`() = runTest {
+        val g = TestGraph(backgroundScope)
+        val mb = 1024L * 1024
+        // All but 500 MB; on a phone as full as that a small file still goes, and never the last of the space.
+        assertEquals(listOf(1_500 * mb, 25 * mb, 25 * mb, 5 * mb), listOf(2_000 * mb, 510 * mb, 400 * mb, 10 * mb).map(CopyRoom::of))
+        val limit = ImportLimit(freeBytes = { CopyRoom.RESERVE + CopyRoom.SMALL + 3_000 }, needs = { it * 3 }, refuseName = { false })
+        val most = (CopyRoom.SMALL + 3_000) / 3
+        suspend fun import(declared: Long?, bytes: Long) =
+            g.workspaceRepository.importStream("a.bin", "application/octet-stream", declaredSize = declared, limit = limit) { zeros(bytes) }
+        assertEquals(AttachRefusal.NO_SPACE, assertFailsWith<AttachmentRefusedException> { import(most + 1, 1) }.why)
+        // Of unknown size, or larger than it said: stopped there.
+        assertEquals(AttachRefusal.NO_SPACE, assertFailsWith<AttachmentRefusedException> { import(null, most + 1) }.why)
+        assertEquals(AttachRefusal.NO_SPACE, assertFailsWith<AttachmentRefusedException> { import(10, most + 1) }.why)
+        assertEquals(emptyList(), g.workspace.resolve("inbox").list().orEmpty().toList())
+        assertEquals(most, File(import(null, most).path).length())
+    }
+
+    private fun zeros(size: Long) = object : java.io.InputStream() {
+        var left = size
+        override fun read(): Int = if (left-- > 0) 0 else -1
+        override fun read(b: ByteArray, off: Int, len: Int): Int = if (left <= 0) -1 else minOf(len.toLong(), left).toInt().also { left -= it }
     }
 
     /** A source that gives [before] bytes, then fails the way a provider that goes away does. */

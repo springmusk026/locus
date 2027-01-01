@@ -163,6 +163,13 @@ class AgentAttachments(
     }.getOrDefault(false)
 
     /**
+     * The bytes a new file of [size] takes on the phone until it's sent from a session at [where], with [waiting] (sizes) to go
+     * before it: Locus's copy, one snapshot at a time, and on the phone each one's copy in the session's folder, as [send] makes them.
+     */
+    fun needs(where: ExternalWhere?, waiting: List<Long>, size: Long): Long =
+        size + maxOf(size, waiting.maxOrNull() ?: 0) + if (where is ExternalWhere.Ssh) 0 else size + waiting.sum()
+
+    /**
      * [files] (Locus's copies, with name and type) as blocks for an agent with [caps] running at [where], one after
      * another; [onFile] is told each one's name as its turn comes. They stay where they are, so a send that is stopped can
      * be made again: [sent] clears up once the message went.

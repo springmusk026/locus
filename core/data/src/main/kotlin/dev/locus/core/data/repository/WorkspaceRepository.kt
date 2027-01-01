@@ -12,6 +12,7 @@ import dev.locus.core.data.acp.AttachRefusal
 import dev.locus.core.data.backup.isNoSpace
 import dev.locus.core.linux.EngineStateException
 import dev.locus.core.linux.EngineText
+import dev.locus.core.linux.LinuxHealth
 import dev.locus.core.model.ChatScopeSpec
 import dev.locus.core.model.FileTrees
 import dev.locus.core.model.Part
@@ -189,8 +190,8 @@ class WorkspaceRepository @Inject constructor(
 
     /**
      * Copies the stream [open] gives into the inbox as [name], within [limit]: its name and [declaredSize] checked
-     * before [open] is called, then the copy stopped at the phone's free space. A partial copy is removed, when the phone is
-     * full or when the read fails.
+     * before [open] is called, then the copy stopped where the phone hasn't room for it and what it needs later ([CopyRoom]).
+     * A partial copy is removed, then or when the read fails.
      */
     internal suspend fun importStream(
         name: String,
@@ -202,12 +203,13 @@ class WorkspaceRepository @Inject constructor(
         open: () -> java.io.InputStream,
     ): Part.Attachment = withContext(io) {
         if (limit.refuseName(name)) throw AttachmentRefusedException(name, AttachRefusal.SECRET)
-        val room = limit.freeBytes(workspace.base)
-        if (declaredSize != null && declaredSize > room) throw AttachmentRefusedException(name, AttachRefusal.NO_SPACE)
+        val room = CopyRoom.of(limit.freeBytes(workspace.base))
+        val fits = { size: Long -> limit.needs(size) <= room }
+        if (declaredSize != null && !fits(declaredSize)) throw AttachmentRefusedException(name, AttachRefusal.NO_SPACE)
         withContext(ChatScope.element(scope)) {
             // A read that fails half-way: createNew removes the part copied, so the name stays free.
             val (target, copied) = try {
-                open().use { source -> createNew(workspace.resolve(INBOX), name, copy) { out -> copyCapped(source, out, room) } }
+                open().use { source -> createNew(workspace.resolve(INBOX), name, copy) { out -> copyCapped(source, out, fits) } }
             } catch (e: java.io.IOException) {
                 throw if (e.isNoSpace()) AttachmentRefusedException(name, AttachRefusal.NO_SPACE) else e
             }
@@ -427,22 +429,40 @@ internal fun isImported(file: File): Boolean = file.parentFile?.name == INBOX
 
 /**
  * What a coding agent's chat lets in ([WorkspaceRepository.importAttachment]): what the phone has room for ([freeBytes]), no
- * name [refuseName] refuses. A file of the workspace that is [inPlace] already isn't copied.
+ * name [refuseName] refuses. A file of the workspace that is [inPlace] already isn't copied. [needs]: the bytes a file of this
+ * size takes from here on, this copy and those made to send it, so that one let in also goes.
  */
-class ImportLimit(val freeBytes: (File) -> Long = File::getUsableSpace, val inPlace: (File) -> Boolean = { false }, val refuseName: (String) -> Boolean)
+class ImportLimit(
+    val freeBytes: (File) -> Long = File::getUsableSpace,
+    val inPlace: (File) -> Boolean = { false },
+    val needs: (size: Long) -> Long = { it },
+    val refuseName: (String) -> Boolean,
+)
+
+/** How much of the phone's free space the copies of an attached file may take. */
+internal object CopyRoom {
+    /** Left free: below this much the phone counts as full, and Linux can't install anything ([LinuxHealth]). */
+    const val RESERVE = LinuxHealth.STORAGE_PROBLEM_BYTES
+
+    /** On a phone that is as full as that already, still a small file, such as a screenshot or a log. */
+    const val SMALL = 25L * 1024 * 1024
+
+    /** Of [free] bytes. Never more than half of them when little is left. */
+    fun of(free: Long): Long = maxOf(free - RESERVE, minOf(free / 2, SMALL))
+}
 
 /** A file kept out of the inbox, and [why]: a credential's name, or no room on the phone for the copy. */
 class AttachmentRefusedException(val name: String, val why: AttachRefusal) : java.io.IOException("$name was refused: $why")
 
-/** Copies [source] to [out] up to [max] bytes; the count, or null when there was more than [max]. */
-internal fun copyCapped(source: java.io.InputStream, out: java.io.OutputStream, max: Long): Long? {
+/** Copies [source] to [out] as long as what was read [fits]; the count, or null when there was more. */
+internal fun copyCapped(source: java.io.InputStream, out: java.io.OutputStream, fits: (Long) -> Boolean): Long? {
     val buf = ByteArray(COPY_BUFFER)
     var total = 0L
     while (true) {
         val n = source.read(buf)
         if (n < 0) return total
         total += n
-        if (total > max) return null
+        if (!fits(total)) return null
         out.write(buf, 0, n)
     }
 }

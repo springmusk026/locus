@@ -17,6 +17,7 @@ import dev.locus.core.model.Message
 import dev.locus.core.model.Part
 import dev.locus.core.model.ReviewerMode
 import dev.locus.core.model.Role
+import dev.locus.core.model.TodoStatus
 import dev.locus.core.model.ToolPolicy
 import dev.locus.core.model.ToolRisk
 import dev.locus.core.model.ToolSpec
@@ -35,14 +36,14 @@ import kotlin.test.assertTrue
 
 /** Auto: the agent works without calling the user, and a block never waits for anyone (docs/design/auto-mode.md). */
 class AutoModeTest {
-    private class FakeTool(name: String, private val confirm: String? = null, private val clearance: ReviewerClearance = ReviewerClearance.REVIEWER) : Tool {
+    private class FakeTool(name: String, private val confirm: String? = null, private val clearance: ReviewerClearance = ReviewerClearance.REVIEWER, private val words: Int? = null) : Tool {
         var runs = 0
         override val risk = ToolRisk.WRITE
         override val spec = ToolSpec(name, "test", ObjectSchema().string("path", "p").build())
-        override fun describe(args: JsonObject) = "${spec.name} ${args.str("path")}"
+        override fun describe(args: JsonObject) = args.str("path").let { path -> words?.let { path.orEmpty().take(it) } ?: "${spec.name} $path" }
         override suspend fun mustConfirm(args: JsonObject) = confirm
         var judgedIn: String? = null
-        override suspend fun reviewText(args: JsonObject) = "the card's words"
+        override suspend fun reviewText(args: JsonObject) = if (words == null) "the card's words" else describe(args)
         override suspend fun reviewerClearance(args: JsonObject) = clearance.also { judgedIn = currentCoroutineContext()[ToolCallContext]?.conversationId }
         override suspend fun execute(args: JsonObject): ToolResult = ToolResult("ok").also { runs++ }
     }
@@ -71,13 +72,14 @@ class AutoModeTest {
         calls: Int = 1,
         from: ReviewerSetup? = ReviewerSetup(reviewer, ReviewerMode.AUTO),
         escalate: String? = null,
+        path: String? = null,
         changed: (suspend (ReviewerMode) -> ReviewerChange?)? = null,
     ): Ran {
         val store = Store()
         val asked = mutableListOf<ApprovalRequest>()
         // One call to a step, as a model that reads each result before the next.
         val turns = (1..calls).map {
-            AssistantTurn("", listOf(Part.ToolCall("call$it", tool.spec.name, """{"path":"a$it"}""")), StopReason.TOOL_USE, ApiFormat.OPENAI_CHAT, null)
+            AssistantTurn("", listOf(Part.ToolCall("call$it", tool.spec.name, """{"path":"${path ?: "a$it"}"}""")), StopReason.TOOL_USE, ApiFormat.OPENAI_CHAT, null)
         } + AssistantTurn("Done.", emptyList(), StopReason.END_TURN, ApiFormat.OPENAI_CHAT, null)
         val queue = ArrayDeque(turns)
         val model = object : ChatModel {
@@ -242,6 +244,36 @@ class AutoModeTest {
         assertEquals(listOf("""github_comment {"path":"a1"}"""), last.earlier)
         assertTrue(last.auto && "<earlier_actions>" in last.render())
         assertEquals(ReviewerPrompt.AUTO, ReviewerPrompt.system(last))
+    }
+
+    @Test
+    fun `a saved key across a cut is taken out whole, in every part the reviewer is told`() = runTest {
+        val key = "QZVK-correct-horse"
+        fun across(at: Int, before: Int = 0) = "x y ".repeat(at).take(at - before - 4) + key
+        val scrubber = SecretScrubber(listOf(key))
+        val scrub: (String) -> String = scrubber::scrub
+        val typed = Message("u", "c", Role.USER, listOf(Part.Text(across(ReviewContext.MAX_MESSAGE_CHARS) + " fix it")), 0)
+        val told = listOf(
+            trustedUserMessages(listOf(typed), scrub = scrub).single(),
+            reviewChecklist(listOf(across(ReviewContext.MAX_PLAN_CHARS, before = 4) to TodoStatus.PENDING), scrub),
+            AutoMode.earlier(sequenceOf("run" to across(240)), scrub).single(),
+        )
+        told.forEach { assertFalse(key.take(4) in it, it.takeLast(40)) }
+
+        // In a run: the arguments in both forms, a summary that a tool shortens, and why it asks.
+        for (mode in listOf(ReviewerMode.AUTO, ReviewerMode.REVIEW_ASKS)) {
+            val reviewer = says(Verdict.ALLOW)
+            val cut = if (mode == ReviewerMode.AUTO) ReviewContext.AUTO_ARGS_CHARS / 2 else ReviewContext.MAX_ARGS_CHARS
+            val tool = FakeTool("github_comment", confirm = "It goes to $key")
+            val path = across(cut, before = "{\"path\":\"".length) + "z ".repeat(ReviewContext.AUTO_ARGS_CHARS)
+            run(tool, reviewer, from = ReviewerSetup(reviewer, mode, scrubber = scrubber), path = path)
+            val ctx = reviewer.seen.single()
+            assertFalse(key.take(4) in ctx.render(), mode.name)
+            assertEquals("It goes to [secret]", ctx.confirmReason)
+            // A tool's own summary of a call shortens what it says.
+            run(FakeTool("github_comment", words = 8), reviewer, from = ReviewerSetup(reviewer, mode, scrubber = scrubber), path = "to: $key")
+            assertEquals("to: [sec", reviewer.seen.last().summary)
+        }
     }
 
     @Test

@@ -255,7 +255,7 @@ class TestGraph(
     val onDevice = OnDeviceEngines(context, onDeviceModels, conditions, ggufModels, crashGuard, dev.locus.core.data.repository.AttachmentFiles(workspace))
     val usage = UsageLog(daos.usageEventDao)
     val helper = HelperModel(access, settingsRepository, usage, daos.conversationDao, daos.projectDao)
-    val reviewer = ReviewerModel(access, helper, usage)
+    val reviewer = ReviewerModel(access, helper, usage, secrets)
     /** Library → Memory → Tidy up (docs/design/memory-approval.md). */
     val memoryTidy = dev.locus.core.data.repository.MemoryTidyRepository(home, helper, settingsRepository, access, daos.projectDao, library, io)
     /** Library → Memory → Suggest memories from imported chats (docs/design/import-chats.md). */

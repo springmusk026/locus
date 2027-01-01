@@ -39,12 +39,12 @@ object AutoMode {
     }
 
     /** The agent's latest calls before [callId], oldest first, for [ReviewContext.earlier]: names and arguments, never results. */
-    fun earlier(transcript: List<Message>, callId: String): List<String> =
-        earlier(transcript.asReversed().asSequence().flatMap { it.toolCalls.asReversed() }.filter { it.id != callId }.map { it.name to it.argumentsJson })
+    fun earlier(transcript: List<Message>, callId: String, scrub: (String) -> String): List<String> =
+        earlier(transcript.asReversed().asSequence().flatMap { it.toolCalls.asReversed() }.filter { it.id != callId }.map { it.name to it.argumentsJson }, scrub)
 
-    /** The same for [calls], latest first: each one's name and what it was called with. */
-    fun earlier(calls: Sequence<Pair<String, String>>): List<String> =
-        calls.take(EARLIER).map { (name, args) -> "$name ${args.replace(Regex("\\s+"), " ").take(EARLIER_CHARS)}" }.toList().asReversed()
+    /** The same for [calls], latest first: each one's name and what it was called with, [scrub]bed before the cut. */
+    fun earlier(calls: Sequence<Pair<String, String>>, scrub: (String) -> String): List<String> =
+        calls.take(EARLIER).map { (name, args) -> "$name ${scrub(args).replace(Regex("\\s+"), " ").take(EARLIER_CHARS)}" }.toList().asReversed()
 }
 
 /**

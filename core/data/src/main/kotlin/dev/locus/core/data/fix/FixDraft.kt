@@ -1,5 +1,6 @@
 package dev.locus.core.data.fix
 
+import dev.locus.core.agent.DraftLogs
 import dev.locus.core.agent.SecretScrubber
 import dev.locus.core.model.FixRequest
 
@@ -72,7 +73,7 @@ object FixDraft {
             appendLine("${words.output}: ${words.noOutput}")
         } else {
             appendLine("${words.output}:")
-            appendLine(fenced(output, "text"))
+            appendLine(fenced(output, DraftLogs.OUTPUT))
         }
         val facts = listOfNotNull(
             env.alpine?.let { "Alpine Linux $it" + (env.arch?.let { a -> " ($a, proot)" } ?: " (proot)") },

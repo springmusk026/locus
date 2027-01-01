@@ -857,7 +857,7 @@ class AgentLoop(
         }
 
         private fun reviewOf(setup: ReviewerSetup?, messages: List<Message>): RunReview? =
-            setup?.takeIf { !limits.readOnly && it.mode != ReviewerMode.OFF }?.let { RunReview(it, it.trustedMessages ?: trusted(messages)) }
+            setup?.takeIf { !limits.readOnly && it.mode != ReviewerMode.OFF }?.let { RunReview(it, it.trustedMessages ?: trusted(messages, scrub = it.scrubber::scrub)) }
 
         val cacheKey = config.cacheKey ?: PromptCacheKey.forChat(conversation.id)
         // A resumed run's step already had results before it parked: they tainted it then, and do again.
@@ -3342,7 +3342,7 @@ class AgentLoop(
 
         /** A message the user added mid-run: what they typed counts as their request too. */
         fun trust(message: Message) {
-            val typed = trustedUserMessages(listOf(message))
+            val typed = trustedUserMessages(listOf(message), scrub = setup.scrubber::scrub)
             if (typed.isNotEmpty()) trusted = (trusted + typed).takeLast(if (auto != null) ReviewContext.AUTO_USER_MESSAGES else ReviewContext.USER_MESSAGES)
         }
 
@@ -3376,16 +3376,20 @@ class AgentLoop(
 
         /** What the reviewer sees of [c]; in Auto also what the agent did before it. */
         private suspend fun contextOf(c: CallCheck): ReviewContext = with(c) {
+            val scrub: (String) -> String = setup.scrubber::scrub
+            // Scrubbed before a tool's summary shortens them, as everything here is before it's cut.
+            val shown = setup.scrubber.scrub(args) as JsonObject
+            val sent = scrub(call.argumentsJson)
             ReviewContext(
                 userMessages = trusted,
-                plan = reviewPlan(transcript),
+                plan = reviewPlan(transcript, scrub),
                 toolName = tool.spec.name,
                 risk = tool.risk,
-                summary = (if (auto != null) withContext(scope) { tool.reviewText(args) } else tool.describe(args)) + if (auto != null) machineName(c)?.let { " (on the user's machine $it)" }.orEmpty() else "",
-                confirmReason = confirmReason,
-                argumentsJson = if (auto != null) ReviewContext.autoArgs(call.argumentsJson) else ReviewContext.truncateArgs(call.argumentsJson),
+                summary = scrub((if (auto != null) withContext(scope) { tool.reviewText(shown) } else tool.describe(shown)) + if (auto != null) machineName(c)?.let { " (on the user's machine $it)" }.orEmpty() else ""),
+                confirmReason = confirmReason?.let(scrub),
+                argumentsJson = if (auto != null) ReviewContext.autoArgs(sent) else ReviewContext.truncateArgs(sent),
                 auto = auto != null,
-                earlier = if (auto != null) AutoMode.earlier(transcript, call.id) else emptyList(),
+                earlier = if (auto != null) AutoMode.earlier(transcript, call.id, scrub) else emptyList(),
                 spent = { providerId, billed -> config.budget?.takeIf { it.active }?.record(billed.usage, providerId, billed.model, billed.reported) },
             )
         }
@@ -3465,13 +3469,13 @@ class AgentLoop(
         serving.model.fitted(dev.locus.core.llm.sendable(LeftOut.view(messages, config.leftOut), serving.vision, serving.audio))
 
     /** What the user typed in [history] and still stands by: nothing they left out of the context ([LeftOut.standing]). */
-    private fun trusted(history: List<Message>, limit: Int = ReviewContext.USER_MESSAGES): List<String> =
-        trustedUserMessages(LeftOut.standing(history, config.leftOut), limit)
+    private fun trusted(history: List<Message>, limit: Int = ReviewContext.USER_MESSAGES, scrub: (String) -> String = { it }): List<String> =
+        trustedUserMessages(LeftOut.standing(history, config.leftOut), limit, scrub)
 
     /** The context [callId] runs with in this run (see [ToolCallContext]). */
     private suspend fun callContext(conversationId: String, callId: String, transcript: List<Message>, review: RunReview?, taint: RunTaint) = ToolCallContext(
         conversationId, callId, config.depth,
-        review?.let { ReviewerSetup(it.setup.reviewer, it.setup.mode, it.setup.allowOutward, it.setup.timeoutMs, it.trusted) },
+        review?.let { ReviewerSetup(it.setup.reviewer, it.setup.mode, it.setup.allowOutward, it.setup.timeoutMs, it.trusted, it.setup.scrubber) },
         config.budget?.takeIf { it.active },
         config.author,
         config.changeOwner ?: turnOwner(conversationId, transcript),

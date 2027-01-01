@@ -5,8 +5,11 @@ import dev.locus.core.agent.BilledReply
 import dev.locus.core.agent.ReviewVerdict
 import dev.locus.core.agent.ReviewerPrompt
 import dev.locus.core.agent.ReviewerUnavailable
+import dev.locus.core.agent.SecretScrubber
 import dev.locus.core.agent.ToolReviewer
 import dev.locus.core.data.auth.ProviderAccess
+import dev.locus.core.datastore.SecretStore
+import dev.locus.core.datastore.valuesOrThrow
 import dev.locus.core.llm.ChatRequest
 import dev.locus.core.llm.StopReason
 import dev.locus.core.model.Message
@@ -14,6 +17,7 @@ import dev.locus.core.model.Part
 import dev.locus.core.model.ProviderConfig
 import dev.locus.core.model.Role
 import dev.locus.core.model.UsageSource
+import dev.locus.core.model.runCatchingCancellable
 import dev.locus.core.data.repository.UsageLog
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -32,6 +36,7 @@ class ReviewerModel @Inject constructor(
     private val access: ProviderAccess,
     private val helper: HelperModel,
     private val usage: UsageLog,
+    private val vault: SecretStore,
 ) {
     /**
      * A reviewer for a chat on [chatProvider], or null when no usable model is set up. Each review's
@@ -95,6 +100,9 @@ class ReviewerModel @Inject constructor(
             }
         }
     }
+
+    /** Takes saved keys out of what a reviewer is sent; null while they can't be read: then nothing may go to one. */
+    suspend fun scrubber(): SecretScrubber? = runCatchingCancellable { SecretScrubber(vault.valuesOrThrow()) }.getOrNull()
 
     private companion object {
         const val MAX_OUTPUT_TOKENS = 1_024
