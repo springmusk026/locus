@@ -117,6 +117,15 @@ Before the user's policy, `AgentConfig.restrict` asks `ChatPolicy` whether the c
    - *Full* adds nothing.
 3. **Plan mode**: observations only until the user approves a plan.
 
+#### Tool permissions changed while a task runs
+
+Allow / Ask / Deny (Settings → Permissions, and a project's own) is read for every call too. A run uses the stricter of what it started with and what is set now (`RunPolicy`, core/data), in chats, helpers, scheduled runs and the reflection after a task:
+
+- Deny or Ask counts from the next call. Allow counts from the next run, so nothing a run started with gets looser under it, and deleting a project doesn't lift its permissions from a run at work.
+- A call the user or the reviewer let through is checked once more before it runs (`AgentLoop.refusedSince`): with its tool set to Deny meanwhile, or the chat's limits changed, it's refused, the same as one answered after it parked.
+- Calls that run side by side were all started under Allow. Deny still stops those that haven't begun; Ask waits for the next call, since no card can wait inside a batch.
+- The tool list and the system prompt don't change.
+
 The mode and the switched-off tools are kept in the same per-chat set (the `disabledTools` column; the mode as `mode:read_only` or `mode:workspace`), so neither needed a schema change. Neither changes the system prompt or the tool list.
 
 `ask_user` (`AskUser`, `QuestionDesk` in `core/agent`) waits on the user like an approval does, but it is a tool, not a gate: always allowed and counted as observation (so it works in plan mode), its answer is the tool result. `QuestionDesk` holds the open questions app-wide (`UserQuestions` in `core/data`), times out after 30 minutes with "no answer", and routes a helper's question to its parent chat with the helper's label. Read-only runs get an immediate "the user isn't available". `AgentRunner` mirrors open questions into `RunState.questions`; `AgentService` posts them with option buttons and a RemoteInput reply that needs no unlock (it's information, not a permission). A question left open when the process dies gets "the user didn't answer (Locus was restarted)" from `recoverTranscript`, and the chat offers Continue. The user's answer is their own words, so it is not marked untrusted.

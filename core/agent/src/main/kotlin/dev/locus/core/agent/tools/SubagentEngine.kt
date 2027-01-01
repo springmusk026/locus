@@ -140,10 +140,10 @@ class PreparedChild(
     val providerBaseUrl: String = "",
     /** The parent's own registry: the same tools block, so the provider cache prefix is shared. */
     val tools: ToolRegistry,
-    /** The user's policy for each tool (Settings → Permissions). */
-    val userPolicy: (Tool) -> ToolPolicy,
+    /** The user's policy for each tool (Settings → Permissions), asked for every call. */
+    val userPolicy: suspend (Tool) -> ToolPolicy,
     /** Why [userPolicy] refuses a tool when another tool's setting does it ([dev.locus.core.agent.AgentLoop]'s `denialFor`). */
-    val userDenial: (Tool) -> String? = { null },
+    val userDenial: suspend (Tool) -> String? = { null },
     val store: TranscriptStore,
     /**
      * A fork's in-memory copy of the parent's transcript, which [history] starts with; empty for a

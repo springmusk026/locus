@@ -186,6 +186,11 @@ data class ResolvedCall(
     val error: String? = null,
     /** What Locus converted in [call]'s arguments before it ran ([Coerced.note]), for the end of its result. */
     val note: String? = null,
+    /**
+     * The user's policy the call joined a batch under, for calls that run side by side: a tool set to Ask since then
+     * asks from the next call on, not in the middle of the batch, where no card can wait. Null: read when the call is checked.
+     */
+    val batchedUnder: dev.locus.core.model.ToolPolicy? = null,
 )
 
 /**

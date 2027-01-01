@@ -2630,17 +2630,18 @@ class AgentRunner @Inject constructor(
         val model = if (provider.format == ApiFormat.ON_DEVICE) onDevice.chatModel(provider.model) else access.chatModel(provider, conversationId = conversationId)
         val served = Served(model, provider)
         val fallbacks = turnFallbacks(turn, served)
+        // The global policy with the chat's project's overlay (docs/design/projects.md).
+        val permissions = RunPolicy(tools, turn.current, conversation.projectId, settings::current)
         return AgentLoop(
             model = model,
             // Fixed when the chat was created (see ToolCatalog.forChat), so the cached prefix holds.
             tools = tools.forChat(conversation),
-            // The global policy with the chat's project's overlay (docs/design/projects.md).
-            policyFor = { tool -> tools.policy(tool, turn.current, conversation.projectId) },
+            policyFor = permissions::policy,
             gate = gate,
             store = conversations,
             config = turnConfig(conversationId, turn, LoopInputs(chatScope, workflowPlan, reviewer, fallbacks, served)),
             ids = { UUID.randomUUID().toString() },
-            denialFor = { tool -> tools.routedDenial(tool, turn.current, conversation.projectId) },
+            denialFor = permissions::denial,
         )
     }
 
