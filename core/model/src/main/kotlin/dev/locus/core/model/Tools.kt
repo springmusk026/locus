@@ -71,6 +71,12 @@ enum class ReviewerMode {
 
     /** As [REVIEW_ASKS], plus allowed calls that change something; a reviewer that doesn't allow one sends it to the user. */
     REVIEW_ALL_BUT_READS,
+
+    /**
+     * The agent works without the user (docs/design/auto-mode.md): ordinary work runs, the reviewer blocks what would do
+     * real harm, and only payments, saved logins and tools the user set to Ask themselves still ask.
+     */
+    AUTO,
 }
 
 /**

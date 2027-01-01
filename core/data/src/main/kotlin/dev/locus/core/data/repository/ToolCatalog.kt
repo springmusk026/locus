@@ -127,6 +127,17 @@ class ToolCatalog @Inject constructor(
     }
 
     /**
+     * Whether [tool] asks because the user chose Ask for it (in Settings, in the project, or for the SSH tool it counts
+     * as) rather than by its default. In Auto only such a choice still asks; without Auto every Ask does.
+     */
+    fun askedByChoice(tool: Tool, settings: AppSettings, projectId: String? = null): Boolean {
+        val project = projectId?.let { settings.projectPolicies[it] }
+        return settings.reviewerMode != dev.locus.core.model.ReviewerMode.AUTO || listOfNotNull(tool, machineTool(tool, settings, projectId)).any {
+            settings.toolPolicies[it.spec.name] == ToolPolicy.ASK || project?.toolPolicies?.get(it.spec.name) == ToolPolicy.ASK
+        }
+    }
+
+    /**
      * Why [tool] is refused when it isn't its own setting that refuses it but the SSH tool's it counts as in
      * [projectId] (a run_command that goes to the project's machine, with ssh_exec set to Deny): English, for the
      * model and the chat's notice, naming where that Deny is set (Settings → Permissions, or the project's own

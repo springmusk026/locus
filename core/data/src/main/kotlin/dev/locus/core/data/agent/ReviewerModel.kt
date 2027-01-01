@@ -49,7 +49,7 @@ class ReviewerModel @Inject constructor(
             val startedAt = System.currentTimeMillis()
             val message = Message(UUID.randomUUID().toString(), "reviewer", Role.USER, listOf(Part.Text(ctx.render())), startedAt)
             // The fixed reviewer prompt stays cached where caching is opt-in; on Gemini 4 a one-off writes nothing (GeminiCacheWrites).
-            val request = ChatRequest(ReviewerPrompt.SYSTEM, listOf(message), tools = emptyList(), oneOff = true)
+            val request = ChatRequest(ReviewerPrompt.system(ctx), listOf(message), tools = emptyList(), oneOff = true)
             val lost = mutableListOf<Billed>()
             fun spent(bill: Billed) = ctx.spent(provider.id, bill.copy(model = bill.model ?: provider.model))
             val turn = try {

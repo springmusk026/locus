@@ -178,7 +178,10 @@ enum class ReviewerClearance {
     /** The reviewer may run it only when the user turned on "Let it approve outward-facing actions". */
     REVIEWER_IF_OUTWARD_ALLOWED,
 
-    /** Only the user: using a saved login, deleting from a connected folder. */
+    /** Only the user, except in Auto, where the reviewer may: deleting from a connected folder, which leaves a copy in the trash. */
+    USER_UNLESS_AUTO,
+
+    /** Only the user: using a saved login. */
     USER_ONLY,
 }
 

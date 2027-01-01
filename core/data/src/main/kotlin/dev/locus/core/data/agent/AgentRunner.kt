@@ -17,6 +17,7 @@ import dev.locus.core.agent.BudgetGate
 import dev.locus.core.agent.BudgetLimit
 import dev.locus.core.agent.BudgetMeter
 import dev.locus.core.agent.Outcome
+import dev.locus.core.agent.ReviewContext
 import dev.locus.core.agent.recoverTranscript
 import dev.locus.core.agent.tools.QuestionAnswer
 import dev.locus.core.agent.tools.UserQuestion
@@ -2641,6 +2642,7 @@ class AgentRunner @Inject constructor(
             config = turnConfig(conversationId, turn, LoopInputs(chatScope, workflowPlan, reviewer, fallbacks, served)),
             ids = { UUID.randomUUID().toString() },
             denialFor = { tool -> tools.routedDenial(tool, turn.current, conversation.projectId) },
+            askedByChoice = { tool -> tools.askedByChoice(tool, settings.current(), conversation.projectId) },
         )
     }
 
@@ -2652,13 +2654,16 @@ class AgentRunner @Inject constructor(
         if (turn.readOnly || turn.current.reviewerMode == dev.locus.core.model.ReviewerMode.OFF) {
             null
         } else {
+            val auto = turn.current.reviewerMode == dev.locus.core.model.ReviewerMode.AUTO
             reviewerModel.reviewerOrAsk(turn.provider, conversationId).let {
                 dev.locus.core.agent.ReviewerSetup(
                     reviewer = it,
                     mode = turn.current.reviewerMode,
                     allowOutward = turn.current.reviewerApprovesOutward,
                     // From the full history: what the user typed before a compaction still counts, the summary never does.
-                    trustedMessages = dev.locus.core.agent.trustedUserMessages(history),
+                    trustedMessages = dev.locus.core.agent.trustedUserMessages(history, if (auto) ReviewContext.AUTO_USER_MESSAGES else ReviewContext.USER_MESSAGES),
+                    // Nobody is asked instead, so a slow model gets longer.
+                    timeoutMs = if (auto) AUTO_REVIEW_TIMEOUT_MS else REVIEW_TIMEOUT_MS,
                 )
             }
         }
@@ -3034,6 +3039,10 @@ class AgentRunner @Inject constructor(
     fun runDeferredNow(conversationId: String) = deferred.runAnyway(conversationId)
 
     private companion object {
+        /** How long a review may take before the user decides instead, and in Auto, before it is asked again or the step left out. */
+        const val REVIEW_TIMEOUT_MS = 8_000L
+        const val AUTO_REVIEW_TIMEOUT_MS = 20_000L
+
         /** Why an approved plan can't start on the model picked for it: the English the notice keeps, and its words. */
         val PLAN_PROVIDER_GONE = dev.locus.core.data.auth.ProviderProblem("its provider is no longer set up", EngineText.Res(R.string.data_plan_run_provider_gone))
         val PLAN_NO_TOOLS = dev.locus.core.data.auth.ProviderProblem("it can't call tools, and this chat uses them", EngineText.Res(R.string.data_plan_run_no_tools))

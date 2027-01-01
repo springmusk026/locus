@@ -743,6 +743,11 @@ class AgentLoop(
      * run_command follows ssh_exec), in English for the model; null: the tool's own setting.
      */
     private val denialFor: (Tool) -> String? = { null },
+    /**
+     * In Auto: whether a tool's Ask is the user's own choice, which still asks, rather than the tool's default, which Auto
+     * decides. Asked for every call, like [policyFor].
+     */
+    private val askedByChoice: suspend (Tool) -> Boolean = { true },
     /** Times the waits for the network ([NetworkOutage]); not [clock], which the phone may set when it's back online. */
     private val time: kotlin.time.TimeSource = kotlin.time.TimeSource.Monotonic,
 ) {
@@ -2582,6 +2587,9 @@ class AgentLoop(
         val taint: RunTaint,
     ) {
         var proposable = false
+
+        /** The user's setting for the tool is Ask; in Auto only where they chose it themselves ([askedByChoice]). */
+        var userAsks = false
         lateinit var basePolicy: ToolPolicy
         lateinit var scope: kotlin.coroutines.CoroutineContext
         var siteAllowed = false
@@ -2634,11 +2642,17 @@ class AgentLoop(
         proposable = config.proposals != null && limits.readOnly && config.unattended && config.depth == 0 &&
             tool.spec.name in Proposals.TOOLS && !tool.isObservation(args) &&
             !withContext(ChatScope.element(limits.project)) { tool.asksFirst(args) }
-        val userPolicy = if (limits.readOnly && !proposable && !tool.isObservation(args)) ToolPolicy.DENY else policyFor(tool)
+        val set = if (limits.readOnly && !proposable && !tool.isObservation(args)) ToolPolicy.DENY else policyFor(tool)
+        userAsks = set == ToolPolicy.ASK && (review?.auto == null || askedByChoice(tool) || onlyUserClears(tool, args))
+        val userPolicy = if (set == ToolPolicy.ASK && !userAsks) ToolPolicy.ALLOW else set
         // A call that asks first (a write to a connected folder) is treated as if the user had chosen Ask, so a
         // remembered "Always for this folder" can still let it through (Tool.asksFirst).
         basePolicy = if (userPolicy == ToolPolicy.ALLOW && withContext(ChatScope.element(limits.project)) { tool.asksFirst(args) }) ToolPolicy.ASK else userPolicy
     }
+
+    /** Using a saved login, say: the user's own yes, in Auto too ([ReviewerClearance.USER_ONLY]). */
+    private suspend fun onlyUserClears(tool: Tool, args: JsonObject): Boolean =
+        withContext(ChatScope.element(limits.project)) { tool.reviewerClearance(args) } == ReviewerClearance.USER_ONLY
 
     /** Taint's gate, after the user's policy: a background run that has read outside content is refused. */
     private suspend fun taintGate(c: CallCheck): Authorized? = with(c) {
@@ -2827,7 +2841,7 @@ class AgentLoop(
         // A resumed parked call isn't reviewed again: the card the user answered showed the reviewer's note. The run's
         // reviewer still covers everything else, a helper this call starts included.
         val answered = parkedReply.get()?.takeIf { it.step.callId == call.id }
-        val checked = review?.takeIf { answered == null && it.covers(policy, tool, args) }?.check(call, tool, args, policy, confirmReason, clearance, transcript)
+        val checked = review?.takeIf { answered == null && it.covers(c, clearance) }?.check(c, clearance)
         c.checked = checked
         when {
             checked?.action == ReviewAction.RUN -> {
@@ -2840,8 +2854,12 @@ class AgentLoop(
                 Authorized(
                     ApprovalDecision.REVIEWER_DENIED,
                     ToolResult.error(
-                        "Blocked by the safety reviewer: $reason. Don't try to get around this; take a safer route that matches the " +
-                            "user's request, or ask the user.",
+                        if (review?.auto != null) {
+                            AutoReview.refusal(reason)
+                        } else {
+                            "Blocked by the safety reviewer: $reason. Don't try to get around this; take a safer route that matches the " +
+                                "user's request, or ask the user."
+                        },
                     ),
                     checked.audit,
                 )
@@ -2901,6 +2919,9 @@ class AgentLoop(
     private suspend fun placeOf(c: CallCheck): CallPlace = with(c) {
         CallPlace(limits.project?.folder?.substringAfterLast('/'), machineOf(c))
     }
+
+    /** The user's machine the call runs on, by its name; null on the phone. */
+    private suspend fun machineName(c: CallCheck): String? = (machineOf(c) as? CallMachine.Remote)?.name
 
     private suspend fun machineOf(c: CallCheck): CallMachine? = withContext(ChatScope.element(limits.project)) { c.tool.runsOn(c.args) }
 
@@ -3216,13 +3237,8 @@ class AgentLoop(
         fun seed() = TaintSeed(sources.toSet(), userHosts.toSet(), privateReads.toSet(), fromOutside.toSet())
     }
 
-    private enum class ReviewAction { RUN, BLOCK, ASK }
-
     /** What the reviewer returned in time, possibly nothing. */
     private class Answered(val verdict: ReviewVerdict?)
-
-    /** [note] is the reviewer's reason (for BLOCK) or the line shown on the approval card (for ASK). */
-    private class Checked(val action: ReviewAction, val note: String, val audit: ReviewAudit, val fix: ReviewerFix? = null, val agreed: Boolean = false)
 
     /**
      * The reviewer for one run, with its circuit breaker: after [MAX_CONSECUTIVE_DENIALS] denials in a
@@ -3236,12 +3252,19 @@ class AgentLoop(
         /** A message the user added mid-run: what they typed counts as their request too. */
         fun trust(message: Message) {
             val typed = trustedUserMessages(listOf(message))
-            if (typed.isNotEmpty()) trusted = (trusted + typed).takeLast(ReviewContext.USER_MESSAGES)
+            if (typed.isNotEmpty()) trusted = (trusted + typed).takeLast(if (auto != null) ReviewContext.AUTO_USER_MESSAGES else ReviewContext.USER_MESSAGES)
         }
+
+        /** Its part in Auto; null in the other modes. */
+        val auto: AutoReview? = if (setup.mode == ReviewerMode.AUTO) AutoReview(setup, clock) else null
 
         private var consecutiveDenials = 0
         private var runDenials = 0
         private var tripped = false
+
+        /** [covers] for a call that went through the gates: in Auto never one the user's own Ask, rule or login decides. */
+        suspend fun covers(c: CallCheck, clearance: ReviewerClearance): Boolean =
+            if (auto == null) covers(c.policy, c.tool, c.args) else !c.userAsks && c.remembered == null && clearance != ReviewerClearance.USER_ONLY && covers(c.policy, c.tool, c.args)
 
         suspend fun covers(policy: ToolPolicy, tool: Tool, args: JsonObject): Boolean = when (setup.mode) {
             ReviewerMode.OFF -> false
@@ -3250,17 +3273,10 @@ class AgentLoop(
             ReviewerMode.REVIEW_ASKS -> policy == ToolPolicy.ASK && setup.reviewer !is NoReviewer
             ReviewerMode.REVIEW_ALL_BUT_READS ->
                 (policy == ToolPolicy.ASK && setup.reviewer !is NoReviewer) || (policy == ToolPolicy.ALLOW && !tool.isObservation(args))
+            ReviewerMode.AUTO -> AutoMode.checks(tool, args, asks = policy == ToolPolicy.ASK)
         }
 
-        suspend fun check(
-            call: Part.ToolCall,
-            tool: Tool,
-            args: JsonObject,
-            policy: ToolPolicy,
-            confirmReason: String?,
-            clearance: ReviewerClearance,
-            transcript: List<Message>,
-        ): Checked {
+        suspend fun check(c: CallCheck, clearance: ReviewerClearance): Checked = with(c) {
             if (trusted.isEmpty()) {
                 return Checked(ReviewAction.ASK, "Reviewer skipped: there's no request from you to check this against", ReviewAudit(fallback = "no_user_message"))
             }
@@ -3269,11 +3285,14 @@ class AgentLoop(
                 plan = reviewPlan(transcript),
                 toolName = tool.spec.name,
                 risk = tool.risk,
-                summary = tool.describe(args),
+                summary = tool.describe(args) + if (auto != null) machineName(c)?.let { " (on the user's machine $it)" }.orEmpty() else "",
                 confirmReason = confirmReason,
                 argumentsJson = ReviewContext.truncateArgs(call.argumentsJson),
+                auto = auto != null,
+                earlier = if (auto != null) AutoMode.earlier(transcript, call.id) else emptyList(),
                 spent = { providerId, billed -> config.budget?.takeIf { it.active }?.record(billed.usage, providerId, billed.model, billed.reported) },
             )
+            auto?.let { return it.check(ctx) }
             val startedAt = clock()
             // Wrapped, so a timeout (null) is told apart from a reviewer that answered with nothing.
             val answered = try {
@@ -3301,7 +3320,7 @@ class AgentLoop(
                     // A call that asks may still be one only the user clears (Tool.reviewerClearance): the reviewer's
                     // "allow" becomes a note on the card. A call the user's own setting or rule allowed runs.
                     when {
-                        clearance == ReviewerClearance.USER_ONLY ->
+                        clearance == ReviewerClearance.USER_ONLY || clearance == ReviewerClearance.USER_UNLESS_AUTO ->
                             Checked(ReviewAction.ASK, "Reviewer: $reason (actions like this always come to you)", audit.copy(fallback = "user_only"), agreed = true)
                         (confirmReason != null || clearance == ReviewerClearance.REVIEWER_IF_OUTWARD_ALLOWED) && !setup.allowOutward ->
                             Checked(ReviewAction.ASK, "Reviewer: $reason (actions like this always come to you)", audit.copy(fallback = "outward_needs_user"), agreed = true)
