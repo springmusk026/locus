@@ -162,6 +162,7 @@ enum class ApprovalPhrase(val english: String, val englishOne: String? = null) {
     CHANGE_EVENT("Change a calendar event"),
     DELETE_EVENT("Delete a calendar event"),
     CANCEL_REMINDER("Cancel a reminder"),
+    SET_FOLLOW_UP("Look again later in this chat: “%1\$s”"),
     ASK_CLOCK_TIMER("Ask Clock for a timer: %1\$s"),
     ASK_CLOCK_ALARM("Ask Clock for an alarm at %1\$s"),
     ASK_CLOCK_ALARM_DAYS("Ask Clock for an alarm at %1\$s, every week on %2\$s"),
@@ -175,6 +176,8 @@ enum class ApprovalPhrase(val english: String, val englishOne: String? = null) {
     REASON_TAINT_KEEPS("This task has read outside content (from %1\$s), which could be steering it. This would keep something for later chats."),
     // task_draft (#687): the draft stores nothing, but once saved its prompt runs on its own, again and again.
     REASON_TAINT_SCHEDULES("This task has read outside content (from %1\$s), which could be steering it. This proposes a scheduled task: once you save it, its prompt runs again and again on its own."),
+    // follow_up (#983): nobody watches the run it starts, and the agent wrote what it does.
+    REASON_TAINT_FOLLOW_UP("This task has read outside content (from %1\$s), which could be steering it. This sets a follow-up that runs on its own later."),
     REASON_TAINT_OPENS_CHOSEN("This task has read outside content (from %1\$s), which could be steering it. This opens an address it chose."),
     REASON_TAINT_OPENS_HOST("This task has read outside content (from %1\$s), which could be steering it. This opens %2\$s, which you haven't named; the address itself can carry data out."),
     REASON_TAINT_PAGE_HOST("This task has read outside content (from %1\$s), which could be steering it. This acts on a page on %2\$s, which you haven't named."),
@@ -194,6 +197,7 @@ enum class ApprovalPhrase(val english: String, val englishOne: String? = null) {
     REASON_TYPING_PRIVATE("This task has read your private data (with %1\$s). This types text it chose into a page on %2\$s, which could post or send it on."),
 
     // A tool's own reason to always ask (Tool.mustConfirm).
+    REASON_FIRST_FOLLOW_UP("The first follow-up on this phone, so Locus asks. At that time this chat runs once on its own, uses your model and only reads. You can cancel it in Tasks."),
     REASON_CONNECTOR_DESTRUCTIVE("This deletes or irreversibly changes data in %1\$s."),
     REASON_CONNECTOR_OUTWARD("This publishes or sends something from your %1\$s account that other people can see."),
     REASON_CONNECTOR_WRITE("This changes data in %1\$s."),

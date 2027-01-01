@@ -94,6 +94,7 @@
     <string name="settings_find_effort">pensar, razonamiento, más listo, más rápido, coste</string>
     <string name="settings_find_context">memoria, límite de tokens, chats largos</string>
     <string name="settings_find_longest_reply">límite de salida, máximo de tokens, longitud de respuesta, cortada</string>
+    <string name="settings_find_fast">velocidad, más rápido, prioridad, respuestas lentas, precio</string>
     <string name="settings_find_picker">ocultar modelos, lista de modelos, favoritos, elegir modelo</string>
     <string name="settings_find_test">comprobar, probar, no funciona, error</string>
     <string name="settings_find_headers">cabecera HTTP, encabezado, autorización, pasarela</string>
@@ -1240,6 +1241,10 @@
     <string name="settings_models_longest_reply_hint">Lo máximo que puede usar una respuesta, razonamiento incluido. Redúcelo si el proveedor rechaza las peticiones por pedir demasiados tokens.</string>
     <string name="settings_models_longest_reply_small">Al menos %1$d tokens, para que quepa una respuesta.</string>
     <string name="settings_models_longest_reply_large">Tiene que ser menor que la ventana de contexto.</string>
+    <string name="settings_models_fast">Modo rápido</string>
+    <string name="settings_models_fast_hint">Respuestas más rápidas a un precio mayor, en los modelos que lo tienen.</string>
+    <string name="settings_models_fast_cost">Respuestas más rápidas, pero %1$s cuesta entonces %2$s veces su precio normal. Las tareas programadas y los trabajos pequeños, como los títulos de los chats, siguen a velocidad normal.</string>
+    <string name="settings_models_fast_none">%1$s no tiene modo rápido, así que responde a velocidad y precio normales.</string>
     <string name="settings_models_effort">Esfuerzo</string>
     <string name="settings_models_effort_default">Predeterminado</string>
     <string name="settings_models_effort_low">Bajo</string>

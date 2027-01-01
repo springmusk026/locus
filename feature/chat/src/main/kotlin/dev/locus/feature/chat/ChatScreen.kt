@@ -299,6 +299,8 @@ fun ChatRoute(
     val taskDrafts = remember(viewModel, taskDraftMarks, taskDraftTaskIds, onOpenTasks, conversationId, archived) {
         taskDraftActions(conversationId, taskDraftMarks, taskDraftTaskIds, viewModel::dismissTaskDraft, onOpenTasks.takeUnless { archived })
     }
+    val followUpPlans by viewModel.followUpPlans.collectAsStateWithLifecycle()
+    val followUps = remember(viewModel, followUpPlans, archived) { FollowUpActions(followUpPlans, viewModel::cancelFollowUp.takeUnless { archived }) }
     // Coding agents in the model sheet and `/` words (docs/design/unified-agent-chats.md, "Picking an agent").
     val agentPicker by viewModel.agentPicker.collectAsStateWithLifecycle()
     AgentNotice(viewModel, feedbackState)
@@ -335,6 +337,7 @@ fun ChatRoute(
         LocalMemoryReads provides memoryReads,
         LocalProviderDrafts provides providerDrafts,
         LocalTaskDrafts provides taskDrafts,
+        LocalFollowUps provides followUps,
         LocalOpenWorkspaceFile provides onOpenWorkspaceFile,
         LocalLeaveOut provides rememberLeaveOut(conversationId, state),
         LocalBrowserPages provides viewModel::pageAt,
@@ -1883,6 +1886,7 @@ private fun TranscriptCard(item: ChatItem, activeTool: String?, settled: Boolean
         is ChatItem.ToolCall, is ChatItem.Note, is ChatItem.Verification -> StepsGroup(listOf(item), activeTool = activeTool)
         is ChatItem.ProviderDraft -> ProviderDraftCard(item)
         is ChatItem.TaskDraft -> TaskDraftCard(item)
+        is ChatItem.FollowUpSet -> FollowUpCard(item)
         is ChatItem.Noted -> NotedRows(item, actions.noted)
         is ChatItem.Changes -> RunResultItem(item.result, actions.receipts, settled, item, actions.changes)
         is ChatItem.Receipt -> if (!item.attached) RunResultItem(item, actions.receipts, settled)

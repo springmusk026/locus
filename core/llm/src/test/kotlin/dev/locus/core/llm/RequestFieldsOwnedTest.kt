@@ -34,7 +34,7 @@ class RequestFieldsOwnedTest {
         ChatRequest("You are Locus.", messages, listOf(tool), cacheKey = "k", cache = false, oneOff = true, think = true),
     )
 
-    private fun config(format: ApiFormat, base: String, model: String, effort: String) = ProviderConfig("p", "P", format, base, model, effort = effort)
+    private fun config(format: ApiFormat, base: String, model: String, effort: String) = ProviderConfig("p", "P", format, base, model, effort = effort, fast = true)
 
     private val hosts = listOf(
         Triple(ApiFormat.ANTHROPIC_MESSAGES, "https://api.anthropic.com", listOf("claude-opus-5-6", "claude-opus-5-5", "claude-haiku-4-5", "claude-sonnet-4-5")),
@@ -43,7 +43,7 @@ class RequestFieldsOwnedTest {
         Triple(ApiFormat.OPENAI_CHAT, "https://openrouter.ai/api/v1", listOf("anthropic/claude-opus-5.5", "x/y")),
         Triple(ApiFormat.OPENAI_CHAT, "https://api.openai.com/v1", listOf("gpt-6")),
         Triple(ApiFormat.OPENAI_CHAT, "http://192.168.1.10:11434/v1", listOf("qwen3")),
-        Triple(ApiFormat.OPENAI_RESPONSES, "https://api.openai.com/v1", listOf("gpt-6", "gpt-6.2", "gpt-4.1")),
+        Triple(ApiFormat.OPENAI_RESPONSES, "https://api.openai.com/v1", listOf("gpt-6-sol", "gpt-6", "gpt-6.2", "gpt-4.1")),
         Triple(ApiFormat.GEMINI, "https://generativelanguage.googleapis.com/v1beta", listOf("gemini-4-neon", "gemini-2.5-flash-lite", "gemini-3.8-flash")),
     )
 
@@ -64,7 +64,7 @@ class RequestFieldsOwnedTest {
             for ((name, value) in body) {
                 if (RequestFieldRules.shared(format, name)) {
                     (value as JsonObject).keys.forEach { assertNotNull(RequestFieldRules.owner(format, "$name.$it"), "$format writes $name.$it") }
-                } else {
+                } else if (!RequestFieldRules.yields(format, name)) {
                     assertNotNull(RequestFieldRules.owner(format, name), "$format writes $name")
                 }
             }
@@ -105,7 +105,7 @@ class RequestFieldsOwnedTest {
             val names = Regex("""\bput(?:JsonObject|JsonArray)?\(\s*"(\w+)"""").findAll(body).map { it.groupValues[1] }.toSet()
             assertTrue(names.size > 5, "$file: the source wasn't read")
             for (name in names) {
-                val known = RequestFieldRules.owner(format, name) != null || RequestFieldRules.shared(format, name) ||
+                val known = RequestFieldRules.owner(format, name) != null || RequestFieldRules.shared(format, name) || RequestFieldRules.yields(format, name) ||
                     inside.getValue(format)[name]?.let { RequestFieldRules.owner(format, it) } != null
                 assertTrue(known, "$file writes \"$name\": add it to RequestFieldRules, or to `inside` here if it goes in a field that is there")
             }

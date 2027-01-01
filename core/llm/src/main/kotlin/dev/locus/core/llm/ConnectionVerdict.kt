@@ -159,6 +159,20 @@ object ConnectionErrors {
     internal fun modelNotFound(status: Int, text: String): Boolean =
         status in MODEL_STATUSES && (MODEL_CODES.containsMatchIn(text) || MODEL_WORDS.containsMatchIn(text) || (NOT_FOUND_CODES.containsMatchIn(text) && "model" in text.lowercase()))
 
+    /** Locus's own words for a model that is gone: [RetiredModelErrors]' and a deleted model file's ([LlmErrorText]). */
+    private val GONE_WORDS = Regex("""\b(switched off [^\n]+ on \d|planned to switch off |This imported model was deleted)""")
+    private val SAID_STATUS = Regex("""\bHTTP (\d{3})\b""")
+
+    /** All of Anthropic's message for one; its code, which [modelNotFound] goes by, isn't in the text. */
+    private val ONLY_NAMED = Regex("""\bHTTP 404: model: \S""")
+
+    /**
+     * Whether a failure's stored [message] says that the model it asked for isn't there: a provider's 400 or 404 about it, or
+     * Locus's own words. For what keeps only the text of a failure, such as a scheduled task's last result.
+     */
+    fun saysModelGone(message: String): Boolean =
+        GONE_WORDS.containsMatchIn(message) || ONLY_NAMED.containsMatchIn(message) || SAID_STATUS.find(message)?.groupValues?.get(1)?.toInt()?.let { modelNotFound(it, message) } == true
+
     /** A refusal of the request's tools: a 400, 404 (OpenRouter's "No endpoints found that support tool use") or 422 that names them. */
     internal fun toolsRefused(status: Int, text: String): Boolean = status in TOOL_STATUSES && TOOL_WORDS.containsMatchIn(text)
 

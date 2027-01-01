@@ -291,3 +291,16 @@ private fun processExitTimes(context: Context): List<Long> {
 
 /** Exit records read: Android keeps a few per app, and a dead process's notes match the newest ones. */
 private const val EXITS_READ = 16
+
+/** Runs a job's [block] with its wall-clock time in the day's budget, also when it fails or is stopped. */
+internal suspend fun <T> WakeLockBudget.counted(block: suspend () -> T): T {
+    // Noted as pending first, so a job whose process is killed still counts, for up to WakeLockBudget.JOB_CAP_MS.
+    val pending = runCatching { begin(WakeLockBudget.JOB_CAP_MS) }.getOrNull()
+    // The duration comes from a clock that can't jump; only the end is wall-clock, for the ledger's window.
+    val startedAt = SystemClock.elapsedRealtime()
+    try {
+        return block()
+    } finally {
+        runCatching { end(pending, SystemClock.elapsedRealtime() - startedAt) }
+    }
+}

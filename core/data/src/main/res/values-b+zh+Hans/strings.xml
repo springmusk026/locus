@@ -293,6 +293,8 @@
     <string name="data_notif_download_failed">%1$s 下载失败</string>
     <string name="data_notif_task_failed">%1$s：失败</string>
     <string name="data_notif_task_stopped">%1$s：已停止</string>
+    <string name="data_notif_follow_up">回访：%1$s</string>
+    <string name="data_notif_follow_up_locked">回访</string>
     <string name="data_notif_reminder_line">来自 Locus 的提醒 · %1$s</string>
     <string name="data_notif_reminder_late">迟到的提醒：原定于 %1$s（手机当时关机或休眠）</string>
     <string name="data_notif_telegram_title">Telegram 远程模式已开启</string>

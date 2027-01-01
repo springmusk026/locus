@@ -95,7 +95,7 @@ private fun asksInSettings(row: TaskRowState) = row.task.triggerHealth == Trigge
 
 /** What the two have in common: the header and what it's [about] open the task's details, under [todo]. */
 @Composable
-private fun TaskSurface(
+internal fun TaskSurface(
     row: TaskRowState,
     tone: Tone,
     label: String,
@@ -118,7 +118,7 @@ private fun TaskSurface(
 }
 
 @Composable
-private fun Reason(text: String, whole: Boolean) = Text(
+internal fun Reason(text: String, whole: Boolean) = Text(
     text, Modifier.padding(top = Spacing.md), style = LocusType.body.directedBy(text), maxLines = if (whole) Int.MAX_VALUE else REASON_LINES, overflow = TextOverflow.Ellipsis,
 )
 
@@ -146,7 +146,7 @@ private fun FailedButtons(row: TaskRowState, modifier: Modifier = Modifier) {
     else ButtonSpec(stringResource(R.string.tasks_failed_run_again), row.actions.onRunNow)
     when {
         look == null -> MainButton(again.label, again.onClick, modifier.fillMaxWidth())
-        checkFailed(task) || newTryCanHelp(task) -> JoinedButtons(quiet = look, main = again, modifier)
+        checkFailed(task) || row.item.lostModel?.changed == true || newTryCanHelp(task) -> JoinedButtons(quiet = look, main = again, modifier)
         else -> JoinedButtons(quiet = again, main = look, modifier)
     }
 }

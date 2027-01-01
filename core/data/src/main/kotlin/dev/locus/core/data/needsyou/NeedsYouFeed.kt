@@ -9,6 +9,7 @@ import dev.locus.core.data.attention.Attention
 import dev.locus.core.data.attention.attentionOf
 import dev.locus.core.data.agent.BudgetPause
 import dev.locus.core.data.agent.RunState
+import dev.locus.core.data.tasks.modelGone
 import dev.locus.core.model.AppLockStatus
 import dev.locus.core.model.ScheduledTask
 import dev.locus.core.model.TaskRunOutcome
@@ -119,6 +120,8 @@ data class ResultItem(
     val chatId: String,
     val eventTriggered: Boolean,
     val redacted: Boolean,
+    /** It failed because the provider no longer has its model: the user has to pick another. */
+    val modelGone: Boolean = false,
 ) {
     val key: String get() = "result:$taskId"
 }
@@ -188,6 +191,7 @@ fun needsYouFeed(
                 chatId = chat,
                 eventTriggered = t.eventTriggered,
                 redacted = lock.redactInApp(chat),
+                modelGone = t.enabled && t.modelGone,
             )
         }
     return NeedsYouFeed(waiting, shown, results)

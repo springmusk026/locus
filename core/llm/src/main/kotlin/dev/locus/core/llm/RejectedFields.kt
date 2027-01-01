@@ -43,6 +43,9 @@ object RejectedFields {
 
         /** A recording's sound, per [dev.locus.core.model.AudioType] ([AudioInput]). */
         AUDIO,
+
+        /** Fast mode ([dev.locus.core.model.FastMode]): Anthropic's `speed`, OpenAI's `service_tier`. */
+        FAST,
     }
 
     /** How long a refusal is remembered. */

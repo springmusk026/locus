@@ -65,6 +65,8 @@ class ToolCatalog @Inject constructor(
     imagePreparer: dev.locus.core.data.images.AndroidImagePreparer = dev.locus.core.data.images.AndroidImagePreparer(),
     /** Snapshots a project's folder around run_command when the project asks for it (docs/design/shell-snapshots.md). */
     shellChanges: ShellChangeTracker? = null,
+    /** follow_up's plans (docs/design/scheduled-runs.md, "Follow-ups"); without them (tests) none is kept or run. */
+    followUps: dev.locus.core.data.tasks.FollowUpPlans? = null,
 ) {
     val registry = ToolRegistry(
         allTools(
@@ -77,6 +79,7 @@ class ToolCatalog @Inject constructor(
             calendar = calendar ?: dev.locus.core.data.device.NoCalendar,
             reminders = reminders,
             imagePreparer = imagePreparer,
+            followUps = followUps,
         ) { subagents.get().engine },
     )
 
@@ -252,6 +255,7 @@ class ToolCatalog @Inject constructor(
             reminders: dev.locus.core.data.device.Reminders? = null,
             imagePreparer: dev.locus.core.agent.tools.ImagePreparer = dev.locus.core.agent.tools.ImagePreparer.NONE,
             commandChanges: dev.locus.core.agent.tools.CommandChangeTracker? = null,
+            followUps: dev.locus.core.data.tasks.FollowUpPlans? = null,
             subagents: () -> dev.locus.core.agent.tools.SubagentEngine,
         ): List<Tool> =
             workspaceTools(workspace, dev.locus.core.linux.LinuxSyntaxCheck(linux, workspace, remote), reads, changes) + webTools(http, fetchNetwork(settings, home, http)) + browserTools(browser, workspace) + linuxTools(linux, workspace, remote, commandChanges) + dev.locus.core.linux.codingLinuxTools(linux, workspace, remote, changes) + homeTools(home, http, secrets, scripts, origins = { mcp.origins.allowed(it) }, memoryWrites = memoryWrites(settings, conversations, knownSecrets), connectorHttp = connectorClient(http)) + integrationTools(http, secrets, workspace, dev.locus.core.agent.integrations.VaultValues { secretsToSend() }, disclosure(settings, context)) + emailTools(secrets, disclosure(settings, context)) + openDataTools(http) + mcpTools(mcp) + sshTools(ssh, SavedSshMachines(settings), workspace) + deviceTools(context) + dev.locus.core.data.device.deviceIntegrationTools(phone) +
@@ -267,7 +271,9 @@ class ToolCatalog @Inject constructor(
                 // Exact sums, conversions and dates (docs/design/everyday-tools.md); found on demand.
                 dev.locus.core.agent.tools.Calculate() +
                 // A scheduled task proposed as a card in the chat; only the task sheet's Save creates it (docs/design/scheduled-runs.md).
-                dev.locus.core.agent.tools.TaskDraftTool()
+                dev.locus.core.agent.tools.TaskDraftTool() +
+                // One later look back into the chat, set by the agent (docs/design/scheduled-runs.md, "Follow-ups").
+                dev.locus.core.data.tasks.FollowUpTool(followUps ?: dev.locus.core.data.tasks.FollowUpPlans(null, dev.locus.core.data.tasks.NoFollowUpWork))
 
         /** The line on what the agent writes to other people, as the settings have it at each call, in the app's language. */
         private fun disclosure(settings: SettingsRepository, context: Context) =

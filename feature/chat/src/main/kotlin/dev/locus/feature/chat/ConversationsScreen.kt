@@ -179,6 +179,7 @@ fun ConversationsRoute(
             onOpenResult = { r -> viewModel.markResultRead(r.taskId); onOpenConversation(r.chatId) },
             onMarkRead = viewModel::markResultRead,
             onMarkAllRead = viewModel::markAllResultsRead,
+            onChooseModel = { tasks -> tasks.forEach { viewModel.markResultRead(it.taskId) }; onOpenTasks() },
         )
     }
     val chatLock: ChatLockViewModel = hiltViewModel()
@@ -594,7 +595,7 @@ private fun HomeList(
     val pinned = chats.pinned.take(HOME_PINNED)
     val recent = chats.recent.take(HOME_RECENT)
     val chatActions = remember(rowActions, chats) { rowActions.copy(namesProvider = namesProvider(pinned + recent)) }
-    val tiles = remember(chats, needsYou, state) { homeTiles(chats.working, needsYou.results, state.counts.latestResult, state.rows) }
+    val tiles = remember(chats, needsYou, state) { homeTiles(chats.working, needsYou.results - needsYou.withoutModel.toSet(), state.counts.latestResult, state.rows) }
     var allProposals by rememberSaveable { mutableStateOf(false) }
     val places = remember { AskPlaces() }
     val asks = places.order(needsYouAsks(needsYou, needsYouActions, now, allProposals)).map { it.key }

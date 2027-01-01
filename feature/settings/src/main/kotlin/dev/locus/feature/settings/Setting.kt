@@ -45,6 +45,7 @@ internal enum class Setting(
     Effort(SettingsPage.Models, R.string.settings_models_effort, R.string.settings_find_effort, R.string.settings_models_effort_note, Providers),
     ContextWindow(SettingsPage.Models, R.string.settings_models_context_window, R.string.settings_find_context, R.string.settings_models_context_window_hint, Providers),
     LongestReply(SettingsPage.Models, R.string.settings_models_longest_reply, R.string.settings_find_longest_reply, R.string.settings_models_longest_reply_hint, Providers),
+    FastMode(SettingsPage.Models, R.string.settings_models_fast, R.string.settings_find_fast, R.string.settings_models_fast_hint, Providers),
     PickerModels(SettingsPage.Models, R.string.settings_models_picker_title, R.string.settings_find_picker, at = Providers),
     TestConnection(SettingsPage.Models, R.string.settings_models_test_title, R.string.settings_find_test, at = Providers),
     ExtraHeaders(SettingsPage.Models, R.string.settings_pnet_headers_section, R.string.settings_find_headers, R.string.settings_pnet_headers_note, Providers),

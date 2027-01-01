@@ -124,7 +124,7 @@ class OpenAiChatModel(
         var strictContent = EmptyContent.strict(request.messages)
 
         /** Whether [body] names something the request can change, changed for the next attempt; false: it's the error it is. */
-        fun next(body: String, strictSent: Boolean, reasoningSent: Boolean): Boolean = dropOptional(body, reasoningSent) || reshape(body, strictSent)
+        fun next(body: String, strictSent: Boolean, reasoningSent: Boolean): Boolean = dropOptional(body, reasoningSent) || refusesFast(body) || reshape(body, strictSent)
 
         /** The strict content shape, or the request without strict schemas; false when [body] blames neither. */
         private fun reshape(body: String, strictSent: Boolean): Boolean {
@@ -151,6 +151,8 @@ class OpenAiChatModel(
             }
             return true
         }
+
+        private fun refusesFast(body: String) = FastSpeed.sent(config, fields) && FastSpeed.refuses(config, body)
 
         private fun refusesEffort(body: String) = refusesReasoningField(body) && !ChatReasoning.named(body)
 
@@ -274,6 +276,7 @@ class OpenAiChatModel(
         val cache = if (withCache) cacheHints(request) else CacheHints()
         put("model", config.model.trim())
         put("stream", true)
+        if (FastSpeed.sent(config, fields)) put("service_tier", "fast")
         // Usage in the stream is opt-in on OpenAI, and without it a server reports none (cost, budgets and Insights
         // show nothing): asked of every host. Gemini's endpoint, DeepSeek, Groq, OpenRouter, Ollama, vLLM and
         // llama.cpp take it; one that refuses it gets the request again without it (see [stream]).

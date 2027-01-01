@@ -85,6 +85,7 @@ class AnthropicChatModel(
                 perMessage != null, !loose && StrictFallback.sent(body), reauthorized, rung, ThinkingBinding.mayRefuse(sending.messages, rung),
                 probing = !firstParty && rung == ThinkingBinding.Rung.SETTING && rung != ThinkingBinding.start(request.messages, wireModel),
                 thinking = "thinking" in body && !thinkingRefused() && (cloud != null || thinkingModel in ChosenThinking.MODELS),
+                fast = FastSpeed.sent(config, fields),
             )
             var retry = Retry.NONE
             val text = LlmJson.encodeToString(JsonObject.serializer(), body)
@@ -125,6 +126,8 @@ class AnthropicChatModel(
                 }
                 Retry.OLD_WAY -> plan = null
                 Retry.UNASKED -> RejectedFields.reject(config, RejectedFields.Field.REASONING)
+                // FastSpeed remembers it, so the next body goes without `speed`.
+                Retry.NORMAL_SPEED -> Unit
                 Retry.CLIMB -> rung = checkNotNull(rung.next)
                 Retry.NONE -> break
             }
@@ -164,15 +167,15 @@ class AnthropicChatModel(
         )
     }
 
-    /** What [stream] sends once more after a refusal: nothing, with a new token, without strict schemas, the old way, without `thinking`, or a rung up. */
-    private enum class Retry { NONE, TOKEN, LOOSE, OLD_WAY, UNASKED, CLIMB }
+    /** What [stream] sends once more after a refusal: nothing, with a new token, without strict schemas, the old way, without `thinking`, at the normal speed, or a rung up. */
+    private enum class Retry { NONE, TOKEN, LOOSE, OLD_WAY, UNASKED, NORMAL_SPEED, CLIMB }
 
     /**
      * What a request may be refused for, so its 400 is worth reading: per-message effort ([perMessage]), strict
      * schemas ([strictSent]), thinking blocks bound to another prefix ([binding], on [rung]). [reauthorized]: a new
      * Vertex token was already tried. [probing]: a host other than Anthropic's own gets the binding setting for the
      * first time in this chat, and may refuse it or its beta in words of its own. [thinking]: the request has a `thinking`
-     * the model or its cloud could refuse.
+     * the model or its cloud could refuse. [fast]: it asks for fast mode, which has a rate limit of its own.
      */
     private class Refusable(
         val perMessage: Boolean,
@@ -182,7 +185,11 @@ class AnthropicChatModel(
         val binding: Boolean,
         val probing: Boolean,
         val thinking: Boolean,
-    )
+        val fast: Boolean,
+    ) {
+        /** Whether a 400 may be about one of them, so its body is read. */
+        val any: Boolean get() = perMessage || strictSent || binding || thinking || fast
+    }
 
     /**
      * Whether [response] calls for the request once more ([Retry]), else [Retry.NONE] for the caller to read or fail on.
@@ -194,11 +201,13 @@ class AnthropicChatModel(
      */
     private suspend fun retryFor(response: HttpResponse, r: Refusable): Retry {
         val status = response.status.value
-        val reads = (r.perMessage || r.strictSent || r.binding || r.thinking) && status == 400
-        val refusal = if (reads) runCatching { response.bodyAsText() }.getOrDefault("") else null
+        val refusal = if (r.any && status == 400) runCatching { response.bodyAsText() }.getOrDefault("") else null
         return when {
             !r.reauthorized && staleToken(status) -> Retry.TOKEN
+            // "If you'd prefer to fall back to standard speed rather than wait for fast mode capacity" (FastSpeed).
+            r.fast && status in NO_ROOM -> Retry.NORMAL_SPEED.also { FastSpeed.rest(config) }
             refusal == null -> Retry.NONE
+            r.fast && FastSpeed.refuses(config, refusal) -> Retry.NORMAL_SPEED
             else -> refusalRetry(refusal, r) ?: throw AnthropicFailures.http(400, refusal.take(2000), response.retryAfterMs(), wireModel, cloud)
         }
     }
@@ -253,6 +262,7 @@ class AnthropicChatModel(
         if (cloud is AnthropicCloud.Vertex) put("anthropic_version", API_VERSION) else put("model", wireModel)
         put("max_tokens", config.outputLimit)
         put("stream", true)
+        if (FastSpeed.sent(config, fields)) put("speed", "fast")
         // Prompt caching (see the companion's CACHE notes): one breakpoint ends the frozen prefix
         // (tools + system) and is kept for an hour; one ends the conversation so far and moves forward
         // every turn, kept for an hour in a main chat ([ChatRequest.longCache]) and 5 minutes otherwise.
@@ -732,6 +742,9 @@ class AnthropicChatModel(
         const val CONTEXT_WINDOW_EXCEEDED = "model_context_window_exceeded"
 
         private const val HTTP_UNAUTHORIZED = 401
+
+        /** Too many requests, and overloaded. */
+        private val NO_ROOM = setOf(429, 529)
 
         /**
          * Whether [model] at [baseUrl] compacts long chats itself (server-side), so Locus needn't: never on Bedrock or

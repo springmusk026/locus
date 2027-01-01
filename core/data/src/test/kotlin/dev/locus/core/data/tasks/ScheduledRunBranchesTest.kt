@@ -27,6 +27,7 @@ import io.ktor.http.headersOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -252,6 +253,24 @@ class ScheduledRunBranchesTest {
         assertEquals(TaskRunOutcome.FAILED.name, f.task().lastOutcome)
         assertTrue(f.task().lastSummary!!.startsWith("Failed:"), f.task().lastSummary)
         assertEquals(listOf("Weather: failed"), f.notified.map { it.first })
+    }
+
+    /** #668: one notice, then Needs you keeps asking for another model; a run that works, or fails otherwise, tells again. */
+    @Test
+    fun `a model that is gone is told once, not on every run`() = runTest {
+        val f = fixture()
+        var status = HttpStatusCode.NotFound
+        var body = """{"error":{"message":"The model `m` does not exist or you do not have access to it.","code":"model_not_found"}}"""
+        f.graph.http = { request -> if (request.url.host == "llm.test") respond(body, status) else respond("", HttpStatusCode.OK) }
+        repeat(3) { assertEquals(ScheduledRun.Result.FAILED, f.go("w$it")) }
+        assertEquals(listOf("Weather: failed"), f.notified.map { it.first })
+        assertTrue(f.graph.tasks.tasks.first().single().modelGone, f.task().lastSummary)
+
+        status = HttpStatusCode.BadRequest
+        body = """{"error":{"message":"Bad request"}}"""
+        f.go("w4")
+        assertEquals(2, f.notified.size)
+        assertFalse(f.graph.tasks.tasks.first().single().modelGone)
     }
 
     @Test

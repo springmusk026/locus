@@ -2237,6 +2237,15 @@
     <string name="chat_needs_you_locked_proposal">اقترحت إجراءً</string>
     <string name="chat_needs_you_question">تطرح عليك سؤالًا</string>
     <string name="chat_needs_you_budget">متوقفة مؤقتًا عند ميزانيتها</string>
+    <string name="chat_needs_you_model_gone">اختر نموذجًا آخر: لم يعد هذا النموذج متوفرًا لدى المزوّد.</string>
+    <plurals name="chat_needs_you_model_gone_tasks">
+        <item quantity="zero">%1$d مهمة</item>
+        <item quantity="one">مهمة واحدة (%1$d)</item>
+        <item quantity="two">مهمتان (%1$d)</item>
+        <item quantity="few">%1$d مهام</item>
+        <item quantity="many">%1$d مهمة</item>
+        <item quantity="other">%1$d مهمة</item>
+    </plurals>
     <string name="chat_needs_you_agent_plan">لدى %1$s خطة جاهزة لك</string>
     <string name="chat_needs_you_agent_question">يطرح عليك %1$s سؤالًا</string>
     <string name="chat_needs_you_agent_sign_in_title">تسجيل الدخول إلى %1$s</string>
@@ -2280,6 +2289,7 @@
     <string name="chat_needs_you_busy">محادثته تعمل الآن. أعد المحاولة عند انتهائها.</string>
     <string name="chat_needs_you_declined">تم الرفض. لن يُنفَّذ.</string>
     <string name="chat_note_proposal_approved">تمت الموافقة عليه في «بانتظارك»: %1$s</string>
+    <string name="chat_note_follow_up">متابعة: %1$s</string>
     <string name="chat_rule_now_passes">القاعدة «%1$s» تنجح الآن</string>
     <string name="chat_rule_timed_out">انتهت مهلة القاعدة «%1$s»</string>
     <string name="chat_rule_after_edit_passed">نجحت القاعدة «%1$s» بعد تعديل</string>
@@ -3396,6 +3406,26 @@
     <string name="chat_taskdraft_tainted_title">أُعدّت بعد قراءة محتوى خارجي</string>
     <string name="chat_taskdraft_tainted">أعدّ الوكيل هذه المسودّة بعد قراءة %1$s، وقد يُملي ذلك عليه ما يكتبه. تأكد من أن الموجّه هو ما طلبته قبل حفظها.</string>
     <string name="chat_taskdraft_review_again">المراجعة مجددًا</string>
+    <string name="chat_export_follow_up_set">تم ضبط متابعة: %1$s</string>
+    <string name="chat_follow_up_kind">متابعة · %1$s</string>
+    <string name="chat_follow_up_kind_unknown">متابعة</string>
+    <string name="chat_follow_up_cancel">إلغاء المتابعة</string>
+    <string name="chat_follow_up_planned">مجدولة</string>
+    <string name="chat_follow_up_planned_note">سينظر Locus مجددًا هنا في ذلك الوقت تقريبًا، ولن يخبرك إلا إذا كان هناك جديد.</string>
+    <string name="chat_follow_up_running">قيد التشغيل</string>
+    <string name="chat_follow_up_running_note">ينظر Locus الآن.</string>
+    <string name="chat_follow_up_done">تمّت</string>
+    <string name="chat_follow_up_done_note">ما وجده موجود أسفل هذه الدردشة.</string>
+    <string name="chat_follow_up_no_news">لا جديد</string>
+    <string name="chat_follow_up_no_news_note">نظر Locus مجددًا ولم يجد جديدًا.</string>
+    <string name="chat_follow_up_failed">لم تكتمل</string>
+    <string name="chat_follow_up_failed_note">تعذّر إكمال المتابعة. اسأل هنا إن كنت لا تزال بحاجة إليها.</string>
+    <string name="chat_follow_up_cancelled">أُلغيت</string>
+    <string name="chat_follow_up_cancelled_note">لن تعمل.</string>
+    <string name="chat_follow_up_missed">فاتت</string>
+    <string name="chat_follow_up_missed_note">ظل الهاتف مغلقًا أو غير متصل لأكثر من يوم بعد موعدها، لذا لم تعمل.</string>
+    <string name="chat_follow_up_unknown">غير مجدولة</string>
+    <string name="chat_follow_up_unknown_note">لا توجد متابعة مجدولة لهذا على هذا الهاتف.</string>
     <!-- The open chat's status line, read by TalkBack (#664). -->
     <string name="chat_status_reply_ready">الرد جاهز</string>
     <string name="chat_status_approval">يحتاج Locus إلى موافقتك: %1$s</string>

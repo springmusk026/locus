@@ -21,6 +21,7 @@ import dev.locus.core.data.provider.WorkspaceDocumentsProvider
 import dev.locus.core.data.repository.ChatDeleter
 import dev.locus.core.data.repository.TemporaryChats
 import dev.locus.core.data.shortcuts.ChatShortcuts
+import dev.locus.core.data.tasks.FollowUpPlans
 import dev.locus.core.data.tasks.RunRetention
 import dev.locus.core.data.tasks.TaskRepository
 import dev.locus.core.data.updates.Updates
@@ -100,6 +101,7 @@ class PromptStarts @Inject constructor(
     private val shareCopies: dagger.Lazy<ShareCopies>,
     private val widget: dagger.Lazy<LocusWidgetUpdater>,
     private val reminders: dagger.Lazy<Reminders>,
+    private val followUps: dagger.Lazy<FollowUpPlans>,
 ) {
     suspend fun start(rescheduleTasks: Boolean) {
         // Copies shared to other apps (cache/exports): those older than an hour are swept now, and all of them go each
@@ -121,6 +123,8 @@ class PromptStarts @Inject constructor(
         step(diagnostics) { widget.get().start() }
         // Reminder alarms again, in case Android dropped them (a force stop clears alarms; docs/design/phone-integrations.md).
         step(diagnostics) { reminders.get().rescheduleAll() }
+        // A follow-up stored as the process died, before its run was enqueued (docs/design/scheduled-runs.md, "Follow-ups").
+        step(diagnostics) { followUps.get().rescheduleAll() }
     }
 }
 

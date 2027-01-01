@@ -1,6 +1,5 @@
 package dev.locus.feature.tasks
 
-import dev.locus.core.model.Reminder
 import java.time.Instant
 
 /**
@@ -9,12 +8,12 @@ import java.time.Instant
  */
 internal data class SpokenTimes(val relative: List<Long>, val clocked: List<Long>) {
     companion object {
-        /** What the rows of [tasks] and [reminders] say now, with those [open] showing their last run too. */
-        fun of(tasks: List<TaskItem>, reminders: List<Reminder>, open: Collection<String>, now: Long): SpokenTimes {
+        /** What the rows of [tasks] say now, with those [open] showing their last run too, and what else is [due] (reminders, follow-ups). */
+        fun of(tasks: List<TaskItem>, due: List<Long>, open: Collection<String>, now: Long): SpokenTimes {
             val next = tasks.filter { it.task.enabled }.mapNotNull { item -> item.nextAt?.takeIf { it > now }?.let { it to (item.timeOfDay != null) } }
             val past = tasks.filter { it.task.id in open || it.task.enabled && (!it.saysNextRun || hasFailed(it.task)) }.flatMap { listOfNotNull(it.task.lastRunAt, it.task.triggerCheckedAt) }
             return SpokenTimes(
-                relative = next.filterNot { it.second }.map { it.first } + past + reminders.filter { it.upcoming && it.at > now }.map { it.at },
+                relative = next.filterNot { it.second }.map { it.first } + past + due.filter { it > now },
                 clocked = next.filter { it.second }.map { it.first },
             )
         }

@@ -227,7 +227,12 @@ data class BackgroundRun(
         dev.locus.core.model.TaskOutcome.PARKED -> "Waiting for your approval in Locus" + (detail?.let { ": $it" } ?: ".")
     }
 
+    /** Nothing was sent: the chat had a run going, so this one never started. */
+    val busy: Boolean get() = error == BUSY
+
     companion object {
+        internal const val BUSY = "This chat already has a task running."
+
         /** The [detail] of a scheduled run the user took over ([takenOver]): "Stopped: you took over the chat". */
         const val TAKEN_OVER = "you took over the chat"
     }
@@ -2437,6 +2442,8 @@ class AgentRunner @Inject constructor(
         notes: List<String> = emptyList(),
         /** The task the run belongs to: its outward calls become proposals under it instead of being refused (docs/design/needs-you.md). */
         origin: dev.locus.core.data.needsyou.ProposalOrigin? = null,
+        /** What the run is to do when that isn't the user's text (a follow-up's check, which the agent wrote): kept out of their words. */
+        results: List<String> = emptyList(),
     ): BackgroundRun {
         // Not before startup recovery is done; waiting before the slot is taken, a worker cancelled meanwhile holds nothing.
         recovered.await()
@@ -2445,7 +2452,7 @@ class AgentRunner @Inject constructor(
         quietJobs += slot
         if (jobs.putIfAbsent(conversationId, slot) != null) {
             quietJobs -= slot
-            return BackgroundRun(text = null, error = "This chat already has a task running.", outcome = dev.locus.core.model.TaskOutcome.FAILED)
+            return BackgroundRun(text = null, error = BackgroundRun.BUSY, outcome = dev.locus.core.model.TaskOutcome.FAILED)
         }
         val record = RunRecord(UUID.randomUUID().toString())
         runRecords[conversationId] = record
@@ -2458,7 +2465,7 @@ class AgentRunner @Inject constructor(
             val taskId = receipts.begin(conversationId)
             var failure: Throwable? = null
             // A scheduled workflow's plan rides on the message as a note, as in a chat (docs/design/workflows.md).
-            conversations.appendUserMessage(conversationId, text.trim(), extraNotes = notes, ownRun = true)
+            conversations.appendUserMessage(conversationId, text.trim(), extraNotes = notes, results = results, ownRun = true)
             // A scheduled run has the chat's budget too (or its workflow's own); with nobody to ask, reaching it stops the run.
             val planBudget = notes.firstNotNullOfOrNull { dev.locus.core.agent.workflow.WorkflowRender.planInNote(it) }?.budget
             budgets.start(conversationId, planBudget)
@@ -2545,7 +2552,8 @@ class AgentRunner @Inject constructor(
         background: Boolean,
         compare: dev.locus.core.model.ModelRef?,
     ): Turn? {
-        val current = settings.current()
+        // Nobody waits for a scheduled run, so it never pays for fast mode.
+        val current = settings.current().let { if (background) dev.locus.core.model.FastMode.without(it) else it }
         // A scheduled run, or the Telegram chat under its default rules (docs/design/telegram-remote.md):
         // read-only, nothing that asks. The Telegram chat can still be steered, since someone is there.
         val readOnly = background || current.telegramRemote.lockedChat(conversationId)

@@ -173,7 +173,7 @@ internal fun TaskItem.scheduleLine(): String {
 }
 
 /** A button an opened task has that the surface it's on may show already. */
-internal enum class TaskButton { OPEN_RUN, HISTORY, RUN, EDIT }
+internal enum class TaskButton { OPEN_RUN, HISTORY, RUN, EDIT, MODEL }
 
 /** What the surface an opened task is on says of it already: nothing, what's wrong with its source, or how its last run failed. */
 internal enum class TaskSays { NOTHING, SOURCE, LAST_RUN }

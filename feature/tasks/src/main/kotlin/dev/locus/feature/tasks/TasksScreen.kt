@@ -169,6 +169,12 @@ private fun TasksScreen(onBack: () -> Unit, onOpenChat: (String) -> Unit, viewMo
                     action = resources.getString(dev.locus.core.designsystem.R.string.common_undo),
                     onAction = { viewModel.restoreReminder(event.reminder) },
                 )
+                is TaskEvent.FollowUpCancelled -> feedback.show(
+                    resources.getString(R.string.tasks_follow_ups_cancelled),
+                    Tone.Neutral,
+                    action = resources.getString(dev.locus.core.designsystem.R.string.common_undo),
+                    onAction = { viewModel.restoreFollowUp(event.id) },
+                )
             }
         }
     }
@@ -182,11 +188,13 @@ private fun TasksScreen(onBack: () -> Unit, onOpenChat: (String) -> Unit, viewMo
         scope.launch { sheet = SheetTarget.New(viewModel.duplicateOf(task, title)) }
     }
     val reminders by viewModel.reminders.collectAsStateWithLifecycle()
+    val followUps by viewModel.followUps.collectAsStateWithLifecycle()
+    val due = reminders.filter { it.upcoming }.map { it.at } + followUps.map { it.followUp.at }
     val tasks = (state as? TasksUiState.Ready)?.tasks
     // The opened tasks, kept through a rotation and a change of group; a deleted one is forgotten.
     var open by rememberSaveable { mutableStateOf(emptyList<String>()) }
     LaunchedEffect(tasks) { tasks?.let { now -> open = open.filter { id -> now.any { it.task.id == id } } } }
-    val clock = rememberRunClock(shown = state to reminders, millis = { viewModel.clock() }) { now -> SpokenTimes.of(tasks.orEmpty(), reminders, open, now) }
+    val clock = rememberRunClock(shown = state to due, millis = { viewModel.clock() }) { now -> SpokenTimes.of(tasks.orEmpty(), due, open, now) }
     val list = TaskListActions(
         clock = clock,
         open = open,
@@ -209,14 +217,14 @@ private fun TasksScreen(onBack: () -> Unit, onOpenChat: (String) -> Unit, viewMo
     val morningTitle = stringResource(R.string.tasks_list_morning_title)
     val newsTitle = stringResource(R.string.tasks_list_news_title)
     val shown = state
-    val hasList = shown is TasksUiState.Ready && (shown.tasks.isNotEmpty() || reminders.isNotEmpty())
+    val hasList = shown is TasksUiState.Ready && (shown.tasks.isNotEmpty() || reminders.isNotEmpty() || followUps.isNotEmpty())
     // A short window has no room for a dock under the list, so the button is the list's last action there.
     val docked = hasList && !windowIsShort()
     val groups = remember(tasks) { TaskGroups.of(tasks.orEmpty()) }
     LocusListScreen(
         stringResource(R.string.tasks_list_title),
         onBack = onBack,
-        listState = rememberSteadyListState(taskKeys(groups, reminders)),
+        listState = rememberSteadyListState(taskKeys(groups, reminders, followUps)),
         snackbarHost = snackbarHost,
         largeTitle = true,
         bottomBar = { if (docked) NewTaskDock(newTask) },
@@ -227,6 +235,7 @@ private fun TasksScreen(onBack: () -> Unit, onOpenChat: (String) -> Unit, viewMo
             is TasksUiState.Ready -> {
                 if (!hasList) item(key = "none") { NoTasks(newTask) }
                 taskSections(groups, list) {
+                    followUpsSection(followUps, clock, onOpen = { onOpenChat(it.followUp.conversationId) }, onCancel = { viewModel.cancelFollowUp(it.followUp.id) })
                     remindersSection(
                         reminders, clock.now, clock.zone, viewModel.exactReminders(),
                         // A repeating one asks first: every time to come would go.

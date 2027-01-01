@@ -1940,6 +1940,12 @@
     <string name="chat_needs_you_locked_proposal">Propôs uma ação</string>
     <string name="chat_needs_you_question">Faz uma pergunta</string>
     <string name="chat_needs_you_budget">Pausado no orçamento</string>
+    <string name="chat_needs_you_model_gone">Escolha outro modelo: o provedor não tem mais este.</string>
+    <plurals name="chat_needs_you_model_gone_tasks">
+        <item quantity="one">%1$d tarefa</item>
+        <item quantity="many">%1$d de tarefas</item>
+        <item quantity="other">%1$d tarefas</item>
+    </plurals>
     <string name="chat_needs_you_agent_plan">%1$s tem um plano pronto para você</string>
     <string name="chat_needs_you_agent_question">%1$s faz uma pergunta</string>
     <string name="chat_needs_you_agent_sign_in_title">Entre no %1$s</string>
@@ -1977,6 +1983,7 @@
     <string name="chat_needs_you_busy">O chat dela está trabalhando. Tente de novo quando terminar.</string>
     <string name="chat_needs_you_declined">Recusada. Não será executada.</string>
     <string name="chat_note_proposal_approved">Aprovada em Precisa de você: %1$s</string>
+    <string name="chat_note_follow_up">Acompanhamento: %1$s</string>
     <string name="chat_rule_now_passes">A regra “%1$s” agora passa</string>
     <string name="chat_rule_timed_out">A regra “%1$s” excedeu o tempo limite</string>
     <string name="chat_rule_after_edit_passed">A regra “%1$s” passou após uma edição</string>
@@ -3029,6 +3036,26 @@
     <string name="chat_taskdraft_tainted_title">Rascunhado após ler conteúdo externo</string>
     <string name="chat_taskdraft_tainted">O agente rascunhou isto depois de ler %1$s, que pode dizer a ele o que escrever. Confira se a instrução é a que você pediu antes de salvar.</string>
     <string name="chat_taskdraft_review_again">Revisar de novo</string>
+    <string name="chat_export_follow_up_set">Marcou um acompanhamento: %1$s</string>
+    <string name="chat_follow_up_kind">Acompanhamento · %1$s</string>
+    <string name="chat_follow_up_kind_unknown">Acompanhamento</string>
+    <string name="chat_follow_up_cancel">Cancelar acompanhamento</string>
+    <string name="chat_follow_up_planned">Marcado</string>
+    <string name="chat_follow_up_planned_note">O Locus olha de novo aqui por volta desse horário e avisa você só se houver novidade.</string>
+    <string name="chat_follow_up_running">Em andamento</string>
+    <string name="chat_follow_up_running_note">O Locus está olhando agora.</string>
+    <string name="chat_follow_up_done">Concluído</string>
+    <string name="chat_follow_up_done_note">O que ele encontrou está mais abaixo nesta conversa.</string>
+    <string name="chat_follow_up_no_news">Sem novidades</string>
+    <string name="chat_follow_up_no_news_note">O Locus olhou de novo e não encontrou nada novo.</string>
+    <string name="chat_follow_up_failed">Não terminou</string>
+    <string name="chat_follow_up_failed_note">O acompanhamento não conseguiu terminar. Pergunte aqui se ainda precisar.</string>
+    <string name="chat_follow_up_cancelled">Cancelado</string>
+    <string name="chat_follow_up_cancelled_note">Não será executado.</string>
+    <string name="chat_follow_up_missed">Perdido</string>
+    <string name="chat_follow_up_missed_note">O telefone ficou desligado ou sem conexão por mais de um dia depois do horário, então não foi executado.</string>
+    <string name="chat_follow_up_unknown">Não marcado</string>
+    <string name="chat_follow_up_unknown_note">Este telefone não tem nenhum acompanhamento marcado para isto.</string>
     <!-- The open chat's status line, read by TalkBack (#664). -->
     <string name="chat_status_reply_ready">Resposta pronta</string>
     <string name="chat_status_approval">O Locus precisa da sua aprovação: %1$s</string>

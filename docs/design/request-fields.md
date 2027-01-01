@@ -35,7 +35,8 @@ and no provider is treated specially. ChatGPT sign-ins and the phone's own model
    (`previous_response_id`, `conversation`), compaction, and the prompt cache.
 
 In an object Locus also writes to, only its keys are owned: `output_config.format`, `stream_options.include_obfuscation` and
-`generationConfig.topP` are free, `output_config.effort` isn't. Names are compared without case and underscores, because
+`generationConfig.topP` are free, `output_config.effort` isn't. `speed` (Anthropic) and `service_tier` (OpenAI) are written only for
+[fast mode](cost.md#fast-mode) and stay free: with one of the user's own, Locus writes none. Names are compared without case and underscores, because
 Gemini takes `max_output_tokens` for `maxOutputTokens`. The merge itself also refuses to replace a key.
 
 The second list is what the providers' references had on 2026-12-24: [Messages](https://platform.claude.com/docs/en/api/messages/create),
