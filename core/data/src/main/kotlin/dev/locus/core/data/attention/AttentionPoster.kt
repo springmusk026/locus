@@ -19,7 +19,7 @@ interface AttentionSink {
     /** Removes the notification of the item with [key]. */
     fun cancel(key: String)
 
-    /** The group's summary for [items] (shown when two or more are posted); empty: none. */
+    /** The group's summary for [items] (from two on, until the last one goes); empty: none. */
     fun summary(items: List<AttentionItem>)
 }
 
@@ -76,7 +76,8 @@ class AttentionPoster(private val sink: AttentionSink) {
             reminded -= item.key
             shown[item.key] = item.attention
         }
-        val summary = if (wanted.size >= 2) wanted else emptyList()
+        // Once posted it stays until the last one is answered: taken down earlier, Android takes the group's others with it.
+        val summary = if (wanted.size >= 2 || summarized.isNotEmpty()) wanted else emptyList()
         val now = summary.map { it.key }
         if (now != summarized || (force && now.isNotEmpty())) {
             sink.summary(summary)
