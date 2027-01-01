@@ -139,6 +139,8 @@ class PreparedChild(
     val modelName: String,
     val providerName: String = "",
     val providerBaseUrl: String = "",
+    /** What [model] can do: whether it gets pictures and recordings ([AgentConfig.vision], [AgentConfig.audio]). */
+    val capabilities: dev.locus.core.llm.ModelCapabilities = dev.locus.core.llm.ModelCapabilities.UNKNOWN,
     /** The parent's own registry: the same tools block, so the provider cache prefix is shared. */
     val tools: ToolRegistry,
     /** The user's policy for each tool (Settings → Permissions), asked for every call. */
@@ -766,6 +768,9 @@ class SubagentEngine(
                 // words, and the parent's skills and workflow still steer it, so none of that loosens here.
                 inherited = run.limits,
                 reviewer = ctx.reviewer,
+                // As in the chat: a fork's transcript can hold pictures and recordings its model can't take.
+                vision = prepared.capabilities.vision,
+                audio = prepared.capabilities.audio,
                 depth = ctx.depth + 1,
                 cacheKey = run.cacheKey,
                 atStepBoundary = run::takeNotes,

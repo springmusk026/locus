@@ -80,4 +80,26 @@ class RequestCostTest {
         assertEquals(40.0, painter.copy(tiers = listOf(PriceTier(50_000, ModelPrice(2.0, 20.0)))).cost(TokenUsage(60_000, 1_000_000, imageOutput = 1_000_000)) - 0.12, 1e-9)
         assertEquals(80.0, painter.times(2.0).imageOutput)
     }
+
+    @Test
+    fun `sound has its own price, and what can't be priced at it makes a floor`() {
+        val listener = ModelPrice(1.0, 10.0, cacheRead = 0.1, inputAudio = 4.0)
+        fun cost(sound: Int?, cached: Int = 0, price: ModelPrice = listener) =
+            RequestCost.of(TokenUsage(100_000, 0, cacheRead = cached, audioInput = sound), "listener") { price }!!
+        // 60,000 tokens of sound at $4 and 40,000 of text at $1 per million.
+        assertEquals(0.24 + 0.04, cost(60_000).usd, 1e-9)
+        assertEquals(false, cost(60_000).atLeast)
+        assertEquals(RequestCost(0.1), cost(null))
+        // Sent, and no number for it: counted as other input, and said to be a floor.
+        assertEquals(RequestCost(0.1, atLeast = true), cost(0))
+        // Read from the cache: the price of cached sound isn't listed.
+        assertEquals(0.009 + 0.01, cost(60_000, cached = 90_000).usd, 1e-9)
+        assertEquals(true, cost(60_000, cached = 90_000).atLeast)
+        // Sound at the price of other input, or none of its own known, changes nothing.
+        assertEquals(RequestCost(0.1), cost(0, price = ModelPrice(1.0, 10.0)))
+        assertEquals(RequestCost(0.1), cost(60_000, price = ModelPrice(1.0, 10.0, inputAudio = 1.0)))
+        // A tier listed without its price for sound is rough.
+        val tiered = listener.copy(tierPrices = mapOf("flex" to ModelPrice(0.5, 5.0)))
+        assertEquals(RequestCost(0.05, rough = true), RequestCost.of(TokenUsage(100_000, 0, audioInput = 60_000, serviceTier = "flex"), "listener") { tiered })
+    }
 }

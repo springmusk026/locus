@@ -496,7 +496,7 @@ class AgentRunner @Inject constructor(
     private val afterTurn = AfterTurnJobs(
         scope, deferred,
         TitleAndSuggestions(settings, conversations, helper, chatSlot) { jobs.containsKey(it) },
-        ReflectionPass(access, library.lessonProposals, conversations, settings, tools, usage, projects),
+        ReflectionPass(access, library.lessonProposals, conversations, settings, tools, usage, projects, directory),
         library, chatSlot,
     )
 
@@ -2743,6 +2743,7 @@ class AgentRunner @Inject constructor(
         val current = turn.current
         val chatScope = inputs.chatScope
         val workflowPlan = inputs.workflowPlan
+        val known = directory.sees(provider)
         return AgentConfig(
             // A chat runs until it's done, the user stops it or its task budget says so. A scheduled
             // run has no one watching, so it keeps a backstop the user picks.
@@ -2770,8 +2771,8 @@ class AgentRunner @Inject constructor(
             fallbacks = inputs.fallbacks,
             modelLabel = FallbackChain.label(provider, provider.model),
             // view_image says so instead of showing images to a model that can't see them (docs/design/view-image.md).
-            vision = if (provider.format == ApiFormat.ON_DEVICE) dev.locus.core.llm.Support.NO else directory.capabilities(provider, provider.model).vision,
-            audio = directory.capabilities(provider, provider.model).audio,
+            vision = known.vision,
+            audio = known.audio,
             budget = budgets[conversationId],
             // A workflow that asks for it (the research report) finishes from what it has when the budget stops it.
             budgetWrapUp = workflowPlan?.wrapUp?.ifBlank { null },

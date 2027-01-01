@@ -130,7 +130,8 @@ class ModelPickerTest {
         val gemini = rows.getValue(ModelRef("r", "google/gemini-3-pro"))
         assertEquals("Gemini 3 Pro", gemini.title)
         // The catalogue doesn't say whether it reasons; the built-in rule for Gemini 3 does.
-        assertEquals(ModelCapabilities(Support.YES, Support.YES, Support.YES, Support.UNKNOWN, 1_048_576, audio = Support.YES), gemini.caps)
+        assertEquals(ModelCapabilities(Support.YES, Support.YES, Support.YES, Support.UNKNOWN, 1_048_576, audio = Support.YES, hears = gemini.caps.hears), gemini.caps)
+        assertTrue(dev.locus.core.model.AudioType.OGG in gemini.caps.hears!!.types, "OpenRouter takes a voice note")
         assertEquals(listOf("1M", "Tools", "Vision", "Audio", "Reasoning"), capabilityChips(testResources, gemini.caps))
         // No listed name: the sheet humanises the id as the pill does, with no vendor path.
         assertEquals("GPT-5", rows.getValue(ModelRef("r", "openai/gpt-5")).title)

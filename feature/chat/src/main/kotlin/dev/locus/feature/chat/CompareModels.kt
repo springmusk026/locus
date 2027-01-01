@@ -1,7 +1,7 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.agent.Compaction
 import dev.locus.core.data.repository.ModelList
-import dev.locus.core.llm.ModelCatalogIndex
 import dev.locus.core.llm.ModelRequirements
 import dev.locus.core.model.CompareEstimate
 import dev.locus.core.model.CompareTurn
@@ -104,21 +104,21 @@ data class CompareConfirm(
 )
 
 /**
- * The estimate for comparing a message of [text] (with [attachments]) in a chat whose last request used
- * [contextTokens], on [chat] and [other], from models.dev's prices in [catalog] (null when it's off).
+ * The estimate for comparing a message of [text] on [chat] and [other], from models.dev's prices in [picker]'s catalogue
+ * (null when it's off). Its `needs` are the chat's context with the files waiting in the composer; each model's own share of
+ * the recordings counts for it ([dev.locus.core.llm.ModelCapabilities.soundTokens]).
  */
 internal fun compareEstimate(
     providers: List<ChatProvider>,
-    catalog: ModelCatalogIndex?,
-    contextTokens: Int,
+    picker: ModelPickerData,
     text: String,
-    attachments: List<Part.Attachment>,
     chat: ModelRef,
     other: ModelRef,
 ): CompareEstimate {
-    fun price(ref: ModelRef) = providers.firstOrNull { it.id == ref.providerId }?.let { p -> catalog?.lookup(p.baseUrl, p.format, ref.model)?.price }
-    val newTokens = (text.length + 3) / 4 + attachments.sumOf { if (ModelRequirements.isImage(it)) ModelRequirements.IMAGE_TOKENS else 50 + dev.locus.core.llm.AudioInput.contextTokens(it) }
-    return ModelCompare.estimate(contextTokens, newTokens, price(chat), price(other))
+    val needs = picker.needs ?: ModelRequirements()
+    fun price(ref: ModelRef) = providers.firstOrNull { it.id == ref.providerId }?.let { p -> picker.catalog?.lookup(p.baseUrl, p.format, ref.model)?.price }
+    fun sound(ref: ModelRef) = providers.firstOrNull { it.id == ref.providerId }?.let { p -> capabilitiesOf(p, ref.model, picker.lists, picker.catalog).soundTokens(needs.recordings) } ?: 0
+    return ModelCompare.estimate(needs.contextTokens, Compaction.estimateTokens(text), price(chat), price(other), sound(chat), sound(other))
 }
 
 /** The title [ref] is listed under: the provider's display name where known, else the humanised id ([ModelNames.display]). */

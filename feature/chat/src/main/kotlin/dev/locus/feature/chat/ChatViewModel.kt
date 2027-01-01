@@ -797,7 +797,7 @@ class ChatViewModel @AssistedInject constructor(
         val chat = ModelRef(provider.id, provider.model)
         val lists = state.picker.lists
         // The quotes go with it, so the estimate counts them.
-        val estimate = compareEstimate(state.providers, state.picker.catalog, state.tokens.context, text + quotesText(spoken), pending.value, chat, other)
+        val estimate = compareEstimate(state.providers, state.picker, text + quotesText(spoken), chat, other)
         val confirm = CompareConfirm(
             text, pending.value, CompareChoice(chat, compareTitle(chat, lists)), CompareChoice(other, compareTitle(other, lists)), estimate,
             first = !compareConfirmed.value, spoken = spoken,

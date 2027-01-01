@@ -75,7 +75,9 @@ unknown), and unknown never means no.
   can't listen as a note;
 - **contextTokens**: the provider's own count for the latest reply that has one, plus about four
   characters a token for what came after. Without a count, the whole request is estimated. An
-  image counts 1,600 tokens, a second of sound 32.
+  image counts 1,600 tokens;
+- **recordings**: the sound in it, 32 tokens a second, counted apart: each model is judged by what it
+  would be sent ([audio files](audio-files.md#who-can-listen)).
 
 The chat screen's `chatNeeds` adds the composer's attachments and text. It counts only what the
 model will see: after a compaction checkpoint, earlier images no longer count. It also asks for

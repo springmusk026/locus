@@ -11,8 +11,11 @@ import dev.locus.core.model.sound
 import java.net.URI
 import java.util.Locale
 
-/** What one way to a model takes: the kinds of recording, and the longest one in milliseconds when it says. */
-data class AudioRoute(val types: Set<AudioType>, val maxDurationMs: Long? = null)
+/**
+ * What one way to a model takes: the kinds of recording, and the longest one in milliseconds when it says. [refused]: the
+ * kinds its server turned down in the last half hour ([RejectedFields]), which aren't sent.
+ */
+data class AudioRoute(val types: Set<AudioType>, val maxDurationMs: Long? = null, val refused: Set<AudioType> = emptySet())
 
 /**
  * Attached recordings in requests (docs/design/audio-files.md): which API takes which, and what happens to one that
@@ -27,7 +30,7 @@ data class AudioRoute(val types: Set<AudioType>, val maxDurationMs: Long? = null
  *   aren't given sound either.
  */
 object AudioInput {
-    /** The sound one request carries at most, in bytes of the files: Gemini's 20 MB with base64's third on top, and what a phone can hold twice. */
+    /** The sound one request carries at most, in bytes of the files: Gemini's 20 MB with base64's third on top. A phone holds it once ([SoundParts]). */
     const val MAX_BYTES = 14_000_000L
 
     private const val OPENAI_MINUTES = 20
@@ -39,10 +42,6 @@ object AudioInput {
 
     /** For a recording whose length isn't known: about a 64 kbit/s voice file. */
     private const val BYTES_PER_SECOND = 8_000L
-
-    /** What a minute is billed as: GPT-6.3 Astra, "1,200 input tokens per minute"; Gemini, 32 tokens a second. */
-    private const val OPENAI_TOKENS_PER_MINUTE = 1_200
-    private const val GEMINI_TOKENS_PER_MINUTE = 1_920
 
     private val PLAIN = AudioRoute(setOf(AudioType.WAV, AudioType.MP3))
     private val OPENAI = AudioRoute(setOf(AudioType.WAV, AudioType.MP3, AudioType.M4A, AudioType.WEBM, AudioType.OGG), OPENAI_MINUTES * MS_PER_MINUTE)
@@ -61,6 +60,12 @@ object AudioInput {
         ApiFormat.ANTHROPIC_MESSAGES, ApiFormat.CHATGPT, ApiFormat.ON_DEVICE -> null
     }
 
+    /** [route] for [config]'s model, without the kinds its server refused lately. */
+    fun route(config: ProviderConfig): AudioRoute? = route(config.format, config.baseUrl, config.model)?.let { route ->
+        val refused = route.types.filter { RejectedFields.refused(config, RejectedFields.Field.AUDIO, it.format) }
+        if (refused.isEmpty()) route else route.copy(refused = refused.toSet())
+    }
+
     /** Why [a] can't be sent over [route] by itself, or null when it can (or isn't a recording). */
     fun problem(a: Part.Attachment, route: AudioRoute?): AudioHold? {
         val sound = a.sound ?: return null
@@ -70,6 +75,7 @@ object AudioInput {
             sound.type !in route.types -> AudioHold.TYPE
             a.sizeBytes > MAX_BYTES -> AudioHold.SIZE
             longest != null && (sound.durationMs ?: 0) > longest -> AudioHold.LENGTH
+            sound.type in route.refused -> AudioHold.REFUSED
             else -> null
         }
     }
@@ -81,44 +87,29 @@ object AudioInput {
         return (seconds * CONTEXT_TOKENS_PER_SECOND).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
     }
 
-    /** The input tokens [durationMs] of sound is billed as by [modelId], or null when its provider doesn't say. */
-    fun billedTokens(modelId: String, durationMs: Long): Long? {
-        val id = modelId.trim().lowercase(Locale.ROOT).substringAfterLast('/')
-        val perMinute = when {
-            id.startsWith("gpt-6.3-astra") -> OPENAI_TOKENS_PER_MINUTE
-            id.startsWith("gemini-") -> GEMINI_TOKENS_PER_MINUTE
-            else -> return null
+    /**
+     * Why each of [recordings], newest first, isn't sent over [route], or null for one that is: what it doesn't take by itself, then
+     * the older ones past [MAX_BYTES].
+     */
+    fun holds(recordings: List<Part.Attachment>, route: AudioRoute?): List<AudioHold?> {
+        var room = MAX_BYTES
+        return recordings.map { a ->
+            val why = problem(a, route) ?: AudioHold.SIZE.takeIf { a.sizeBytes > room }
+            if (why == null) room -= a.sizeBytes
+            why
         }
-        return durationMs * perMinute / MS_PER_MINUTE
     }
 
     /** [messages] with every recording's sound held back for [why]: each goes as a note. The same list when there is none. */
     fun without(messages: List<Message>, why: AudioHold): List<Message> = mapSound(messages) { _, _ -> why }
-
-    /** [request] with the recordings [config]'s API can take; the same request when it holds none back. */
-    internal fun fitted(config: ProviderConfig, request: ChatRequest): ChatRequest {
-        val messages = fitted(config, request.messages)
-        return if (messages === request.messages) request else request.copy(messages = messages)
-    }
 
     /**
      * [messages] as [config]'s API can take them: each recording it doesn't take is held back, and of the rest the newest
      * ones that fit in [MAX_BYTES] are sent.
      */
     fun fitted(config: ProviderConfig, messages: List<Message>): List<Message> {
-        val route = route(config.format, config.baseUrl, config.model)
-        val plan = mutableMapOf<Pair<Int, Int>, AudioHold?>()
-        var room = MAX_BYTES
-        for (m in messages.indices.reversed()) {
-            messages[m].parts.forEachIndexed { i, p ->
-                val sound = (p as? Part.Attachment)?.sound ?: return@forEachIndexed
-                val why = problem(p, route)
-                    ?: AudioHold.REFUSED.takeIf { RejectedFields.refused(config, RejectedFields.Field.AUDIO, sound.type.format) }
-                    ?: AudioHold.SIZE.takeIf { p.sizeBytes > room }
-                if (why == null) room -= p.sizeBytes
-                plan[m to i] = why
-            }
-        }
+        val places = messages.indices.reversed().flatMap { m -> messages[m].parts.indices.filter { (messages[m].parts[it] as? Part.Attachment)?.sound != null }.map { m to it } }
+        val plan = places.zip(holds(places.map { (m, i) -> messages[m].parts[i] as Part.Attachment }, route(config))).toMap()
         return mapSound(messages) { m, i -> plan[m to i] }
     }
 
@@ -143,7 +134,7 @@ object AudioInput {
 
     private fun chatOnly(modelId: String): Boolean = modelId.trim().lowercase(Locale.ROOT).let { it.startsWith("gpt-audio") || it.startsWith("gpt-4o-audio") }
 
-    private fun host(baseUrl: String): String? = runCatching { URI(baseUrl.trim()).host?.lowercase(Locale.ROOT)?.removePrefix("www.") }.getOrNull()
+    internal fun host(baseUrl: String): String? = runCatching { URI(baseUrl.trim()).host?.lowercase(Locale.ROOT)?.removePrefix("www.") }.getOrNull()
 
-    private const val OPENAI_HOST = "api.openai.com"
+    internal const val OPENAI_HOST = "api.openai.com"
 }

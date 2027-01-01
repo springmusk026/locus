@@ -1,6 +1,7 @@
 package dev.locus.core.llm
 
 import kotlinx.coroutines.flow.StateFlow
+import dev.locus.core.model.Message
 import dev.locus.core.model.RequestFieldValues
 import kotlinx.serialization.json.JsonObject
 
@@ -19,9 +20,17 @@ fun ChatModel.wireBody(request: ChatRequest): JsonObject? = when (this) {
     is GeminiChatModel -> buildBody(request)
     // An added field may hold a secret, and what was sent is shown and copied: its name only.
     is AddedFieldsChatModel -> inner.wireBody(request)?.let { RequestFieldValues.hidden(it, fields, format) }
-    is RecordingsChatModel -> inner.wireBody(AudioInput.fitted(config, request))
+    // A recording by its size: its sound is shown nowhere, and is too large to read for that.
+    is RecordingsChatModel -> inner.wireBody(SoundParts.named(request.copy(messages = AudioInput.fitted(config, request.messages))))
     is WrappingChatModel -> inner.wireBody(request)
     else -> null
+}
+
+/** [messages] with the recordings this model's API can take and the rest held back ([AudioInput.fitted]), as it sends them itself. */
+fun ChatModel.fitted(messages: List<Message>): List<Message> = when (this) {
+    is RecordingsChatModel -> AudioInput.fitted(config, messages)
+    is WrappingChatModel -> inner.fitted(messages)
+    else -> messages
 }
 
 /**

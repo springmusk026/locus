@@ -23,10 +23,12 @@ import dev.locus.core.designsystem.usdEstimate
 import dev.locus.core.llm.AudioInput
 import dev.locus.core.llm.AudioRoute
 import dev.locus.core.llm.ModelCapabilities
+import dev.locus.core.llm.SoundPrices
 import dev.locus.core.llm.Support
 import dev.locus.core.model.AudioHold
 import dev.locus.core.model.ModelNames
 import dev.locus.core.model.Part
+import dev.locus.core.model.ProviderConfig
 import dev.locus.core.model.sound
 import dev.locus.core.ui.providerName
 
@@ -47,23 +49,26 @@ internal fun recordingNotice(pending: List<Part.Attachment>, provider: ChatProvi
     if (recordings.isEmpty()) return null
     val title = ModelNames.display(model, listedName(picker.lists, provider.id, model))
     val listens = capabilitiesOf(provider, model, picker.lists, picker.catalog).audio
-    val route = AudioInput.route(provider.format, provider.baseUrl, model)
+    val route = provider.hears(model)
     val why = if (listens == Support.NO) AudioHold.MODEL else holdFor(recordings, route)
     return if (why != null) RecordingNotice.Stays(title, why, route?.maxDurationMs) else goes(recordings, provider, model, title, picker).copy(unsure = listens == Support.UNKNOWN)
 }
+
+/** What [model] can be sent, without the kinds its server refused in the last half hour. */
+private fun ChatProvider.hears(model: String): AudioRoute? = AudioInput.route(ProviderConfig(id, name, format, baseUrl, model))
 
 /** Why [recordings] can't all be heard over [route], or null when they can. */
 private fun holdFor(recordings: List<Part.Attachment>, route: AudioRoute?): AudioHold? = when {
     // A kind no provider takes (AMR, say): it was never read as sound.
     recordings.any { it.sound == null } -> AudioHold.TYPE
-    else -> recordings.firstNotNullOfOrNull { AudioInput.problem(it, route) } ?: AudioHold.SIZE.takeIf { recordings.sumOf { it.sizeBytes } > AudioInput.MAX_BYTES }
+    else -> AudioInput.holds(recordings, route).firstNotNullOfOrNull { it }
 }
 
 private fun goes(recordings: List<Part.Attachment>, provider: ChatProvider, model: String, title: String, picker: ModelPickerData): RecordingNotice.Goes {
     val lengths = recordings.mapNotNull { it.sound?.durationMs }
     val length = lengths.sum().takeIf { lengths.size == recordings.size }
     val price = picker.catalog?.lookup(provider.baseUrl, provider.format, model)?.price
-    val tokens = length?.let { AudioInput.billedTokens(model, it) }
+    val tokens = length?.let { SoundPrices.inputTokens(model, it) }
     val usd = if (price != null && tokens != null) tokens * (price.inputAudio ?: price.input) / TOKENS_PER_PRICE else null
     return RecordingNotice.Goes(provider.name, title, length, usd, unsure = false)
 }
@@ -71,10 +76,10 @@ private fun goes(recordings: List<Part.Attachment>, provider: ChatProvider, mode
 /** Prices are per million tokens. */
 private const val TOKENS_PER_PRICE = 1_000_000.0
 
-/** These abilities for a message carrying [pending]: a model that listens, but not to this kind of recording or one this long, can't hear it. */
+/** These abilities for a message carrying [pending]: a model that listens, but not to this kind of recording or one this long, or whose provider just refused one, can't hear it. */
 internal fun ModelCapabilities.forRecordings(pending: List<Part.Attachment>, provider: ChatProvider, model: String): ModelCapabilities {
-    val route = AudioInput.route(provider.format, provider.baseUrl, model)
-    return if (pending.any { AudioInput.problem(it, route) in setOf(AudioHold.TYPE, AudioHold.LENGTH) }) copy(audio = Support.NO) else this
+    val route = provider.hears(model)
+    return if (pending.any { AudioInput.problem(it, route) in setOf(AudioHold.TYPE, AudioHold.LENGTH, AudioHold.REFUSED) }) copy(audio = Support.NO) else this
 }
 
 /**
@@ -114,7 +119,8 @@ internal fun recordingWords(resources: Resources, notice: RecordingNotice, atMos
         AudioHold.TYPE -> resources.getString(R.string.chat_audio_stays_type, notice.model)
         AudioHold.SIZE -> resources.getString(R.string.chat_audio_stays_size, atMost)
         AudioHold.LENGTH -> resources.getString(R.string.chat_audio_stays_length, notice.model, durationLabel(resources, notice.longestMs ?: 0))
-        AudioHold.MODEL, AudioHold.REFUSED -> resources.getString(R.string.chat_audio_stays_model, notice.model)
+        AudioHold.MODEL -> resources.getString(R.string.chat_audio_stays_model, notice.model)
+        AudioHold.REFUSED -> resources.getString(R.string.chat_audio_stays_refused, notice.model)
     }
 }
 

@@ -15,6 +15,7 @@ import dev.locus.core.llm.ModelCapabilities
 import dev.locus.core.llm.ModelRequirements
 import dev.locus.core.llm.PromptCacheKey
 import dev.locus.core.llm.StopReason
+import dev.locus.core.llm.fitted
 import dev.locus.core.llm.llmFailure
 import dev.locus.core.model.ApprovalDecision
 import dev.locus.core.model.ApprovalScopeKind
@@ -3458,9 +3459,10 @@ class AgentLoop(
      * asked (after a fallback, the backup), so a picture a vision backup got never reaches a model without vision. The
      * stored transcript doesn't change, and a request without such pictures is the same list. What the user left out of
      * the context is left out first ([LeftOut]). A recording goes as a note to a model known not to listen; unknown is never "no".
+     * So does one its API can't take ([dev.locus.core.llm.fitted]), which the context check then doesn't count.
      */
     private fun sendable(messages: List<Message>, serving: Serving): List<Message> =
-        dev.locus.core.llm.sendable(LeftOut.view(messages, config.leftOut), serving.vision, serving.audio)
+        serving.model.fitted(dev.locus.core.llm.sendable(LeftOut.view(messages, config.leftOut), serving.vision, serving.audio))
 
     /** What the user typed in [history] and still stands by: nothing they left out of the context ([LeftOut.standing]). */
     private fun trusted(history: List<Message>, limit: Int = ReviewContext.USER_MESSAGES): List<String> =

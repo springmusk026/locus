@@ -70,7 +70,7 @@ class GeminiChatModel(
             http.preparePost("$base/models/$model:streamGenerateContent?alt=sse") {
                 if (!apiKey.isNullOrBlank()) header("x-goog-api-key", apiKey)
                 contentType(ContentType.Application.Json)
-                setBody(LlmJson.encodeToString(JsonObject.serializer(), body))
+                setBody(request.httpBody(body))
             }.execute { response ->
                 observer?.seen(config.id, response.status.value) { response.headers[it] }
                 val status = response.status.value

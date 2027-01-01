@@ -866,6 +866,7 @@
     <string name="chat_audio_stays_type">%1$s can\'t listen to this kind of recording. MP3 and WAV work with every model that listens.</string>
     <string name="chat_audio_stays_size">That\'s more sound than one message can carry (%1$s). What doesn\'t fit goes as a file, without the sound.</string>
     <string name="chat_audio_stays_length">%1$s listens to recordings of up to %2$s. This one is longer, so it gets the file without the sound.</string>
+    <string name="chat_audio_stays_refused">%1$s refused a recording like this a short while ago. It gets the file without the sound.</string>
     <string name="chat_composer_paste_busy">Pictures can be added once Locus has finished: paste again then.</string>
     <plurals name="chat_composer_paste_refused">
         <item quantity="one">Only pictures can be pasted here. Attach other files with +.</item>

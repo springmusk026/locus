@@ -1,6 +1,7 @@
 package dev.locus.core.data.agent
 
 import dev.locus.core.data.repository.ModelDirectory
+import dev.locus.core.llm.ModelCapabilities
 import dev.locus.core.llm.Support
 import dev.locus.core.llm.sendable
 import dev.locus.core.model.ApiFormat
@@ -14,6 +15,12 @@ import dev.locus.core.model.ProviderConfig
  * (docs/design/mcp-connectors.md, "Pictures in replies"; docs/design/audio-files.md).
  */
 internal suspend fun ModelDirectory.picturesFor(provider: ProviderConfig, messages: List<Message>): List<Message> {
+    val known = sees(provider)
+    return sendable(messages, known.vision, known.audio)
+}
+
+/** What [provider]'s model can do in a request: on the phone it gets no pictures from tools, whatever the model itself can. */
+internal suspend fun ModelDirectory.sees(provider: ProviderConfig): ModelCapabilities {
     val known = capabilities(provider, provider.model)
-    return sendable(messages, if (provider.format == ApiFormat.ON_DEVICE) Support.NO else known.vision, known.audio)
+    return if (provider.format == ApiFormat.ON_DEVICE) known.copy(vision = Support.NO) else known
 }

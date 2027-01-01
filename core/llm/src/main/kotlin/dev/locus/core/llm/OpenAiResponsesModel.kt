@@ -77,7 +77,7 @@ class OpenAiResponsesModel(
             http.preparePost("${config.baseUrl.trimEnd('/')}/responses") {
                 if (bearer == null) ProviderAuth.apply(this, config.baseUrl, apiKey) else if (!token.isNullOrBlank()) header("Authorization", "Bearer $token")
                 contentType(ContentType.Application.Json)
-                setBody(LlmJson.encodeToString(JsonObject.serializer(), wire))
+                setBody(request.httpBody(wire))
             }.execute { response ->
                 observer?.seen(config.id, response.status.value) { response.headers[it] }
                 val requestId = requestIdOf(response.headers)
@@ -557,6 +557,8 @@ class OpenAiResponsesModel(
                 cacheWrite = write,
                 reasoning = reasoning,
                 cacheWrite12h = write12h.coerceIn(0, write),
+                // Not in the guide (read 2027-01-01), so without it the sound counts as sent with no number (RecordingsChatModel).
+                audioInput = details?.int("audio_tokens")?.takeIf { it > 0 },
             )
         }
 

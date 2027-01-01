@@ -47,6 +47,9 @@ object ModelCompare {
     /** Above this estimate (both requests' input, US dollars) a Compare send asks again, after the first time. */
     const val CONFIRM_ABOVE_USD = 0.05
 
+    /** Prices are per million tokens. */
+    private const val PER_MILLION = 1_000_000.0
+
     /**
      * The estimate for sending a message of [newTokens] tokens on top of a context of [contextTokens]
      * (the chat's last request: prompt and reply), to both models. Only the first request's input is
@@ -56,13 +59,19 @@ object ModelCompare {
      *   (keyed by the chat's model) usually makes it cheaper; it's an upper bound.
      * - The other model, [otherPrice]: its provider has never seen this chat, so the whole prompt is a
      *   cache write there (models.dev's write price, else the input price).
+     *
+     * [chatSound] and [otherSound] are the tokens of the recordings each of them gets on top of that, at its price for sound.
      */
-    fun estimate(contextTokens: Int, newTokens: Int, chatPrice: ModelPrice?, otherPrice: ModelPrice?): CompareEstimate {
+    fun estimate(
+        contextTokens: Int, newTokens: Int, chatPrice: ModelPrice?, otherPrice: ModelPrice?, chatSound: Int = 0, otherSound: Int = 0,
+    ): CompareEstimate {
         val prompt = (contextTokens.coerceAtLeast(0) + newTokens.coerceAtLeast(0))
+        fun sent(sound: Int, written: Int) = TokenUsage(input = prompt + sound, output = 0, cacheWrite = written, audioInput = sound.takeIf { it > 0 })
         return CompareEstimate(
-            promptTokens = prompt,
-            chat = chatPrice?.cost(TokenUsage(input = prompt, output = 0)),
-            other = otherPrice?.cost(TokenUsage(input = prompt, output = 0, cacheWrite = prompt)),
+            promptTokens = prompt + maxOf(chatSound, otherSound),
+            chat = chatPrice?.cost(sent(chatSound, written = 0)),
+            // The sound as fresh input: what writing sound to the cache costs isn't listed.
+            other = otherPrice?.let { it.cost(sent(0, written = prompt)) + otherSound * (it.inputAudio ?: it.input) / PER_MILLION },
         )
     }
 

@@ -2,6 +2,7 @@ package dev.locus.core.llm
 
 import dev.locus.core.model.AudioHold
 import dev.locus.core.model.ProviderConfig
+import dev.locus.core.model.TokenUsage
 import dev.locus.core.model.sound
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
@@ -10,8 +11,13 @@ import kotlinx.coroutines.flow.flow
 /**
  * Sends a request with the recordings [config]'s API can take, and once more without their sound when the server refuses
  * it (docs/design/audio-files.md, "What is sent"). Around every provider's model, so each adapter only writes its shape.
+ * The sound itself stays out of the request's JSON ([SoundParts]).
  */
-internal class RecordingsChatModel(override val inner: ChatModel, internal val config: ProviderConfig) : WrappingChatModel {
+internal class RecordingsChatModel(
+    override val inner: ChatModel,
+    internal val config: ProviderConfig,
+    private val attachments: AttachmentReader = AttachmentReader.NoFollow,
+) : WrappingChatModel {
     override val format = inner.format
 
     /**
@@ -21,16 +27,16 @@ internal class RecordingsChatModel(override val inner: ChatModel, internal val c
      * ([RejectedFields]); any other only costs the second try.
      */
     override fun stream(request: ChatRequest): Flow<ChatEvent> {
-        val sending = AudioInput.fitted(config, request)
+        val sending = request.copy(messages = AudioInput.fitted(config, request.messages))
         val types = sending.messages.flatMap { m -> m.attachments.mapNotNull { it.sound?.type } }.toSet()
         if (types.isEmpty()) return inner.stream(sending)
         return flow {
             var begun = false
             var refused = false
             try {
-                inner.stream(sending).collect {
+                inner.stream(SoundParts.of(sending, attachments)).collect {
                     begun = true
-                    emit(it)
+                    emit(counted(it))
                 }
             } catch (e: LlmException) {
                 if (begun || !mayBeAudio(e)) throw e
@@ -40,6 +46,15 @@ internal class RecordingsChatModel(override val inner: ChatModel, internal val c
             if (refused) emitAll(inner.stream(sending.copy(messages = AudioInput.without(sending.messages, AudioHold.REFUSED))))
         }
     }
+
+    /** [event] with its usage saying that sound was sent, when the provider gave no number for it ([TokenUsage.audioInput]). */
+    private fun counted(event: ChatEvent): ChatEvent = when (event) {
+        is ChatEvent.Completed -> event.turn.usage?.let { event.copy(turn = event.turn.copy(usage = counted(it))) } ?: event
+        is ChatEvent.UsageSoFar -> event.copy(usage = counted(event.usage))
+        else -> event
+    }
+
+    private fun counted(usage: TokenUsage): TokenUsage = if (usage.audioInput == null) usage.copy(audioInput = 0) else usage
 
     /** A refusal of the request itself that isn't about its length, the key or the bill. */
     private fun mayBeAudio(e: LlmException): Boolean =

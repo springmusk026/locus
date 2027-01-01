@@ -6,7 +6,6 @@ import androidx.annotation.StringRes
 import dev.locus.core.agent.Compaction
 import dev.locus.core.agent.LeftOut
 import dev.locus.core.data.repository.ModelList
-import dev.locus.core.llm.AudioInput
 import dev.locus.core.llm.ChatRequest
 import dev.locus.core.llm.Fit
 import dev.locus.core.llm.ModelCapabilities
@@ -46,7 +45,8 @@ internal fun chatNeeds(messages: List<Message>, pending: List<Part> = emptyList(
  */
 internal fun ModelRequirements.withComposer(pending: List<Part.Attachment>, chosenEffort: Effort?, text: String = ""): ModelRequirements = copy(
     images = images || pending.any(ModelRequirements::isImage),
-    contextTokens = contextTokens + pending.sumOf { if (ModelRequirements.isImage(it)) ModelRequirements.IMAGE_TOKENS else 50 + AudioInput.contextTokens(it) } + (text.length + 3) / 4,
+    contextTokens = contextTokens + pending.sumOf { if (ModelRequirements.isImage(it)) ModelRequirements.IMAGE_TOKENS else 50 } + (text.length + 3) / 4,
+    recordings = ModelRequirements.recordings(pending) + recordings,
     reasoning = chosenEffort != null && chosenEffort != Effort.OFF,
     audio = pending.any { it.sound != null },
 )
@@ -60,6 +60,7 @@ internal fun capabilitiesOf(p: ChatProvider, id: String, lists: Map<String, Mode
         listed = (lists[p.id] as? ModelList.Loaded)?.models?.firstOrNull { it.id == id },
         catalog = catalog?.lookup(p.baseUrl, p.format, id),
         configuredContext = p.contextWindow?.takeIf { id == p.model },
+        providerId = p.id,
     )
 
 /**
