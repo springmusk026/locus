@@ -60,13 +60,18 @@ object SensitiveWords {
     /** A button that pays, and not one that only leads there ("Checkout", "Add to cart"): always the user's own tap. */
     val PAYS: String = anyOf(
         words(
-            "pay", "pay (?:now|with|by)", "buy (?:now|with|it now)", "purchase", "donate", "place (?:my |your |the )?order", "order now",
+            "pay (?:now|with|by)", "buy (?:now|with|it now)", "purchase now", "donate now", "place (?:my |your |the )?order", "order now",
             "confirm (?:and )?(?:pay|payment|purchase|order)", "complete (?:my |your |the )?(?:order|purchase|payment)", "start (?:my |your )?(?:paid )?subscription",
-            "pagar", "paga(?: ahora)?", "comprar (?:ahora|agora|ya|j[aá])", "finalizar (?:la |a )?compra", "finalizar (?:el |o )?pedido", "realizar pedido", "hacer pedido",
-            "fazer pedido", "fechar pedido", "confirmar (?:el |o |la |a )?(?:pago|pagamento|compra|pedido)", "donar", "doar",
+            "pagar (?:ahora|agora|con|com)", "paga ahora", "comprar (?:ahora|agora|ya|j[aá])", "finalizar (?:la |a )?compra", "finalizar (?:el |o )?pedido", "realizar pedido", "hacer pedido",
+            "fazer pedido", "fechar pedido", "confirmar (?:el |o |la |a )?(?:pago|pagamento|compra|pedido)",
         ),
-        anywhere("支付", "付款", "立即购买", "立即購買", "买单", "買單", "提交订单", "提交訂單", "确认订单", "確認訂單", "捐款", "ادفع", "إتمام الدفع", "إتمام الشراء", "اشتر الآن", "تأكيد الطلب"),
+        anywhere("立即支付", "确认支付", "確認支付", "去支付", "立即付款", "确认付款", "確認付款", "立即购买", "立即購買", "买单", "買單", "提交订单", "提交訂單", "确认订单", "確認訂單", "ادفع الآن", "إتمام الدفع", "إتمام الشراء", "اشتر الآن", "تأكيد الطلب", "تأكيد الدفع"),
+        // One word, alone or with the amount: not "Payment methods", "Purchase history" or "Pay monthly".
+        "^[^\\p{L}]*(?:pay|purchase|donate|buy|pagar|paga|donar|doar|支付|付款|捐款|ادفع)(?=[^\\p{L}]*$|[^\\p{L}]*\\d|\\s+[a-z]{3}\\s?\\d)",
     )
+
+    /** A sum of money in a page's question. */
+    const val AMOUNT: String = "\\p{Sc}\\s?\\d|\\d\\s?\\p{Sc}"
 
     /** A button that signs in (asked only on a page with a password field). */
     val LOGIN: String = anyOf(

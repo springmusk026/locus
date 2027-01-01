@@ -22,14 +22,23 @@ class SensitiveActionsTest {
 
     @Test
     fun `only the user clears a payment, and what leads to one is not one`() {
-        listOf("Pay now", "Pay €8.00", "Buy now", "Place your order", "Complete purchase", "Donate", "Finalizar compra", "Pagar", "提交订单", "إتمام الشراء").forEach {
+        listOf("Pay now", "Pay €8.00", "Buy now", "Place your order", "Complete purchase", "Donate", "Finalizar compra", "Pagar", "提交订单", "إتمام الشراء",
+            "ادفع", "اشتر الآن", "Complete payment", "Start my subscription", "Finalizar el pedido", "支付 ¥8", "Purchase", "Pay USD 8").forEach {
             assertEquals(ReviewerClearance.USER_ONLY, SensitiveActions.clearance(button(it)), it)
+            // And the click asks at all: what runs unasked reaches nobody.
+            assertNotNull(SensitiveActions.click(button(it), host), it)
         }
-        listOf("Checkout", "Add to cart", "Payment methods", "Send", "Delete", "Order history", "Book").forEach {
+        listOf("Checkout", "Add to cart", "Payment methods", "Send", "Delete", "Order history", "Book", "Purchase history", "Pay monthly", "支付方式", "支付宝").forEach {
             assertEquals(ReviewerClearance.REVIEWER, SensitiveActions.clearance(button(it)), it)
         }
         assertEquals(ReviewerClearance.USER_ONLY, SensitiveActions.clearance(submit("Continue").copy(formHasPayment = true)))
-        assertEquals(ReviewerClearance.REVIEWER, SensitiveActions.clearance(null, button("Next")))
+        assertEquals(ReviewerClearance.USER_ONLY, SensitiveActions.clearance(null))
+        assertEquals(ReviewerClearance.USER_ONLY, SensitiveActions.clearance(button("Next").copy(verified = false)))
+        for (message in listOf("Pay $49?", "Your total is 49 €. Continue?")) {
+            assertEquals(ReviewerClearance.USER_ONLY, SensitiveActions.dialogClearance(message), message)
+            assertNotNull(SensitiveActions.dialog("confirm", message, accept = true), message)
+        }
+        assertEquals(ReviewerClearance.REVIEWER, SensitiveActions.dialogClearance("Delete this draft?"))
     }
 
     @Test

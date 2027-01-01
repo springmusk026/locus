@@ -12,19 +12,20 @@ internal object AutoCommand {
         "basename", "dirname", "realpath", "cut", "tr", "nl", "cmp", "uname", "whoami", "id", "true", "cd", "md5sum", "sha256sum",
     )
 
-    /** What a shell replaces or runs inside a word. Refused outright: what the word becomes can't be read from the line. */
-    private const val EXPANDS = "\$`\\{"
+    /**
+     * What a shell replaces, runs, groups or reads as input: refused wherever it stands, also where it would mean
+     * nothing. Shells disagree on some of it (`((`, here-documents), and a check costs less than being wrong.
+     */
+    private const val SPECIAL = "\$`\\{}()<"
+
+    /** Output thrown away, or one stream joined to the other: the only redirections that can't write a file. */
+    private val QUIET = Regex("(?<![^ \t])(?:[12]?>>? ?/dev/null|2>&1|1>&2)(?=[ \t\n;|&]|$)")
 
     /** Whether every command of [line] is one of these, and nothing in it is hidden, substituted or written to a file. */
     fun plain(line: String): Boolean {
-        val readable = line.none { it in EXPANDS || (it.isISOControl() && it != '\n' && it != '\t') } && NetworkCommand.reach(line) == null
+        val rest = line.replace(QUIET, "")
+        val readable = rest.none { it in SPECIAL || it == '>' || (it.isISOControl() && it != '\n' && it != '\t') } && NetworkCommand.reach(line) == null
         val commands = if (readable) ShellLexer(line, 0).commands() else null
-        return !commands.isNullOrEmpty() && commands.all(::plain)
-    }
-
-    private fun plain(c: SimpleCommand): Boolean {
-        // `2>&1` and `> /dev/null` write nowhere; any other target may be a file that matters.
-        val quiet = !c.writes || c.redirects.all { it == "/dev/null" || it.all(Char::isDigit) }
-        return quiet && !c.braces && c.substitutions.isEmpty() && c.words.firstOrNull() in LOOKS
+        return !commands.isNullOrEmpty() && commands.all { it.words.firstOrNull() in LOOKS }
     }
 }

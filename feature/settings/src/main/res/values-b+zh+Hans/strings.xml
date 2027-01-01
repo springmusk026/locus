@@ -183,7 +183,7 @@
     <string name="settings_permissions_title">权限</string>
     <string name="settings_permissions_auto_title">自动</string>
     <string name="settings_permissions_auto_subtitle">自行工作，不询问你。</string>
-    <string name="settings_permissions_auto_note">在自动模式下，第二个 AI 模型会检查命令以及任何离开手机的内容。普通工作直接执行；可能造成真正损害的会被阻止，智能体继续完成其余部分。被阻止的步骤你仍可自行运行。付款、已保存的登录信息以及你设为“询问”的工具仍会询问。该模型能看到你的消息和智能体的操作，绝不会看到它读过的网页、邮件或文件。使用设备端模型的对话没有这项检查，因此需要检查的操作会询问你。“拒绝”始终优先。</string>
+    <string name="settings_permissions_auto_note">在自动模式下，第二个 AI 模型会检查命令以及任何离开手机的内容。普通工作直接执行；可能造成真正损害的会被阻止，智能体继续完成其余部分。被阻止的步骤你仍可自行运行。付款、已保存的登录信息、家中的门锁和门，以及你设为询问的工具或工作流步骤仍会询问；其他页面写着 Locus 会先询问的地方，由自动模式的检查来决定。该模型能看到你的消息和智能体的操作，绝不会看到它读过的网页、邮件或文件。使用设备端模型的对话没有这项检查，因此需要检查的操作会询问你。“拒绝”始终优先。</string>
     <string name="settings_permissions_auto_decides">由自动模式决定</string>
     <string name="settings_permissions_auto_let">交给自动模式</string>
     <string name="settings_permissions_auto_let_done">现在由自动模式决定这些工具</string>

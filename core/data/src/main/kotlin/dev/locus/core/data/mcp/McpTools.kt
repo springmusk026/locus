@@ -449,6 +449,9 @@ internal fun McpTool.schemaJson(): JsonObject = buildJsonObject {
     inputSchema.defs?.let { put("\$defs", it) }
 }
 
+/** An mcp_call's arguments for the server's tool. */
+private fun JsonObject.arguments(): JsonObject = this["arguments"] as? JsonObject ?: JsonObject(emptyMap())
+
 private class McpCall(private val clients: McpClients) : Tool {
     override val risk = ToolRisk.NETWORK
     override val defaultPolicy = ToolPolicy.ALLOW
@@ -493,8 +496,6 @@ private class McpCall(private val clients: McpClients) : Tool {
 
     private fun homeReason(args: JsonObject): String? =
         clients.homeAssistantRules(args.str("connector").orEmpty())?.let { HomeAssistantSafety.reason(it, args.str("tool").orEmpty(), args.arguments()) }
-
-    private fun JsonObject.arguments(): JsonObject = this["arguments"] as? JsonObject ?: JsonObject(emptyMap())
 
     /**
      * Arguments that don't fit the tool's schema (from the cached list) are sent back to the model with

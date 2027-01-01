@@ -128,6 +128,10 @@ private abstract class BrowserTool(protected val browser: AgentBrowser) : Tool {
     // Refs from a snapshot of another tab (or none yet) can only fail: say so before anyone is asked.
     override suspend fun precheck(args: JsonObject): String? = if (usesRefs(args)) browser.refsProblem() else null
 
+    /** Why [ref] can't be acted on: nobody is asked about an element that is gone. Null when it is there. */
+    protected suspend fun missing(ref: String): String? =
+        if (browser.inspect(ref) == null) "$ref isn't there now, or the page didn't answer (an open dialog?). Take a new snapshot." else null
+
     // The page a click or keystroke acts on, by the browser's own record, for taint's named-site rule. Only
     // within a tool call, whose chat says which page that is; otherwise none, and taint asks as for any outward call.
     override suspend fun pageAction(args: JsonObject): PageAction? {
@@ -253,6 +257,8 @@ private class Click(browser: AgentBrowser) : BrowserTool(browser) {
 
     override suspend fun reviewerClearance(args: JsonObject) = SensitiveActions.clearance(browser.inspect(ref(args)))
 
+    override suspend fun precheck(args: JsonObject) = super.precheck(args) ?: missing(ref(args))
+
     override suspend fun run(args: JsonObject): ToolResult {
         browser.click(ref(args))?.let { return ToolResult.error(it) }
         return browser.view("Clicked ${ref(args)}.")
@@ -352,7 +358,10 @@ private class Select(browser: AgentBrowser) : BrowserTool(browser) {
     }
 
     override suspend fun reviewerClearance(args: JsonObject) =
-        SensitiveActions.clearance(browser.inspect(ref(args))?.takeIf { it.tag != "select" }, ElementFacts(label = args.str("value").orEmpty()))
+        listOf(browser.inspect(ref(args)), ElementFacts(label = args.str("value").orEmpty(), verified = true))
+            .map(SensitiveActions::clearance).firstOrNull { it == ReviewerClearance.USER_ONLY } ?: ReviewerClearance.REVIEWER
+
+    override suspend fun precheck(args: JsonObject) = super.precheck(args) ?: missing(ref(args))
 
     override suspend fun run(args: JsonObject): ToolResult {
         val value = args.str("value").orEmpty()
@@ -453,7 +462,7 @@ private class PressKey(browser: AgentBrowser) : BrowserTool(browser) {
     }
 
     override suspend fun reviewerClearance(args: JsonObject) =
-        SensitiveActions.clearance(browser.inspectFocused()?.takeIf { key(args) in setOf("Enter", "Space") }?.let { it.copy(submits = it.submits || it.editable) })
+        if (key(args) !in setOf("Enter", "Space")) ReviewerClearance.REVIEWER else SensitiveActions.clearance(browser.inspectFocused()?.let { it.copy(submits = it.submits || it.editable) })
 
     override suspend fun run(args: JsonObject): ToolResult {
         val key = key(args)
@@ -584,6 +593,9 @@ private class Dialog(browser: AgentBrowser) : BrowserTool(browser) {
         val d = browser.current().dialog ?: return null
         return SensitiveActions.dialog(d.type, message(d.message), args.bool("accept") == true)
     }
+
+    override suspend fun reviewerClearance(args: JsonObject) =
+        browser.current().dialog?.let { SensitiveActions.dialogClearance(it.message) } ?: ReviewerClearance.REVIEWER
 
     /** What the page asks, where the reason doesn't quote all of it. */
     override suspend fun preview(args: JsonObject): ApprovalPreview {

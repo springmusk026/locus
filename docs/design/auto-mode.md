@@ -14,7 +14,7 @@ With every other setting, an agent that installs a package, opens a second websi
 | Every other command (git, builds and tests too), and everything that leaves the phone (`ToolCapability.OUTWARD`) | The reviewer checks it. |
 | On a linked SSH machine: every command and every change | The reviewer checks it. |
 | Anything else that asks for a reason of its own: a sensitive click, outside content ([taint](taint.md)), a connected folder | The reviewer checks it. |
-| A payment: a button that pays, a form with card fields (`SensitiveActions.clearance`), or what the reviewer takes for one | The user is asked. |
+| A payment: a button that pays, a form with card fields, a page's question that names a sum, or an element the page won't say anything about (`SensitiveActions.clearance`), or what the reviewer takes for one | The user is asked. |
 | A step a workflow is set to ask before; a home's locks, alarms, doors, and what the user put on its always-confirm list | The user is asked. |
 | A saved login, and memory when **Ask before saving to memory** is Always (`ReviewerClearance.USER_ONLY`) | The user is asked. |
 | A tool the user set to Ask themselves, here or in a project | The user is asked. |
@@ -67,4 +67,5 @@ Locus waits longer before it asks (8 in a row, not 3), because the user isn't at
 - Coding agents (Claude Code, Codex and others, [external agents](external-agents.md)) still ask their own permission questions as cards.
 - Picking **Autonomous** in the first-run setup doesn't turn Auto on ([permission profiles](permission-profiles.md)).
 - Turning Auto on doesn't reach a helper that is already working.
+- An answer the user is still typing when the two minutes of a question end isn't taken; they can send it as a message.
 - Scheduled and other read-only background runs aren't changed: they propose what they may not do.

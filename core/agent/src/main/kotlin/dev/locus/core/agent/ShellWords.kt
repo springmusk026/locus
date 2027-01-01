@@ -36,7 +36,7 @@ internal object ShellWords {
     }
 
     /** Whether [c] can be part of a here-document's delimiter word. */
-    fun delimiterChar(c: Char): Boolean = c !in " \t;&|\n\r()<>"
+    fun delimiterChar(c: Char): Boolean = c !in " \t;&|\n()<>"
 
     /**
      * A here-document's delimiter, taken as bash takes it: quotes and backslashes removed, nothing expanded
