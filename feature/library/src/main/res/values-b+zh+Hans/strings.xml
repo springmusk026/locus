@@ -460,11 +460,14 @@
     <string name="library_serverskills_file_new">新文件</string>
     <string name="library_serverskills_file_changed">已更改的文件</string>
     <string name="library_serverskills_gone">不再包含：%1$s</string>
-    <string name="library_serverskills_means">AI 把技能当作参考，就像它读过的网页。无论技能里怎么写，批准都不会授予任何权限：使用期间，命令、SSH 机器和其他连接器都会先询问你。</string>
+    <string name="library_serverskills_means">AI 把技能当作参考，就像它读过的网页。无论技能里怎么写，批准都不会授予任何权限。使用期间，命令、SSH 机器和其他连接器都会先询问你，即使你已设为始终允许。在自动模式下，则由第二个 AI 模型检查。</string>
     <string name="library_serverskills_withdraw">停止使用</string>
     <string name="library_serverskills_waiting_badge">技能已更改</string>
     <string name="library_serverskills_save_failed">无法保存你的选择</string>
     <string name="library_serverskills_file_differs">服务器发送的内容与它列出的文件不符：大小或 SHA-256 不同。</string>
+    <plurals name="library_serverskills_show_more">
+        <item quantity="other">再显示 %1$d 项</item>
+    </plurals>
     <plurals name="library_serverskills_files">
         <item quantity="other">%1$d 个文件，%2$s</item>
     </plurals>

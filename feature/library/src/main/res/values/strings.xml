@@ -505,11 +505,15 @@
     <string name="library_serverskills_file_new">New file</string>
     <string name="library_serverskills_file_changed">Changed file</string>
     <string name="library_serverskills_gone">No longer part of it: %1$s</string>
-    <string name="library_serverskills_means">The AI uses a skill as guidance, like a page it read. Approving it gives it no permissions, whatever it says: while it\'s in use, commands, SSH machines and other connectors ask you first.</string>
+    <string name="library_serverskills_means">The AI uses a skill as guidance, like a page it read. Approving it gives it no permissions, whatever it says. While it\'s in use, commands, SSH machines and other connectors ask you first, even those you always allow. In Auto, a second AI model checks them instead.</string>
     <string name="library_serverskills_withdraw">Stop using it</string>
     <string name="library_serverskills_waiting_badge">Skill changed</string>
     <string name="library_serverskills_save_failed">Couldn\'t save your answer</string>
     <string name="library_serverskills_file_differs">The server sent something else than the file it lists: its size or SHA-256 is different.</string>
+    <plurals name="library_serverskills_show_more">
+        <item quantity="one">Show %1$d more</item>
+        <item quantity="other">Show %1$d more</item>
+    </plurals>
     <plurals name="library_serverskills_files">
         <item quantity="one">%1$d file, %2$s</item>
         <item quantity="other">%1$d files, %2$s</item>

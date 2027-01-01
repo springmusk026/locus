@@ -492,11 +492,16 @@
     <string name="library_serverskills_file_new">Archivo nuevo</string>
     <string name="library_serverskills_file_changed">Archivo cambiado</string>
     <string name="library_serverskills_gone">Ya no forma parte de ella: %1$s</string>
-    <string name="library_serverskills_means">La IA usa una habilidad como orientación, igual que una página que haya leído. Aprobarla no le da ningún permiso, diga lo que diga: mientras está en uso, los comandos, las máquinas SSH y los demás conectores te preguntan antes.</string>
+    <string name="library_serverskills_means">La IA usa una habilidad como orientación, igual que una página que haya leído. Aprobarla no le da ningún permiso, diga lo que diga. Mientras está en uso, los comandos, las máquinas SSH y los demás conectores te preguntan antes, incluso los que siempre permites. En el modo Automático, los revisa un segundo modelo de IA.</string>
     <string name="library_serverskills_withdraw">Dejar de usarla</string>
     <string name="library_serverskills_waiting_badge">Habilidad cambiada</string>
     <string name="library_serverskills_save_failed">No se pudo guardar tu respuesta</string>
     <string name="library_serverskills_file_differs">El servidor envió algo distinto del archivo que indica: su tamaño o su SHA-256 no coincide.</string>
+    <plurals name="library_serverskills_show_more">
+        <item quantity="one">Mostrar %1$d más</item>
+        <item quantity="many">Mostrar %1$d más</item>
+        <item quantity="other">Mostrar %1$d más</item>
+    </plurals>
     <plurals name="library_serverskills_files">
         <item quantity="one">%1$d archivo, %2$s</item>
         <item quantity="many">%1$d archivos, %2$s</item>

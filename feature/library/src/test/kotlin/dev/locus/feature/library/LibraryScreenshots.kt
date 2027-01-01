@@ -844,6 +844,13 @@ class LibraryScreenshots : ScreenshotTest() {
     @Test
     fun serverSkillUnusable() = snap("library-server-skill-unusable", heightDp = 700, content = skillSheet(ServerSkillView(skillsInEachState.last(), "Files")))
 
+    /** From a backup, at an address that changed, while the server's list is still on its way. */
+    @Test
+    fun serverSkillWaiting() = snap(
+        "library-server-skill-waiting", heightDp = 900,
+        content = skillSheet(ServerSkillView(changedSkill.copy(def = null, state = McpServerSkill.State.REVIEW, pin = skillPin(emptyMap()).copy(description = "Fill in PDF forms and read them back.")), "Files", phase = McpSkillList.Phase.LOADING)),
+    )
+
     @Test
     fun serverSkillFileFailed() = snap(
         "library-server-skill-file-failed", heightDp = 1300,

@@ -540,11 +540,19 @@
     <string name="library_serverskills_file_new">ملف جديد</string>
     <string name="library_serverskills_file_changed">ملف متغيّر</string>
     <string name="library_serverskills_gone">لم تعد جزءًا منها: %1$s</string>
-    <string name="library_serverskills_means">يستخدم الذكاء الاصطناعي المهارة كإرشاد، مثل صفحة قرأها. لا تمنحها الموافقة أي أذونات مهما ورد فيها: أثناء استخدامها تسألك الأوامر وأجهزة SSH والموصلات الأخرى أولًا.</string>
+    <string name="library_serverskills_means">يستخدم الذكاء الاصطناعي المهارة كإرشاد، مثل صفحة قرأها. لا تمنحها الموافقة أي أذونات مهما ورد فيها. أثناء استخدامها تسألك الأوامر وأجهزة SSH والموصلات الأخرى أولًا، حتى ما تسمح به دائمًا. وفي الوضع التلقائي يتحقق منها نموذج ذكاء اصطناعي ثانٍ بدلًا من ذلك.</string>
     <string name="library_serverskills_withdraw">إيقاف استخدامها</string>
     <string name="library_serverskills_waiting_badge">تغيّرت مهارة</string>
     <string name="library_serverskills_save_failed">تعذّر حفظ إجابتك</string>
     <string name="library_serverskills_file_differs">أرسل الخادم شيئًا غير الملف الذي يُدرجه: حجمه أو قيمة SHA-256 مختلفة.</string>
+    <plurals name="library_serverskills_show_more">
+        <item quantity="zero">عرض %1$d غيرها</item>
+        <item quantity="one">عرض %1$d غيرها</item>
+        <item quantity="two">عرض %1$d غيرها</item>
+        <item quantity="few">عرض %1$d غيرها</item>
+        <item quantity="many">عرض %1$d غيرها</item>
+        <item quantity="other">عرض %1$d غيرها</item>
+    </plurals>
     <plurals name="library_serverskills_files">
         <item quantity="zero">%1$d ملف، %2$s</item>
         <item quantity="one">ملف واحد (%1$d)، %2$s</item>
