@@ -17,8 +17,8 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import dev.locus.core.agent.integrations.Ntfy
-import dev.locus.core.agent.integrations.TelegramRemote
+import dev.locus.core.integrations.Ntfy
+import dev.locus.core.integrations.TelegramRemote
 import dev.locus.core.designsystem.PasswordField
 import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.R as DesignR
@@ -43,9 +43,9 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.KeyboardType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import dev.locus.core.agent.integrations.Integration
-import dev.locus.core.agent.integrations.Integrations
-import dev.locus.core.agent.integrations.Telegram
+import dev.locus.core.integrations.Integration
+import dev.locus.core.integrations.Integrations
+import dev.locus.core.integrations.Telegram
 import dev.locus.core.data.integrations.TelegramSetup
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.ChipVariant

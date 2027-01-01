@@ -302,7 +302,7 @@ class ApprovalCardScreenshots : ScreenshotTest() {
     }
 
     private val emailRequest: ApprovalRequest = kotlinx.coroutines.runBlocking {
-        val tool = dev.locus.core.agent.integrations.emailTools({ null }, { dev.locus.core.agent.integrations.DisclosureLines("Sent by an AI agent for Ana Ruiz", "") }).first()
+        val tool = dev.locus.core.integrations.emailTools({ null }, { dev.locus.core.integrations.DisclosureLines("Sent by an AI agent for Ana Ruiz", "") }).first()
         val json = """{"to":"bo@example.com","cc":"kim@example.com","subject":"Thursday's meeting","body":"Hi Bo,\n\nAna can't make 10:00. Would 14:00 work?\n\nThanks"}"""
         val args = kotlinx.serialization.json.Json.parseToJsonElement(json) as kotlinx.serialization.json.JsonObject
         request("email_send", tool.describe(args), json, risk = ToolRisk.NETWORK).copy(summaryText = tool.describeText(args), preview = tool.preview(args))

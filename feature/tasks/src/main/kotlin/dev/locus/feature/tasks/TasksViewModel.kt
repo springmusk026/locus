@@ -7,9 +7,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.locus.core.agent.home.SecretResolver
-import dev.locus.core.agent.integrations.Integrations
-import dev.locus.core.agent.integrations.Ntfy
-import dev.locus.core.agent.integrations.mailboxReadable
+import dev.locus.core.integrations.Integrations
+import dev.locus.core.integrations.Ntfy
+import dev.locus.core.integrations.mailboxReadable
 import dev.locus.core.agent.workflow.WorkflowRender
 import dev.locus.core.data.repository.ProjectRepository
 import dev.locus.core.data.repository.RetirementNotices

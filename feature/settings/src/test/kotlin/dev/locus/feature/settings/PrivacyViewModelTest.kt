@@ -1,8 +1,8 @@
 package dev.locus.feature.settings
 
-import dev.locus.core.agent.integrations.Integrations
 import dev.locus.core.data.store.StoreBuild
 import dev.locus.core.datastore.SecretStore
+import dev.locus.core.integrations.Integrations
 import dev.locus.core.testing.MainDispatcherRule
 import dev.locus.core.testing.TestGraph
 import dev.locus.core.testing.ViewModelHost

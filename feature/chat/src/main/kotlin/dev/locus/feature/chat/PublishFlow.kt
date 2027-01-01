@@ -4,12 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.locus.core.agent.ToolException
-import dev.locus.core.agent.integrations.PublishHost
-import dev.locus.core.agent.publish.AiMarks
-import dev.locus.core.agent.publish.PublishPage
 import dev.locus.core.data.publish.PublishService
 import dev.locus.core.data.publish.PublishedPage
 import dev.locus.core.data.repository.KeysClosedException
+import dev.locus.core.integrations.PublishHost
+import dev.locus.core.integrations.publish.AiMarks
+import dev.locus.core.integrations.publish.PublishPage
 import dev.locus.core.markdown.artifact.Artifact
 import dev.locus.core.markdown.artifact.ArtifactKind
 import dev.locus.core.markdown.artifact.findArtifacts
@@ -258,13 +258,13 @@ class PublishViewModel @Inject constructor(
 
         /**
          * A model's own picture: kept at full size, it may be over the page's 3 MB, and then goes on as the scaled copy
-         * view_image would get, with the AI mark again ([dev.locus.core.agent.publish.AiPictureMark]). Null when that is
+         * view_image would get, with the AI mark again ([dev.locus.core.integrations.publish.AiPictureMark]). Null when that is
          * too large too, or can't be made.
          */
         fun replyDataUrl(a: Part.Attachment, reader: dev.locus.core.llm.AttachmentReader, preparer: dev.locus.core.agent.tools.ImagePreparer): String? =
             dataUrl(a, reader) ?: reader.read(File(a.path), MAX_REPLY_BYTES)
                 ?.let { whole -> runCatching { preparer.prepare(whole, a.mimeType) }.getOrNull() }
-                ?.let { small -> dataUrl(small.mimeType, dev.locus.core.agent.publish.AiPictureMark.mark(small.bytes)).takeIf { small.bytes.size <= MAX_IMAGE_BYTES } }
+                ?.let { small -> dataUrl(small.mimeType, dev.locus.core.integrations.publish.AiPictureMark.mark(small.bytes)).takeIf { small.bytes.size <= MAX_IMAGE_BYTES } }
 
         private const val MAX_IMAGE_BYTES = 3L * 1024 * 1024
 

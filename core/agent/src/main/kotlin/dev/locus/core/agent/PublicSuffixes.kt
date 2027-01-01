@@ -12,12 +12,12 @@ import java.net.IDN
  * The list is a snapshot bundled as `public_suffix_list.dat` beside this class (rules only, with the
  * list's version; how to refresh it is in the file's header). It is read once, on first use.
  */
-internal object PublicSuffixes : SuffixList({
+object PublicSuffixes : SuffixList({
     PublicSuffixes::class.java.getResourceAsStream("public_suffix_list.dat")?.use { it.readBytes().toString(Charsets.UTF_8) }
 })
 
 /** The rules [read] returns, in the list's own format; null, or a failure, is a list that couldn't be read. */
-internal open class SuffixList(private val read: () -> String?) {
+open class SuffixList(private val read: () -> String?) {
     private class Rules(val exact: Set<String>, val wildcard: Set<String>, val exception: Set<String>, val loaded: Boolean) {
         /** Every name a rule ends in: some top-level domains, such as `za`, only have rules for names under them. */
         val domains: Set<String> = (exact + wildcard + exception).mapTo(HashSet()) { it.substringAfterLast('.') }

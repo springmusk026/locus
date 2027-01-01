@@ -4,7 +4,7 @@ Status: unreleased (part of #984), tested with fake streams. *Not tried against 
 
 An image-capable chat model answers with pictures. Locus now shows them under the reply's text. Before, they were paid for and never seen.
 
-Code: `ReplyPictureData.kt`, `GeminiStream`, `OpenAiChatModel`, `OpenAiResponsesModel` (core/llm); `ReplyPictureKeeper.kt`, `AgentLoop`, `publish/AiPictureMark.kt` (core/agent); `ReplyPictureStore.kt`, `PictureIntake.kt`, `ConnectorImages.kt` (core/data, mcp); `Part.ReplyPictures`, `ReplyPictures` (core/model); `ReplyPicturesView.kt` (feature/chat).
+Code: `ReplyPictureData.kt`, `GeminiStream`, `OpenAiChatModel`, `OpenAiResponsesModel` (core/llm); `ReplyPictureKeeper.kt`, `AgentLoop` (core/agent); `publish/AiPictureMark.kt` (core/integrations); `ReplyPictureStore.kt`, `PictureIntake.kt`, `ConnectorImages.kt` (core/data, mcp); `Part.ReplyPictures`, `ReplyPictures` (core/model); `ReplyPicturesView.kt` (feature/chat).
 
 ## What is read
 
@@ -68,7 +68,7 @@ A picture whose line is over 16 MB fails the stream and isn't asked for again ([
 
 ## Tests
 
-`ReplyPicturesTest` (core/llm, each format's shape and the next request), `AiPictureMarkTest` and `ReplyPictureLoopTest` (core/agent: replies that fail, are tried again or cut off), `ReplyPicturesRunTest` (core/data: the real adapters, loop, runner and database for each format), `ReplyPictureStoreTest`, `ReplyPicturesBackupTest`, `ReplyPicturesChatTest`, `AndroidImagePreparerTest` and `ReplyPictureScreenshots` (feature/chat).
+`ReplyPicturesTest` (core/llm, each format's shape and the next request), `AiPictureMarkTest` (core/integrations), `ReplyPictureLoopTest` (core/agent: replies that fail, are tried again or cut off), `ReplyPicturesRunTest` (core/data: the real adapters, loop, runner and database for each format), `ReplyPictureStoreTest`, `ReplyPicturesBackupTest`, `ReplyPicturesChatTest`, `AndroidImagePreparerTest` and `ReplyPictureScreenshots` (feature/chat).
 
 ## Not done
 

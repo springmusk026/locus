@@ -19,7 +19,7 @@ import dev.locus.core.agent.home.SkillBundle
 import dev.locus.core.agent.home.SkillManifest
 import dev.locus.core.agent.home.SkillReview
 import dev.locus.core.agent.home.SkillSource
-import dev.locus.core.agent.integrations.Integrations
+import dev.locus.core.integrations.Integrations
 import dev.locus.core.data.mcp.LocalMcpHealth
 import dev.locus.core.data.mcp.McpTemplates
 import dev.locus.core.data.repository.ConnectorEntry

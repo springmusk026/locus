@@ -1,7 +1,7 @@
 package dev.locus.feature.settings
 
-import dev.locus.core.agent.integrations.Integrations
 import dev.locus.core.designsystem.integrationLogo
+import dev.locus.core.integrations.Integrations
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue

@@ -2,8 +2,6 @@ package dev.locus.core.data.repository
 
 import dev.locus.core.agent.SystemPrompt
 import dev.locus.core.agent.TranscriptStore
-import dev.locus.core.agent.integrations.Integrations
-import dev.locus.core.agent.integrations.McpFirst
 import dev.locus.core.data.acp.ExternalTitles
 import dev.locus.core.data.acp.ExternalTranscript
 import dev.locus.core.data.mcp.McpFirstChooser
@@ -19,6 +17,8 @@ import dev.locus.core.database.ConversationEntity
 import dev.locus.core.database.MessageDao
 import dev.locus.core.database.MessageEntity
 import dev.locus.core.database.TreeRow
+import dev.locus.core.integrations.Integrations
+import dev.locus.core.integrations.McpFirst
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.ApprovalDecision
 import dev.locus.core.model.AuditEntry

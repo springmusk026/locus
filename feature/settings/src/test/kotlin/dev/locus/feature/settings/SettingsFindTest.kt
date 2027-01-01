@@ -34,7 +34,6 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
-import dev.locus.core.agent.integrations.Integrations
 import dev.locus.core.data.diagnostics.StorageArea
 import dev.locus.core.data.diagnostics.StorageItem
 import dev.locus.core.data.diagnostics.StorageReport
@@ -43,6 +42,7 @@ import dev.locus.core.data.updates.UpdateAvailability
 import dev.locus.core.data.updates.UpdateInfo
 import dev.locus.core.designsystem.LocusTheme
 import dev.locus.core.designsystem.UiText
+import dev.locus.core.integrations.Integrations
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.AppearanceSettings
 import dev.locus.core.model.ProviderConfig

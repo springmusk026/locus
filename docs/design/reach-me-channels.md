@@ -3,12 +3,12 @@
 Status: built, unit-tested, *not yet tried on the phone*. Research date: 2026-11-21 (Matrix: 2026-11-23, *not yet tried against a live homeserver*).
 
 Code:
-- `core/agent/.../integrations/ReachMe.kt` (`ReachMe.send`, `notify_me`), `Gotify.kt`, `Matrix.kt`, `Webhook.kt`, `Ntfy.kt`, `Telegram.kt`.
+- `core/integrations/.../ReachMe.kt` (`ReachMe.send`, `notify_me`), `Gotify.kt`, `Matrix.kt`, `Webhook.kt`, `Ntfy.kt`, `Telegram.kt`.
 - `core/data/.../integrations/ReachMeSetup.kt` (check, test, save, remove for Gotify, Matrix and the webhook).
 - `core/ui/.../ReachMeSheet.kt` (and `MatrixSheet.kt`, which it opens for Matrix), shown from Settings → Integrations (`IntegrationsSettings`) and onboarding's Connectors step (`SetupSteps`).
 - Scheduled task results: `core/data/.../tasks/ScheduledRun.kt` calls `TaskRepository.deliver`, which sends through the outbox (`core/data/.../outbox/ReachMeOutbox.kt`, see [Outbox](#outbox)). Links in a result follow the run's address rules first, as a notification's do ([taint](taint.md), "Notification links"). Results are then sent as [link-safe text](#link-safe-text).
 
-Tests: `ReachMeChannelsTest` and `MatrixTest` (core/agent), `ReachMeSetupTest` (core/data), `SettingsViewModelTest` (the Matrix sheet's actions), `TelegramTest`, `CatalogTextTest`, `IntegrationIconsTest`. Renders: `gotify-sheet`, `gotify-sheet-saved`, `gotify-sheet-lan-error`, `gotify-sheet-bad-address`, `webhook-sheet`, `webhook-sheet-saved`, `webhook-sheet-unsigned`, `matrix-sheet`, `matrix-sheet-checking`, `matrix-sheet-saved`, `matrix-sheet-encrypted`, `matrix-sheet-not-joined`.
+Tests: `ReachMeChannelsTest` and `MatrixTest` (core/integrations), `ReachMeSetupTest` (core/data), `SettingsViewModelTest` (the Matrix sheet's actions), `TelegramTest`, `CatalogTextTest`, `IntegrationIconsTest`. Renders: `gotify-sheet`, `gotify-sheet-saved`, `gotify-sheet-lan-error`, `gotify-sheet-bad-address`, `webhook-sheet`, `webhook-sheet-saved`, `webhook-sheet-unsigned`, `matrix-sheet`, `matrix-sheet-checking`, `matrix-sheet-saved`, `matrix-sheet-encrypted`, `matrix-sheet-not-joined`.
 
 ## How it fits
 
@@ -163,11 +163,11 @@ A scheduled task's result that a channel didn't take is kept and sent again, ins
 
 Code: `core/data/.../outbox/` (`ReachMeOutbox`, `OutboxPolicy`, `OutboxDigest`, `DeliveryStatus`, `OutboxWork`, `ReachMeOutboxWorker`), `core/database/.../ReachMeOutbox.kt` (entity, DAO), `ReachMeOutboxMigration` in `LocusDatabase.kt`, `core/data/.../backup/RestoredOutbox.kt`, `feature/tasks/.../DeliveryUi.kt`.
 
-Tests: `ReachMeOutboxTest`, `OutboxPolicyTest`, `OutboxDigestTest`, `TaskDeliveryTest`, `RestoredOutboxTest` (core/data), `ReachMeOutboxMigrationTest`, `ReachMeOutboxSqlTest` (the due, next-due and prune queries on a real SQLite) and the v27 pin in `SchemaIdentityTest` (core/database), `ReachMeChannelsTest`'s `only` case (core/agent), `DeliveryLinesTest` and `TasksViewModelTest`'s retry and double-tap cases (feature/tasks). Renders: `tasks-delivery-queued`, `tasks-delivery-sending`, `tasks-delivery-gave-up`, `tasks-delivery-delivered` (`DeliveryScreenshots`).
+Tests: `ReachMeOutboxTest`, `OutboxPolicyTest`, `OutboxDigestTest`, `TaskDeliveryTest`, `RestoredOutboxTest` (core/data), `ReachMeOutboxMigrationTest`, `ReachMeOutboxSqlTest` (the due, next-due and prune queries on a real SQLite) and the v27 pin in `SchemaIdentityTest` (core/database), `ReachMeChannelsTest`'s `only` case (core/integrations), `DeliveryLinesTest` and `TasksViewModelTest`'s retry and double-tap cases (feature/tasks). Renders: `tasks-delivery-queued`, `tasks-delivery-sending`, `tasks-delivery-gave-up`, `tasks-delivery-delivered` (`DeliveryScreenshots`).
 
 ## Link-safe text
 
-Status: unreleased (#707, #748, #826), unit-tested, *not yet tried on the phone*. Code: `OutboundText`, `OutboundView`, `OutboundKept`, `OutboundBareHosts`, `OutboundHosts`, `OutboundDots`, `OutboundEndings`, `OutboundSchemes`, `OutboundFileNames`, `OutboundLabels`, `OutboundNormal`, `OutboundGuard` (core/agent integrations); the `guard` parameter of `ReachMe.send` and of each channel. Tests: `OutboundTextTest`, `OutboundFoldedTest`, `OutboundChannelsTest` (core/agent), `OutboundLinkifyTest` (Android's own linkifier, under Robolectric), `OutboundLinkPropertyTest` (the rule below, on generated text), `ReachMeOutboxTest`, `ScheduledRunTest`, `TelegramRemoteHubTest`, `RunAnywayLinkSafeTest` (core/data).
+Status: unreleased (#707, #748, #826), unit-tested, *not yet tried on the phone*. Code: `OutboundText`, `OutboundView`, `OutboundKept`, `OutboundBareHosts`, `OutboundHosts`, `OutboundDots`, `OutboundEndings`, `OutboundSchemes`, `OutboundFileNames`, `OutboundLabels`, `OutboundNormal`, `OutboundGuard` (core/integrations); the `guard` parameter of `ReachMe.send` and of each channel. Tests: `OutboundTextTest`, `OutboundFoldedTest`, `OutboundChannelsTest` (core/integrations), `OutboundLinkifyTest` (Android's own linkifier, under Robolectric), `OutboundLinkPropertyTest` (the rule below, on generated text), `ReachMeOutboxTest`, `ScheduledRunTest`, `TelegramRemoteHubTest`, `RunAnywayLinkSafeTest` (core/data).
 
 Some messages are sent with a guard ([taint](taint.md), "Notification links", says which): a notify_me from a run that read outside content or private data or that nobody can be asked in, a notify_me the user ran with "Run anyway" on an idle chat whose history holds outside content or private data (the guard trusts the hosts the user named in that chat or set up, as for a task result), task results (first send, retries and digests), remote-mode answers, and approvals mirrored to Telegram. A guarded message:
 

@@ -2422,14 +2422,14 @@ class AgentRunner @Inject constructor(
      * answer). Once the chat has read outside content or private data, each link the address rules would hold back is
      * replaced with a plain "[link removed]" ([dev.locus.core.agent.Taint.withoutHeldLinks]), as notify_me's would be
      * in that run, since nobody is there to approve it. Then, always, it is made link-safe
-     * ([dev.locus.core.agent.integrations.OutboundText]): addresses to hosts the user didn't name or set up are shown
+     * ([dev.locus.core.integrations.OutboundText]): addresses to hosts the user didn't name or set up are shown
      * as plain text. The channels check it again after cutting it, trusting the hosts left intact
-     * ([dev.locus.core.agent.integrations.OutboundGuard.keepingHostsIn]). The chat's own reply is left as it is.
+     * ([dev.locus.core.integrations.OutboundGuard.keepingHostsIn]). The chat's own reply is left as it is.
      */
     suspend fun forChannels(conversationId: String, text: String): String {
         val reads = ChatReads.of(conversationId, conversations, settings, tools)
         val held = dev.locus.core.agent.Taint.withoutHeldLinks(text, reads.sources, reads.privateReads, reads.trusted)
-        return dev.locus.core.agent.integrations.OutboundText.neutralise(held, reads.trusted)
+        return dev.locus.core.integrations.OutboundText.neutralise(held, reads.trusted)
     }
 
     /**

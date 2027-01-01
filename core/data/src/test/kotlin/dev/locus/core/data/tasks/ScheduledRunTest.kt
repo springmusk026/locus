@@ -164,7 +164,7 @@ class ScheduledRunTest {
         // #531: ReachMe's runCatching swallowed the cancellation; the next suspend call then threw it into the
         // stop handler, which recorded a finished run as "Stopped by Android" after it was recorded as done.
         val f = fixture()
-        f.graph.secrets.put(dev.locus.core.datastore.SecretStore.connectorSecret(dev.locus.core.agent.integrations.Integrations.ntfy.secret), "https://ntfy.example/results_4f9a")
+        f.graph.secrets.put(dev.locus.core.datastore.SecretStore.connectorSecret(dev.locus.core.integrations.Integrations.ntfy.secret), "https://ntfy.example/results_4f9a")
         val sending = CompletableDeferred<Unit>()
         val never = CompletableDeferred<Unit>()
         val llm = f.graph.http
@@ -396,7 +396,7 @@ class ScheduledRunTest {
     @Test
     fun `a run turned off while its result goes out stays done and frees the task`() = runTest {
         val f = fixture()
-        f.graph.secrets.put(dev.locus.core.datastore.SecretStore.connectorSecret(dev.locus.core.agent.integrations.Integrations.ntfy.secret), "https://ntfy.example/results_4f9a")
+        f.graph.secrets.put(dev.locus.core.datastore.SecretStore.connectorSecret(dev.locus.core.integrations.Integrations.ntfy.secret), "https://ntfy.example/results_4f9a")
         val sending = CompletableDeferred<Unit>()
         val never = CompletableDeferred<Unit>()
         val llm = f.graph.http
@@ -514,7 +514,7 @@ class ScheduledRunTest {
     /** A run that answers [answer], with ntfy set up; returns what reached ntfy. */
     private suspend fun TestScope.channelRun(answer: String, event: Boolean): Pair<Fixture, List<String>> {
         val f = fixture()
-        f.graph.secrets.put(dev.locus.core.datastore.SecretStore.connectorSecret(dev.locus.core.agent.integrations.Integrations.ntfy.secret), "https://ntfy.example/results_4f9a")
+        f.graph.secrets.put(dev.locus.core.datastore.SecretStore.connectorSecret(dev.locus.core.integrations.Integrations.ntfy.secret), "https://ntfy.example/results_4f9a")
         val pushed = mutableListOf<String>()
         f.graph.http = { request ->
             when (request.url.host) {

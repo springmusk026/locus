@@ -13,7 +13,7 @@ The layering follows Google's guide (UI layer → data layer; no domain layer un
 
 - **UI**: one `ViewModel` per screen exposing a single `uiState: StateFlow`, built with `stateIn(WhileSubscribed(5_000))` and collected with `collectAsStateWithLifecycle`. Screens are stateless composables that take state and callbacks.
 - **Data**: repositories in `core/data` over Room, DataStore and the workspace. `AgentRunner` is an app-scoped singleton that owns agent runs, so a run outlives the screen that started it.
-- **Agent and LLM**: `core/agent` and `core/llm` are pure Kotlin/JVM modules with no Android dependency, so the loop and adapters are unit-tested on the JVM. So is `core/remote`, SSH and folder sync.
+- **Agent and LLM**: `core/agent` and `core/llm` are pure Kotlin/JVM modules with no Android dependency, so the loop and adapters are unit-tested on the JVM. So are `core/remote`, SSH and folder sync, and `core/integrations`, the outside services.
 
 ## Modules
 
@@ -32,6 +32,7 @@ core/data            Repositories, AgentRunner, foreground service, sign-ins, Do
 core/database        Room: conversations, messages, audit log, usage events
 core/datastore       Settings and encrypted secrets (DataStore + Tink)
 core/agent           Agent loop, policies, reviewer, sub-agents, tools (pure Kotlin)
+core/integrations    GitHub, email, Telegram, site hosts, notification channels and published pages (pure Kotlin)
 core/llm             Provider adapters over HTTP + SSE (pure Kotlin)
 core/remote          SSH, SFTP and the three-way folder sync (pure Kotlin)
 core/ondevice        On-device models (LiteRT-LM, and llama.cpp for imported GGUF files)

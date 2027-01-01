@@ -1,6 +1,6 @@
 package dev.locus.core.data.tasks.triggers
 
-import dev.locus.core.agent.integrations.MAIL_SCAN_PER_CHECK
+import dev.locus.core.integrations.MAIL_SCAN_PER_CHECK
 import dev.locus.core.model.TriggerSource
 
 /**

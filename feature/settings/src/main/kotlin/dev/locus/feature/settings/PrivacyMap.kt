@@ -1,11 +1,11 @@
 package dev.locus.feature.settings
 
 import dev.locus.core.agent.home.Connector
-import dev.locus.core.agent.integrations.Integration
-import dev.locus.core.agent.integrations.Integrations
 import dev.locus.core.data.updates.UpdateAvailability
 import dev.locus.core.data.updates.UpdateInfo
 import dev.locus.core.designsystem.sortedForDisplay
+import dev.locus.core.integrations.Integration
+import dev.locus.core.integrations.Integrations
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.AppSettings
 import dev.locus.core.model.ProviderConfig

@@ -3,7 +3,7 @@ package dev.locus.feature.onboarding
 import dev.locus.core.designsystem.UiText
 import dev.locus.core.ui.R as UiR
 import kotlin.test.assertEquals
-import dev.locus.core.agent.integrations.Integrations
+import dev.locus.core.integrations.Integrations
 import org.junit.Test
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull

@@ -1,8 +1,8 @@
 package dev.locus.core.data.mcp
 
 import dev.locus.core.agent.home.Connector
-import dev.locus.core.agent.integrations.Integrations
 import dev.locus.core.datastore.SecretStore
+import dev.locus.core.integrations.Integrations
 import dev.locus.core.testing.TestGraph
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest

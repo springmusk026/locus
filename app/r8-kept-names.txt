@@ -10,7 +10,7 @@ org.connectbot.sshlib.crypto.ed25519.Ed25519KeyFactory
 org.connectbot.sshlib.crypto.ed25519.Ed25519KeyPairGenerator
 
 # Jakarta Mail finds its protocol providers in META-INF/javamail.default.providers and
-# META-INF/services (core/agent/src/main/resources/META-INF/proguard/locus-email.pro).
+# META-INF/services (core/integrations/src/main/resources/META-INF/proguard/locus-email.pro).
 org.eclipse.angus.mail.smtp.SMTPTransport
 org.eclipse.angus.mail.smtp.SMTPSSLTransport
 org.eclipse.angus.mail.imap.IMAPStore

@@ -36,7 +36,7 @@ You need JDK 21 (Android Studio's bundled one works) and the Android SDK.
 ./gradlew unitTests :koverVerifyUnit                               # fails if line coverage falls under the bound
 ```
 
-`unitTests` is registered in every module by the convention plugins: an Android module's `testDebugUnitTest`, a plain Kotlin module's `test` (`:core:agent`, `:core:llm`, `:core:model`, `:core:remote`). A new module that applies a `locus.*` convention plugin is in it without any list to update. [docs/TESTING.md](docs/TESTING.md) covers running one test class, coverage, the instrumentation suite on a phone and the agent benchmarks.
+`unitTests` is registered in every module by the convention plugins: an Android module's `testDebugUnitTest`, a plain Kotlin module's `test` (`:core:agent`, `:core:integrations`, `:core:llm`, `:core:model`, `:core:remote`). A new module that applies a `locus.*` convention plugin is in it without any list to update. [docs/TESTING.md](docs/TESTING.md) covers running one test class, coverage, the instrumentation suite on a phone and the agent benchmarks.
 
 ### Static analysis and coverage
 

@@ -12,6 +12,7 @@ android {
 // machines and Telegram). Unlike :core:designsystem, this module may use :core:data.
 dependencies {
     implementation(projects.core.agent)
+    implementation(projects.core.integrations)
     implementation(projects.core.linux)
     implementation(projects.core.llm)
     implementation(projects.core.ondevice)

@@ -14,9 +14,9 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.locus.core.agent.home.AgentHome
 import dev.locus.core.agent.home.AgentHome.PersonaFile
-import dev.locus.core.agent.integrations.Integration
-import dev.locus.core.agent.integrations.Integrations
-import dev.locus.core.agent.integrations.EmailConfig
+import dev.locus.core.integrations.Integration
+import dev.locus.core.integrations.Integrations
+import dev.locus.core.integrations.EmailConfig
 import dev.locus.core.data.agent.HelperModel
 import dev.locus.core.data.auth.ChatGptSignIn
 import dev.locus.core.data.auth.KeyCheck

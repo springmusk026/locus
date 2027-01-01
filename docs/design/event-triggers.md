@@ -5,7 +5,7 @@ Status: built for 0.1.6, *not yet tried on the phone*. Roadmap: "Event triggers 
 Code:
 - Model: `core/model/.../TaskTrigger.kt` (`TaskTrigger`, `TriggerSource`, `QuietHours`, `TriggerDecision`, `TriggerHealth`); `ModeNote.event` in `Message.kt`.
 - Taint: `core/agent/.../EventNote.kt`; `Taint.sourcesIn`.
-- Mail check: `checkNewMail` in `core/agent/.../integrations/Email.kt`.
+- Mail check: `checkNewMail` in `core/integrations/.../Email.kt`.
 - Engine and sources: `core/data/.../tasks/triggers/` (`TriggerRules`, `TriggerEngine`, `EventSources`, `TriggerChecker`, `TriggerWorker`, `TestEvents`).
 - Runs: `ScheduledRun`, `TaskWorker` (`KEY_EVENT_ID`), `TaskWork`, `TaskRepository`.
 - Another app: `dev.locus.action.EVENT` in `core/data/.../automation/`.

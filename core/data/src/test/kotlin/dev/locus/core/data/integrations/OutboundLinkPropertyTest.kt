@@ -6,7 +6,7 @@ import android.text.SpannableString
 import android.text.style.URLSpan
 import android.text.util.Linkify
 import android.util.Patterns
-import dev.locus.core.agent.integrations.OutboundGuard
+import dev.locus.core.integrations.OutboundGuard
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner

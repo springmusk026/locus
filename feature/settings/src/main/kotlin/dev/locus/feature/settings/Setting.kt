@@ -2,12 +2,12 @@ package dev.locus.feature.settings
 
 import android.content.res.Resources
 import androidx.annotation.StringRes
-import dev.locus.core.agent.integrations.Integrations
 import dev.locus.core.designsystem.Accent
 import dev.locus.core.designsystem.AppLocale
 import dev.locus.core.designsystem.accentFor
 import dev.locus.core.designsystem.destinationPath
 import dev.locus.core.designsystem.labelRes
+import dev.locus.core.integrations.Integrations
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.HelperPrompt
 import dev.locus.core.ui.displayName

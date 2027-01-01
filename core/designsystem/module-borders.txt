@@ -39,6 +39,7 @@ core:data implementation core:agent
 core:data implementation core:browser
 core:data implementation core:database
 core:data implementation core:datastore
+core:data implementation core:integrations
 core:data implementation core:linux
 core:data implementation core:ondevice
 core:data implementation core:remote
@@ -49,6 +50,8 @@ core:database api core:model
 core:datastore api core:model
 
 core:designsystem implementation core:model
+
+core:integrations api core:agent
 
 core:linux api core:agent
 
@@ -77,6 +80,7 @@ core:testing api core:remote
 core:ui implementation core:agent
 core:ui implementation core:data
 core:ui implementation core:designsystem
+core:ui implementation core:integrations
 core:ui implementation core:linux
 core:ui implementation core:llm
 core:ui implementation core:ondevice
@@ -91,6 +95,7 @@ feature:browser implementation core:ui
 
 feature:chat implementation core:agent
 feature:chat implementation core:browser
+feature:chat implementation core:integrations
 feature:chat implementation core:linux
 feature:chat implementation core:llm
 feature:chat implementation core:markdown
@@ -99,10 +104,12 @@ feature:chat implementation core:remote
 feature:chat implementation core:ui
 
 feature:library implementation core:agent
+feature:library implementation core:integrations
 feature:library implementation core:linux
 feature:library implementation core:ui
 
 feature:onboarding implementation core:agent
+feature:onboarding implementation core:integrations
 feature:onboarding implementation core:linux
 feature:onboarding implementation core:llm
 feature:onboarding implementation core:ondevice
@@ -111,6 +118,7 @@ feature:onboarding implementation core:ui
 
 feature:settings implementation core:agent
 feature:settings implementation core:browser
+feature:settings implementation core:integrations
 feature:settings implementation core:linux
 feature:settings implementation core:llm
 feature:settings implementation core:markdown
@@ -119,6 +127,7 @@ feature:settings implementation core:remote
 feature:settings implementation core:ui
 
 feature:tasks implementation core:agent
+feature:tasks implementation core:integrations
 
 feature:workspace implementation core:agent
 feature:workspace implementation core:linux
@@ -137,7 +146,7 @@ AndroidScreenshotsConventionPlugin testImplementation core:screenshot
 # `*` is the wrapper itself. A number may only go down, and there is no new folder: use the wrapper.
 
 io.modelcontextprotocol.kotlin core/data/mcp *
-jakarta.mail core/agent/integrations *
+jakarta.mail core/integrations *
 org.connectbot.sshlib core/remote *
 org.connectbot.sshlib core/data/acp 5
 org.connectbot.sshlib core/data/remote 1

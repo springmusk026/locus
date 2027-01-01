@@ -4,9 +4,9 @@ Status: unreleased (#663), unit-tested, *not yet tried on the phone*. What isn't
 
 What Locus writes for other people to read says, to them and to machines, that an AI wrote it. These are marks, not proof: a reader can remove them, and Locus doesn't claim that they meet any law.
 
-Code: `integrations/AgentDisclosure.kt`, `Email.kt`, `GitHub.kt`, `SystemPrompt.OTHER_PEOPLE`, `publish/AiMarks.kt`, `publish/PublishPage.kt`, `publish/AiXmp.kt`, `publish/AiPictureMark.kt` (core/agent); `AiDisclosure.kt` (core/model); `integrations/DisclosureText.kt`, `ToolCatalog` (core/data); `AgentSettings.kt` (feature/settings); `ChatPage.kt`, `PublishFlow.kt`, `ChatExport.kt`, `ChatPdf.kt`, `ShareChat.kt`, `ReplyShare.kt`, `ReplyShareSheet.kt` (feature/chat).
+Code: `AgentDisclosure.kt`, `Email.kt`, `GitHub.kt`, `publish/AiMarks.kt`, `publish/PublishPage.kt`, `publish/AiXmp.kt`, `publish/AiPictureMark.kt` (core/integrations); `SystemPrompt.OTHER_PEOPLE` (core/agent); `AiDisclosure.kt` (core/model); `integrations/DisclosureText.kt`, `ToolCatalog` (core/data); `AgentSettings.kt` (feature/settings); `ChatPage.kt`, `PublishFlow.kt`, `ChatExport.kt`, `ChatPdf.kt`, `ShareChat.kt`, `ReplyShare.kt`, `ReplyShareSheet.kt` (feature/chat).
 
-Tests: `EmailToolsTest`, `GitHubPullRequestTest`, `PromptBudgetTest`, `AiMarksTest`, `AiXmpTest`, `AiPictureMarkTest` (core/agent), `DisclosureTextTest` (core/data), `SettingsViewModelTest` (feature/settings), `ChatPageTest`, `PublishFlowTest`, `ChatExportTest`, `PdfLayoutTest`, `ReplyShareTest` (feature/chat). Renders: `chat-export-pdf`, `reply-share-card`, `settings-agent-disclosure`, `settings-agent-disclosure-off`, `approval-card-email`.
+Tests: `EmailToolsTest`, `GitHubPullRequestTest`, `AiMarksTest`, `AiXmpTest`, `AiPictureMarkTest` (core/integrations), `PromptBudgetTest` (core/agent), `DisclosureTextTest` (core/data), `SettingsViewModelTest` (feature/settings), `ChatPageTest`, `PublishFlowTest`, `ChatExportTest`, `PdfLayoutTest`, `ReplyShareTest` (feature/chat). Renders: `chat-export-pdf`, `reply-share-card`, `settings-agent-disclosure`, `settings-agent-disclosure-off`, `approval-card-email`.
 
 ## Messages to other people
 

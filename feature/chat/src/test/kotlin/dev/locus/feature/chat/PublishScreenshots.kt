@@ -1,8 +1,8 @@
 package dev.locus.feature.chat
 
 import androidx.compose.runtime.CompositionLocalProvider
-import dev.locus.core.agent.integrations.PublishHost
 import dev.locus.core.data.publish.PublishedPage
+import dev.locus.core.integrations.PublishHost
 import dev.locus.core.screenshot.ScreenshotTest
 import dev.locus.core.screenshot.Step
 import org.junit.Test
@@ -138,6 +138,6 @@ private object PublishPageFixture {
     val html: String = ChatPage.build(
         "Fix checkout tests", "23 November 2026",
         listOf(ChatItem.User("u", "The checkout tests fail on CI. Can you fix them?"), ChatItem.Assistant("a", "Fixed: the **tax** rounding test now uses `BigDecimal`.")),
-        PageLabels(), false, dev.locus.core.agent.publish.PublishPage.Scrubber(emptyList()), { null },
+        PageLabels(), false, dev.locus.core.integrations.publish.PublishPage.Scrubber(emptyList()), { null },
     ).html
 }

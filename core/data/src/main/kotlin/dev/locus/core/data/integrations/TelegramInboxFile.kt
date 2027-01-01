@@ -1,6 +1,6 @@
 package dev.locus.core.data.integrations
 
-import dev.locus.core.agent.integrations.TelegramRemote
+import dev.locus.core.integrations.TelegramRemote
 import dev.locus.core.model.IntegrityKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

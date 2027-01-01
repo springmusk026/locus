@@ -1,9 +1,9 @@
 package dev.locus.core.data.tasks.triggers
 
 import dev.locus.core.agent.home.SecretResolver
-import dev.locus.core.agent.integrations.Integrations
-import dev.locus.core.agent.integrations.MailCheck
-import dev.locus.core.agent.integrations.NewMail
+import dev.locus.core.integrations.Integrations
+import dev.locus.core.integrations.MailCheck
+import dev.locus.core.integrations.NewMail
 import dev.locus.core.model.TaskTrigger
 import dev.locus.core.model.TriggerHealth
 import dev.locus.core.model.TriggerSource

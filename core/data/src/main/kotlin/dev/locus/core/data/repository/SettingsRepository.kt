@@ -1,7 +1,7 @@
 package dev.locus.core.data.repository
 
-import dev.locus.core.agent.integrations.Integrations
-import dev.locus.core.agent.integrations.Ntfy
+import dev.locus.core.integrations.Integrations
+import dev.locus.core.integrations.Ntfy
 import androidx.datastore.core.DataStore
 import dev.locus.core.data.auth.ChatGptSignIn
 import dev.locus.core.data.auth.ProviderAccess

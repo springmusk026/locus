@@ -250,14 +250,14 @@ class SecretScrubber(
          */
         internal val CREDENTIAL = CREDENTIAL_VALUE.regex
 
-        // Named so the deploy guard (integrations/SiteSafety.kt) can treat them specially in whole files.
-        internal val SK_KEY = Regex("""\bsk-[A-Za-z0-9_\-]{16,}+""")
-        internal val XAPP = Regex("""\bxapp-[A-Za-z0-9\-]{10,}+""")
-        internal val GOOGLE_API_KEY = Regex("""\bAIza[0-9A-Za-z_\-]{30,}+""")
+        // Named so the deploy guard (core/integrations, `SiteSafety`) can treat them specially in whole files.
+        val SK_KEY = Regex("""\bsk-[A-Za-z0-9_\-]{16,}+""")
+        val XAPP = Regex("""\bxapp-[A-Za-z0-9\-]{10,}+""")
+        val GOOGLE_API_KEY = Regex("""\bAIza[0-9A-Za-z_\-]{30,}+""")
 
         /** Telegram bot tokens: `<bot id>:<35 characters>`, also inside `https://api.telegram.org/bot<token>/…`. */
-        internal val TELEGRAM = Regex("""(?<![0-9])[0-9]{8,12}:[A-Za-z0-9_\-]{30,}+""")
-        internal val PK_RK = Regex("""\b(?:pk|rk)-[A-Za-z0-9_\-]{16,}+""")
+        val TELEGRAM = Regex("""(?<![0-9])[0-9]{8,12}:[A-Za-z0-9_\-]{30,}+""")
+        val PK_RK = Regex("""\b(?:pk|rk)-[A-Za-z0-9_\-]{16,}+""")
 
         /** Stripe secret and restricted keys, live and test (`sk_live_…`, `rk_test_…`). Publishable `pk_` keys ship in pages. */
         internal val STRIPE_KEY = Regex("""\b[sr]k_(?:live|test)_[A-Za-z0-9]{16,}+""")
@@ -266,7 +266,7 @@ class SecretScrubber(
          * JSON Web Tokens: three base64url segments. One starts only where a base64url run does, and each segment is
          * read once, so a long run of `eyJ…-` without dots costs one pass (#685).
          */
-        internal val JWT = Regex("""(?<![A-Za-z0-9_\-])eyJ[A-Za-z0-9_\-]{8,}+\.[A-Za-z0-9_\-]{8,}+\.[A-Za-z0-9_\-]{8,}+""")
+        val JWT = Regex("""(?<![A-Za-z0-9_\-])eyJ[A-Za-z0-9_\-]{8,}+\.[A-Za-z0-9_\-]{8,}+\.[A-Za-z0-9_\-]{8,}+""")
 
         /** AWS access key IDs: long-term (`AKIA`), temporary from STS (`ASIA`), and the `ABIA`/`ACCA` service kinds. */
         internal val AWS_KEY_ID = Regex("""\b(?:AKIA|ASIA|ABIA|ACCA)[0-9A-Z]{16}\b""")
@@ -302,7 +302,7 @@ class SecretScrubber(
 
         /**
          * The shapes of well-known keys and tokens, where the whole match is the secret. Also what the deploy guard
-         * (integrations/SiteSafety.kt) scans whole files for.
+         * (core/integrations, `SiteSafety`) scans whole files for.
          */
         val TOKEN_SHAPES: List<Regex> = listOf(
             SK_KEY,
@@ -348,7 +348,7 @@ class SecretScrubber(
          * gives only the secret parts of a provider's cloud credential (CloudSecrets.secretParts), so a key file's
          * project ID and `googleapis.com` addresses never get here, while any other entry is scrubbed whole.
          */
-        internal fun candidates(value: String): List<String> {
+        fun candidates(value: String): List<String> {
             val v = value.trim()
             if (v.length < MIN_VALUE) return emptyList()
             val parts = mutableListOf<String>()

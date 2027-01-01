@@ -5,14 +5,14 @@ import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.locus.core.agent.SecretScrubber
 import dev.locus.core.agent.home.SecretResolver
-import dev.locus.core.agent.integrations.OutboundGuard
-import dev.locus.core.agent.integrations.ReachMe
-import dev.locus.core.agent.integrations.Telegram
 import dev.locus.core.database.ReachMeOutboxDao
 import dev.locus.core.database.ReachMeOutboxEntity
 import dev.locus.core.database.ScheduledTaskDao
 import dev.locus.core.datastore.SecretStore
 import dev.locus.core.datastore.valuesOrThrow
+import dev.locus.core.integrations.OutboundGuard
+import dev.locus.core.integrations.ReachMe
+import dev.locus.core.integrations.Telegram
 import dev.locus.core.model.TaskTrigger
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CancellationException

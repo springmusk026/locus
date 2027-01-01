@@ -11,7 +11,7 @@ import androidx.compose.ui.text.input.ImeAction
 import dev.locus.core.data.mcp.McpTemplate
 import dev.locus.core.data.mcp.McpTemplates
 import dev.locus.core.data.mcp.McpFirstStatus
-import dev.locus.core.agent.integrations.McpFirst
+import dev.locus.core.integrations.McpFirst
 import androidx.compose.runtime.LaunchedEffect
 import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.PasswordField
@@ -32,8 +32,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
-import dev.locus.core.agent.integrations.Integration
-import dev.locus.core.agent.integrations.Integrations
+import dev.locus.core.integrations.Integration
+import dev.locus.core.integrations.Integrations
 import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.IntegrationIcon

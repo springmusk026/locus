@@ -1,6 +1,5 @@
 package dev.locus.feature.settings
 
-import dev.locus.core.agent.integrations.Integrations
 import dev.locus.core.data.backup.BackupEstimate
 import dev.locus.core.data.backup.BackupPermissions
 import dev.locus.core.data.backup.PermissionKind
@@ -20,6 +19,7 @@ import dev.locus.core.data.updates.UpdateAvailability
 import dev.locus.core.data.updates.UpdateInfo
 import dev.locus.core.data.updates.UpdateProblem
 import dev.locus.core.data.updates.UpdateState
+import dev.locus.core.integrations.Integrations
 import dev.locus.core.linux.EngineText
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.ApprovalScopeKind

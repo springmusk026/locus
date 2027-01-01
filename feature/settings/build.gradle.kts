@@ -10,6 +10,7 @@ dependencies {
     // SiteLoginStore, the saved logins' screen's store, is core:browser's SiteLogins.
     implementation(projects.core.browser)
     implementation(projects.core.agent)
+    implementation(projects.core.integrations)
     implementation(projects.core.linux)
     implementation(projects.core.ondevice)
     implementation(projects.core.remote)

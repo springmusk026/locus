@@ -3,11 +3,11 @@ package dev.locus.core.data.tasks.triggers
 import java.util.Locale
 import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.home.SecretResolver
-import dev.locus.core.agent.integrations.Integrations
-import dev.locus.core.agent.integrations.MailCheck
-import dev.locus.core.agent.integrations.Ntfy
-import dev.locus.core.agent.integrations.checkNewMail
-import dev.locus.core.agent.integrations.mailboxReadable
+import dev.locus.core.integrations.Integrations
+import dev.locus.core.integrations.MailCheck
+import dev.locus.core.integrations.Ntfy
+import dev.locus.core.integrations.checkNewMail
+import dev.locus.core.integrations.mailboxReadable
 import dev.locus.core.model.TaskTrigger
 import dev.locus.core.model.TriggerHealth
 import dev.locus.core.model.TriggerSource

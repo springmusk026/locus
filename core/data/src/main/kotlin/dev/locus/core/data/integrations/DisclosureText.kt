@@ -1,8 +1,8 @@
 package dev.locus.core.data.integrations
 
 import android.content.res.Resources
-import dev.locus.core.agent.integrations.DisclosureLines
 import dev.locus.core.data.R
+import dev.locus.core.integrations.DisclosureLines
 import dev.locus.core.model.AiDisclosure
 
 /**

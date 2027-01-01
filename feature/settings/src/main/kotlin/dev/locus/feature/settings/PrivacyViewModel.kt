@@ -4,13 +4,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.locus.core.agent.home.AgentHome
-import dev.locus.core.agent.integrations.Integrations
 import dev.locus.core.data.integrations.EmailSetup
 import dev.locus.core.data.integrations.ReachMeChannel
 import dev.locus.core.data.integrations.ReachMeSetup
 import dev.locus.core.data.integrations.TelegramSetup
 import dev.locus.core.data.repository.SettingsRepository
 import dev.locus.core.data.updates.Updates
+import dev.locus.core.integrations.Integrations
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -53,7 +53,7 @@ class PrivacyViewModel @Inject constructor(
         extras,
     ) { (s, keys, telegramConnected), info, extra ->
         if (extra == null) return@combine PrivacyUiState()
-        val keyed = { i: dev.locus.core.agent.integrations.Integration ->
+        val keyed = { i: dev.locus.core.integrations.Integration ->
             if (i.id == Integrations.telegram.id) telegramConnected else i.secret in keys
         }
         PrivacyUiState(privacyMap(s, keyed, extra, info, System.currentTimeMillis(), store.reportHost, playUpdates = storeUpdates.enabled))

@@ -1,9 +1,9 @@
 package dev.locus.core.data.integrations
 
-import dev.locus.core.agent.integrations.Integrations
-import dev.locus.core.agent.integrations.Telegram
 import dev.locus.core.data.R
 import dev.locus.core.datastore.SecretStore
+import dev.locus.core.integrations.Integrations
+import dev.locus.core.integrations.Telegram
 import dev.locus.core.linux.EngineInputException
 import dev.locus.core.linux.EngineText
 import io.ktor.client.HttpClient
@@ -38,7 +38,7 @@ class TelegramSetup @Inject constructor(
         if (!on) it.copy(inbound = false)
         else {
             val now = System.currentTimeMillis()
-            it.copy(inbound = true, since = now, until = dev.locus.core.agent.integrations.TelegramRemote.until(now, durationMs))
+            it.copy(inbound = true, since = now, until = dev.locus.core.integrations.TelegramRemote.until(now, durationMs))
         }
     }
 

@@ -1,17 +1,17 @@
 package dev.locus.core.data.integrations
 
 import dev.locus.core.agent.home.ConnectorKeys
-import dev.locus.core.agent.integrations.ChannelHttpException
-import dev.locus.core.agent.integrations.Gotify
-import dev.locus.core.agent.integrations.Integration
-import dev.locus.core.agent.integrations.Integrations
-import dev.locus.core.agent.integrations.Matrix
-import dev.locus.core.agent.integrations.Webhook
 import dev.locus.core.data.R
 import dev.locus.core.data.connectors.ServiceSetupException
 import dev.locus.core.data.connectors.networkMessage
 import dev.locus.core.data.connectors.refused
 import dev.locus.core.datastore.SecretStore
+import dev.locus.core.integrations.ChannelHttpException
+import dev.locus.core.integrations.Gotify
+import dev.locus.core.integrations.Integration
+import dev.locus.core.integrations.Integrations
+import dev.locus.core.integrations.Matrix
+import dev.locus.core.integrations.Webhook
 import dev.locus.core.linux.EngineText
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CancellationException

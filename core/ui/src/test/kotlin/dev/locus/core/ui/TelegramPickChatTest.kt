@@ -12,9 +12,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
-import dev.locus.core.agent.integrations.Integrations
-import dev.locus.core.agent.integrations.Telegram
 import dev.locus.core.designsystem.LocusTheme
+import dev.locus.core.integrations.Integrations
+import dev.locus.core.integrations.Telegram
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule

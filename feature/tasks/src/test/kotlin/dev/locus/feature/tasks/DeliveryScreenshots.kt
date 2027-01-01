@@ -1,8 +1,8 @@
 package dev.locus.feature.tasks
 
-import dev.locus.core.agent.integrations.ReachMe
 import dev.locus.core.data.outbox.OutboxError
 import dev.locus.core.database.ReachMeOutboxEntity
+import dev.locus.core.integrations.ReachMe
 import dev.locus.core.model.TaskRunOutcome
 import dev.locus.core.screenshot.ScreenshotTest
 import dev.locus.core.screenshot.Step

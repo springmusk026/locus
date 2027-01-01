@@ -3,14 +3,14 @@
 Status: designed and built 2026-11-23. Unit-tested; *not yet tried on the phone*. Idea #13 of the [November feature research](../research/feature-opportunities-2026-11.md) (Cursor's shareable canvases and live apps, Amp's shared threads), without any Locus server.
 
 Code:
-- `core/agent/.../integrations/SitePublish.kt`: `PublishHost`, `SitePublisher` (deploy and unpublish through the existing integration code).
-- `core/agent/.../integrations/Netlify.kt`, `Vercel.kt`, `CloudflareStatic.kt`: the deploy tools' bodies moved into `netlifyDeployFolder`, `vercelDeployFolder` and `CloudflareDeployStatic.deploy`, which the tools and `SitePublisher` both call.
-- `core/agent/.../publish/PublishPage.kt`: escaping, the HTML allowlist, the page template, the counting scrubber and the vault-value guard.
+- `core/integrations/.../SitePublish.kt`: `PublishHost`, `SitePublisher` (deploy and unpublish through the existing integration code).
+- `core/integrations/.../Netlify.kt`, `Vercel.kt`, `CloudflareStatic.kt`: the deploy tools' bodies moved into `netlifyDeployFolder`, `vercelDeployFolder` and `CloudflareDeployStatic.deploy`, which the tools and `SitePublisher` both call.
+- `core/integrations/.../publish/PublishPage.kt`: escaping, the HTML allowlist, the page template, the counting scrubber and the vault-value guard.
 - `core/data/.../publish/PublishedPages.kt`: `PublishService` and the published-pages file.
 - `feature/chat`: `ChatPage.kt` (a chat as HTML), `PublishFlow.kt` (`PublishViewModel`, `PublishPolicy`), `PublishSheet.kt` (the sheet), `ShareChat.kt` (the entry in Share chat), `ChatScreen.kt` (wiring).
 - `core/markdown/.../artifact/ArtifactCard.kt`: `ArtifactHost.publish` and the card's and full screen's Publish button.
 
-Tests: `PublishPageTest`, `SitePublisherTest` (core/agent), `PublishedPagesTest` (core/data), `ChatPageTest`, `PublishFlowTest` (feature/chat). Renders: `sheet-publish-destination`, `-destination-update`, `-no-integration`, `-preview`, `-preview-blocked`, `-confirm`, `-publishing`, `-done`, `-error`, `-error-network`, `sheet-share-chat-publish`, `artifact-card-publish`.
+Tests: `PublishPageTest`, `SitePublisherTest` (core/integrations), `PublishedPagesTest` (core/data), `ChatPageTest`, `PublishFlowTest` (feature/chat). Renders: `sheet-publish-destination`, `-destination-update`, `-no-integration`, `-preview`, `-preview-blocked`, `-confirm`, `-publishing`, `-done`, `-error`, `-error-network`, `sheet-share-chat-publish`, `artifact-card-publish`.
 
 ## What the user sees
 

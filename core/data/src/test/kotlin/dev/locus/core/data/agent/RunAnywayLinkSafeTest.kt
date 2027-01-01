@@ -1,7 +1,7 @@
 package dev.locus.core.data.agent
 
-import dev.locus.core.agent.integrations.Integrations
 import dev.locus.core.datastore.SecretStore
+import dev.locus.core.integrations.Integrations
 import dev.locus.core.model.AppSettings
 import dev.locus.core.model.Message
 import dev.locus.core.model.Part

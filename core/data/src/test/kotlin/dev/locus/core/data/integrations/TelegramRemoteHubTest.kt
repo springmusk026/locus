@@ -1,6 +1,6 @@
 package dev.locus.core.data.integrations
 
-import dev.locus.core.agent.integrations.Telegram
+import dev.locus.core.integrations.Telegram
 import dev.locus.core.model.ModeNote
 import dev.locus.core.testing.TestGraph
 import io.ktor.client.HttpClient

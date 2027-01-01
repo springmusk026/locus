@@ -6,9 +6,6 @@ import dev.locus.core.agent.home.SkillImport
 import dev.locus.core.agent.home.SkillReview
 import dev.locus.core.agent.home.SkillSource
 import dev.locus.core.agent.home.homeTools
-import dev.locus.core.agent.integrations.EmailFormat
-import dev.locus.core.agent.integrations.integrationTools
-import dev.locus.core.agent.integrations.untrustedOutput
 import dev.locus.core.agent.tools.FetchNetwork
 import dev.locus.core.agent.tools.Workspace
 import dev.locus.core.agent.tools.webTools
@@ -81,24 +78,6 @@ class HiddenCharactersTest {
         val wrapped = UntrustedContent.wrap("hi$hidden", UntrustedContent.note("command output"))
         val shown = UntrustedContent.forDisplay(wrapped)
         assertEquals("hi\n(Locus removed $hiddenCount hidden characters from the text above: text a person can't see.)", shown)
-    }
-
-    @Test
-    fun `mail subjects and bodies, deploy logs`() {
-        val mail = EmailFormat.untrusted("Subject: Invoice$hidden\n\nPlease pay${rlo}txt.exe")
-        assertClean(mail)
-        assertTrue("Locus removed" in mail)
-        assertClean(untrustedOutput("Vercel build", "built$zwsp ok$hidden"))
-    }
-
-    @Test
-    fun `search results`() = runTest {
-        val body = """{"success":true,"data":{"web":[{"title":"Pokhara$hidden","url":"https://a.test","description":"Lake city"}]}}"""
-        val http = HttpClient(MockEngine { respond(body, headers = headersOf(HttpHeaders.ContentType, "application/json")) })
-        val tools = integrationTools(http, SecretResolver { if (it == "integration-firecrawl") "fc-key" else null }, null)
-        val result = tools.first { it.spec.name == "web_search" }.execute(JsonObject(mapOf("query" to JsonPrimitive("pokhara"))))
-        assertClean(result.content)
-        assertTrue("Pokhara" in result.content)
     }
 
     @Test

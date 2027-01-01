@@ -8,6 +8,7 @@ android {
 
 dependencies {
     implementation(projects.core.agent)
+    implementation(projects.core.integrations)
     implementation(projects.core.browser)
     implementation(projects.core.linux)
     implementation(projects.core.llm)

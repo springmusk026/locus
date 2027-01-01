@@ -2,10 +2,10 @@ package dev.locus.core.data.mcp
 
 import dev.locus.core.agent.home.AgentHome
 import dev.locus.core.agent.home.Connector
-import dev.locus.core.agent.integrations.Integration
-import dev.locus.core.agent.integrations.Integrations
-import dev.locus.core.agent.integrations.McpFirst
 import dev.locus.core.datastore.SecretStore
+import dev.locus.core.integrations.Integration
+import dev.locus.core.integrations.Integrations
+import dev.locus.core.integrations.McpFirst
 import dev.locus.core.model.AppSettings
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine

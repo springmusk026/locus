@@ -27,7 +27,6 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.FileProvider
 import dev.locus.core.agent.SecretScrubber
-import dev.locus.core.agent.publish.AiXmp
 import dev.locus.core.designsystem.DateSkeleton
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.SheetWhen
@@ -35,6 +34,7 @@ import dev.locus.core.designsystem.formatDateTime
 import dev.locus.core.designsystem.localizedToolLabel
 import dev.locus.core.designsystem.settingsPath
 import dev.locus.core.designsystem.titleRes
+import dev.locus.core.integrations.publish.AiXmp
 import dev.locus.core.model.SettingsDestination
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType

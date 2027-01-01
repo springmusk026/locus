@@ -4,15 +4,15 @@ import android.content.Context
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import dagger.hilt.android.qualifiers.ApplicationContext
-import dev.locus.core.agent.integrations.Integrations
-import dev.locus.core.agent.integrations.Telegram
-import dev.locus.core.agent.integrations.TelegramPolling
-import dev.locus.core.agent.integrations.TelegramRemote
 import dev.locus.core.data.agent.AgentRunner
 import dev.locus.core.data.di.ApplicationScope
 import dev.locus.core.data.repository.ConversationRepository
 import dev.locus.core.data.repository.SettingsRepository
 import dev.locus.core.datastore.SecretStore
+import dev.locus.core.integrations.Integrations
+import dev.locus.core.integrations.Telegram
+import dev.locus.core.integrations.TelegramPolling
+import dev.locus.core.integrations.TelegramRemote
 import dev.locus.core.model.IntegrityKey
 import dev.locus.core.model.ModeNote
 import dev.locus.core.model.runCatchingCancellable
@@ -256,7 +256,7 @@ class TelegramRemoteHub @Inject constructor(
          * each part checked again after Telegram's split, trusting only the hosts left intact in it.
          */
         internal suspend fun sendAnswer(http: HttpClient, target: Telegram.Target, answer: String) =
-            Telegram.send(http, target, "Locus", answer, guard = dev.locus.core.agent.integrations.OutboundGuard.keepingHostsIn(listOf(answer)))
+            Telegram.send(http, target, "Locus", answer, guard = dev.locus.core.integrations.OutboundGuard.keepingHostsIn(listOf(answer)))
     }
 }
 

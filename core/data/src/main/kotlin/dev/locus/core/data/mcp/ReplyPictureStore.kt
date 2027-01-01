@@ -1,8 +1,8 @@
 package dev.locus.core.data.mcp
 
-import dev.locus.core.agent.publish.AiPictureMark
 import dev.locus.core.agent.tools.PreparedImage
 import dev.locus.core.data.images.AndroidImagePreparer
+import dev.locus.core.integrations.publish.AiPictureMark
 import dev.locus.core.model.ToolExtra
 import javax.inject.Inject
 
