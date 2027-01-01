@@ -13,27 +13,27 @@ import dev.locus.core.agent.UntrustedContent
 import dev.locus.core.agent.bool
 import dev.locus.core.agent.int
 import dev.locus.core.agent.str
-import dev.locus.core.agent.trustedUserMessages
 import dev.locus.core.data.repository.ConversationRepository
 import dev.locus.core.data.search.ChatSearchHit
 import dev.locus.core.data.search.Highlighted
 import dev.locus.core.model.Conversation
 import dev.locus.core.model.MemoryScope
 import dev.locus.core.model.Message
+import dev.locus.core.model.ModeNote
 import dev.locus.core.model.Part
 import dev.locus.core.model.QuoteOrigin
 import dev.locus.core.model.Role
 import dev.locus.core.model.ToolPolicy
 import dev.locus.core.model.ToolRisk
 import dev.locus.core.model.ToolSpec
-import dev.locus.core.model.toolLabel
 import dev.locus.core.model.importedFrom
 import dev.locus.core.model.runCatchingCancellable
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.serialization.json.JsonObject
+import dev.locus.core.model.toolLabel
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.serialization.json.JsonObject
 
 /**
  * Lets the agent look back at the user's earlier chats, the way it would remember them: search by
@@ -54,11 +54,13 @@ private fun onlyProject(): String? = ChatScope.current()?.takeIf { it.memory == 
 
 /**
  * Whether the user named chat [id] in the calling chat, as "Continue in a project…" does in its draft. Only what they
- * typed there counts ([trustedUserMessages]): not what the agent read, and not a helper's task, which the agent wrote.
+ * typed there counts, all of it: not a file's name or what another app shared, not what the agent read, and not a helper's task, which the agent wrote.
  */
 private suspend fun namedByUser(id: String, conversations: ConversationRepository): Boolean {
     val call = currentCoroutineContext()[ToolCallContext]?.takeIf { it.depth == 0 } ?: return false
-    return trustedUserMessages(conversations.history(call.conversationId), limit = Int.MAX_VALUE).any { id in it }
+    return conversations.history(call.conversationId).any { m ->
+        m.role == Role.USER && m.parts.none { it is Part.Checkpoint } && !ModeNote.isFromAnotherApp(m) && id in m.userText
+    }
 }
 
 private class ChatHistorySearch(private val conversations: ConversationRepository) : Tool {
@@ -212,12 +214,12 @@ internal class ChatHistoryRead(
     /**
      * Chat [id], if the calling chat may read it. A coding agent's chat isn't one of these: its title and text are the
      * agent's (docs/design/taint.md, "Text from coding agents"). Nor is one outside a "Project only" chat's project.
-     * Both read like a chat that doesn't exist.
+     * Both read like a chat that doesn't exist. The calling chat itself can always be read, its project deleted or not.
      */
     private suspend fun readable(id: String): Conversation? {
         val project = onlyProject()
         return conversations.get(id)?.takeUnless { it.external }
-            ?.takeIf { project == null || it.projectId == project || namedByUser(id, conversations) }
+            ?.takeIf { project == null || it.projectId == project || id == currentCoroutineContext()[ToolCallContext]?.conversationId || namedByUser(id, conversations) }
     }
 
     /** Entry [i] as a query looks through it: whole and scrubbed. A summary's own entry says nothing of the chat, so it's left out. */

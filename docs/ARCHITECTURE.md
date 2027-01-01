@@ -121,7 +121,7 @@ Before the user's policy, `AgentConfig.restrict` asks `ChatPolicy` whether the c
 
 Allow / Ask / Deny (Settings → Permissions, and a project's own) is read for every call too. A run uses the stricter of what it started with and what is set now (`RunPolicy`, core/data), in chats, helpers, scheduled runs and the reflection after a task:
 
-- Deny or Ask counts from the next call. Allow counts from the next run, so nothing a run started with gets looser under it, and deleting a project doesn't lift its permissions from a run at work.
+- Deny or Ask counts from the next call. Allow counts from the next run, so nothing a run started with gets looser under it, and deleting a project doesn't lift its permissions from a run at work, nor from a helper that run starts (`RunScope.policy`).
 - A call the user or the reviewer let through is checked once more before it runs (`AgentLoop.refusedSince`): with its tool set to Deny meanwhile, or the chat's limits changed, it's refused, the same as one answered after it parked.
 - Calls that run side by side were all started under Allow. Deny still stops those that haven't begun; Ask waits for the next call, since no card can wait inside a batch.
 - The tool list and the system prompt don't change.

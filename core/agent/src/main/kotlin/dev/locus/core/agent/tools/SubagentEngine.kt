@@ -10,10 +10,10 @@ import dev.locus.core.agent.ApprovalOrigin
 import dev.locus.core.agent.ApprovalRequest
 import dev.locus.core.agent.BudgetGate
 import dev.locus.core.agent.BudgetLimit
-import dev.locus.core.agent.RunBudget
 import dev.locus.core.agent.Outcome
-import dev.locus.core.agent.Tool
+import dev.locus.core.agent.RunBudget
 import dev.locus.core.agent.RunScope
+import dev.locus.core.agent.Tool
 import dev.locus.core.agent.ToolCallContext
 import dev.locus.core.agent.ToolRegistry
 import dev.locus.core.agent.ToolResult
@@ -25,12 +25,15 @@ import dev.locus.core.model.HelperStop
 import dev.locus.core.model.Message
 import dev.locus.core.model.ModeNote
 import dev.locus.core.model.Part
+import dev.locus.core.model.ProjectPolicy
 import dev.locus.core.model.RequestCost
 import dev.locus.core.model.Role
 import dev.locus.core.model.SubagentStatus
 import dev.locus.core.model.TaskBudget
 import dev.locus.core.model.ToolPolicy
 import dev.locus.core.model.toolLabel
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -52,8 +55,6 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
 
 /** Limits on helpers, enforced in code (the prompt only explains them). */
 data class SubagentLimits(
@@ -755,7 +756,7 @@ class SubagentEngine(
             model = prepared.model,
             // Same tools in the same order: the declared tools block is byte-identical to the parent's.
             tools = ToolRegistry(prepared.tools.all.map { ChildTool(it, run) }),
-            policyFor = { tool -> SubagentPolicy.effective(tool.spec.name, prepared.userPolicy(tool), profile) },
+            policyFor = { tool -> SubagentPolicy.effective(tool.spec.name, heldTo(run, tool), profile) },
             gate = ParentChatGate(run),
             store = prepared.store,
             config = AgentConfig(
@@ -792,6 +793,12 @@ class SubagentEngine(
             // A helper whose profile asks keeps asking: that is the user's choice too.
             askedByChoice = { tool -> prepared.userAsked(tool) || SubagentPolicy.effective(tool.spec.name, ToolPolicy.ALLOW, profile) == ToolPolicy.ASK },
         )
+    }
+
+    /** The user's permission for [tool], and that of the run [run] works for where it's stricter ([dev.locus.core.agent.RunScope.policy]). */
+    private suspend fun heldTo(run: ChildRun, tool: Tool): ToolPolicy {
+        val own = run.prepared.userPolicy(tool)
+        return run.limits.policy?.let { ProjectPolicy.stricter(own, it(tool)) } ?: own
     }
 
     /** A helper's approval cards, answered in the parent chat. */

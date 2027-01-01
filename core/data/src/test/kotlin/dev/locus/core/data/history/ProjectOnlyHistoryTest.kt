@@ -107,6 +107,24 @@ class ProjectOnlyHistoryTest {
     }
 
     @Test
+    fun `an id at the end of a long message counts, and one in a file's name doesn't`() = runTest {
+        val f = fixture()
+        f.g.conversations.appendUserMessage(f.chat, "a pasted log ".repeat(600) + "\nread chat ${f.outside}")
+        assertTrue("kayak trip" in f.read(f.outside))
+        val file = Part.Attachment("${f.other}.md", "text/markdown", "/data/x.md", "attachments/${f.other}.md", 1)
+        f.g.conversations.append(Message("file", f.chat, Role.USER, listOf(Part.Text("look at this"), file), clock++))
+        f.refusal(f.other)
+    }
+
+    @Test
+    fun `a chat can read itself after its project was deleted`() = runTest {
+        val f = fixture()
+        f.g.conversations.appendUserMessage(f.chat, "plant the kayak rack")
+        f.g.projects.delete(f.scope.projectId)
+        assertTrue("plant the kayak rack" in f.read(f.chat))
+    }
+
+    @Test
     fun `continuing a chat in a project-only project reads it, through the runner`() = runTest {
         val g = TestGraph(backgroundScope, AppSettings(providers = listOf(ScriptedProvider.config), defaultProviderId = ScriptedProvider.config.id, autoTitle = false, suggestFollowUps = false, reflectAfterTasks = false))
         val project = assertNotNull(g.projects.create("Garden", memoryScope = MemoryScope.PROJECT_ONLY))
