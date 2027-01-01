@@ -1280,10 +1280,8 @@ class AgentLoop(
         }?.forEach { added ->
             appendAndEmit(added, transcript)
             review?.trust(added)
-            // A call result Locus added (Run anyway) taints the rest of this run, as it would the next one.
-            taint.sources += Taint.sourcesIn(listOf(added))
-            taint.fromOutside += Taint.outsideFor(listOf(added))
-            taint.privateReads += Taint.privateReadsIn(listOf(added))
+            // A call result Locus added (Run anyway) counts for the rest of this run as it would for the next one.
+            taint.read(listOf(added))
             // A helper's notes come from the agent that started it, not from the user.
             if (limits.taint == null) {
                 val typed = trustedUserMessages(listOf(added))
@@ -2391,11 +2389,11 @@ class AgentLoop(
     private fun newTaint(history: List<Message>, extra: Set<String> = emptySet(), vision: () -> dev.locus.core.llm.Support): RunTaint =
         // Concurrent sets: calls that run together read them while finished ones add to them.
         RunTaint(
-            sources = concurrentSetOf(limits.taint?.sources.orEmpty() + Taint.sourcesIn(history) + extra),
+            sources = concurrentSetOf(limits.taint?.sources.orEmpty() + extra),
             // A file Locus wrote itself is no outside content here in the run it came from either (FileOrigin.own).
-            outside = concurrentSetOf((limits.taint?.sources.orEmpty() + extra).filterNot(FileOrigin::isOwn) + Taint.sourcesIn(history, skipLocal = true)),
+            outside = concurrentSetOf((limits.taint?.sources.orEmpty() + extra).filterNot(FileOrigin::isOwn)),
             // [extra] holds the workspace's own output too: what [history] shows to be that doesn't count.
-            fromOutside = Taint.outsideFor(history).let { read -> concurrentSetOf(limits.taint?.fromOutside.orEmpty() + read + (extra - (Taint.sourcesIn(history) - read))) },
+            fromOutside = concurrentSetOf(limits.taint?.fromOutside.orEmpty() + (extra - (Taint.sourcesIn(history) - Taint.outsideFor(history)))),
             userHosts = concurrentSetOf(
                 limits.taint?.trustedHosts
                     ?: Taint.hostsIn(config.reviewer?.trustedMessages ?: trusted(history, limit = Int.MAX_VALUE)),
@@ -2406,13 +2404,22 @@ class AgentLoop(
             ),
             skills = RunSkills(
                 limits.skills?.manifests,
-                concurrentSetOf(limits.skills?.active.orEmpty() + SkillScope.activeIn(history)),
+                concurrentSetOf(limits.skills?.active.orEmpty()),
             ),
-            privateReads = concurrentSetOf(limits.taint?.privateReads.orEmpty() + Taint.privateReadsIn(history)),
+            privateReads = concurrentSetOf(limits.taint?.privateReads.orEmpty()),
             reached = concurrentSetOf(emptyList()),
             allowedSites = concurrentSetOf(emptyList()),
             vision = vision,
-        )
+        ).also { it.read(history) }
+
+    /** Takes in what [messages] hold, at the run's start and when some are added to it: outside content, private data, and active skills. */
+    private fun RunTaint.read(messages: List<Message>) {
+        sources += Taint.sourcesIn(messages)
+        outside += Taint.sourcesIn(messages, skipLocal = true)
+        fromOutside += Taint.outsideFor(messages)
+        privateReads += Taint.privateReadsIn(messages)
+        skills.active += SkillScope.activeIn(messages)
+    }
 
     /**
      * Runs one call the user approved outside any turn: a proposal from Needs you (docs/design/needs-you.md).

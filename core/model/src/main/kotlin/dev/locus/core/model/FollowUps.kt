@@ -118,9 +118,10 @@ object FollowUps {
         return runCatching { Json.parseToJsonElement(list).jsonArray.map { it.jsonPrimitive.content } }.getOrDefault(listOf("a follow-up"))
     }
 
-    /** Whether [messages] hold the call that set follow-up [id]. */
+    /** Whether [messages] hold the call that set follow-up [id], also one the user ran anyway. */
     fun isSetIn(messages: List<Message>, id: String): Boolean = messages.any { m ->
-        m.toolResults.any { (it.toolName == TOOL || it.toolName == DiscoveryTools.CALL_TOOL) && idIn(it.content) == id }
+        m.toolResults.any { (it.toolName == TOOL || it.toolName == DiscoveryTools.CALL_TOOL) && idIn(it.content) == id } ||
+            RanAnyway.of(m)?.let { it.toolName == TOOL && idIn(it.content) == id } == true
     }
 
     /** What the follow-up that [message] started is for, or null when no follow-up started it. */

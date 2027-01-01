@@ -8,6 +8,7 @@ import dev.locus.core.model.LeftOutMessages
 import dev.locus.core.model.Message
 import dev.locus.core.model.ModeNote
 import dev.locus.core.model.Part
+import dev.locus.core.model.RanAnyway
 import dev.locus.core.model.Role
 import dev.locus.core.model.TodoItem
 import dev.locus.core.model.TodoStatus
@@ -241,6 +242,8 @@ object Compaction {
             outsideSources = (outside + Taint.outsideFor(transcript)).sorted(),
             // It may repeat a skill's instructions too, so the skill keeps holding the chat to its manifest.
             activeSkills = SkillScope.activeIn(transcript).sorted(),
+            // And private data, which an address could still carry away.
+            privateReads = Taint.privateReadsIn(transcript).sorted(),
         )
 
     /**
@@ -385,7 +388,7 @@ object Compaction {
 
     private fun quoted(m: Message): String = when {
         m.parts.any { it is Part.Checkpoint } || m.role != Role.USER -> m.text
-        else -> m.userText.ifBlank { m.attachments.joinToString(", ") { "[attached: ${it.workspacePath}]" } } + quotedReplies(m)
+        else -> m.userText.ifBlank { RanAnyway.lineOf(m) ?: m.attachments.joinToString(", ") { "[attached: ${it.workspacePath}]" } } + quotedReplies(m)
     }.trim()
 
     /**

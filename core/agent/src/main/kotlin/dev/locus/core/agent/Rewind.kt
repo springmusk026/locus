@@ -4,6 +4,7 @@ import dev.locus.core.model.ApprovalDecision
 import dev.locus.core.model.DiscoveryTools
 import dev.locus.core.model.Message
 import dev.locus.core.model.Part
+import dev.locus.core.model.RanAnyway
 import dev.locus.core.model.Role
 import dev.locus.core.model.SubagentTools
 import dev.locus.core.model.ToolCapability
@@ -67,7 +68,9 @@ object Rewind {
             (at + 1 until path.size).firstOrNull { path[it].startsTurn() } ?: return Plan(null, Unavailable.NOTHING_AFTER)
         }
         val later = path.drop(keep)
-        val draft = if (message.role == Role.USER && message.parts.none { it is Part.Checkpoint }) message.userText else null
+        // A call the user ran anyway has no words of theirs to put back.
+        val theirs = message.role == Role.USER && message.parts.none { it is Part.Checkpoint } && RanAnyway.of(message) == null
+        val draft = if (theirs) message.userText else null
         return Plan(
             Cut(
                 keep = keep,
@@ -128,7 +131,7 @@ object Rewind {
         return later.flatMap { m ->
             when (m.role) {
                 // A call the safety reviewer blocked and the user ran anyway: its result rides in a note.
-                Role.USER -> listOfNotNull(dev.locus.core.model.ModeNote.ranAnyway(m)?.let { Effect(EffectKind.OTHER, RAN_ANYWAY, it.take(MAX_LABEL)) }) +
+                Role.USER -> listOfNotNull((dev.locus.core.model.ModeNote.ranAnyway(m) ?: RanAnyway.summaryOf(m))?.let { Effect(EffectKind.OTHER, RAN_ANYWAY, it.take(MAX_LABEL)) }) +
                     // A project rule's command ran in Linux (docs/design/rules.md): its changes aren't tracked either.
                     dev.locus.core.model.RuleNote.runs(m).map { (info, _) -> Effect(EffectKind.COMMAND, dev.locus.core.model.ProjectRules.ENTRY, info.name.take(MAX_LABEL)) }
                 Role.ASSISTANT -> m.toolCalls.mapNotNull { call ->

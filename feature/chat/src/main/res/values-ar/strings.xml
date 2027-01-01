@@ -2001,6 +2001,7 @@
     <string name="chat_leave_out_undone">مُضمَّن مجددًا بدءًا من رسالتك التالية</string>
     <string name="chat_rewind_title">هل تريد الرجوع إلى هنا؟</string>
     <string name="chat_rewind_body_user">تعود المحادثة إلى ما قبل هذه الرسالة مباشرةً، ويعود نصها إلى مربع الرسالة. تبقى الرسائل اللاحقة على فرع آخر يمكنك العودة إليه.</string>
+    <string name="chat_rewind_body_user_no_text">تعود المحادثة إلى ما قبل هذه الرسالة مباشرةً. تبقى الرسائل اللاحقة على فرع آخر يمكنك العودة إليه.</string>
     <string name="chat_rewind_body_reply">تستمر المحادثة من هذا الرد. تبقى الرسائل اللاحقة على فرع آخر يمكنك العودة إليه.</string>
     <string name="chat_rewind_no_files">لم تتغيّر أي ملفات في مساحة العمل بعد هذه النقطة.</string>
     <string name="chat_rewind_file_created">أُنشئ بعد هذه النقطة: يُنقل إلى سلة المهملات</string>

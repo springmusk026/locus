@@ -6,6 +6,7 @@ import dev.locus.core.model.FollowUps
 import dev.locus.core.model.Message
 import dev.locus.core.model.ModeNote
 import dev.locus.core.model.Part
+import dev.locus.core.model.RanAnyway
 import dev.locus.core.model.Role
 import org.junit.Test
 import kotlin.test.assertEquals
@@ -43,6 +44,20 @@ class FollowUpCardTest {
         assertEquals("f-1" to "See if the parcel has arrived", card.id to card.reason)
         assertTrue(transcriptItems(call(Part.ToolResult("t1", FollowUps.TOOL, "Not allowed", isError = true))).none { it is ChatItem.FollowUpSet })
         assertTrue(transcriptItems(call(null)).none { it is ChatItem.FollowUpSet })
+    }
+
+    @Test
+    fun `one the user ran anyway has its card in the turn of its result`() {
+        val blocked = call(Part.ToolResult("t1", FollowUps.TOOL, "Blocked", isError = true))
+        val result = Part.Text(ModeNote.result(RanAnyway(FollowUps.TOOL, "t1", isError = false, "Follow-up set. ${FollowUps.idNote("f-1")}").note()))
+        val reply = Message("a2", "c", Role.ASSISTANT, listOf(Part.Text("I'll look again.")), 4)
+        listOf(ModeNote.wrap(ModeNote.ranAnyway("Set a follow-up")), "Run anyway: Set a follow-up").forEach { head ->
+            val items = transcriptItems(blocked + Message("n1", "c", Role.USER, listOf(Part.Text(head), result), 3) + reply)
+            val card = items.filterIsInstance<ChatItem.FollowUpSet>().single()
+            assertEquals("f-1" to "See if the parcel has arrived", card.id to card.reason)
+            assertEquals(card, items.last())
+            assertEquals(items.size, items.map { it.key }.toSet().size)
+        }
     }
 
     @Test

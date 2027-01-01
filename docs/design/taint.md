@@ -289,7 +289,7 @@ Both treat the destination host as the unit of trust and keep a short allowlist.
 
 **The rule** (`Taint.disclosureReason`, applied in `AgentLoop.authorizeAndRun` for every chat mode):
 
-- A run has *read private data* once a call of a private-read tool succeeded (`Taint.isPrivateRead`): `read_file`, `search_files`, `code_outline`, `memory_read`, `memory_search`, `chat_history_search`, `chat_history_read`, `email_list`, `email_read`, `calendar_read`, `contacts_pick`, `git_inspect`, the deploy tools that return environment values, and `ssh_job_status`. Earlier turns of the chat count (`Taint.privateReadsIn`), and a helper inherits its parent's (`TaintSeed.privateReads`).
+- A run has *read private data* once a call of a private-read tool succeeded (`Taint.isPrivateRead`): `read_file`, `search_files`, `code_outline`, `memory_read`, `memory_search`, `chat_history_search`, `chat_history_read`, `email_list`, `email_read`, `calendar_read`, `contacts_pick`, `git_inspect`, the deploy tools that return environment values, and `ssh_job_status`. Earlier turns of the chat count (`Taint.privateReadsIn`), so does a call the user ran with "Run anyway", a summary keeps them (`Part.Checkpoint.privateReads`), and a helper inherits its parent's (`TaintSeed.privateReads`).
 - From then on, a URL observation, or a link in a notification ("Notification links"), asks (flag `PRIVATE_DATA`, "the task read your private data") when its host is **new** and the address **carries data**:
   - *new*: not a host the user named or set up (the same `Taint.trusted` list taint uses), not loopback, not a host this run already opened, and not a safe destination;
   - *carries data*: any of these, and the card names which:

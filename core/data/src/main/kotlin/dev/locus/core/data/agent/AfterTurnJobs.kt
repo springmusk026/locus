@@ -10,6 +10,7 @@ import dev.locus.core.model.AppSettings
 import dev.locus.core.model.Conversation
 import dev.locus.core.model.ModeNote
 import dev.locus.core.model.Part
+import dev.locus.core.model.RanAnyway
 import dev.locus.core.model.ProviderConfig
 import dev.locus.core.model.QuoteOrigin
 import dev.locus.core.model.Role
@@ -79,7 +80,7 @@ internal class TitleAndSuggestions(
         val s = settings.current()
         val history = conversations.history(conversationId)
         // What the user wrote, oldest first; a message with only attachments counts as a request.
-        val userTexts = history.filter { it.role == Role.USER && !ModeNote.isAgentNote(it) && it.parts.none { p -> p is Part.Checkpoint } }
+        val userTexts = history.filter { it.role == Role.USER && !ModeNote.isAgentNote(it) && RanAnyway.of(it) == null && it.parts.none { p -> p is Part.Checkpoint } }
             .map { it.userText.ifBlank { "(attachment)" } }
         val title = conversations.get(conversationId)?.title
         // A title is shown to later chats as Locus's own words, so one from a chat that read outside content

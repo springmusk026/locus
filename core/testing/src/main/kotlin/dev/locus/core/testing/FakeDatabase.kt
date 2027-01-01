@@ -474,6 +474,7 @@ class FakeDatabase : LocusDaos {
         }
         override suspend fun links(conversationId: String) = tables.value.tree(conversationId).map { LinkRow(it.message.id, it.message.parentId, it.activeLeafId) }
         override suspend fun parentOf(id: String) = tables.value.messages.firstOrNull { it.id == id }?.parentId
+        override suspend fun partsOf(id: String) = tables.value.messages.firstOrNull { it.id == id }?.partsJson
         override suspend fun partsMentioning(fragment: String) = tables.value.messages.filter { fragment in it.partsJson }.map { it.partsJson }
         override suspend fun moveLeaf(conversationId: String, leafId: String, updatedAt: Long) =
             updateConversation(conversationId) { it.copy(activeLeafId = leafId, updatedAt = updatedAt) }

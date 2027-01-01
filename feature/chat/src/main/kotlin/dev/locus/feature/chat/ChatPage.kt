@@ -23,6 +23,8 @@ internal data class PageLabels(
     val noDate: String = "Published from Locus",
     val summarised: String = "Earlier messages were summarised here.",
     val nothingNew: String = "Locus looked again and found nothing new.",
+    /** "You ran the blocked call anyway: %1$s". */
+    val ranAnyway: String = "You ran the blocked call anyway: %1\$s",
     /** "Attached: %1$s". */
     val attached: String = "Attached: %1\$s",
     /** "Sent %1$s". */
@@ -122,7 +124,10 @@ internal object ChatPage {
 
         items.forEach { item ->
             when (item) {
-                is ChatItem.User -> {
+                is ChatItem.User -> if (item.ranAnyway != null) {
+                    close()
+                    block("<p class=\"note\">" + plain(labels.ranAnyway.format(item.ranAnyway.lineSequence().joinToString(" "))) + "</p>")
+                } else {
                     close()
                     open(labels.you, "user")
                     if (item.quotes.isNotEmpty()) block(md(dev.locus.core.agent.QuoteWords.markdown(item.quotes, "")))
@@ -167,7 +172,7 @@ internal object ChatPage {
                     open(labels.locus, "locus")
                     // Narration is the model's; "You ran the blocked call anyway", an approved proposal and a rule's run are Locus's words.
                     val attributes = if (item.byModel) aiAttributes(null) else ""
-                    step(plain(item.text.lineSequence().joinToString(" ").take(300)), attributes)
+                    step(plain((if (item.ranAnyway) labels.ranAnyway.format(item.text) else item.text).lineSequence().joinToString(" ").take(300)), attributes)
                 }
                 is ChatItem.Plan -> {
                     open(labels.locus, "locus")

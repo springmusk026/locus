@@ -18,6 +18,7 @@ import dev.locus.core.linux.LinuxEnvironment
 import dev.locus.core.model.ChatScopeSpec
 import dev.locus.core.model.DiscoveryTools
 import dev.locus.core.model.MemoryScope
+import dev.locus.core.model.RanAnyway
 import dev.locus.core.model.SubagentTools
 import dev.locus.core.model.TaskDrafts
 import dev.locus.core.model.ToolPairs
@@ -104,11 +105,14 @@ class ChatLeftovers @Inject constructor(
     private suspend fun callsOf(chatId: String): List<Call> {
         val messages = conversations.allMessages(chatId)
         val results = ToolPairs.results(messages)
+        // A blocked call the user ran anyway: its own result says it was blocked, a later note what it did.
+        val ranAnyway = messages.mapNotNull(RanAnyway::of).filterNot { it.isError }.associateBy { it.callId }
         return messages.flatMapIndexed { i, m ->
             m.toolCalls.mapNotNull { c ->
                 val (tool, arguments) = DiscoveryTools.unwrap(c.name, c.argumentsJson)
-                val result = results[ToolPairs.key(m.id, c.id)]?.takeIf { tool in MAKERS && !it.isError } ?: return@mapNotNull null
-                Call(chatId, c.id, tool, arguments, result.content, Taint.sourcesIn(messages.take(i)).isNotEmpty())
+                val answer = results[ToolPairs.key(m.id, c.id)]?.takeIf { tool in MAKERS } ?: return@mapNotNull null
+                val result = (if (answer.isError) ranAnyway[c.id]?.content else answer.content) ?: return@mapNotNull null
+                Call(chatId, c.id, tool, arguments, result, Taint.sourcesIn(messages.take(i)).isNotEmpty())
             }
         }
     }

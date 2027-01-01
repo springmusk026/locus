@@ -12,6 +12,7 @@ import dev.locus.core.data.device.askedTime
 import dev.locus.core.data.device.reminderTime
 import dev.locus.core.model.ApprovalLineText
 import dev.locus.core.model.ApprovalPhrase
+import dev.locus.core.model.FollowUp
 import dev.locus.core.model.FollowUps
 import dev.locus.core.model.TaskDrafts
 import dev.locus.core.model.ToolPolicy
@@ -29,6 +30,8 @@ import java.time.ZoneId
  */
 class FollowUpTool(
     private val plans: FollowUpPlans,
+    /** Which of the follow-ups wait on another branch of a chat than the one it is on, at a time ([onOtherBranches]). */
+    private val onOtherBranches: suspend (String, List<FollowUp>, Long) -> Set<String>,
     private val zone: () -> ZoneId = ZoneId::systemDefault,
     private val now: () -> Long = System::currentTimeMillis,
 ) : Tool {
@@ -70,7 +73,7 @@ class FollowUpTool(
         if (plans.now.agreed) ReviewerClearance.REVIEWER else ReviewerClearance.USER_ONLY
 
     override suspend fun precheck(args: JsonObject): String? = try {
-        plans.problem(chat(), timeOf(args)).also { texts(args) }
+        chat().let { plans.problem(it, timeOf(args), elsewhere = onOtherBranches(it, plans.now.list, now())) }.also { texts(args) }
     } catch (e: ToolException) {
         e.message
     }
@@ -80,7 +83,8 @@ class FollowUpTool(
         val asked = timeOf(args)
         // What the run had read travels with the check, which may say what a page told it to (docs/design/taint.md).
         val read = currentCoroutineContext()[ToolCallContext]?.taint?.sources.orEmpty().sorted()
-        val set = plans.add(chat(), asked, reason, check, read)
+        val chat = chat()
+        val set = plans.add(chat, asked, reason, check, FollowUpChat(read, onOtherBranches(chat, plans.now.list, now())))
         // Past by now: the approval waited that long, and it runs as soon as it can.
         val moved = if (set.at != asked && set.at == plans.timeFor(asked)) " (moved out of the quiet hours, ${FollowUps.QUIET.label})" else ""
         return ToolResult(

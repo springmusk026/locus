@@ -1750,6 +1750,7 @@
     <string name="chat_leave_out_undone">Incluído de novo a partir da sua próxima mensagem</string>
     <string name="chat_rewind_title">Voltar até aqui?</string>
     <string name="chat_rewind_body_user">O chat volta para logo antes desta mensagem, e o texto dela volta para a caixa de mensagem. As mensagens seguintes ficam em outro ramo, para o qual você pode voltar.</string>
+    <string name="chat_rewind_body_user_no_text">O chat volta para logo antes desta mensagem. As mensagens seguintes ficam em outro ramo, para o qual você pode voltar.</string>
     <string name="chat_rewind_body_reply">O chat continua a partir desta resposta. As mensagens seguintes ficam em outro ramo, para o qual você pode voltar.</string>
     <string name="chat_rewind_no_files">Nenhum arquivo do espaço de trabalho mudou depois deste ponto.</string>
     <string name="chat_rewind_file_created">Criado depois deste ponto: vai para a lixeira</string>

@@ -64,7 +64,10 @@ internal object ChatExport {
 
         items.forEach { item ->
             when (item) {
-                is ChatItem.User -> {
+                is ChatItem.User -> if (item.ranAnyway != null) {
+                    speaker = null
+                    paragraph("_" + words.ranAnyway.format(oneLine(item.ranAnyway)) + "_")
+                } else {
                     speaker = null
                     speak(words.you)
                     // The passages it quoted, as `>` blocks above its words (docs/design/quote-reply.md).

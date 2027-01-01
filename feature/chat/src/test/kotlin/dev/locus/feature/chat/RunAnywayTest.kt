@@ -168,7 +168,11 @@ class RunAnywayTest {
         assertEquals(listOf(Role.USER, Role.ASSISTANT, Role.TOOL, Role.ASSISTANT, Role.USER, Role.ASSISTANT), history.map { it.role })
         val ran = history[4]
         assertTrue(ran.startsTurn())
-        assertTrue(ran.userText.startsWith("Run anyway: "))
+        // The chat shows its line where the user's words would be, but they aren't the user's.
+        assertEquals("", ran.userText)
+        val shown = f.vm.state { true }.items.filterIsInstance<ChatItem.User>().last()
+        assertTrue(shown.text.startsWith("Run anyway: "))
+        assertEquals("", shown.typed, "Edit and Repeat as a task start from the user's words")
         assertTrue("overrode the safety reviewer" in f.graph.bodies().last())
     }
 

@@ -52,6 +52,14 @@ class ChatPageTest {
     }
 
     @Test
+    fun `a call run anyway isn't the user's words`() {
+        val html = body(build(listOf(ChatItem.User("r", "Run anyway: git push", ranAnyway = "git push <b>"), ChatItem.Note("n", "ls", ranAnyway = true))).html)
+        assertTrue("<p class=\"note\">You ran the blocked call anyway: git push &lt;b&gt;</p>" in html, html)
+        assertTrue("You ran the blocked call anyway: ls" in html, html)
+        assertFalse(">You<" in html, html)
+    }
+
+    @Test
     fun `code blocks keep their text escaped`() {
         val html = body(build(listOf(ChatItem.Assistant("a", "```html\n<h1>if (a < b && c)</h1>\n```"))).html)
         assertTrue("<pre><code>" in html, html)
@@ -191,7 +199,7 @@ class ChatPageTest {
             assertEquals(2, turns.size)
             assertTrue(turns.none { "data-ai" in it.value })
         }
-        assertTrue("<li>rm x</li>" in html, html)
+        assertTrue("<li>You ran the blocked call anyway: rm x</li>" in html, html)
         assertFalse("llm.home.example" in html || "my-server" in html, html)
 
         // The JSON-LD lists the same parts by id and says nothing about the page as a whole.

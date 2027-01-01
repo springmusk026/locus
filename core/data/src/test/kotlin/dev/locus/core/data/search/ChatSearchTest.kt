@@ -17,6 +17,7 @@ class ChatSearchTest {
         val chats: List<Conversation>,
         val rows: List<MessageHitRow>,
         val shown: Map<String, Set<String>> = emptyMap(),
+        val ran: Set<String> = emptySet(),
     ) : SearchSource {
         val queries = mutableListOf<String>()
         override suspend fun chats() = chats
@@ -25,6 +26,7 @@ class ChatSearchTest {
             return rows.take(limit)
         }
         override suspend fun shownBranch(conversationId: String) = shown[conversationId].orEmpty()
+        override suspend fun isRanAnyway(id: String) = id in ran
     }
 
     private val kotlinChat = chat("k", "Kotlin coroutines", updatedAt = 50)
@@ -60,6 +62,13 @@ class ChatSearchTest {
         assertEquals(listOf("d", "k"), hits.map { it.conversation.id })
         assertNull(hits.first().message)
         assertEquals(300, hits.first().at)
+    }
+
+    @Test
+    fun `a call the user ran anyway isn't shown as their words`() = runTest {
+        val rows = listOf(MessageHitRow("m2", "d", "USER", 200, "Run anyway: Fetch the site"), MessageHitRow("m1", "k", "USER", 40, "site"))
+        val hits = ChatSearch(Fake(listOf(kotlinChat, deploy), rows, ran = setOf("m2"))).search("site")
+        assertEquals(listOf("d" to true, "k" to false), hits.map { it.conversation.id to it.message!!.ranAnyway })
     }
 
     @Test

@@ -3,11 +3,14 @@ package dev.locus.core.data.repository
 import dev.locus.core.agent.ChatScope
 import dev.locus.core.agent.ToolCallContext
 import dev.locus.core.agent.UntrustedContent
+import dev.locus.core.data.tasks.FollowUpChat
 import dev.locus.core.data.tasks.TaskDraftMarks
 import dev.locus.core.linux.LinuxEnvironment
 import dev.locus.core.model.AppSettings
 import dev.locus.core.model.Message
+import dev.locus.core.model.ModeNote
 import dev.locus.core.model.Part
+import dev.locus.core.model.RanAnyway
 import dev.locus.core.model.Role
 import dev.locus.core.testing.ScriptedProvider
 import dev.locus.core.testing.TestGraph
@@ -101,9 +104,22 @@ class ChatLeftoversTest {
     }
 
     @Test
+    fun `what a blocked call made that the user ran anyway is listed too`() = runBlocking<Unit> {
+        val chat = newChat()
+        val args = mapOf("name" to "weekly-report", "description" to "Writes it", "instructions" to "1. Write")
+        val json = JsonObject(args.mapValues { JsonPrimitive(it.value) })
+        append(chat, Role.ASSISTANT, Part.ToolCall("b", "skill_create", json.toString()))
+        append(chat, Role.TOOL, Part.ToolResult("b", "skill_create", "Blocked.", isError = true))
+        val result = withContext(ToolCallContext(chat, "b", 0, null)) { g.tools.registry["skill_create"]!!.execute(json) }
+        assertEquals(emptyList(), names(chat))
+        append(chat, Role.USER, Part.Text(ModeNote.result(RanAnyway("skill_create", "b", result.isError, result.content).note())))
+        assertEquals(listOf(Leftover.Kind.SKILL to "weekly-report"), names(chat))
+    }
+
+    @Test
     fun `a follow-up still to come is listed and taken back`() = runBlocking<Unit> {
         val (chat, other) = newChat() to newChat()
-        val set = g.followUps.add(chat, g.followUpClock() + 86_400_000, "See if the parcel has arrived", "Look it up.", listOf("web_read"))
+        val set = g.followUps.add(chat, g.followUpClock() + 86_400_000, "See if the parcel has arrived", "Look it up.", FollowUpChat(listOf("web_read")))
         val item = left(chat).single()
         assertEquals(Leftover(Leftover.Kind.FOLLOW_UP, set.id, set.reason, set.check, readOutside = true), item)
         assertEquals(emptyList(), left(other))

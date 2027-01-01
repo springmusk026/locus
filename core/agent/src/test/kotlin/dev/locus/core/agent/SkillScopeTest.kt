@@ -17,8 +17,10 @@ import dev.locus.core.model.ApprovalDecision
 import dev.locus.core.model.AuditEntry
 import dev.locus.core.model.Conversation
 import dev.locus.core.model.Message
+import dev.locus.core.model.ModeNote
 import dev.locus.core.model.Part
 import dev.locus.core.model.ProjectPolicy
+import dev.locus.core.model.RanAnyway
 import dev.locus.core.model.Role
 import dev.locus.core.model.ToolPolicy
 import dev.locus.core.model.ToolRisk
@@ -159,14 +161,14 @@ class SkillScopeTest {
 
     private suspend fun run(
         turns: List<AssistantTurn>, gate: Gate = Gate(), readOnly: Boolean = false, model: Scripted = Scripted(turns + done), use: Tool = skillUse,
-        policy: (Tool) -> ToolPolicy = { ToolPolicy.ALLOW },
+        boundary: (suspend () -> List<Message>)? = null, policy: (Tool) -> ToolPolicy = { ToolPolicy.ALLOW },
     ): Store {
         val store = Store()
         var n = 0
         val tools = listOf(use, Fake("read_file"), Fake("run_command", ToolRisk.EXECUTE, observation = false), Fake("fetch_url", ToolRisk.NETWORK))
         AgentLoop(
             model, ToolRegistry(tools), { policy(it) }, gate, store,
-            AgentConfig(readOnly = readOnly, skillManifests = SkillManifests { home.skillManifest(it) }),
+            AgentConfig(readOnly = readOnly, skillManifests = SkillManifests { home.skillManifest(it) }, atStepBoundary = boundary),
             ids = { "id${n++}" },
         ).run(conversation, listOf(Message("u", "c", Role.USER, listOf(Part.Text("make the pdf")), 0))).toList()
         return store
@@ -246,6 +248,50 @@ class SkillScopeTest {
         assertEquals(setOf("files:pdf", "notes"), SkillScope.activeIn(listOf(summary)))
         // A summary of that summary keeps them as well.
         assertEquals(listOf("files:pdf", "notes"), Compaction.checkpoint("Again.", listOf(summary)).activeSkills)
+    }
+
+    /** A blocked call the user ran themselves, as the chat keeps it. */
+    private fun ranAnyway(tool: String, result: String, skill: String? = null, error: Boolean = false) =
+        Message("ran", "c", Role.USER, listOf(Part.Text(ModeNote.result(RanAnyway(tool, "b1", error, result, skill).note()))), 0)
+
+    @Test
+    fun `a skill the user ran anyway holds the rest of the run to its manifest`() = runTest {
+        install("pdf", "capabilities: [files.read]")
+        val gate = Gate()
+        val notes = ArrayDeque(listOf(ranAnyway("skill_read_file", "text", skill = "pdf")))
+        val store = run(
+            listOf(calls("run_command" to """{"command":"ls"}"""), calls("run_command" to """{"command":"ls"}""")), gate,
+            boundary = { listOfNotNull(notes.removeFirstOrNull()) },
+        )
+        assertEquals(listOf(ApprovalDecision.AUTO_ALLOWED, ApprovalDecision.USER_APPROVED), store.decisions("run_command"))
+        assertTrue("Not declared by skill “pdf”" in gate.asked.single().summary)
+    }
+
+    @Test
+    fun `a skill the user ran anyway is active in the stored chat and after a summary`() {
+        val loaded = "<skill_content name=\"pdf\">\nbody\n</skill_content>"
+        assertEquals(setOf("pdf"), SkillScope.activeIn(listOf(ranAnyway("skill_use", loaded))))
+        assertEquals(emptySet(), SkillScope.activeIn(listOf(ranAnyway("skill_use", loaded, error = true), ranAnyway("web_read", loaded))))
+        // A note stored before it named the skill: the model's call says which, through call_tool too.
+        fun call(tool: String, a: String) = Message("a", "c", Role.ASSISTANT, listOf(Part.ToolCall("b1", tool, a)), 0)
+        val theirs = """{"name":"files:pdf","path":"SKILL.md"}"""
+        val read = ranAnyway("skill_read_file", "text")
+        assertEquals(setOf("files:pdf"), SkillScope.activeIn(listOf(call("skill_read_file", theirs), read)))
+        assertEquals(setOf("files:pdf"), SkillScope.activeIn(listOf(call("call_tool", """{"name":"skill_read_file","arguments":$theirs}"""), read)))
+        assertEquals(listOf("pdf"), Compaction.checkpoint("What happened.", listOf(ranAnyway("skill_read_file", "text", skill = "pdf"))).activeSkills)
+    }
+
+    @Test
+    fun `private data read before a summary still counts after it`() {
+        val read = listOf(
+            Message("a", "c", Role.ASSISTANT, listOf(Part.ToolCall("1", "email_read", "{}"), Part.ToolCall("2", "web_search", "{}")), 0),
+            Message("t", "c", Role.TOOL, listOf(Part.ToolResult("1", "email_read", "mail"), Part.ToolResult("2", "web_search", "hits")), 0),
+            ranAnyway("read_file", "text"),
+        )
+        fun summary(of: List<Message>) = Compaction.view(Message("s", "c", Role.USER, listOf(Compaction.checkpoint("What happened.", of)), 0))
+        assertEquals(setOf("email_read", "read_file"), Taint.privateReadsIn(listOf(summary(read))))
+        assertEquals(setOf("email_read", "read_file"), Taint.privateReadsIn(listOf(summary(listOf(summary(read))))))
+        assertEquals(emptySet(), Taint.privateReadsIn(listOf(summary(emptyList()))))
     }
 
     @Test

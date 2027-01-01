@@ -51,11 +51,11 @@ internal fun reportedModel(saved: String?): String = saved?.trim()?.ifEmpty { nu
 
 internal const val UNKNOWN_MODEL = "unknown"
 
-/** The user's message the reply [replyKey] answered: the last one before it in [items]. */
+/** The user's message the reply [replyKey] answered: the last one before it in [items]; null when that has no words of theirs. */
 internal fun promptBefore(items: List<ChatItem>, replyKey: String): String? {
     val at = items.indexOfFirst { it.key == replyKey }
     if (at < 0) return null
-    return items.subList(0, at).lastOrNull { it is ChatItem.User }?.let { (it as ChatItem.User).text.ifBlank { null } }
+    return items.subList(0, at).lastOrNull { it is ChatItem.User }?.let { (it as ChatItem.User).typed.ifBlank { null } }
 }
 
 /** A reply the user hid: one quiet line with Show, so hiding is never a loss. */

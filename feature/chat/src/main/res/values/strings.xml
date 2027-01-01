@@ -1698,6 +1698,7 @@
     <string name="chat_leave_out_undone">Included again from your next message on</string>
     <string name="chat_rewind_title">Rewind to here?</string>
     <string name="chat_rewind_body_user">The chat goes back to just before this message, and its text goes back into the message box. The later messages stay on another branch you can switch back to.</string>
+    <string name="chat_rewind_body_user_no_text">The chat goes back to just before this message. The later messages stay on another branch you can switch back to.</string>
     <string name="chat_rewind_body_reply">The chat continues from this reply. The later messages stay on another branch you can switch back to.</string>
     <string name="chat_rewind_no_files">No workspace files changed after this point.</string>
     <string name="chat_rewind_file_created">Made after this point: moves to the trash</string>

@@ -21,6 +21,8 @@ data class MessageMatch(
     val snippet: Highlighted,
     /** False when the message is on a branch the chat isn't showing (an earlier version of a reply or edit). */
     val onShownBranch: Boolean,
+    /** The user ran a blocked call themselves, and the match is the agent's line about it (`RanAnyway.lineOf`), not the user's words. */
+    val ranAnyway: Boolean = false,
 )
 
 /** Where [ChatSearch] reads from; the database in the app, lists in tests. */
@@ -33,6 +35,9 @@ internal interface SearchSource {
 
     /** Ids of the messages on the branch the chat shows. */
     suspend fun shownBranch(conversationId: String): Set<String>
+
+    /** Whether message [id] is a call the user ran anyway ([MessageMatch.ranAnyway]). */
+    suspend fun isRanAnyway(id: String): Boolean
 }
 
 /**
@@ -54,14 +59,16 @@ internal class ChatSearch(private val source: SearchSource) {
         // The index knows no projects: it gives every chat's match, and the project's newest are kept.
         val rows = query.match?.let { source.messages(it, snippetTokens.coerceIn(1, 64), if (projectId == null) limit else Int.MAX_VALUE, skip) }.orEmpty()
         val byMessage = rows.mapNotNull { row -> chats[row.conversationId]?.let { it to row } }.take(limit).map { (chat, row) ->
+            val role = runCatching { Role.valueOf(row.role) }.getOrDefault(Role.USER)
             ChatSearchHit(
                 chat,
                 MessageMatch(
                     id = row.messageId,
-                    role = runCatching { Role.valueOf(row.role) }.getOrDefault(Role.USER),
+                    role = role,
                     createdAt = row.createdAt,
                     snippet = SearchSnippet.parse(row.snippet),
                     onShownBranch = row.messageId in source.shownBranch(row.conversationId),
+                    ranAnyway = role == Role.USER && source.isRanAnyway(row.messageId),
                 ),
             )
         }

@@ -3,17 +3,20 @@ package dev.locus.core.data.agent
 import dev.locus.core.agent.ChatPolicy
 import dev.locus.core.agent.ChatScope
 import dev.locus.core.agent.RunScope
+import dev.locus.core.agent.SkillScope
 import dev.locus.core.agent.Tool
 import dev.locus.core.agent.ToolCallContext
 import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.ToolResult
 import dev.locus.core.agent.Taint
 import dev.locus.core.agent.UntrustedContent
+import dev.locus.core.agent.blockedBy
 import dev.locus.core.agent.originOf
 import dev.locus.core.data.repository.ConversationRepository
 import dev.locus.core.data.repository.ProjectRepository
 import dev.locus.core.data.repository.SettingsRepository
 import dev.locus.core.data.repository.ToolCatalog
+import dev.locus.core.model.AppSettings
 import dev.locus.core.model.ApprovalDecision
 import dev.locus.core.model.AuditEntry
 import dev.locus.core.model.ChatMode
@@ -21,6 +24,7 @@ import dev.locus.core.model.Conversation
 import dev.locus.core.model.Message
 import dev.locus.core.model.ModeNote
 import dev.locus.core.model.Part
+import dev.locus.core.model.RanAnyway
 import dev.locus.core.model.ReviewAudit
 import dev.locus.core.model.Role
 import dev.locus.core.model.SubagentTools
@@ -158,7 +162,7 @@ internal class ReviewerOverrides(
         }
         val c = conversations.get(conversationId)
         val current = settings.current()
-        val refusal = ChatPolicy.projectDenial(tool, args, c?.projectId?.let { current.projectPolicies[it] })
+        val refusal = c?.projectId?.let { current.ruledOut(it, tool, args) }
             ?: ChatPolicy.denial(tool, args, planMode = c?.planMode == true, disabled = c?.disabledTools.orEmpty(), temporary = c?.temporary == true)
             ?: tools.routedDenial(tool, current, c?.projectId)
             ?: "the tool is turned off in Settings → Permissions".takeIf { tools.policy(tool, current, c?.projectId) == ToolPolicy.DENY }
@@ -230,6 +234,10 @@ internal class ReviewerOverrides(
     }
 }
 
+/** Why project [projectId] doesn't let [tool] run with [args]: its limits, or a rule of its that blocks the command (docs/design/rules.md). */
+private fun AppSettings.ruledOut(projectId: String, tool: Tool, args: JsonObject): String? =
+    ChatPolicy.projectDenial(tool, args, projectPolicies[projectId]) ?: blockedBy(projectRules[projectId].orEmpty(), tool.spec.name, args)
+
 /** How much of a call's result reaches the agent, from Run anyway or an approved proposal. */
 internal const val OVERRIDE_RESULT_CHARS = 20_000
 
@@ -250,10 +258,10 @@ private fun ranAnywayMessage(conversationId: String, block: ReviewerBlock, resul
             out
         }
     }
-    val note = "[From Locus, not typed by the user] The user overrode the safety reviewer and ran your blocked ${block.toolName} call " +
-        "(${block.callId}) themselves, with the same arguments. " + (if (result.isError) "It failed:" else "Its result:") +
-        "\n$output\nContinue the task from here."
-    val head = if (midTask) Part.Text(ModeNote.wrap(ModeNote.ranAnyway(block.summary))) else Part.Text("Run anyway: ${block.summary}")
+    // The skill is named in it: a summary may replace the model's call before anyone reads this (SkillScope.activeIn).
+    val skill = if (result.isError) null else SkillScope.activatedBy(block.toolName, block.argumentsJson, output)
+    val note = RanAnyway(block.toolName, block.callId, result.isError, output, skill).note()
+    val head = if (midTask) Part.Text(ModeNote.wrap(ModeNote.ranAnyway(block.summary))) else Part.Text(RanAnyway.LINE + block.summary)
     return Message(UUID.randomUUID().toString(), conversationId, Role.USER, listOf(head, Part.Text(ModeNote.result(note))), System.currentTimeMillis())
 }
 
