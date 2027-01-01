@@ -62,7 +62,7 @@ When Locus kept none of its pictures, voice mode, the task's result, the bot and
 
 ## Cost
 
-Google prices image output apart from text: Nano Banana 3 is $7.50 for text and $30 for images, per million ([pricing](https://aistudio.google.com/docs/pricing), read 2026-12-28). `usageMetadata.candidatesTokensDetails` has the split. Locus counts all of the output at the model's one output price, so **its cost for a picture is too low**, by about 4 to 20 times for the picture's tokens. Budgets see the same figure. The same holds for Chat Completions, except on OpenRouter, whose own charge is used ([cost.md](cost.md#what-openrouter-charged)). A fix needs a second output price in the price data and is not part of this.
+Google prices image output apart from text: Nano Banana 3 is $7.50 for text and $30 for images, per million ([pricing](https://aistudio.google.com/docs/pricing), read 2026-12-28). `usageMetadata.candidatesTokensDetails` has the split, and Locus counts the picture's tokens at their own price. Where the price or the count isn't known, the cost is shown as "at least" ([cost.md](cost.md#pictures-in-a-reply)). OpenRouter's own charge is used as it is ([cost.md](cost.md#what-openrouter-charged)).
 
 A picture whose line is over 16 MB fails the stream and isn't asked for again ([stream-timeouts.md](stream-timeouts.md#size-limits)).
 
@@ -73,5 +73,4 @@ A picture whose line is over 16 MB fails the stream and isn't asked for again ([
 ## Not done
 
 - Sending a picture back so the model can change it. The user saves and attaches it.
-- The price of image output (above).
 - Pictures in side questions, summaries and quick text actions: they use the reply's text only.
