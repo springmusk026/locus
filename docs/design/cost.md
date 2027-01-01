@@ -18,6 +18,7 @@ and budget tokens go through `TaskBudget.budgetTokens`.
 | OpenAI 12-hour write (`cacheWrite12h`) | 2.5x input | OpenAI prompt caching |
 | Output, thinking included | `cost.output` | models.dev |
 | Pictures in the output (`imageOutput`) | their own price on the Gemini API, else `cost.output` and "at least" | [Pictures in a reply](#pictures-in-a-reply) |
+| Sound in the input (`audioInput`) | `cost.input_audio`, else `cost.input`; "at least" without a count, or with some of it cached | [Audio files](audio-files.md#cost) |
 | On another service tier (`serviceTier`) | the tier's `cost` in `experimental.modes`, else the standard price, rough | models.dev |
 | Server-side compaction (`serverCompaction`) | priced as a request of its own | Anthropic [threshold compaction](https://platform.claude.com/docs/en/build-with-claude/compaction-threshold) |
 
