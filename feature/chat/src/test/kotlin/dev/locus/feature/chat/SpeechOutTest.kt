@@ -136,8 +136,9 @@ class SpeechOutTest {
 
         readAloud.start(ReadingReply("c", "r2"), "Hello there.", voice)
         // At once: also while its text is still being prepared.
-        readAloud.leftScreen()
+        readAloud.onScreen = false
         assertNull(readAloud.reading)
+        readAloud.onScreen = true
 
         fails = true
         readAloud.start(ReadingReply("c", "r3"), "The password is `hunter2`. Bye.", voice)

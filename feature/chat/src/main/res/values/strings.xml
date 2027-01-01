@@ -1084,6 +1084,9 @@
     <string name="chat_readaloud_forward">Forward one paragraph</string>
     <string name="chat_readaloud_speed">Reading speed: %1$s</string>
     <string name="chat_readaloud_close">Stop reading aloud</string>
+    <string name="chat_readaloud_from_here">Read from here</string>
+    <string name="chat_readaloud_controls_title">Locus is reading</string>
+    <string name="chat_readaloud_channel_note">Controls for a reply being read aloud</string>
     <string name="chat_readaloud_open_chat">Open the chat</string>
     <!-- ReceiptCard -->
     <string name="chat_receipt_show_details">Show run details</string>
@@ -2167,11 +2170,11 @@
     <string name="chat_voice_say_list_join">%1$s, %2$s</string>
     <string name="chat_voice_say_list_last">%1$s, or %2$s</string>
     <string name="chat_voice_say_no_recognizer">This phone has no speech recognizer. Install one (such as Speech Services by Google), then tap to try again.</string>
+    <string name="chat_voice_say_app_gone">The speech app chosen in Settings → Voice isn\'t on this phone any more. Choose another there, then tap to try again.</string>
+    <string name="chat_voice_say_app_no_microphone">The speech app chosen in Settings → Voice isn\'t allowed to use the microphone. Allow it in Android\'s settings, then tap to try again.</string>
     <string name="chat_voice_say_could_not_start">Couldn\'t start speech recognition. Tap to try again.</string>
     <string name="chat_voice_say_needs_connection">Speech recognition needs a connection right now. Check it, then tap to try again.</string>
     <string name="chat_voice_say_service_busy">The speech service is busy. Wait a moment, then tap to try again.</string>
-    <string name="chat_voice_say_app_gone">The speech app chosen in Settings → Voice isn\'t on this phone any more. Choose another there, then tap to try again.</string>
-    <string name="chat_voice_say_app_no_microphone">The speech app chosen in Settings → Voice isn\'t allowed to use the microphone. Allow it in Android\'s settings, then tap to try again.</string>
     <string name="chat_voice_say_no_language">Speech recognition on this phone doesn\'t have your language yet. Add it in the phone\'s speech settings.</string>
     <string name="chat_voice_say_no_microphone">Couldn\'t record from the microphone. Another app may be using it. Tap to try again.</string>
     <string name="chat_voice_say_recognizer_closed">The speech recognizer closed. Tap to start it again.</string>

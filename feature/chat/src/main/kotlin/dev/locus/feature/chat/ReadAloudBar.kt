@@ -109,7 +109,8 @@ fun ReadAloudHost(onOpenChat: (String) -> Unit, viewModel: ReadAloudViewModel = 
     val reader = viewModel.reader
     val activity = LocalActivity.current
     // Turning the phone isn't leaving.
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (activity?.isChangingConfigurations != true) reader.leftScreen() }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (activity?.isChangingConfigurations != true) reader.onScreen = false }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { reader.onScreen = true }
     val feedback by rememberUpdatedState(Locus.feedback)
     LaunchedEffect(viewModel) { viewModel.messages.collect { (text, tone) -> feedback.front.show(text, tone) } }
     val open by rememberUpdatedState(onOpenChat)

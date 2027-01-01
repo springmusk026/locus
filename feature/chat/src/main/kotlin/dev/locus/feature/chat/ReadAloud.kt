@@ -84,23 +84,50 @@ internal class ReadAloud(
     private val system = ReadAloudSystemVoice(context, scope)
     private val focus by lazy { VoiceFocus(context, quietWhenUnplugged = true, gained = { if (waiting) go(ask = false) }) { transient -> interrupted(transient) } }
 
+    private val screen = mutableStateOf(true)
+
+    /** Paused by the user off screen, with the sound kept: Android 15+ wouldn't give it back there for the lock screen's play. */
+    private var held = false
+
+    /**
+     * Whether Locus is on screen. Android 17 lets it start no sound from elsewhere without a service, so the own voice stops
+     * as Locus is left rather than go on paying for speech nobody hears, also one that waits for a call to end; what is
+     * played from the lock screen then has the phone's voice, which plays in the engine's app and goes on. A reply the user
+     * paused makes no sound, and waits.
+     */
+    var onScreen: Boolean
+        get() = screen.value
+        set(value) {
+            screen.value = value
+            val sounds = !paused || waiting
+            when {
+                // The sound can be asked for again.
+                value -> if (held) interrupted(transient = false)
+                withOwn && sounds -> stop()
+            }
+        }
+
     /** Paused for something that ends by itself (a call): it goes on when the sound is free again. */
     private var waiting = false
 
     /** The own voice reads this reply; once it failed, the phone's reads the rest. */
     private var withOwn = false
     private var markdown = ""
+
+    /** Where the reading begins, until the text is there. */
+    private var begin: ReadFrom? = null
     private var voice = VoiceSettings()
     private var job: Job? = null
 
-    /** Reads [markdown] from the start, in place of what was being read. [voice]: Settings → Voice, for this reply's chat. */
-    fun start(reply: ReadingReply, markdown: String, voice: VoiceSettings) {
+    /** Reads [markdown] [from] there, else from the start, in place of what was being read. [voice]: Settings → Voice, for this reply's chat. */
+    fun start(reply: ReadingReply, markdown: String, voice: VoiceSettings, from: ReadFrom? = null) {
         // Dictation would write down what is read.
         MicTurn.giveWay()
         this.voice = voice
         own?.settings = voice
         withOwn = own?.on == true
         this.markdown = markdown
+        begin = from
         place.text = null
         place.moveTo(0)
         reading = reply
@@ -111,6 +138,7 @@ internal class ReadAloud(
         job?.cancel()
         job = null
         waiting = false
+        held = false
         paused = false
         reading = null
         place.text = null
@@ -120,8 +148,14 @@ internal class ReadAloud(
         system.shutdown()
     }
 
-    /** The user's pause: whoever played before may go on. */
-    fun pause() = interrupted(transient = false)
+    /** The user's pause: whoever played before may go on, except off screen ([held]). */
+    fun pause() {
+        if (held || reading == null) return
+        val keep = !onScreen && !paused
+        interrupted(transient = keep)
+        held = keep
+        waiting = false
+    }
 
     /** Goes on from the sentence it was paused in. */
     fun resume() {
@@ -154,15 +188,6 @@ internal class ReadAloud(
         if (!paused && (otherVoice || sayAgain)) go(ask = false, settleMs = if (otherVoice) VOICE_SETTLE_MS else 0)
     }
 
-    /**
-     * Locus left the screen: Android 17 lets it start no sound from there without a service, so the own voice stops
-     * rather than go on paying for speech nobody hears, also one that waits for a call to end. The phone's voice plays
-     * in the engine's app and goes on. A reply the user paused makes no sound, and waits.
-     */
-    fun leftScreen() {
-        if (withOwn && (!paused || waiting)) stop()
-    }
-
     /** A chat was opened: an own voice that was given up on gets another chance with the next reply. */
     fun retryOwnVoice() {
         own?.tryAgain()
@@ -173,7 +198,9 @@ internal class ReadAloud(
         if (reading == null) return
         job?.cancel()
         paused = true
-        waiting = transient
+        // What the user paused doesn't go on by itself.
+        waiting = transient && !held
+        held = false
         if (!transient) focus.abandon()
     }
 
@@ -185,13 +212,19 @@ internal class ReadAloud(
         job?.cancel()
         waiting = false
         paused = false
+        val has = held
+        held = false
         // During a call this pauses it at once ([interrupted]).
-        if (ask) focus.request()
+        if (ask && !has) focus.request()
         if (!paused) job = scope.launch { read(settleMs) }
     }
 
     private suspend fun read(settleMs: Long) {
-        val text = place.text ?: prepared(context, markdown).also { place.text = it }
+        val text = place.text ?: prepared(context, markdown, begin).let { (whole, first) ->
+            place.moveTo(first)
+            whole.also { place.text = it }
+        }
+        if (!onScreen) withOwn = false
         var from: Int? = if (text.isEmpty) null else place.sentence
         if (from != null && withOwn) {
             from = own?.say(text, from, settleMs) { place.moveTo(it.first, it.last) }
@@ -212,9 +245,11 @@ internal class ReadAloud(
     }
 }
 
-private suspend fun prepared(context: Context, markdown: String): SpokenText {
+/** What is said for [markdown], and the sentence to begin with. */
+private suspend fun prepared(context: Context, markdown: String, from: ReadFrom?): Pair<SpokenText, Int> {
     val words = speechWords(context.resources)
-    return withContext(Dispatchers.Default) { SpokenText.of(SpeechText.prepare(markdown, words), words.secret) }
+    val spoken = { text: String -> SpokenText.of(SpeechText.prepare(text, words), words.secret) }
+    return withContext(Dispatchers.Default) { spoken(markdown).let { it to (from?.sentence(it, spoken) ?: 0) } }
 }
 
 /** The app's reader ([ReadAloudHost]); null where there is none (previews, a screen's test). */
@@ -228,8 +263,15 @@ internal class ChatReadAloud(private val reader: ReadAloud?, private val chatId:
 
     fun reads(key: String): Boolean = reader?.reading == ReadingReply(chatId, key)
 
+    val available: Boolean get() = reader != null
+
     fun toggle(key: String, markdown: String) {
-        if (reads(key)) reader?.stop() else reader?.start(ReadingReply(chatId, key), markdown, voice)
+        if (reads(key)) reader?.stop() else start(key, markdown)
+    }
+
+    /** Reads the reply from [from] on, else from its start. */
+    fun start(key: String, markdown: String, from: ReadFrom? = null) {
+        reader?.start(ReadingReply(chatId, key), markdown, voice, from)
     }
 
     fun runStarted() {
