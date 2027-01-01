@@ -53,7 +53,8 @@ object McpReplyCaps {
  * memory before the SDK sees it, so its total is what counts. A body that says it's over the cap is refused before
  * it's read. An error reply (not 2xx) is cut quietly at [errorMax], never failed, so the status shows through. A 401's
  * gets [UNAUTHORIZED] in front: the SDK reports a refusal written as a JSON-RPC error without its status, and only the
- * status says that the sign-in has to be renewed.
+ * status says that the sign-in has to be renewed. The SDK reads leniently, so a bare word there would pass as a JSON
+ * value and lose the status too: the brace makes it broken JSON.
  */
 internal class ReplyCap(private val max: Long = McpReplyCaps.MAX_BYTES, private val errorMax: Long = McpReplyCaps.ERROR_BODY_BYTES) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
@@ -81,7 +82,7 @@ internal class ReplyCap(private val max: Long = McpReplyCaps.MAX_BYTES, private 
 
     private companion object {
         const val HTTP_UNAUTHORIZED = 401
-        const val UNAUTHORIZED = "HTTP 401: "
+        const val UNAUTHORIZED = "{HTTP 401} "
     }
 }
 
