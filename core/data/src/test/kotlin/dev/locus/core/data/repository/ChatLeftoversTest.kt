@@ -1,5 +1,6 @@
 package dev.locus.core.data.repository
 
+import dev.locus.core.agent.ChatScope
 import dev.locus.core.agent.ToolCallContext
 import dev.locus.core.agent.UntrustedContent
 import dev.locus.core.data.tasks.TaskDraftMarks
@@ -114,6 +115,21 @@ class ChatLeftoversTest {
         assertEquals(emptyList(), left(second))
         assertFalse(leftovers.remove(second, note), "already gone")
         assertEquals("Black", left(first).single().detail)
+    }
+
+    @Test
+    fun `a note is taken back only where it is, in general or in the project`() = runBlocking<Unit> {
+        val project = checkNotNull(g.projects.create("Shed"))
+        val chat = g.conversations.create(ScriptedProvider.config.id, projectId = project.id).id
+        val inProject = ChatScope.element(g.projects.scopeOf(g.conversations.get(chat)))
+        call(chat, "memory_save", "topic" to "coffee", "summary" to "Everywhere", "content" to "Black.")
+        withContext(inProject) { call(chat, "memory_save", "topic" to "coffee", "summary" to "In the shed", "content" to "Milk.") }
+        assertEquals(setOf("Everywhere", "In the shed"), left(chat).map { it.detail }.toSet())
+
+        assertTrue(leftovers.remove(chat, left(chat).single { it.projectId == null }))
+        assertEquals("In the shed", left(chat).single().detail)
+        assertTrue(leftovers.remove(chat, left(chat).single()))
+        assertEquals(emptyList(), left(chat))
     }
 
     @Test

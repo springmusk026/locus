@@ -167,6 +167,8 @@ class PreparedChild(
     val priceOf: (model: String, at: Long) -> dev.locus.core.model.ModelPrice? = { _, _ -> null },
     /** Clear old tool results past a cold-cache boundary ([dev.locus.core.agent.ColdClearing]), as the parent chat does. */
     val coldClearing: Boolean = false,
+    /** What the user left out of the helper's own chat ([dev.locus.core.agent.LeftOut]). */
+    val leftOut: dev.locus.core.model.LeftOutMessages? = null,
     /**
      * Something its start and report must say: the helper model was switched off, so it runs on the chat's model
      * instead (docs/design/model-retirements.md). Null for nothing.
@@ -780,6 +782,7 @@ class SubagentEngine(
                 budgetGate = BudgetGate { _, _ -> false },
                 compaction = prepared.compaction,
                 coldClearing = prepared.coldClearing,
+                leftOut = prepared.leftOut,
                 author = ctx.author,
                 // Its file changes show under the parent's turn, where the user can review and undo them.
                 changeOwner = ctx.changeOwner,

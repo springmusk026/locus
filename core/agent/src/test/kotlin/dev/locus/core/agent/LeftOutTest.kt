@@ -112,6 +112,18 @@ class LeftOutTest {
         }
     }
 
+    @Test
+    fun `a job that only reads the chat gets neither the words nor a line in their place`() {
+        val chat = chat(ApiFormat.OPENAI_CHAT)
+        assertSame(chat, LeftOut.view(chat, null))
+        assertEquals(chat, LeftOut.without(chat, null))
+        val read = LeftOut.without(chat, LeftOutMessages().with("a1", true, 9).with("u2", true, 9).with("a3", true, 9))
+        // The step stays, without what was said beside it.
+        assertEquals(chat.map { it.id } - setOf("u2", "a3"), read.map { it.id })
+        assertEquals(listOf("call_1"), read.single { it.id == "a1" }.toolCalls.map { it.id })
+        listOf("LOOKING", "WRONG", LeftOut.MESSAGE, LeftOut.REPLY).forEach { words -> assertTrue(read.none { words in it.text }, words) }
+    }
+
     /** Anthropic is asked to drop the blocks that don't match, so its adapter keeps them; only a left-out reply's own go. */
     @Test
     fun `Anthropic keeps its thinking except in a reply that is left out`() {

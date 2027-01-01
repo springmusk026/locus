@@ -16,7 +16,9 @@ It counts from the next message on. What the run already did with it stays done,
 
 **Sealed reasoning.** Providers sign or encrypt a reply's reasoning, and some check it against the messages before it. A reply written before the latest change, after something that was changed, is sent without it where that matters: OpenAI Responses and ChatGPT (encrypted), Gemini (signed), and OpenRouter's signed `reasoning_details`. Replies written since then were made with what is sent now and keep theirs. Anthropic keeps its blocks: the adapter asks the API to drop those that don't match (core/llm `ThinkingBinding`).
 
-Everything that sends the chat uses the view: a turn, backup models, both kinds of summary, questions on the side, a forked helper, the pass that saves lessons, and `chat_history_read`. "What was sent" shows the result.
+Everything that sends the chat uses the view: a turn, backup models, both kinds of summary, questions on the side, a forked helper, a helper's own chat when it goes on, the pass that saves lessons, and `chat_history_read`. "What was sent" shows the result.
+
+Jobs that only read the chat get it without the left-out pieces and without the lines (`LeftOut.without`): a title, follow-up suggestions, a workflow drafted from a task. `chat_history_search` doesn't look at left-out messages, so it finds such a chat only by something else it says or its title. The user's own search still finds them.
 
 ## What doesn't change
 

@@ -416,6 +416,8 @@ class SubagentsTest {
         val records = mutableMapOf<String, HelperRecord>()
         val chats = mutableMapOf<String, Conversation>()
         val continues = mutableListOf<ContinueRequest>()
+        /** What the user left out of a helper's own chat, for its next run. */
+        var leftOut: dev.locus.core.model.LeftOutMessages? = null
 
         override suspend fun prepare(request: ChildRequest): PreparedChild {
             requests += request
@@ -452,7 +454,7 @@ class SubagentsTest {
             val prefix = request.previous?.forkPrefix.orEmpty()
             return PreparedChild(
                 chats.getValue(id), prefix + store.messages.toList(),
-                request.previous?.model ?: model(), "test-model", tools = registry, userPolicy = { userPolicy }, store = store, forkPrefix = prefix,
+                request.previous?.model ?: model(), "test-model", tools = registry, userPolicy = { userPolicy }, store = store, forkPrefix = prefix, leftOut = leftOut,
             )
         }
         override suspend fun requestApproval(parentConversationId: String, request: ApprovalRequest): Boolean {
@@ -1110,6 +1112,18 @@ class SubagentsTest {
         assertEquals(1_100L, state.tokens)
         assertEquals("call-1", state.parentCallId, "the agent_spawn row keeps showing it")
         assertEquals(listOf(SubagentStatus.COMPLETED, SubagentStatus.COMPLETED), backend.finished.map { it.first.status })
+    }
+
+    @Test
+    fun `what the user left out of a helper's own chat isn't sent when it goes on`() = runTest {
+        val model = Scripted(listOf(Turn("WRONG report."), Turn("Second report.")))
+        val backend = Backend({ model })
+        val engine = engine(work(), backend)
+        engine.spawn(ctx, "researcher", task)
+        backend.leftOut = dev.locus.core.model.LeftOutMessages().with(backend.stores.getValue("agent-1").messages[1].id, true, 9)
+        engine.send(ctx, "agent-1", followUp)
+        val texts = model.seen.last().messages.map { it.text }
+        assertTrue(texts.none { "WRONG" in it } && LeftOut.REPLY in texts, texts.toString())
     }
 
     @Test

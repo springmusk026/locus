@@ -43,10 +43,10 @@ import kotlinx.serialization.json.JsonObject
  */
 fun chatHistoryTools(
     conversations: ConversationRepository,
-    /** What the user left out of a chat's context (docs/design/leave-out.md): reading the chat shows it as left out too. */
-    leftOut: suspend (conversationId: String) -> LeftOutMessages? = { null },
+    /** What the user left out of each chat's context (docs/design/leave-out.md): a search doesn't find it, and reading the chat shows it as left out too. */
+    leftOut: suspend () -> Map<String, LeftOutMessages> = { emptyMap() },
     scrubber: suspend () -> SecretScrubber = { SecretScrubber() },
-): List<Tool> = listOf(ChatHistorySearch(conversations), ChatHistoryRead(conversations, leftOut, scrubber))
+): List<Tool> = listOf(ChatHistorySearch(conversations, leftOut), ChatHistoryRead(conversations, { leftOut()[it] }, scrubber))
 
 private fun stamp(millis: Long) = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, Locale.ENGLISH).format(Date(millis))
 
@@ -67,7 +67,10 @@ private suspend fun namedByUser(id: String, conversations: ConversationRepositor
     }
 }
 
-private class ChatHistorySearch(private val conversations: ConversationRepository) : Tool {
+private class ChatHistorySearch(
+    private val conversations: ConversationRepository,
+    private val leftOut: suspend () -> Map<String, LeftOutMessages>,
+) : Tool {
     override val risk = ToolRisk.READ
     override val defaultPolicy = ToolPolicy.ALLOW
     override val spec = ToolSpec(
@@ -94,7 +97,8 @@ private class ChatHistorySearch(private val conversations: ConversationRepositor
         }
         // The same full-text index as the app's search: newest match first, the words around it so the
         // model can tell which chat is meant.
-        val hits = conversations.search(query, limit = limit, snippetTokens = SNIPPET_TOKENS, projectId = project)
+        val skip = leftOut().values.flatMap { it.ids }
+        val hits = conversations.search(query, limit = limit, snippetTokens = SNIPPET_TOKENS, projectId = project, skip = skip)
         if (hits.isEmpty()) return ToolResult("No chats mention “$query”.")
         return ToolResult(listing(hits.map { hit -> hit.conversation to line(hit.conversation) + hit.message?.let { "\n    …${snippet(it.snippet)}…" }.orEmpty() }, origins(hits)))
     }

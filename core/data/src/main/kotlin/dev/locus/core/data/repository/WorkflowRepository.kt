@@ -1,5 +1,6 @@
 package dev.locus.core.data.repository
 
+import dev.locus.core.agent.LeftOut
 import dev.locus.core.agent.home.AgentHome
 import dev.locus.core.agent.workflow.RenderedWorkflow
 import dev.locus.core.agent.workflow.ResearchWorkflow
@@ -74,9 +75,11 @@ class WorkflowRepository @Inject constructor(
         val messages = path.filter { it.createdAt in receipt.startedAt..receipt.endedAt }
         val standing = ReceiptInputs.standing(tracked)
         val changed = receipt.changeTurns.flatMap { standing[it].orEmpty() }.distinct()
-        val trace = WorkflowDraft.Trace.of(messages, receipt.checks, changed, conversationId, taskId)
+        val current = settings.current()
+        // The helper model reads it, so nothing the user left out of the chat's context.
+        val trace = WorkflowDraft.Trace.of(LeftOut.without(messages, current.leftOut[conversationId]), receipt.checks, changed, conversationId, taskId)
         val conversation = conversations.get(conversationId)
-        val provider = settings.current().provider(conversation?.providerId)
+        val provider = current.provider(conversation?.providerId)
         val raw = helper.complete(provider, WorkflowDraft.prompt(trace), maxOutputTokens = 1_500, timeoutMs = 60_000, source = UsageSource.OTHER, conversationId = conversationId)
         WorkflowDraft.draft(trace, raw, System.currentTimeMillis())
     }

@@ -462,11 +462,11 @@ class FakeDatabase : LocusDaos {
             val active = t.conversations[conversationId]?.activeLeafId
             return mine.firstOrNull { it.id == active }?.id ?: mine.maxByOrNull { it.seq }?.id
         }
-        override suspend fun search(match: String, tokens: Int, limit: Int): List<MessageHitRow> {
+        override suspend fun search(match: String, tokens: Int, limit: Int, skip: Collection<String>): List<MessageHitRow> {
             val t = tables.value
             val words = match.split(' ').map { it.trim('"', '*') }.filter { it.isNotBlank() }
             return t.messages
-                .filter { m -> t.conversations[m.conversationId]?.hidden == false && words.all { w -> m.searchText.orEmpty().contains(w, ignoreCase = true) } }
+                .filter { m -> m.id !in skip && t.conversations[m.conversationId]?.hidden == false && words.all { w -> m.searchText.orEmpty().contains(w, ignoreCase = true) } }
                 .groupBy { it.conversationId }.values.map { it.maxBy { m -> m.seq } }
                 .sortedWith(compareByDescending<MessageEntity> { it.createdAt }.thenByDescending { it.seq })
                 .take(limit)

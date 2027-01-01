@@ -27,7 +27,7 @@ Nothing new is recorded, so it works for old chats too:
 
 The chat's helpers count as the chat, and so do calls on other branches. Comparing with what is there now matters in both directions: a skill another chat or the user rewrote since is no longer this chat's to remove, and one that was only approved still is.
 
-**Removing a note** goes back through the chat's own saves, newest first, with the undo behind the "Noted" row ([learning](learning.md)). A note the chat only overwrote then says again what it said before. Where that text isn't kept any more, or the note was new, it is deleted (agent-home's history keeps a copy, as for every forgotten note).
+**Removing a note** goes back through the chat's own saves, newest first, with the undo behind the "Noted" row ([learning](learning.md)), only in the memory the note is in: general memory and a project's can each have one of the same name. A note the chat only overwrote then says again what it said before. Where that text isn't kept any more, or the note was new, it is deleted (agent-home's history keeps a copy, as for every forgotten note).
 
 ## Limits
 

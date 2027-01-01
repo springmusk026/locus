@@ -20,7 +20,7 @@ class ChatSearchTest {
     ) : SearchSource {
         val queries = mutableListOf<String>()
         override suspend fun chats() = chats
-        override suspend fun messages(match: String, tokens: Int, limit: Int): List<MessageHitRow> {
+        override suspend fun messages(match: String, tokens: Int, limit: Int, skip: Collection<String>): List<MessageHitRow> {
             queries += match
             return rows.take(limit)
         }

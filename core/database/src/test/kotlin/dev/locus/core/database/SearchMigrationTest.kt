@@ -55,8 +55,8 @@ class SearchMigrationTest {
     private fun text(s: String) = """{"kind":"text","text":${jsonString(s)}}"""
     private fun jsonString(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n") + "\""
 
-    private fun search(match: String, limit: Int = 50) =
-        db.rows(SEARCH_MESSAGES.replace(":match", literal(match)).replace(":tokens", "8").replace(":limit", "$limit") + ";")
+    private fun search(match: String, limit: Int = 50, skip: List<String> = emptyList()) =
+        db.rows(SEARCH_MESSAGES.replace(":match", literal(match)).replace(":skip", skip.joinToString { literal(it) }).replace(":tokens", "8").replace(":limit", "$limit") + ";")
 
     @Test
     fun `existing messages get their plain text, and nothing else`() {
@@ -138,6 +138,10 @@ class SearchMigrationTest {
         val hits = search("\"kotlin\"")
         assertEquals(listOf("b0", "a2"), hits.map { it.substringBefore('|') })
         assertEquals("b0|b|USER|${clock - 1}|kotlin first try", hits.first())
+
+        // What the caller skips isn't looked at: the chat's next match is found instead, if it has one.
+        assertEquals(listOf("a2", "b1"), search("\"kotlin\"", skip = listOf("b0", "a1")).map { it.substringBefore('|') }.sorted())
+        assertTrue(search("\"first\"", skip = listOf("b0")).isEmpty())
 
         // Once the source chat is gone, the copy is the only place left to find it.
         db.run("DELETE FROM conversations WHERE id = 'a';")
