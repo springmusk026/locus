@@ -29,6 +29,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import dev.locus.core.designsystem.Banner
+import dev.locus.core.designsystem.ChoiceRow
 import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.InlineSpinner
@@ -38,7 +39,6 @@ import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.RowChevron
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
-import dev.locus.core.designsystem.Segmented
 import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
@@ -249,12 +249,12 @@ private fun AutoBackupCard(state: AutoBackupUiState, actions: AutoBackupActions)
     }
 }
 
-/** A titled choice inside the card: a segmented control under its label, and a line under it. */
+/** A titled choice inside the card, and a line under it. */
 @Composable
 private fun Choice(title: String, options: List<String>, selected: Int, onSelect: (Int) -> Unit, note: String? = null) {
     Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         Text(title, style = LocusType.rowTitle, modifier = Modifier.semantics { heading() })
-        Segmented(options, selected = selected, onSelect = onSelect, modifier = Modifier.fillMaxWidth())
+        ChoiceRow(title, options, selected = selected, onSelect = onSelect, onCard = true)
         if (note != null) SupportingText(note, style = LocusType.rowSupporting)
     }
 }

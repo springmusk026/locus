@@ -3,9 +3,10 @@ package dev.locus.feature.settings
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
+import dev.locus.core.designsystem.ChoiceRow
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.SheetWhen
-import dev.locus.core.designsystem.StateSurface
 import dev.locus.core.designsystem.rememberTypedSecret
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.OutlinedTextField
@@ -22,12 +23,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import dev.locus.core.designsystem.JoinedList
-import dev.locus.core.designsystem.CriticalOutlinedButton
 import dev.locus.core.designsystem.KeyValueRow
 import dev.locus.core.designsystem.SettingsLink
 import dev.locus.core.model.AgentAwayLimit
 import dev.locus.core.model.SettingsDestination
-import dev.locus.core.designsystem.Segmented
 import dev.locus.core.designsystem.helperTimeLimitLabel
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.foundation.layout.padding
@@ -102,14 +101,12 @@ internal fun SshSettings(
         item { SectionLabel(stringResource(R.string.settings_ssh_drop_section), Modifier.setting(Setting.ConnectionDrops), large = true) }
         item {
             val choices = AgentAwayLimit.CHOICES
-            StateSurface(Tone.Neutral) {
-                Segmented(
-                    options = choices.map { h -> if (h == 0) stringResource(R.string.settings_ssh_drop_off) else helperTimeLimitLabel(LocalResources.current, h * MINUTES_PER_HOUR) },
-                    selected = choices.indexOf(AgentAwayLimit.normalized(state.agentAwayHours)).coerceAtLeast(0),
-                    onSelect = { onSetAgentAway(choices[it]) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+            ChoiceRow(
+                stringResource(R.string.settings_ssh_drop_section),
+                choices.map { h -> if (h == 0) stringResource(R.string.settings_ssh_drop_off) else helperTimeLimitLabel(LocalResources.current, h * MINUTES_PER_HOUR) },
+                selected = choices.indexOf(AgentAwayLimit.normalized(state.agentAwayHours)).coerceAtLeast(0),
+                onSelect = { onSetAgentAway(choices[it]) },
+            )
         }
         item { SectionNote(stringResource(R.string.settings_ssh_drop_note), NotePadding) }
         // The link's text lines up with the note above (its button has an xs inset of its own).
@@ -232,7 +229,7 @@ private fun SshHostEditor(
             passphrase, { passphrase = it },
             needsSecret = sshNeedsSecret(method, initial.authMethod, isNew),
         )
-        if (!isNew) CriticalOutlinedButton(stringResource(R.string.settings_ssh_remove), onClick = { confirmRemove = true })
+        if (!isNew) MainButton(stringResource(R.string.settings_ssh_remove), onClick = { confirmRemove = true }, Modifier.fillMaxWidth(), tonal = true, tone = Tone.Critical)
     }
     // Removing deletes the saved key or password and the trusted host key with it, which can't be undone.
     SheetWhen(confirmRemove) {

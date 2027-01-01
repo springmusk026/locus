@@ -3,9 +3,8 @@ package dev.locus.feature.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -17,6 +16,7 @@ import android.content.res.Resources
 import dev.locus.core.data.chatimport.ExportProblem
 import dev.locus.core.data.chatimport.ImportTexts
 import dev.locus.core.designsystem.Banner
+import dev.locus.core.designsystem.ChoiceRow
 import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.ChipFlow
 import dev.locus.core.designsystem.ChipVariant
@@ -26,13 +26,12 @@ import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.Meter
 import dev.locus.core.designsystem.RowChevron
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
-import dev.locus.core.designsystem.Segmented
 import dev.locus.core.designsystem.SheetPages
-import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
@@ -234,11 +233,11 @@ private fun PreviewSheet(step: ImportStep.Preview, onChoose: (Set<Int>?) -> Unit
         }
         if (summary.perYear.size > 1) {
             SectionLabel(stringResource(R.string.settings_import_which))
-            Segmented(
+            ChoiceRow(
+                stringResource(R.string.settings_import_which),
                 listOf(stringResource(R.string.settings_import_which_all), stringResource(R.string.settings_import_which_years)),
                 selected = if (step.years == null) 0 else 1,
                 onSelect = { i -> onChoose(if (i == 0) null else summary.perYear.map { it.first }.toSet()) },
-                modifier = Modifier.fillMaxWidth(),
             )
             step.years?.let { chosen ->
                 ChipFlow {
@@ -256,16 +255,14 @@ private fun PreviewSheet(step: ImportStep.Preview, onChoose: (Set<Int>?) -> Unit
         if (plan.updated > 0) {
             SupportingText(pluralStringResource(R.plurals.settings_import_updated_note, plan.updated, count(plan.updated)))
         }
-        Button(
-            onClick = onImport,
+        MainButton(
+            if (plan.toWrite > 0) pluralStringResource(R.plurals.settings_import_action, plan.toWrite, count(plan.toWrite))
+            else stringResource(R.string.settings_import_action_nothing),
+            onImport,
+            // Clear of the choice above, whose chosen half is filled too.
+            Modifier.padding(top = Spacing.md).fillMaxWidth(),
             enabled = plan.toWrite > 0,
-            modifier = Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget),
-        ) {
-            Text(
-                if (plan.toWrite > 0) pluralStringResource(R.plurals.settings_import_action, plan.toWrite, count(plan.toWrite))
-                else stringResource(R.string.settings_import_action_nothing),
-            )
-        }
+        )
         SupportingText(stringResource(R.string.settings_import_read_only_note))
     }
 }

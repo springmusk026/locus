@@ -63,7 +63,7 @@ internal fun FilePreview(
             if (notices.isNotEmpty()) PreviewNote(notices)
             webNotice(text)?.let { notice ->
                 // Seeing it whole means the network: the user's call, in an app of their choosing.
-                Banner(notice.asString(), Tone.Info, Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm)) {
+                Banner(notice.asString(), Tone.Neutral, Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm)) {
                     OpenWithButton(file)
                 }
             }

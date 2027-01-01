@@ -834,6 +834,7 @@
     <string name="settings_pnet_override_text">ترويسة باسم Authorization أو x-api-key تحل محل المفتاح الذي يرسله Locus لهذا المزوّد. لا تفعّل هذا إلا مع بوابة توقّع الطلبات بنفسها؛ وإلا فسيذهب مفتاحك وهذه القيمة معًا إلى الخادم نفسه.</string>
     <string name="settings_pnet_override_switch">استبدال المفتاح بهذه الترويسة</string>
     <string name="settings_pnet_proxy_section">الخادم الوسيط</string>
+    <string name="settings_pnet_proxy_type">نوع الخادم الوسيط</string>
     <string name="settings_pnet_proxy_default">افتراضي</string>
     <string name="settings_pnet_proxy_default_none">افتراضي (لا يوجد)</string>
     <string name="settings_pnet_proxy_none">بدون خادم وسيط</string>

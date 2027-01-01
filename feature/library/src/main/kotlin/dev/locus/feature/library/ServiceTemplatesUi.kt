@@ -4,18 +4,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Icon
 import androidx.compose.ui.graphics.vector.ImageVector
 import dev.locus.core.designsystem.JoinedList
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.RowChevron
 import dev.locus.core.model.withAsciiNumber
 import dev.locus.core.data.connectors.errorText
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,8 +40,6 @@ import dev.locus.core.data.mcp.HomeAssistantSafety
 import dev.locus.core.data.mcp.McpTemplate
 import dev.locus.core.data.mcp.McpTemplates
 import dev.locus.core.designsystem.ConnectorIcon
-import dev.locus.core.designsystem.IconSize
-import dev.locus.core.designsystem.InlineSpinner
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocalNetworkGate
 import dev.locus.core.designsystem.LocalNetworkNote
@@ -229,18 +225,10 @@ private fun ColumnScope.AddressField(form: ServiceForm, hint: String, localNetwo
     checked.url?.let { LocalNetworkNote(it, localNetwork) }
 }
 
+
 @Composable
-private fun TestButton(enabled: Boolean, testing: Boolean, onClick: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        OutlinedButton(enabled = enabled, onClick = onClick) {
-            if (testing) {
-                InlineSpinner(size = IconSize.small)
-                Spacer(Modifier.size(Spacing.sm))
-            }
-            Text(stringResource(R.string.library_service_test))
-        }
-    }
-}
+private fun TestButton(enabled: Boolean, testing: Boolean, onClick: () -> Unit) =
+    MainButton(stringResource(R.string.library_service_test), onClick, Modifier.fillMaxWidth(), enabled = enabled, busy = testing, tonal = true)
 
 /** The outcome of Test connection or Add, as the email sheet shows its checks. */
 @Composable

@@ -2,6 +2,7 @@ package dev.locus.feature.settings
 
 import androidx.compose.ui.text.input.ImeAction
 import dev.locus.core.designsystem.ChoiceChips
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.RowChevron
 import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.SheetPages
@@ -68,7 +69,6 @@ import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.ProviderBadge
-import dev.locus.core.designsystem.CriticalOutlinedButton
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
 import dev.locus.core.designsystem.Spacing
@@ -86,7 +86,6 @@ import dev.locus.core.model.AzureForm
 import dev.locus.core.ui.AzureFields
 import dev.locus.core.ui.CleartextNote
 import dev.locus.core.designsystem.rememberTypedDraft
-import androidx.compose.material3.OutlinedButton
 import dev.locus.core.ui.CloudCredentialFields
 import dev.locus.core.ui.CloudFields
 import dev.locus.core.model.CloudForm
@@ -817,8 +816,8 @@ private fun ProviderEditor(
         }
         if (!editing.isNew) {
             if (!editing.isDefault) TextButton(onClick = onMakeDefault) { Text(stringResource(R.string.settings_models_make_default)) }
-            // Removing the provider is the one destructive action here: full width, outlined in the critical colour.
-            CriticalOutlinedButton(stringResource(R.string.settings_models_remove_provider), onClick = { confirmDelete = true })
+            // The one thing here that removes something: last, and labelled in red.
+            MainButton(stringResource(R.string.settings_models_remove_provider), onClick = { confirmDelete = true }, Modifier.fillMaxWidth(), tonal = true, tone = Tone.Critical)
         }
     }
 
@@ -918,7 +917,7 @@ private fun EffortOfferBanner(
 ) {
     dev.locus.core.designsystem.Banner(
         text = stringResource(R.string.settings_models_effort_offer_text, stringResource(modelEffort.labelRes).lowercase()),
-        tone = Tone.Info,
+        tone = Tone.Neutral,
         modifier = modifier,
         title = title,
         actionsBelow = true,
@@ -1002,9 +1001,7 @@ internal fun ModelField(
 @Composable
 private fun LoadModelsButton(loading: Boolean, note: Int?, enabled: Boolean, onClick: () -> Unit) {
     if (note == null) return
-    OutlinedButton(onClick, enabled = enabled, modifier = Modifier.padding(vertical = Spacing.xs)) {
-        Text(stringResource(if (loading) R.string.settings_models_loading else R.string.settings_models_load))
-    }
+    MainButton(stringResource(if (loading) R.string.settings_models_loading else R.string.settings_models_load), onClick, Modifier.fillMaxWidth(), enabled = enabled, busy = loading, tonal = true)
     SupportingText(stringResource(note))
 }
 

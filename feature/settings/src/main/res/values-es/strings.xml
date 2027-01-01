@@ -779,6 +779,7 @@
     <string name="settings_pnet_override_text">Un encabezado llamado Authorization o x-api-key reemplaza la clave que Locus envía para este proveedor. Actívalo solo para una pasarela que firme las solicitudes por sí misma; si no, tu clave y este valor van al mismo servidor.</string>
     <string name="settings_pnet_override_switch">Reemplazar la clave con este encabezado</string>
     <string name="settings_pnet_proxy_section">Proxy</string>
+    <string name="settings_pnet_proxy_type">Tipo de proxy</string>
     <string name="settings_pnet_proxy_default">Predeterminado</string>
     <string name="settings_pnet_proxy_default_none">Predeterminado (ninguno)</string>
     <string name="settings_pnet_proxy_none">Sin proxy</string>

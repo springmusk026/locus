@@ -21,7 +21,7 @@ class RowTitlesTest {
 
     @Test
     fun `choices, fields and rows of the page's own are seen, their definitions are not`() {
-        assertEquals(listOf("a", "b"), titles("""Segmented(listOf(true, false), on, { stringResource(if (it) R.string.a else R.string.b) }, onSelect = {})"""))
+        assertEquals(listOf("a"), titles("""ChoiceRow(stringResource(R.string.a), listOf(stringResource(R.string.no)), selected = 0, onSelect = {})"""))
         assertEquals(listOf("a", "b"), titles("""Choice(title = stringResource(R.string.a), options = Day.entries, label = { stringResource(R.string.b) })"""))
         assertEquals(listOf("a"), titles("""OutlinedTextField(value = v, onValueChange = { v = it }, label = { Text(stringResource(R.string.a)) }, placeholder = { Text(stringResource(R.string.no)) })"""))
         assertEquals(listOf("a"), titles("""private fun OwnRow(title: String = text(R.string.no)) = OwnField(stringResource(R.string.a))"""))

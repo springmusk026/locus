@@ -23,7 +23,6 @@ import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.ChipVariant
 import dev.locus.core.designsystem.CompactIconButton
 import dev.locus.core.designsystem.ConfirmSheet
-import dev.locus.core.designsystem.CriticalOutlinedButton
 import dev.locus.core.designsystem.IconShape
 import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.JoinedPiece
@@ -32,6 +31,7 @@ import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
 import dev.locus.core.designsystem.ShapedIcon
@@ -232,7 +232,7 @@ internal fun FolderSheet(
         if (row.status == FolderStatus.OK || row.status == FolderStatus.PROVIDER_READ_ONLY) {
             TextButton(onClick = onReconnect) { Text(stringResource(R.string.workspace_folder_pick_again)) }
         }
-        CriticalOutlinedButton(stringResource(R.string.workspace_folder_disconnect), onClick = { confirming = true })
+        MainButton(stringResource(R.string.workspace_folder_disconnect), onClick = { confirming = true }, Modifier.fillMaxWidth(), tonal = true, tone = Tone.Critical)
     }
 }
 

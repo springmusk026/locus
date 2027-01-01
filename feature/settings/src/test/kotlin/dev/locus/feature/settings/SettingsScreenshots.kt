@@ -231,6 +231,25 @@ class SettingsScreenshots : ScreenshotTest() {
 
     @Test fun permissions() = snap("settings-permissions", heightDp = 2400) { SettingsScreenHost(populated, SettingsDestination.Permissions) }
 
+    /** A group of tools open: Allow, Ask or Deny under each tool's name. */
+    @Test
+    fun permissionsGroupOpen() = snapAfter("settings-permissions-open", listOf(Step.Tap("Memory & skills")), heightDp = 2800) {
+        SettingsScreenHost(populated, SettingsDestination.Permissions)
+    }
+
+    /** The longest words for it, in Spanish and right to left. */
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "+es")
+    fun permissionsGroupOpenSpanish() = snapAfter("settings-permissions-open-es", listOf(Step.Tap("Memoria y habilidades")), heightDp = 2800, variants = listOf(Variant.Light360)) {
+        SettingsScreenHost(populated, SettingsDestination.Permissions)
+    }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "+ar")
+    fun permissionsGroupOpenArabic() = snapAfter("settings-permissions-open-ar", listOf(Step.Tap("الذاكرة والمهارات")), heightDp = 2800, variants = listOf(Variant.Dark411)) {
+        SettingsScreenHost(populated, SettingsDestination.Permissions)
+    }
+
     @Test fun integrations() = snap("settings-integrations", heightDp = 1500, variants = Variant.look) { SettingsScreenHost(populated, SettingsDestination.Integrations) }
     @Test fun integrationsNone() = snap("settings-integrations-none", heightDp = 1400) { SettingsScreenHost(fresh, SettingsDestination.Integrations) }
 
@@ -819,7 +838,7 @@ class SettingsScreenshots : ScreenshotTest() {
 
     @Test fun privacyBackupScopes() = snap("settings-privacy-backup-scopes", heightDp = 420) {
         androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.background) {
-            dev.locus.core.designsystem.CardGroup { ProviderDestinationRow(backupScopesRow, onClick = {}) }
+            dev.locus.core.designsystem.JoinedList { piece { ProviderDestinationRow(backupScopesRow, onClick = {}) } }
         }
     }
 
@@ -827,7 +846,7 @@ class SettingsScreenshots : ScreenshotTest() {
     @org.robolectric.annotation.Config(qualifiers = "+es")
     fun privacyBackupScopesSpanish() = snap("settings-privacy-backup-scopes-es", heightDp = 420) {
         androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.background) {
-            dev.locus.core.designsystem.CardGroup { ProviderDestinationRow(backupScopesRow, onClick = {}) }
+            dev.locus.core.designsystem.JoinedList { piece { ProviderDestinationRow(backupScopesRow, onClick = {}) } }
         }
     }
     @Test fun privacyEmpty() = snap("settings-privacy-empty", heightDp = 3100) { PrivacySettings(privacyEmpty, onBack = {}) }

@@ -1,7 +1,6 @@
 package dev.locus.feature.settings
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.TextButton
@@ -19,11 +18,11 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.locus.core.data.lock.AppLock
 import dev.locus.core.designsystem.Banner
+import dev.locus.core.designsystem.ChoiceRow
 import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
-import dev.locus.core.designsystem.Segmented
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.SwitchRow
@@ -147,11 +146,12 @@ internal fun LazyListScope.appLockSection(state: AppLockSectionState, actions: A
                     Column(Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md)) {
                         Text(stringResource(R.string.settings_lock_after_title), style = LocusType.rowTitle)
                         SupportingText(stringResource(R.string.settings_lock_after_subtitle), Modifier.padding(top = Spacing.xxs, bottom = Spacing.sm), style = LocusType.rowSupporting)
-                        Segmented(
-                            options = LockAfter.CHOICES.map { lockAfterLabel(it) },
+                        ChoiceRow(
+                            stringResource(R.string.settings_lock_after_title),
+                            LockAfter.CHOICES.map { lockAfterLabel(it) },
                             selected = LockAfter.CHOICES.indexOf(state.lockAfterMinutes).coerceAtLeast(0),
                             onSelect = { actions.onLockAfter(LockAfter.CHOICES[it]) },
-                            modifier = Modifier.fillMaxWidth(),
+                            onCard = true,
                         )
                     }
                 }
