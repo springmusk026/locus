@@ -113,9 +113,36 @@ class AnsweredCostTest {
     }
 
     @Test
+    fun `a picture's own price reaches the cost limit that its tokens at the price of text wouldn't`() {
+        val painter = ModelPrice(1.0, 10.0, imageOutput = 40.0)
+        fun limited(price: ModelPrice) = RunBudget(TaskBudget(costUsd = 0.4), price = { _, _, _ -> price }, costKnown = true)
+            .apply { record(usage.copy(imageOutput = 8_000), "p", "painter") }
+        assertEquals(BudgetLimit.COST, limited(painter).exceeded())
+        assertFalse(limited(painter).meter().costPartial)
+        // Without that price the limit has only the floor to go by, and every figure says so.
+        val floor = limited(painter.copy(imageOutput = null))
+        assertNull(floor.exceeded())
+        assertTrue("about $0.20 or more" in BudgetText.used(floor.meter()))
+    }
+
+    @Test
+    fun `a receipt and a helper's row say at least for a picture without a price`() {
+        val request = "big" to usage.copy(imageOutput = 0)
+        val r = receipt(request, "big" to usage)
+        assertTrue(r.cost!!.partial)
+        assertEquals("≈$4.00+", TaskReceipts.costLabel(r))
+        assertTrue("- Cost: ≈$4.00+ (at least; estimate from models.dev prices)" in TaskReceipts.exportText(r))
+        val helper = HelperSpend().plus(request.second, prices["big"])
+        assertEquals("≈$2.00+", helper.label)
+        assertEquals("≈$4.00+", (HelperSpend().plus(usage, prices["big"]) + helper).label)
+        assertEquals("≈$0.00+", HelperSpend.costLabel(0.004, partial = true))
+    }
+
+    @Test
     fun `another service tier makes the figure rough, the standard one doesn't`() {
         assertTrue(budget(9.0, "big" to usage.copy(serviceTier = "flex")).meter().costRough)
         assertTrue(receipt("big" to usage.copy(serviceTier = "priority")).cost!!.rough)
+        assertTrue(receipt("big" to usage.copy(serviceTier = "priority")).cost!!.partial, "it costs more than the standard tier")
         assertFalse(budget(9.0, "big" to usage).meter().costRough)
         assertFalse(receipt("big" to usage).cost!!.rough)
     }

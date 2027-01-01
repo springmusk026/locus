@@ -119,6 +119,7 @@
     <string name="analytics_cost_note_priced">基于 models.dev 的标价；你的提供商账单可能有所不同。</string>
     <string name="analytics_cost_note_gemini_writes">Gemini 缓存写入的费用按 Locus 根据提示词大小做出的估算计算，因为 Google 不报告这些写入。</string>
     <string name="analytics_cost_note_rough">部分花费仅为粗略值：有些请求的确切价格未知。</string>
+    <string name="analytics_cost_note_at_least">有些请求的实际费用高于此处的计数，因为并非所有价格都已知，例如回复中的图片或更快的服务等级。</string>
     <string name="analytics_cost_note_charged">这是 OpenRouter 报告的收取金额。</string>
     <string name="analytics_cost_note_part_charged">如果 OpenRouter 报告了收取金额，则计入该金额，而不是估算值。</string>
     <string name="analytics_locked_chat">已锁定的对话</string>

@@ -118,7 +118,7 @@ fun usageLimitsReport(input: UsageLimitsInputs): UsageLimitsReport {
     return UsageLimitsReport(providers, agents, pricesOn = month?.cost?.pricesOn ?: false)
 }
 
-private fun CostEstimate.merge(o: CostEstimate) = CostEstimate(usd + o.usd, priced + o.priced, unpriced + o.unpriced, rough + o.rough, charged + o.charged)
+private fun CostEstimate.merge(o: CostEstimate) = CostEstimate(usd + o.usd, priced + o.priced, unpriced + o.unpriced, rough + o.rough, charged + o.charged, atLeast + o.atLeast)
 
 /**
  * The one limit worth seeing at a glance (the usage widget and the top of Usage & limits): whatever is closest to

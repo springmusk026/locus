@@ -135,4 +135,35 @@ class ReplyBillingTest {
         assertEquals("gpt-5.5", bill.usage.askedModel)
         assertEquals("flex", bill.usage.serviceTier)
     }
+
+    private suspend fun claude(named: String, usage: String = "", url: String = "https://api.anthropic.com", asked: String = "claude-opus-5-5"): AssistantTurn {
+        val body = sse(
+            null to """{"type":"message_start","message":{"id":"m","model":"$named","usage":{"input_tokens":100,"output_tokens":1$usage}}}""",
+            null to """{"type":"content_block_start","index":0,"content_block":{"type":"text","text":"ok"}}""",
+            null to """{"type":"content_block_stop","index":0}""",
+            null to """{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":10}}""",
+            null to """{"type":"message_stop"}""",
+        )
+        val config = ProviderConfig("p", "P", ApiFormat.ANTHROPIC_MESSAGES, url, asked)
+        return (AnthropicChatModel(RecordingEngine(body = body).client, config, "k").stream(request).toList().last() as ChatEvent.Completed).turn
+    }
+
+    @Test
+    fun `the Messages format names the model too, with its snapshot date or as another one`() = runTest {
+        for (same in listOf("claude-opus-5-5", "claude-opus-5-5-20261001")) assertNull(claude(same).servedModel, same)
+        val other = claude("glm-5.5", url = "https://gateway.example.com", asked = "claude-opus-5-5")
+        assertEquals("glm-5.5", other.servedModel)
+        assertEquals("claude-opus-5-5", other.usage!!.askedModel)
+        // On Microsoft Foundry the request names a deployment.
+        assertNull(claude("claude-opus-5-5", url = "https://res.services.ai.azure.com/anthropic", asked = "my-claude").servedModel)
+    }
+
+    @Test
+    fun `fast mode is a tier of its own, and Anthropic's Priority Tier isn't the dearer one of others`() = runTest {
+        suspend fun tier(usage: String) = claude("claude-opus-5-5", usage).usage!!.serviceTier
+        assertEquals("fast", tier(""","speed":"fast","service_tier":"standard""""))
+        assertNull(tier(""","speed":"standard","service_tier":"standard""""))
+        assertEquals("commitment", tier(""","service_tier":"priority""""))
+        assertNull(tier(""))
+    }
 }

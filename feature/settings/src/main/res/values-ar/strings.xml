@@ -884,7 +884,7 @@
     <string name="settings_fields_none">لا يوجد</string>
     <string name="settings_fields_add">إضافة حقول</string>
     <string name="settings_fields_note">تُضاف إلى بيانات JSON في كل طلب إلى هذا المزوّد، وللعناوين والملخّصات والمساعدين الفرعيين أيضًا. تُشفَّر القيم مثل المفاتيح ولا تُعرض مجددًا أبدًا.</string>
-    <string name="settings_fields_cost_note">بعض الحقول تغيّر تكلفة الطلب، مثل فئة الخدمة. لا تأخذها أرقام التكلفة في Locus في الحسبان.</string>
+    <string name="settings_fields_cost_note">بعض الحقول تغيّر تكلفة الطلب، مثل فئة الخدمة. يحتسب Locus الفئة عندما يذكرها الرد، بسعرها الخاص إذا كان مدرجًا في models.dev. ولا تُحتسب الحقول الأخرى.</string>
     <string name="settings_fields_json">كائن JSON</string>
     <string name="settings_fields_json_hint">الصق أو اكتب الحقول التي يوثّقها مزوّدك أو بوابتك.</string>
     <string name="settings_fields_placeholders">في القيمة النصية، يصبح %1$s معرّفًا مُنشأً لكل محادثة، ويصبح %2$s إصدار Locus.</string>

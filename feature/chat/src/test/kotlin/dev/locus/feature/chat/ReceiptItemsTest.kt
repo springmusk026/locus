@@ -186,6 +186,7 @@ class ReceiptItemsTest {
         assertEquals("$0.04 · charged by OpenRouter", line(cost.copy(charged = dev.locus.core.model.ChargedPart.ALL)))
         assertEquals("≈$0.04 · estimate from models.dev prices · includes what OpenRouter charged", line(cost.copy(charged = dev.locus.core.model.ChargedPart.SOME)))
         assertEquals("≈$0.04 · estimate from models.dev prices · rough, because the exact price of a request isn't known", line(cost.copy(rough = true)))
+        assertEquals("≈$0.04+ · estimate from models.dev prices · at least this much, because not every price is known", line(cost.copy(rough = true, partial = true)))
     }
 
     @Test

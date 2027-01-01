@@ -823,7 +823,7 @@
     <string name="settings_fields_none">Nenhum</string>
     <string name="settings_fields_add">Adicionar campos</string>
     <string name="settings_fields_note">Adicionados ao JSON de cada solicitação a este provedor, também para títulos, resumos e ajudantes. Os valores são criptografados como as chaves e não são mostrados de novo.</string>
-    <string name="settings_fields_cost_note">Alguns campos mudam o custo de uma solicitação, como o nível de serviço. Os valores de custo do Locus não os consideram.</string>
+    <string name="settings_fields_cost_note">Alguns campos mudam o custo de uma solicitação, como o nível de serviço. O Locus considera o nível quando a resposta o informa, pelo preço próprio dele se o models.dev o listar. Os outros campos não são contados.</string>
     <string name="settings_fields_json">Objeto JSON</string>
     <string name="settings_fields_json_hint">Cole ou digite os campos que seu provedor ou gateway documenta.</string>
     <string name="settings_fields_placeholders">Em um valor de texto, %1$s vira um identificador criado para cada conversa e %2$s, a versão do Locus.</string>

@@ -272,7 +272,7 @@ class TaskReceiptsTest {
         val chatUsd = prices.getValue("claude-x").cost(path[1].usage!!) + prices.getValue("gpt-5").cost(path[3].usage!!)
         assertEquals(chatUsd + researcherUsd + haiku.cost(TokenUsage(10_000, 500)), r.cost!!.usd, 1e-12)
         assertEquals(
-            "Researcher #1: <$0.01 on claude-haiku-5-5; Explorer #1: <$0.01+ on mystery; Coder #1 on mystery",
+            "Researcher #1: <$0.01 on claude-haiku-5-5; Explorer #1: ≈$0.00+ on mystery; Coder #1 on mystery",
             TaskReceipts.helpersLabel(r),
         )
         assertTrue("- Helpers: Researcher #1: <$0.01 on claude-haiku-5-5;" in TaskReceipts.exportText(r))

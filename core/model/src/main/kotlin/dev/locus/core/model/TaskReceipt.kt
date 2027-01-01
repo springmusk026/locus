@@ -140,7 +140,7 @@ data class ReceiptHelper(val label: String, val model: String?, val cost: Receip
 data class ReceiptPlan(val models: List<String>, val cost: ReceiptCost?, val requests: Int)
 
 /**
- * Estimated dollars. [partial]: some requests went to models without a known price, so it's a floor. [writesEstimated]:
+ * Estimated dollars. [partial]: some requests, or a part of one ([RequestCost.atLeast]), had no known price, so it's a floor. [writesEstimated]:
  * some requests' cache writes are Locus's estimate from the prompt size (Gemini 4, which doesn't report them).
  * [rough]: some were priced at other rates than they ran at ([RequestCost.rough]). [charged]: how much of it is no estimate.
  */

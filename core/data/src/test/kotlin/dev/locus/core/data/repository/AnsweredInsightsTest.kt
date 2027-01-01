@@ -51,4 +51,11 @@ class AnsweredInsightsTest {
         assertEquals(1, cost("big" to ""","serviceTier":"flex"""").period.rough)
         assertEquals(CostEstimate(2.0, priced = 1), cost("big" to "").period)
     }
+
+    @Test
+    fun `a picture without a price makes the spend a floor, and says so beside the priced ones`() {
+        val r = cost("big" to ""","imageOutput":0""", "big" to "").month
+        assertEquals(CostEstimate(4.0, priced = 2, atLeast = 1), r)
+        assertEquals(true, r.partial)
+    }
 }

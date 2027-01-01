@@ -167,7 +167,10 @@ class OpenAiResponsesModel(
                             }
                             "response.output_item.done" -> (event["item"] as? JsonObject)?.let { item ->
                                 pictures.done()
-                                pictures.event(item)?.let { emit(it) }
+                                pictures.event(item)?.let {
+                                    billing.picture()
+                                    emit(it)
+                                }
                                 doneItems += ReplyPictureData.withoutResponses(item)
                             }
                             "response.completed" -> final = event["response"] as? JsonObject
@@ -181,7 +184,10 @@ class OpenAiResponsesModel(
                         }
                     }
                     val response = final ?: pictures.whole ?: throw LlmException(cutOffWords(config.name), retryable = true, requestId = requestId, responseId = responseId)
-                    pictures.rest(response).forEach { emit(it) }
+                    pictures.rest(response).forEach {
+                        billing.picture()
+                        emit(it)
+                    }
                     val turn = toTurn(withStreamedOutput(response, doneItems)).let { it.copy(usage = it.usage?.let { u -> billing.mark(u, billed ?: NO_FIELDS) }, servedModel = billing.servedModel) }
                     // Stopped short with nothing to show or run (all its output went on reasoning, say): a turn
                     // that says nothing would end the task as if it were done, so it fails with the reason.

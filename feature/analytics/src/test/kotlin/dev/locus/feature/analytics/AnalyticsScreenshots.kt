@@ -149,6 +149,14 @@ class AnalyticsScreenshots : ScreenshotTest() {
         content = screen(AnalyticsUiState(report = report.copy(cost = report.cost.copy(month = CostEstimate(19.40, priced = 512, unpriced = 30, rough = 4, charged = 120))))),
     )
 
+    /** Replies with pictures that have no price of their own: every sum is a floor. */
+    @Test
+    fun costFloor() = snap(
+        "analytics-cost-floor",
+        heightDp = 1400,
+        content = screen(AnalyticsUiState(report = report.copy(cost = report.cost.copy(month = CostEstimate(19.40, priced = 542, rough = 4, atLeast = 3))))),
+    )
+
     @Test
     fun costCharged() = snap(
         "analytics-cost-charged",

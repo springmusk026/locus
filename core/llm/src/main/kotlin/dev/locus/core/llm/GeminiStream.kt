@@ -92,6 +92,7 @@ internal class GeminiStream(
                 ReplyPictureData.withoutGemini(listOf(part)).forEach { parts += Built(it, null) }
                 if (ReplyPictureData.thought(part)) return
                 afterPicture = answer.isNotBlank()
+                billing.picture()
                 events += ChatEvent.Picture((part["inlineData"] as? JsonObject)?.string("data").orEmpty())
             }
             else -> parts += Built(part, null)

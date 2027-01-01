@@ -648,6 +648,11 @@ data class TokenUsage(
     val serviceTier: String? = null,
     /** What the provider says it charged for this request, in US dollars (OpenRouter); null when it doesn't say, or not all of it. */
     val chargedUsd: Double? = null,
+    /**
+     * The part of [output] that is pictures, which some providers charge more for. 0 when the reply had pictures and the
+     * provider didn't say how many tokens they were; null without pictures.
+     */
+    val imageOutput: Int? = null,
 ) {
     val context: Int get() = input + output
 
