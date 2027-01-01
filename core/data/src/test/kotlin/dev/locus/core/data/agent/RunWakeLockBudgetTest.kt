@@ -24,7 +24,7 @@ class RunWakeLockBudgetTest {
 
     private class FakeBudget(var remaining: Long) : WakeTimeAllowance {
         val recorded = mutableListOf<Long>()
-        override fun remainingMs() = remaining
+        override fun remainingMs(longer: Boolean) = remaining
         override fun record(durationMs: Long) {
             recorded += durationMs
             remaining -= durationMs
@@ -32,7 +32,7 @@ class RunWakeLockBudgetTest {
     }
 
     private fun TestScope.wake(lock: FakeLock, budget: FakeBudget, spent: MutableList<Boolean> = mutableListOf()) =
-        RunWakeLock(lock, timeoutMs = 600, refreshMs = 240, budget = budget, minArmMs = 1, elapsedMs = { testScheduler.currentTime }, onBudgetSpent = { spent += it })
+        RunWakeLock(lock, timeoutMs = 600, refreshMs = 240, budget = budget, minArmMs = 1, elapsedMs = { testScheduler.currentTime }, onStop = { spent += it != null })
 
     @Test
     fun `the timeout is clamped to what is left`() = runTest {
@@ -48,14 +48,14 @@ class RunWakeLockBudgetTest {
         val lock = FakeLock()
         // Always 100 ms left (it never shrinks), so each arm is clamped to 100 and looked at again after 100.
         val budget = object : WakeTimeAllowance {
-            override fun remainingMs() = 100L
+            override fun remainingMs(longer: Boolean) = 100L
             override fun record(durationMs: Long) = Unit
         }
-        val wakeLock = RunWakeLock(lock, timeoutMs = 600, refreshMs = 240, maxHoldMs = 1_200, budget = budget, minArmMs = 1, elapsedMs = { testScheduler.currentTime })
+        val wakeLock = RunWakeLock(lock, timeoutMs = 600, refreshMs = 240, maxHold = { 1_200 }, budget = budget, minArmMs = 1, elapsedMs = { testScheduler.currentTime })
         val job = launch { wakeLock.holdWhile(MutableStateFlow(true)) }
         advanceTimeBy(10_000)
-        // Held 0, 100, ... 600 of the 1 200 cap less the 600 timeout: seven arms (counting 240 each, it was three).
-        assertEquals(List(7) { 100L }, lock.timeouts)
+        // All of the 1 200 cap in arms of 100 (counting 240 each, it was five).
+        assertEquals(List(12) { 100L }, lock.timeouts)
         job.cancel()
     }
 
@@ -158,7 +158,7 @@ class RunWakeLockBudgetTest {
         val budget = WakeLockBudget(store) { start + offset + testScheduler.currentTime }
         val lock = FakeLock()
         val spent = mutableListOf<Boolean>()
-        val wakeLock = RunWakeLock(lock, budget = budget, elapsedMs = { testScheduler.currentTime }, onBudgetSpent = { spent += it })
+        val wakeLock = RunWakeLock(lock, budget = budget, elapsedMs = { testScheduler.currentTime }, onStop = { spent += it != null })
         val job = launch { wakeLock.holdWhile(MutableStateFlow(true)) }
         runCurrent()
         assertTrue(lock.timeouts.isEmpty(), "10 s left is spent")

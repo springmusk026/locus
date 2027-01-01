@@ -118,10 +118,10 @@ class RunWakeLockTest {
     @Test
     fun `one stretch is capped, however long the flow says yes`() = runTest {
         val lock = FakeLock()
-        val job = launch { RunWakeLock(lock, timeoutMs = 600, refreshMs = 240, maxHoldMs = 1_200).holdWhile(MutableStateFlow(true)) }
+        val job = launch { RunWakeLock(lock, timeoutMs = 600, refreshMs = 240, maxHold = { 1_200 }, minArmMs = 1, elapsedMs = { testScheduler.currentTime }).holdWhile(MutableStateFlow(true)) }
         advanceTimeBy(10_000)
-        // Arms at 0, 240 and 480 (the last runs out by 1 080, inside the cap), then it is let go and not taken again.
-        assertEquals(3, lock.events.count { it.startsWith("acquire") })
+        // Every 240, the last ones clamped to what is left of the 1 200; then it is let go and not taken again.
+        assertEquals(listOf(600, 600, 600, 480, 240).map { "acquire($it)" }, lock.events.filter { it.startsWith("acquire") })
         assertFalse(lock.held)
         job.cancel()
     }
@@ -141,7 +141,7 @@ class RunWakeLockTest {
         val question = RunState(running = true, questions = listOf(UserQuestion("c", "q", "Which?")))
         val paused = RunState(running = true, budgetPause = BudgetPause(BudgetLimit.TOKENS, "Budget reached"))
 
-        assertFalse(runNeedsCpu(activeCount = 0, externalActive = 0, states = emptyList()), "idle")
+        assertFalse(runNeedsCpu(activeCount = 0, externalWorking = 0, states = emptyList()), "idle")
         assertTrue(runNeedsCpu(1, 0, listOf(working)))
         assertFalse(runNeedsCpu(1, 0, listOf(asking)), "waiting for an approval: nothing to compute")
         assertFalse(runNeedsCpu(2, 0, listOf(question, paused)))
@@ -156,7 +156,7 @@ class RunWakeLockTest {
         // A background helper of a chat whose own turn ended counts, even while another chat waits.
         assertTrue(runNeedsCpu(2, 0, listOf(asking, RunState(running = false, helpers = 1))))
         assertFalse(runNeedsCpu(1, 0, listOf(RunState(running = false, helpers = 1, approvals = listOf(helperAsks)))))
-        assertTrue(runNeedsCpu(0, 1, emptyList()), "a coding agent's turn always does")
+        assertTrue(runNeedsCpu(0, 1, emptyList()), "a coding agent's turn that works")
     }
 
     @Test

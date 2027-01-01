@@ -1806,6 +1806,9 @@ class ChatViewModel @AssistedInject constructor(
 
     fun dismissMessages() = runner.dismissMessages(conversationId)
 
+    /** "Keep going" on the screen-off time notice. */
+    fun keepGoingScreenOff() = runner.wakeNotices.keepGoing()
+
     /** Runs the turn after [fromMessageId] again, as a new branch beside the old reply. */
     fun regenerate(fromMessageId: String) = runner.regenerate(conversationId, fromMessageId)
 

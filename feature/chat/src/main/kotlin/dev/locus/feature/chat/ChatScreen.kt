@@ -560,6 +560,7 @@ private fun ChatViewModel.heatActions() = HeatActions(
     light = ::sendLight, sendAnyway = ::sendDespiteHeat, dismiss = ::dismissHeatHold,
     runDeferred = ::runDeferredNow,
     stopServices = { stopServicesForHeat() }, dismissServices = { dismissHeatServices() },
+    keepGoing = ::keepGoingScreenOff,
 )
 
 private fun ChatViewModel.changeActions() = ChangeActions(
@@ -1983,7 +1984,10 @@ private fun RunBanners(state: ChatUiState, ui: ChatScreenState, dock: DockAction
         if (ui.editingQueued != null) ui.endEdit()
         dock.queue.discard()
     }
-    if (canResume && unsent > 0) {
+    val screenOff = state.run.screenOffStop
+    if (screenOff != null) {
+        ScreenOffBanner(screenOff, dock.heatActions.keepGoing, dock.onDismissMessages, bannerModifier)
+    } else if (canResume && unsent > 0) {
         StoppedWithQueuedBanner(state.run, unsent, failureActions, discardQueued, dock.onResume, bannerModifier)
     } else {
         MessagesBanner(

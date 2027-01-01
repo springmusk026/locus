@@ -414,11 +414,8 @@ class AgentRunner @Inject constructor(
      */
     private val stoppedChats: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
-    /**
-     * Chats whose user closed the wake-budget notice, until the budget has time again ([offerWakeNoticeAgain]). Not in
-     * [RunState], which each run starts afresh ([takeSlot]): a new turn while the budget is still spent doesn't say it again.
-     */
-    private val wakeNoticeClosed: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    /** What was said about the screen-off time, and whether the user let what runs now go on. */
+    val wakeNotices = WakeNotices()
 
     /** Each waiting approval card's answer, by its key ([ApprovalRequest.key]: chat and call, #521). */
     private val approvals = ConcurrentHashMap<String, CompletableDeferred<dev.locus.core.agent.ApprovalReply>>()
@@ -1775,7 +1772,7 @@ class AgentRunner @Inject constructor(
     suspend fun forget(conversationId: String) {
         // Nothing starts in a chat that's going, not even what its stopping run's end would start (#821).
         synchronized(slotLock) { stoppedChats += conversationId }
-        wakeNoticeClosed -= conversationId
+        wakeNotices.forget(conversationId)
         // A run stopped before it started keeps nothing in a chat that's going.
         runRecords[conversationId]?.keep = null
         queue.clear(conversationId)
@@ -2213,26 +2210,23 @@ class AgentRunner @Inject constructor(
         update(conversationId) { st -> st.copy(reviewerBlocks = st.reviewerBlocks.filterNot { it.callId == callId && !it.queued }) }
 
     /**
-     * The day's wake-lock budget ran out while runs still work ([RunWakeLock]): every running chat that has no
-     * notice of its own gets [RunNote.WakeBudgetSpent], so the user knows it may slow down with the screen off.
-     * A chat that isn't running doesn't keep it, and one whose user closed it doesn't get it back ([wakeNoticeClosed]).
+     * The screen-off time ran out while runs still work ([RunWakeLock]): every running chat that has no notice of its own
+     * gets [RunNote.WakeBudgetSpent] with [why], so the user knows it may hardly move with the screen off. A chat that
+     * isn't running doesn't keep it, and one whose user closed it doesn't get it back ([WakeNotices]).
      */
-    fun noteWakeBudgetSpent() {
-        _states.update { all -> all.mapValues { (id, s) -> if (id in wakeNoticeClosed) s.withoutWakeBudgetNotice() else s.withWakeBudgetNotice() } }
+    fun noteWakeBudgetSpent(why: WakeStop = WakeStop.LIMIT) {
+        _states.update { all -> all.mapValues { (id, s) -> if (wakeNotices.isClosed(id, why)) s.withoutWakeBudgetNotice() else s.withWakeBudgetNotice(why) } }
     }
 
-    /** The day's budget has real time left ([RunWakeLock]): when it runs out again, chats that closed the notice are told once more. */
-    fun offerWakeNoticeAgain() = wakeNoticeClosed.clear()
-
-    /** The budget has time again: takes [RunNote.WakeBudgetSpent] off the chats that show it, and nothing else. */
+    /** There is time again: takes [RunNote.WakeBudgetSpent] off the chats that show it, and nothing else. */
     fun clearWakeBudgetNotice() {
         _states.update { all -> all.mapValues { (_, s) -> s.withoutWakeBudgetNotice() } }
     }
 
-    /** The user closed the chat's messages. The wake-budget notice then stays closed ([wakeNoticeClosed]), or the next state change would bring it back. */
+    /** The user closed the chat's messages. The screen-off notice then stays closed ([WakeNotices]), or the next state change would bring it back. */
     fun dismissMessages(conversationId: String) {
-        // Before the state changes: AgentService notes the spent budget again on that very change.
-        if (_states.value[conversationId]?.noticeNote == RunNote.WakeBudgetSpent) wakeNoticeClosed += conversationId
+        // Before the state changes: AgentService notes the spent time again on that very change.
+        (_states.value[conversationId]?.noticeNote as? RunNote.WakeBudgetSpent)?.let { wakeNotices.close(conversationId, it.why) }
         update(conversationId) { it.copy(error = null, failure = null, notice = null, noticeNote = null, interrupted = false) }
     }
 

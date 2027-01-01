@@ -125,6 +125,7 @@
     <string name="settings_find_tools">allow, ask, block, always ask, stop asking, safety</string>
     <string name="settings_find_remembered">always allow, revoke, undo permission, approvals</string>
     <string name="settings_find_battery_optimisation">doze, killed, stops in the background, unrestricted, screen off, optimization</string>
+    <string name="settings_find_long_runs">wake lock, screen off, overnight, stands still, slow, 90 minutes, limit</string>
     <string name="settings_find_pause">hot, overheating, battery saver, slow down</string>
     <string name="settings_find_ask_on_device">local model, hot, heat, warn</string>
     <string name="settings_find_tasks_battery">low battery, scheduled, schedule</string>
@@ -1918,9 +1919,12 @@
     <string name="settings_battery_optimisation_optimised">Optimised</string>
     <string name="settings_battery_optimisation_unrestricted">Unrestricted</string>
     <string name="settings_battery_optimisation_optimised_subtitle">Android may pause a long run while the screen is off. To let runs finish, set Locus to Unrestricted (or Not optimised).</string>
-    <string name="settings_battery_optimisation_unrestricted_subtitle">Long runs keep going with the screen off.</string>
+    <string name="settings_battery_optimisation_unrestricted_subtitle">Android doesn\'t pause Locus while the phone sleeps.</string>
     <string name="settings_battery_optimisation_unknown_subtitle">Opens Android\'s battery optimisation settings for Locus.</string>
     <string name="settings_battery_optimisation_note">While a run works, Locus keeps the processor awake and shows its notification. It lets go when the run ends or waits for you. Android\'s battery optimisation can still pause it when the phone sleeps deeply. Locus never changes this setting for you.</string>
+    <string name="settings_battery_long_title">Keep long runs going</string>
+    <string name="settings_battery_long_subtitle">On battery with the screen off, runs may work for up to 6 hours a day. Without this, it\'s 90 minutes a day and an hour at a time. Uses more battery.</string>
+    <string name="settings_battery_long_note">Time on the charger or with the screen on doesn\'t count. On the charger, a run may go on for 12 hours at a time. While the phone is hot, or on battery when it\'s low or in battery saver, only the usual time applies.</string>
     <string name="settings_engine_stop_title">Locus closed unexpectedly</string>
     <string name="settings_engine_stop_phase_load">while loading %1$s on the %2$s</string>
     <string name="settings_engine_stop_phase_generate">while %1$s was replying on the %2$s</string>

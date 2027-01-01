@@ -153,6 +153,7 @@
     <string name="settings_find_tools">سماح، سؤال، حظر، السؤال دائمًا، التوقف عن السؤال، أمان</string>
     <string name="settings_find_remembered">السماح دائمًا، إلغاء، سحب الإذن، الموافقات</string>
     <string name="settings_find_battery_optimisation">يتوقف في الخلفية، بلا قيود، الشاشة مطفأة، توفير الطاقة</string>
+    <string name="settings_find_long_runs">الشاشة مطفأة، طوال الليل، يتوقف، بطيء، 90 دقيقة، حد</string>
     <string name="settings_find_pause">ساخن، سخونة زائدة، توفير البطارية</string>
     <string name="settings_find_ask_on_device">نموذج محلي، ساخن، حرارة، تنبيه</string>
     <string name="settings_find_tasks_battery">بطارية منخفضة، مجدولة، جدول</string>
@@ -2178,9 +2179,12 @@
     <string name="settings_battery_optimisation_optimised">محسّن</string>
     <string name="settings_battery_optimisation_unrestricted">غير مقيّد</string>
     <string name="settings_battery_optimisation_optimised_subtitle">قد يوقف Android التشغيل الطويل مؤقتًا أثناء انطفاء الشاشة. ليتمكن التشغيل من الاكتمال، اضبط Locus على «غير مقيّد» (أو «غير محسّن»).</string>
-    <string name="settings_battery_optimisation_unrestricted_subtitle">تستمر عمليات التشغيل الطويلة والشاشة مطفأة.</string>
+    <string name="settings_battery_optimisation_unrestricted_subtitle">لا يوقف Android تطبيق Locus مؤقتًا أثناء سكون الهاتف.</string>
     <string name="settings_battery_optimisation_unknown_subtitle">يفتح إعدادات تحسين البطارية في Android لتطبيق Locus.</string>
     <string name="settings_battery_optimisation_note">أثناء التشغيل، يُبقي Locus المعالج نشطًا ويعرض إشعاره. ويتوقف عن ذلك عندما ينتهي التشغيل أو ينتظرك. قد يوقفه تحسين البطارية في Android مؤقتًا رغم ذلك عندما يدخل الهاتف في سكون عميق. لا يغيّر Locus هذا الإعداد نيابةً عنك أبدًا.</string>
+    <string name="settings_battery_long_title">إبقاء عمليات التشغيل الطويلة مستمرة</string>
+    <string name="settings_battery_long_subtitle">مع إطفاء الشاشة وعلى البطارية، يمكن لعمليات التشغيل أن تعمل حتى 6 ساعات يوميًا. من دون ذلك، 90 دقيقة يوميًا وساعة واحدة في كل مرة. يستهلك المزيد من البطارية.</string>
+    <string name="settings_battery_long_note">لا يُحتسب الوقت أثناء الشحن أو والشاشة مضاءة. أثناء الشحن، يمكن أن يستمر التشغيل 12 ساعة في كل مرة. ما دام الهاتف ساخنًا، أو على البطارية وهي منخفضة أو في وضع توفير البطارية، يسري الوقت المعتاد فقط.</string>
     <string name="settings_engine_stop_title">أُغلق Locus بشكل غير متوقع</string>
     <string name="settings_engine_stop_phase_load">أثناء تحميل %1$s على %2$s</string>
     <string name="settings_engine_stop_phase_generate">أثناء رد %1$s على %2$s</string>

@@ -11,8 +11,8 @@ class WakeBudgetNoticeTest {
     fun `a running chat without a notice gets it, and applying it again changes nothing`() {
         val running = RunState(running = true)
         val noted = running.withWakeBudgetNotice()
-        assertEquals(RunNote.WakeBudgetSpent, noted.noticeNote)
-        assertEquals(RunNote.WakeBudgetSpent.english, noted.notice)
+        assertEquals(RunNote.WakeBudgetSpent(), noted.noticeNote)
+        assertEquals(RunNote.WakeBudgetSpent().english, noted.notice)
         assertEquals(noted, noted.withWakeBudgetNotice())
     }
 
@@ -22,6 +22,13 @@ class WakeBudgetNoticeTest {
         assertSame(idle, idle.withWakeBudgetNotice())
         val other = RunState(running = true).withNotice(RunNote.ToolGone)
         assertSame(other, other.withWakeBudgetNotice())
+    }
+
+    @Test
+    fun `a chat whose run ended while its helpers go on has it too`() {
+        val helpers = RunState(running = false, helpers = 2)
+        assertEquals(RunNote.WakeBudgetSpent(), helpers.withWakeBudgetNotice().noticeNote)
+        assertNull(helpers.withWakeBudgetNotice().copy(helpers = 0).withWakeBudgetNotice().noticeNote)
     }
 
     @Test
@@ -49,6 +56,6 @@ class WakeBudgetNoticeTest {
         val scheduled = RunState(running = true, scheduled = true)
         assertSame(scheduled, scheduled.withWakeBudgetNotice())
         val user = RunState(running = true)
-        assertEquals(RunNote.WakeBudgetSpent, user.withWakeBudgetNotice().noticeNote)
+        assertEquals(RunNote.WakeBudgetSpent(), user.withWakeBudgetNotice().noticeNote)
     }
 }

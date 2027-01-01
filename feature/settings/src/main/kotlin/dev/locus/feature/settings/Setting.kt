@@ -87,6 +87,7 @@ internal enum class Setting(
     Remembered(SettingsPage.Permissions, R.string.settings_permissions_remembered_section, R.string.settings_find_remembered, R.string.settings_permissions_remembered_note),
 
     BatteryOptimisation(SettingsPage.Battery, R.string.settings_battery_optimisation_title, R.string.settings_find_battery_optimisation, R.string.settings_battery_optimisation_note),
+    LongRuns(SettingsPage.Battery, R.string.settings_battery_long_title, R.string.settings_find_long_runs, R.string.settings_battery_long_subtitle),
     PauseExtras(SettingsPage.Battery, R.string.settings_battery_pause_title, R.string.settings_find_pause, R.string.settings_battery_pause_subtitle),
     AskOnDevice(SettingsPage.Battery, R.string.settings_battery_ask_title, R.string.settings_find_ask_on_device, R.string.settings_battery_ask_subtitle),
     TasksBatteryNotLow(SettingsPage.Battery, R.string.settings_battery_not_low_title, R.string.settings_find_tasks_battery, R.string.settings_battery_not_low_subtitle),

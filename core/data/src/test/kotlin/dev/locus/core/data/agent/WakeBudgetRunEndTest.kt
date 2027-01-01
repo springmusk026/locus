@@ -72,7 +72,7 @@ class WakeBudgetRunEndTest {
         g.runner.approvePlan(chat, ModelRef(other.id, other.model))
         running.asked.await()
         g.runner.noteWakeBudgetSpent()
-        assertEquals(RunNote.WakeBudgetSpent, g.state(chat).noticeNote)
+        assertEquals(RunNote.WakeBudgetSpent(), g.state(chat).noticeNote)
         running.hold!!.complete(Unit)
         g.conversations.observeMessages(chat).first { m -> m.lastOrNull()?.text == "Renamed everything." }
         g.ended(chat)
@@ -93,8 +93,8 @@ class WakeBudgetRunEndTest {
         g.runner.send(b, "Do B")
         second.asked.await()
         g.runner.noteWakeBudgetSpent()
-        assertEquals(RunNote.WakeBudgetSpent, g.state(a).noticeNote)
-        assertEquals(RunNote.WakeBudgetSpent, g.state(b).noticeNote)
+        assertEquals(RunNote.WakeBudgetSpent(), g.state(a).noticeNote)
+        assertEquals(RunNote.WakeBudgetSpent(), g.state(b).noticeNote)
 
         first.hold!!.complete(Unit)
         g.conversations.observeMessages(a).first { m -> m.lastOrNull()?.text == "A done." }
@@ -104,7 +104,7 @@ class WakeBudgetRunEndTest {
         // AgentService notes the spent budget again on every state change: the ended chat stays without it.
         g.runner.noteWakeBudgetSpent()
         assertNull(g.state(a).notice)
-        assertEquals(RunNote.WakeBudgetSpent, g.state(b).noticeNote)
+        assertEquals(RunNote.WakeBudgetSpent(), g.state(b).noticeNote)
 
         second.hold!!.complete(Unit)
         g.ended(b)

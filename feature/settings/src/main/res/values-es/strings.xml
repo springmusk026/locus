@@ -132,6 +132,7 @@
     <string name="settings_find_tools">permitir, preguntar, bloquear, preguntar siempre, dejar de preguntar, seguridad</string>
     <string name="settings_find_remembered">permitir siempre, revocar, quitar permiso, aprobaciones</string>
     <string name="settings_find_battery_optimisation">se cierra, se detiene en segundo plano, sin restricciones, pantalla apagada, ahorro</string>
+    <string name="settings_find_long_runs">pantalla apagada, durante la noche, se detiene, lento, 90 minutos, límite</string>
     <string name="settings_find_pause">caliente, sobrecalentamiento, ahorro de batería</string>
     <string name="settings_find_ask_on_device">modelo local, caliente, calor, avisar</string>
     <string name="settings_find_tasks_battery">batería baja, programada, horario</string>
@@ -1972,9 +1973,12 @@
     <string name="settings_battery_optimisation_optimised">Optimizada</string>
     <string name="settings_battery_optimisation_unrestricted">Sin restricciones</string>
     <string name="settings_battery_optimisation_optimised_subtitle">Android puede pausar una tarea larga con la pantalla apagada. Para que terminen, pon Locus en Sin restricciones (o No optimizar).</string>
-    <string name="settings_battery_optimisation_unrestricted_subtitle">Las tareas largas siguen con la pantalla apagada.</string>
+    <string name="settings_battery_optimisation_unrestricted_subtitle">Android no pausa Locus mientras el teléfono está en reposo.</string>
     <string name="settings_battery_optimisation_unknown_subtitle">Abre los ajustes de optimización de batería de Android para Locus.</string>
     <string name="settings_battery_optimisation_note">Mientras una tarea trabaja, Locus mantiene el procesador despierto y muestra su notificación. Lo suelta cuando la tarea termina o te espera. La optimización de batería de Android aún puede pausarla cuando el teléfono duerme profundamente. Locus nunca cambia este ajuste por ti.</string>
+    <string name="settings_battery_long_title">Mantener en marcha las tareas largas</string>
+    <string name="settings_battery_long_subtitle">Con la pantalla apagada y con batería, las tareas pueden trabajar hasta 6 horas al día. Sin esto, son 90 minutos al día y una hora seguida. Gasta más batería.</string>
+    <string name="settings_battery_long_note">El tiempo con el cargador conectado o con la pantalla encendida no cuenta. Con el cargador, una tarea puede seguir 12 horas seguidas. Mientras el teléfono está caliente, o con batería cuando queda poca o está en ahorro de batería, solo vale el tiempo habitual.</string>
     <string name="settings_engine_stop_title">Locus se cerró de forma inesperada</string>
     <string name="settings_engine_stop_phase_load">mientras cargaba %1$s en la %2$s</string>
     <string name="settings_engine_stop_phase_generate">mientras %1$s respondía en la %2$s</string>

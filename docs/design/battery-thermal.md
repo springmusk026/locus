@@ -116,6 +116,7 @@ Sources were checked on 2026-11-01. Each claim below links to the page it comes 
   implementation, `AndroidDeviceConditions` (core/data), registers once for the life of the process:
   - a thermal status listener (API 29+; older phones report NONE);
   - a runtime receiver for `ACTION_BATTERY_CHANGED` and `ACTION_POWER_SAVE_MODE_CHANGED`;
+  - a runtime receiver for `ACTION_SCREEN_ON` and `ACTION_SCREEN_OFF`, for the time a run may keep the phone awake;
   - a default-network callback, checking `NET_CAPABILITY_NOT_METERED`;
   - `onTrimMemory` and `onLowMemory`. Since API 34 only `UI_HIDDEN` and `BACKGROUND` are delivered,
     and `BACKGROUND` or above counts as low memory. The flag clears once
@@ -138,6 +139,7 @@ Sources were checked on 2026-11-01. Each claim below links to the page it comes 
 | Battery saver | The same question before an on-device reply. |
 | CRITICAL or above | An on-device reply stops at once. The partial text is kept, with a note saying why. Running Linux services are suggested for stopping. |
 | SEVERE or above | Scheduled runs return `Result.retry()` before sending anything, so WorkManager tries again later with backoff. Run now isn't held. |
+| SEVERE or above, battery saver, or 20 % or less on battery | Runs get no screen-off time past the day's usual 90 minutes (docs/design/stay-awake.md). |
 | Low memory / no Locus screen visible / battery saver or hot / otherwise | An idle on-device model is unloaded after 20 s / 60 s after the last screen is hidden (never later than otherwise) / 2 min / 10 min. |
 
 A low battery alone isn't a reason to hold anything in the app: WorkManager's battery-not-low

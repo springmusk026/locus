@@ -3,6 +3,8 @@ package dev.locus.feature.settings
 import android.content.Context
 import android.os.PowerManager
 import androidx.test.core.app.ApplicationProvider
+import dev.locus.core.data.agent.RunWakeLock
+import dev.locus.core.data.agent.WakeLockBudget
 import dev.locus.core.testing.MainDispatcherRule
 import dev.locus.core.testing.TestGraph
 import kotlinx.coroutines.flow.first
@@ -43,6 +45,29 @@ class BatteryOptimisationTest {
     private class FakeOptimisation(context: Context) : BatteryOptimisation(context) {
         var value: Boolean? = false
         override fun unrestricted(): Boolean? = value
+    }
+
+    @Test
+    fun `Keep long runs going is off until turned on, and is kept`() = runTest {
+        val graph = TestGraph(backgroundScope, dispatcher = StandardTestDispatcher(testScheduler))
+        val vm = main.own(BatteryViewModel(graph.settingsRepository, graph.conditions, FakeOptimisation(context)))
+        backgroundScope.launch { vm.state.collect {} }
+        runCurrent()
+        assertFalse(vm.state.value.power.longRuns)
+        vm.update { it.copy(longRuns = true) }
+        assertTrue(vm.state.first { it.power.longRuns }.power.longRuns)
+        assertTrue(graph.settingsRepository.current().power.longRuns)
+    }
+
+    @Test
+    fun `its words name the real limits`() {
+        val words = context.getString(R.string.settings_battery_long_subtitle)
+        assertTrue("${WakeLockBudget.LONG_BUDGET_MS / 3_600_000} hours" in words, words)
+        assertTrue("${WakeLockBudget.DAILY_BUDGET_MS / 60_000} minutes" in words, words)
+        assertTrue("an hour at a time" in words, words)
+        assertTrue(RunWakeLock.MAX_HOLD_MS in 55 * 60_000L until 60 * 60_000L)
+        val note = context.getString(R.string.settings_battery_long_note)
+        assertTrue("${RunWakeLock.CHARGING_HOLD_MS / 3_600_000} hours" in note, note)
     }
 
     @Test

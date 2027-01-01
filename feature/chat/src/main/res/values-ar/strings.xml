@@ -103,7 +103,6 @@
     <string name="chat_run_refused_detail">رفض النموذج هذا الطلب (%1$s).</string>
     <string name="chat_run_budget_go_on">أرسل رسالة للمتابعة.</string>
     <string name="chat_run_branch_unfinished">توقف هذا الفرع قبل أن ينتهي الوكيل. هل تريد المتابعة من حيث توقف؟</string>
-    <string name="chat_run_wake_budget_spent">استهلك Locus وقت العمل اليومي أثناء إطفاء الشاشة. يستمر هذا التشغيل، لكنه قد يتباطأ أثناء إطفاء الشاشة.</string>
     <string name="chat_run_closed_mid_task">توقفت هذه المهمة عند إغلاق Locus. هل تريد المتابعة من حيث توقفت؟</string>
     <string name="chat_run_background_helper">انتهى مساعد فرعي أثناء وجود Locus في الخلفية. هل تريد المتابعة بتقريره؟</string>
     <string name="chat_run_background_queued">تعذّر على Locus إرسال رسالتك المنتظرة أثناء وجوده في الخلفية. هل تريد المتابعة؟</string>

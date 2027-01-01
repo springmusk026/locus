@@ -292,7 +292,12 @@
         <item quantity="other">و%1$d غيرها</item>
     </plurals>
     <string name="data_integrity_rules">تم تغيير قواعد المشاريع خارج Locus. كل قاعدة معلّقة حتى تتحقق منها في «القواعد» الخاصة بمشروعها وتستأنفها.</string>
-    <string name="data_notif_wake_budget_spent">تم استهلاك وقت العمل مع إيقاف الشاشة لهذا اليوم</string>
+    <string name="data_notif_wake_budget_spent">تم استهلاك وقت العمل مع إيقاف الشاشة</string>
+    <string name="data_notif_screen_off_limit">قد لا يتقدم هذا التشغيل تقريبًا ما دامت الشاشة مطفأة.</string>
+    <string name="data_notif_screen_off_keep_going">قد لا يتقدم هذا التشغيل تقريبًا ما دامت الشاشة مطفأة. يمنحه خيار «مواصلة العمل» وقتًا أطول ويستهلك المزيد من البطارية.</string>
+    <string name="data_notif_screen_off_long_limit">لا يتوفر المزيد منه الآن. قد لا يتقدم هذا التشغيل تقريبًا ما دامت الشاشة مطفأة.</string>
+    <string name="data_notif_screen_off_phone">الهاتف ساخن أو بطاريته منخفضة أو في وضع توفير البطارية، لذا لا يتوفر وقت إضافي الآن. قد لا يتقدم هذا التشغيل تقريبًا ما دامت الشاشة مطفأة.</string>
+    <string name="data_notif_action_keep_going">مواصلة العمل</string>
     <string name="data_notif_channel_status">نشاط الوكيل</string>
     <string name="data_notif_channel_approvals">طلبات الموافقة</string>
     <string name="data_notif_channel_approvals_description">تسألك قبل أن يغيّر الوكيل ملفات أو يشغّل أوامر أو يتصل بخدمات أخرى.</string>

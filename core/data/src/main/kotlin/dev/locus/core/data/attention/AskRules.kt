@@ -24,6 +24,8 @@ internal enum class AskButton(
     AGENT_ANSWER(true),
     /** A message typed into a finished notification: it starts a run, so it isn't sent from a lock screen. */
     CHAT_REPLY(true),
+    /** More screen-off time for the run going on: it costs battery and allows nothing else. */
+    KEEP_GOING(false),
     ;
 
     /** Whether the button asks for the unlock first (`setAuthenticationRequired`). */

@@ -35,6 +35,7 @@ import dev.locus.core.designsystem.Tone
 import dev.locus.feature.chat.AgentPickerData
 import dev.locus.feature.chat.AgentShortcuts
 import dev.locus.feature.chat.ChatDockFrame
+import dev.locus.feature.chat.ScreenOffBanner
 import dev.locus.feature.chat.ComposerAgentSlash
 import dev.locus.feature.chat.R
 import dev.locus.feature.chat.TranscriptFollower
@@ -62,6 +63,7 @@ internal fun ExternalDock(
         cards = {
             // First, so Stop shows without scrolling at a large font too.
             dock.sendingFile?.let { SendingFileLine(it, actions.onStopSending) }
+            dock.screenOff?.let { ScreenOffBanner(it.why, it.onKeepGoing, it.onDismiss, Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.xs)) }
             UnsentBanner(header, state, actions.unsent, onRestore = { t -> dock.onTextChange(restoredDraft(dock.text, t)) })
             dock.edit?.let { edit ->
                 QueueAnnouncer(state, header.spec.name, edit, dock.text, dock.onTextChange)

@@ -25,6 +25,7 @@ import dev.locus.core.data.agent.WakeLockBudget
 import dev.locus.core.data.diagnostics.DiagnosticEntry
 import dev.locus.core.data.diagnostics.DiagnosticKind
 import dev.locus.core.data.diagnostics.DiagnosticsRepository
+import dev.locus.core.data.repository.SettingsRepository
 import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.EmptyState
@@ -46,7 +47,10 @@ import dev.locus.core.ondevice.OnDeviceModels
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
 import javax.inject.Inject
@@ -56,6 +60,7 @@ internal class DiagnosticsViewModel @Inject constructor(
     private val diagnostics: DiagnosticsRepository,
     private val wakeBudget: WakeLockBudget,
     private val onDevice: OnDeviceModels,
+    settings: SettingsRepository,
 ) : ViewModel() {
     val entries = diagnostics.entries
 
@@ -66,6 +71,9 @@ internal class DiagnosticsViewModel @Inject constructor(
 
     /** Wake-lock time Locus used in the last 24 hours (docs/design/stay-awake.md); 0 until the ledger is read. */
     val wakeUsedMs = wakeBudget.used
+
+    /** Settings → Battery & heat → Keep long runs going: the limit that time is shown against. */
+    val longRuns = settings.settings.map { it.power.longRuns }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), false)
 
     init {
         // Off the main thread: on a cold start straight into Settings this is the ledger's first read (#748). It also
@@ -99,6 +107,7 @@ internal fun DiagnosticsRoute(
 ) {
     val entries by viewModel.entries.collectAsStateWithLifecycle()
     val wakeUsedMs by viewModel.wakeUsedMs.collectAsStateWithLifecycle()
+    val longRuns by viewModel.longRuns.collectAsStateWithLifecycle()
     val memory by viewModel.memory.collectAsStateWithLifecycle()
     LifecycleResumeEffect(viewModel) {
         viewModel.readMemory()
@@ -111,6 +120,7 @@ internal fun DiagnosticsRoute(
     DiagnosticsSettings(
         entries = entries,
         wakeUsedMs = wakeUsedMs,
+        longRuns = longRuns,
         memory = memory,
         onBack = onBack,
         onShare = {
@@ -134,6 +144,7 @@ internal fun DiagnosticsSettings(
     onOpenSelfTest: () -> Unit = {},
     onOpenStorage: () -> Unit = {},
     wakeUsedMs: Long = 0,
+    longRuns: Boolean = false,
     memory: MemoryReading? = null,
 ) {
     var confirmClear by remember { mutableStateOf(false) }
@@ -167,7 +178,7 @@ internal fun DiagnosticsSettings(
         item {
             JoinedList {
                 piece {
-                    val (used, total) = wakeBudgetMinutes(wakeUsedMs)
+                    val (used, total) = wakeBudgetMinutes(wakeUsedMs, longRuns)
                     ListRow(
                         title = stringResource(R.string.settings_diagnostics_wake_title),
                         modifier = Modifier.setting(Setting.WakeTime),
@@ -289,8 +300,13 @@ private fun DiagnosticKind.icon() = when (this) {
     DiagnosticKind.STORAGE -> LocusIcons.Folder
 }
 
-/** Today's screen-off (wake-lock) time and its limit, both in whole minutes, for "42 min of 90 min". */
-internal fun wakeBudgetMinutes(usedMs: Long): Pair<Int, Int> =
-    (usedMs.coerceAtLeast(0) / MS_PER_MINUTE).toInt() to (WakeLockBudget.DAILY_BUDGET_MS / MS_PER_MINUTE).toInt()
+/**
+ * Today's screen-off (wake-lock) time and its limit, both in whole minutes, for "42 min of 90 min". The limit is the longer
+ * one where the user allowed it: in Settings ([longRuns]), or for a run, which shows in more than the usual limit used.
+ */
+internal fun wakeBudgetMinutes(usedMs: Long, longRuns: Boolean = false): Pair<Int, Int> {
+    val limit = if (longRuns || usedMs > WakeLockBudget.DAILY_BUDGET_MS) WakeLockBudget.LONG_BUDGET_MS else WakeLockBudget.DAILY_BUDGET_MS
+    return (usedMs.coerceAtLeast(0) / MS_PER_MINUTE).toInt() to (limit / MS_PER_MINUTE).toInt()
+}
 
 private const val MS_PER_MINUTE = 60_000L

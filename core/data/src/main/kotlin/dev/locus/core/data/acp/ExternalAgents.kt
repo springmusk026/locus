@@ -423,6 +423,7 @@ class ExternalAgents @Inject constructor(
     }
 
     init {
+        scope.launch { opened.waitingForUser().collect(runs::waiting) }
         // A sign-in that finished (or a sign-out) changes the list's status: look again, and forget the old "asked to sign in".
         scope.launch {
             signIns.changes.collect { n ->

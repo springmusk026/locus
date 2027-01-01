@@ -50,7 +50,12 @@ data class DeviceState(
      * ([PowerPolicy.idleUnloadAt]); Settings doesn't show it ([PowerPolicy.describe]).
      */
     val uiHidden: Boolean = false,
+    /** The phone's screen is on, whatever it shows (`PowerManager.isInteractive`). Only [PowerPolicy.awakeTime]'s callers read it. */
+    val screenOn: Boolean = true,
 ) {
+    /** Keeping the processor awake now takes from the day's screen-off time: on the charger or with the screen on it doesn't (docs/design/stay-awake.md). */
+    val usesScreenOffTime: Boolean get() = !screenOn && !charging
+
     /** Hot enough that Android is throttling (SEVERE and above). */
     val hot: Boolean get() = thermal >= ThermalLevel.SEVERE
 
@@ -106,7 +111,21 @@ data class PowerSettings(
     val taskDefaults: TaskConditions = TaskConditions(),
     /** Download on-device models (gigabytes) only on Wi-Fi or another unmetered network. */
     val downloadsUnmeteredOnly: Boolean = true,
+    /** Runs keep the processor awake with the screen off past the day's usual limit ([AwakeTime.LONG]). */
+    val longRuns: Boolean = false,
 )
+
+/** How much time a run may keep the processor awake with the screen off (docs/design/stay-awake.md). */
+enum class AwakeTime {
+    /** The day's usual limit, which keeps Locus under what Android vitals calls excessive. */
+    DAILY,
+
+    /** The longer limit the user allowed, in Settings or for the run going on. */
+    LONG,
+
+    /** Plugged in: no daily limit. Android vitals doesn't count it either. */
+    CHARGING,
+}
 
 /** Why non-urgent work is on hold. */
 enum class PauseReason(val chip: String, val why: String) {
@@ -181,6 +200,27 @@ object PowerPolicy {
         // Light mode caps the reply's length on any backend; fewer CPU threads only matter on a CPU engine.
         return LocalWarning(reason, thermal, fewerThreads = onGpu == false)
     }
+
+    /** At or below this, Android warns that the battery is low (AOSP's `config_lowBatteryWarningLevel`). */
+    const val LOW_BATTERY_PERCENT = 20
+
+    /**
+     * How long runs may keep the processor awake with the screen off now. [allowed]: the user lifted the daily limit, in
+     * Settings or for this run. More than the daily limit is for a phone that can spare it: never while it's hot, and on
+     * battery not in battery saver or with the battery low. Within the daily limit none of these matter, as before: the
+     * user started the run and its notification is up.
+     */
+    fun awakeTime(state: DeviceState, allowed: Boolean): AwakeTime {
+        val low = (state.batteryPercent ?: FULL_PERCENT) <= LOW_BATTERY_PERCENT
+        return when {
+            state.hot -> AwakeTime.DAILY
+            state.charging -> AwakeTime.CHARGING
+            allowed && !state.powerSave && !low -> AwakeTime.LONG
+            else -> AwakeTime.DAILY
+        }
+    }
+
+    private const val FULL_PERCENT = 100
 
     /** Stop an on-device reply now (keeping what it wrote): CRITICAL and above. */
     fun stopLocalGeneration(state: DeviceState): Boolean = state.critical
