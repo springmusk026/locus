@@ -115,6 +115,7 @@
     <string name="settings_find_effort">تفكير، استدلال، أذكى، أسرع، تكلفة</string>
     <string name="settings_find_context">الذاكرة، حد الرموز، محادثات طويلة</string>
     <string name="settings_find_longest_reply">حد المخرجات، أقصى عدد من الرموز، طول الرد، مقطوع</string>
+    <string name="settings_find_fast">سرعة، أسرع، أولوية، إجابات بطيئة، سعر</string>
     <string name="settings_find_picker">إخفاء النماذج، قائمة النماذج، المفضلة، اختيار النموذج</string>
     <string name="settings_find_test">فحص، تجربة، لا يعمل، خطأ</string>
     <string name="settings_find_headers">ترويسة HTTP، تفويض، بوابة</string>
@@ -1357,6 +1358,10 @@
     <string name="settings_models_longest_reply_hint">أقصى ما يمكن أن يستخدمه رد واحد، بما في ذلك التفكير. خفّضه إذا كان المزوّد يرفض الطلبات لأنها تطلب رموزًا كثيرة جدًا.</string>
     <string name="settings_models_longest_reply_small">الحد الأدنى لعدد الرموز هو %1$d، لتبقى مساحة للإجابة.</string>
     <string name="settings_models_longest_reply_large">يجب أن يكون هذا أصغر من نافذة السياق.</string>
+    <string name="settings_models_fast">الوضع السريع</string>
+    <string name="settings_models_fast_hint">إجابات أسرع بسعر أعلى، في النماذج التي تدعمه.</string>
+    <string name="settings_models_fast_cost">إجابات أسرع، لكن السعر العادي للنموذج %1$s يُضرب حينها في %2$s. تبقى المهام المجدولة والأعمال الصغيرة مثل عناوين المحادثات بالسرعة العادية.</string>
+    <string name="settings_models_fast_none">لا يتوفر الوضع السريع في %1$s، لذا يجيب بالسرعة والسعر العاديين.</string>
     <string name="settings_models_effort">مستوى الجهد</string>
     <string name="settings_models_effort_default">افتراضي</string>
     <string name="settings_models_effort_low">منخفض</string>

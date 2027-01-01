@@ -40,6 +40,9 @@ object RejectedFields {
 
         /** Gemini's top-level `cacheControl` (`{"mode": "OFF"}` on one-off Gemini 4 requests, [GeminiCacheWrites]). */
         CACHE_CONTROL,
+
+        /** Fast mode ([dev.locus.core.model.FastMode]): Anthropic's `speed`, OpenAI's `service_tier`. */
+        FAST,
     }
 
     /** How long a refusal is remembered. */

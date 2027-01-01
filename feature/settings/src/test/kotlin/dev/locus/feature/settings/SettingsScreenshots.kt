@@ -1246,6 +1246,12 @@ class SettingsScreenshots : ScreenshotTest() {
 
     @Test fun modelsAdd() = snapAfter("settings-models-add-provider", listOf(Step.Tap("Add a model provider")), heightDp = 1200) { SettingsScreenHost(populated, SettingsDestination.Models) }
     @Test fun modelsEditAnthropic() = snapAfter("settings-models-edit-provider", listOf(Step.Tap("Anthropic")), heightDp = 1600) { SettingsScreenHost(populated, SettingsDestination.Models) }
+    /** Fast mode on a model that has it, and on one that hasn't. */
+    @Test fun modelsFastMode() = snapAfter("settings-models-fast", listOf(Step.Tap("Anthropic")), heightDp = 1900, variants = fieldVariants) {
+        val row = populated.providers.first()
+        SettingsScreenHost(populated.copy(providers = listOf(row.copy(config = row.config.copy(model = "claude-opus-5-5", fast = true))) + populated.providers.drop(1)), SettingsDestination.Models)
+    }
+    @Test fun modelsNoFastMode() = snapAfter("settings-models-fast-none", listOf(Step.Tap("Anthropic")), heightDp = 1900, variants = listOf(Variant.Light360)) { SettingsScreenHost(populated, SettingsDestination.Models) }
     @Test fun modelsLongestReplyTooSmall() = snapAfter(
         "settings-models-longest-reply-small", listOf(Step.Tap("OpenRouter"), Step.Type("500", index = 6)), heightDp = 1800, variants = listOf(Variant.Light360),
     ) { SettingsScreenHost(populated, SettingsDestination.Models) }

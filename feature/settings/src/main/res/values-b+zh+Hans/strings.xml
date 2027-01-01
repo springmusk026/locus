@@ -80,6 +80,7 @@
     <string name="settings_find_effort">思考，推理，更聪明，更快，费用</string>
     <string name="settings_find_context">上下文，记忆，token 上限，长对话</string>
     <string name="settings_find_longest_reply">输出上限，最大 token，回复长度，被截断</string>
+    <string name="settings_find_fast">速度，更快，优先，回复慢，价格</string>
     <string name="settings_find_picker">隐藏模型，模型列表，收藏，选择模型</string>
     <string name="settings_find_test">检查，测试，不能用，错误</string>
     <string name="settings_find_headers">请求头，HTTP 头，授权，网关</string>
@@ -1148,6 +1149,10 @@
     <string name="settings_models_longest_reply_hint">单次回复最多可用的令牌数，包括推理。如果提供商因请求的令牌过多而拒绝，请调低此值。</string>
     <string name="settings_models_longest_reply_small">至少 %1$d 个令牌，以便留出回答的空间。</string>
     <string name="settings_models_longest_reply_large">必须小于上下文窗口。</string>
+    <string name="settings_models_fast">快速模式</string>
+    <string name="settings_models_fast_hint">回复更快，价格更高，仅限支持的模型。</string>
+    <string name="settings_models_fast_cost">回复更快，但 %1$s 的价格会变为平时的 %2$s 倍。定时任务和生成对话标题等小任务仍使用正常速度。</string>
+    <string name="settings_models_fast_none">%1$s 没有快速模式，因此以正常速度和价格回复。</string>
     <string name="settings_models_effort">推理强度</string>
     <string name="settings_models_effort_default">默认</string>
     <string name="settings_models_effort_low">低</string>

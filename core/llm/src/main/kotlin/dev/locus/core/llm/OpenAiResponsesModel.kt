@@ -85,7 +85,8 @@ class OpenAiResponsesModel(
                 // `prompt_cache_key` is not on the ChatGPT preview's omit list, but if a server refuses it,
                 // drop it the same way rather than fail the chat.
                 val perMessage = sentPlan?.any == true
-                val canRetry = withReasoning || withCacheKey || perMessage || systemInInput || strictSent
+                val fast = FastSpeed.sent(config, fields)
+                val canRetry = withReasoning || withCacheKey || perMessage || systemInInput || strictSent || fast
                 if ((response.status.value == 400 || response.status.value == 422) && canRetry) {
                     val body = runCatching { response.bodyAsText() }.getOrDefault("")
                     // A model or mode without configuration updates: once more with the effort at the top level,
@@ -102,6 +103,10 @@ class OpenAiResponsesModel(
                     if (systemInInput && ("developer" in body || "instructions" in body)) {
                         SystemPlacement.reject(config)
                         systemInInput = false
+                        retryWithout = true
+                        return@execute
+                    }
+                    if (fast && FastSpeed.refuses(config, body)) {
                         retryWithout = true
                         return@execute
                     }
@@ -281,6 +286,7 @@ class OpenAiResponsesModel(
         put("model", config.model.trim())
         put("stream", true)
         put("store", false)
+        if (FastSpeed.sent(config, fields)) put("service_tier", "fast")
         if (withCacheKey) request.cacheKey?.let { put("prompt_cache_key", it) }
         // No cache lifetime is sent (checked 2026-11-01, developers.openai.com/api/docs/guides/prompt-caching):
         // on models before GPT-5.6, `prompt_cache_retention` already defaults to "24h" for organisations

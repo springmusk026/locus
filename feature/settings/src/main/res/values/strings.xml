@@ -87,6 +87,7 @@
     <string name="settings_find_effort">thinking, reasoning, smarter, faster, cost</string>
     <string name="settings_find_context">memory, token limit, long chats, window size</string>
     <string name="settings_find_longest_reply">output limit, max tokens, answer length, cut off</string>
+    <string name="settings_find_fast">speed, quicker, priority, slow answers, price</string>
     <string name="settings_find_picker">hide models, model list, favourites, choose model</string>
     <string name="settings_find_test">check, ping, not working, error</string>
     <string name="settings_find_headers">HTTP header, custom header, authorization, gateway</string>
@@ -1199,6 +1200,10 @@
     <string name="settings_models_longest_reply_hint">The most one reply may use, thinking included. Lower it if the provider refuses requests for asking for too many tokens.</string>
     <string name="settings_models_longest_reply_small">At least %1$d tokens, so there\'s room for an answer.</string>
     <string name="settings_models_longest_reply_large">This has to be smaller than the context window.</string>
+    <string name="settings_models_fast">Fast mode</string>
+    <string name="settings_models_fast_hint">Faster answers at a higher price, for models that have it.</string>
+    <string name="settings_models_fast_cost">Faster answers, but %1$s then costs %2$s times its normal price. Scheduled tasks and small jobs such as chat titles stay at normal speed.</string>
+    <string name="settings_models_fast_none">%1$s has no fast mode, so it answers at normal speed and price.</string>
     <string name="settings_models_effort">Effort</string>
     <string name="settings_models_effort_default">Default</string>
     <string name="settings_models_effort_low">Low</string>

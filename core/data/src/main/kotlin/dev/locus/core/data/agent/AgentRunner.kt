@@ -2540,7 +2540,8 @@ class AgentRunner @Inject constructor(
         background: Boolean,
         compare: dev.locus.core.model.ModelRef?,
     ): Turn? {
-        val current = settings.current()
+        // Nobody waits for a scheduled run, so it never pays for fast mode.
+        val current = settings.current().let { if (background) dev.locus.core.model.FastMode.without(it) else it }
         // A scheduled run, or the Telegram chat under its default rules (docs/design/telegram-remote.md):
         // read-only, nothing that asks. The Telegram chat can still be steered, since someone is there.
         val readOnly = background || current.telegramRemote.lockedChat(conversationId)

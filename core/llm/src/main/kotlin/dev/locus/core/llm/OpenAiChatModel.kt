@@ -146,6 +146,7 @@ class OpenAiChatModel(
                 reasoningSent && ChatReasoning.refuses(body) -> withReasoning = false.also { reject(RejectedFields.Field.REASONING_REPLAY) }
                 // Not an error about reasoning sent back, whose field names start the same way.
                 withEffort && refusesEffort(body) -> withEffort = false.also { reject(RejectedFields.Field.EFFORT, level) }
+                FastSpeed.sent(config, fields) && FastSpeed.refuses(config, body) -> Unit
                 withCache && FieldRefusal.names(body, CACHE_FIELDS) -> withCache = false.also { reject(RejectedFields.Field.CACHE) }
                 else -> return false
             }
@@ -274,6 +275,7 @@ class OpenAiChatModel(
         val cache = if (withCache) cacheHints(request) else CacheHints()
         put("model", config.model.trim())
         put("stream", true)
+        if (FastSpeed.sent(config, fields)) put("service_tier", "fast")
         // Usage in the stream is opt-in on OpenAI, and without it a server reports none (cost, budgets and Insights
         // show nothing): asked of every host. Gemini's endpoint, DeepSeek, Groq, OpenRouter, Ollama, vLLM and
         // llama.cpp take it; one that refuses it gets the request again without it (see [stream]).
