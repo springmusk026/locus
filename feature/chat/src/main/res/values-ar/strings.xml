@@ -486,7 +486,10 @@
     <string name="chat_effort_note_keeps_cache">في هذا النموذج، يحافظ التغيير في منتصف المحادثة على ذاكرتها المؤقتة، لذا لا يكلّف شيئًا إضافيًا. يسري بدءًا من رسالتك التالية. في نماذج Claude الحالية، يعني «متوقف» أدنى مستوى جهد، إذ لا يمكن إيقاف تفكيرها.</string>
     <string name="chat_effort_hint">يُحدَّد الإعداد الافتراضي للمزوّد عند تعديله في</string>
     <string name="chat_mode_title">وضع المحادثة</string>
-    <string name="chat_mode_subtitle">ما يمكن لتطبيق Locus تغييره في هذه المحادثة.</string>
+    <string name="chat_mode_subtitle">ما يمكن لتطبيق Locus تغييره في هذه المحادثة</string>
+    <string name="chat_mode_auto">تلقائي</string>
+    <string name="chat_mode_auto_description">يعمل من تلقاء نفسه دون أن يسألك. لكل المحادثات.</string>
+    <string name="chat_mode_hint_auto">في الوضع التلقائي تظل المدفوعات وبيانات الدخول المحفوظة والأدوات التي ضبطتها على «سؤال» تسألك. توجد أذونات الأدوات في</string>
     <string name="chat_mode_hint">الوضع يضيّق فقط: تظل قائمة الأدوات وأذونات أدواتك سارية، وتظل الخطوات الخطرة تطلب موافقتك. يتبع المساعدون الفرعيون وضع المحادثة. تجد أذونات الأدوات في</string>
     <string name="chat_controls_selected">محدد</string>
     <string name="chat_tools_title">أدوات هذه المحادثة</string>

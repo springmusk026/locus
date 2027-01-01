@@ -25,6 +25,7 @@
     </plurals>
     <string name="settings_hub_agent_summary">身份与指令</string>
     <string name="settings_hub_agent_custom">你的指令已启用</string>
+    <string name="settings_hub_permissions_auto">自动：工作时不询问你</string>
     <string name="settings_hub_permissions_reviewer_on">安全审查器已开启</string>
     <string name="settings_hub_integrations_none">尚未连接任何服务</string>
     <string name="settings_hub_list_join">%1$s、%2$s</string>
@@ -110,6 +111,7 @@
     <string name="settings_find_helper_reports">子智能体，后台，自动继续</string>
     <string name="settings_find_helper_time">子智能体，超时，分钟，太久</string>
     <string name="settings_find_task_steps">定时，例行任务，最多，自动化</string>
+    <string name="settings_find_auto">自主，自动驾驶，无人值守，不再询问，自动批准</string>
     <string name="settings_find_reviewer">安全，第二意见，审查，自动批准</string>
     <string name="settings_find_reviewer_outward">发送，发布，自动批准</string>
     <string name="settings_find_tools">允许，询问，禁止，总是询问，不再询问，安全</string>
@@ -179,6 +181,18 @@
 
     <!-- Settings → Permissions -->
     <string name="settings_permissions_title">权限</string>
+    <string name="settings_permissions_auto_title">自动</string>
+    <string name="settings_permissions_auto_subtitle">自行工作，不询问你。</string>
+    <string name="settings_permissions_auto_note">在自动模式下，第二个 AI 模型会检查命令以及任何离开手机的内容。普通工作直接执行；可能造成真正损害的会被阻止，智能体继续完成其余部分。被阻止的步骤你仍可自行运行。付款、已保存的登录信息以及你设为“询问”的工具仍会询问。该模型能看到你的消息和智能体的操作，绝不会看到它读过的网页、邮件或文件。使用设备端模型的对话没有这项检查，因此需要检查的操作会询问你。“拒绝”始终优先。</string>
+    <string name="settings_permissions_auto_decides">由自动模式决定</string>
+    <string name="settings_permissions_auto_let">交给自动模式</string>
+    <plurals name="settings_permissions_auto_asked">
+        <item quantity="other">你设为“询问”的 %1$d 个工具仍会询问你</item>
+    </plurals>
+    <plurals name="settings_permissions_count_auto">
+        <item quantity="other">%1$d 项由自动模式决定</item>
+    </plurals>
+    <string name="settings_permissions_tools_note_auto">未在此设置的工具由自动模式决定。“允许”直接运行，不询问。“询问”会先向你展示每个操作。“拒绝”会阻止该工具。</string>
     <string name="settings_permissions_reviewer_section">安全审查器</string>
     <string name="settings_permissions_reviewer_note">第二个 AI 模型会在操作运行前，对照你的请求进行检查。它能看到你最近的消息和该操作，但看不到智能体读取过的网页、邮件或文件。拿不准的操作会交给你决定，且下方的“拒绝”始终优先。使用设备端模型的对话不会送去审查，因此其任何内容都不会离开手机：审查器本应检查的操作会改为询问你。</string>
     <string name="settings_permissions_tools_section">工具</string>

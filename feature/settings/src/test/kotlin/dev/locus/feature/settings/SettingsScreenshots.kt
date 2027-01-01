@@ -230,6 +230,11 @@ class SettingsScreenshots : ScreenshotTest() {
     }
 
     @Test fun permissions() = snap("settings-permissions", heightDp = 2400) { SettingsScreenHost(populated, SettingsDestination.Permissions) }
+    @Test fun permissionsAuto() = snap("settings-permissions-auto", heightDp = 2400) {
+        // One tool set to Ask by the user, so the row that hands it to Auto shows.
+        val asked = populated.tools.mapIndexed { i, t -> if (i == 0) t.copy(policy = ToolPolicy.ASK, isDefault = false) else t }
+        SettingsScreenHost(populated.copy(reviewerMode = ReviewerMode.AUTO, tools = asked), SettingsDestination.Permissions)
+    }
 
     @Test fun integrations() = snap("settings-integrations", heightDp = 1500, variants = Variant.look) { SettingsScreenHost(populated, SettingsDestination.Integrations) }
     @Test fun integrationsNone() = snap("settings-integrations-none", heightDp = 1400) { SettingsScreenHost(fresh, SettingsDestination.Integrations) }

@@ -79,7 +79,21 @@ class SheetScreenshots : ScreenshotTest() {
 
     @Test
     fun mode() = snap("sheet-mode", heightDp = 700) {
-        ModeSheet(Fx.controls, onPick = {}, onDismiss = {})
+        ModeSheet(Fx.controls, onPick = {}, onAuto = {}, onDismiss = {})
+    }
+
+    @Test
+    fun modeAuto() = snap("sheet-mode-auto", heightDp = 700) {
+        ModeSheet(Fx.controls.copy(auto = true), onPick = {}, onAuto = {}, onDismiss = {})
+    }
+
+    /** Auto is on: the bar says so, and opens the sheet where it's turned off. */
+    @Test
+    fun composerAuto() = snap("composer-auto", heightDp = 300) {
+        LocusComposer(
+            text = "", onTextChange = {}, settings = ComposerSettings(provider = Fx.anthropic, providers = listOf(Fx.anthropic), controls = Fx.controls.copy(auto = true)),
+            actions = ComposerActions(), sheet = null, onSheet = {}, onSend = {},
+        )
     }
 
     /** A link in a reply written after the chat read a web page, to a site the user never named, carrying data. */

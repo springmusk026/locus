@@ -30,6 +30,7 @@
     </plurals>
     <string name="settings_hub_agent_summary">الهوية والتعليمات</string>
     <string name="settings_hub_agent_custom">تعليماتك مفعّلة</string>
+    <string name="settings_hub_permissions_auto">تلقائي: يعمل دون أن يسألك</string>
     <string name="settings_hub_permissions_reviewer_on">مراجع الأمان مفعّل</string>
     <string name="settings_hub_integrations_none">لا شيء متصل بعد</string>
     <string name="settings_hub_list_join">%1$s، %2$s</string>
@@ -145,6 +146,7 @@
     <string name="settings_find_helper_reports">وكيل فرعي، في الخلفية، متابعة</string>
     <string name="settings_find_helper_time">وكيل فرعي، مهلة، دقائق، وقت طويل</string>
     <string name="settings_find_task_steps">جدولة، روتين، الحد الأقصى، أتمتة</string>
+    <string name="settings_find_auto">ذاتي، طيار آلي، دون إشراف، توقف عن السؤال، موافقة تلقائية</string>
     <string name="settings_find_reviewer">أمان، رأي ثانٍ، موافقة تلقائية</string>
     <string name="settings_find_reviewer_outward">إرسال، نشر، موافقة تلقائية</string>
     <string name="settings_find_tools">سماح، سؤال، حظر، السؤال دائمًا، التوقف عن السؤال، أمان</string>
@@ -214,6 +216,28 @@
 
     <!-- Settings → Permissions -->
     <string name="settings_permissions_title">الأذونات</string>
+    <string name="settings_permissions_auto_title">تلقائي</string>
+    <string name="settings_permissions_auto_subtitle">يعمل من تلقاء نفسه دون أن يسألك.</string>
+    <string name="settings_permissions_auto_note">في الوضع التلقائي يتحقق نموذج ذكاء اصطناعي ثانٍ من الأوامر ومن كل ما يغادر الهاتف. يُنفَّذ العمل المعتاد، ويُحظر ما قد يسبب ضررًا حقيقيًا ويواصل الوكيل بقية العمل. ولا يزال بإمكانك تشغيل خطوة محظورة بنفسك. تظل المدفوعات وبيانات الدخول المحفوظة والأدوات التي ضبطتها على «سؤال» تسألك. يرى النموذج رسائلك وإجراءات الوكيل، ولا يرى أبدًا صفحات الويب أو رسائل البريد أو الملفات التي قرأها. لا يوجد هذا التحقق في المحادثات التي تستخدم النموذج على الجهاز، فما يحتاج إليه يُعرض عليك. و«رفض» له الغلبة دائمًا.</string>
+    <string name="settings_permissions_auto_decides">يقرره الوضع التلقائي</string>
+    <string name="settings_permissions_auto_let">اترك القرار للوضع التلقائي</string>
+    <plurals name="settings_permissions_auto_asked">
+        <item quantity="zero">%1$d أداة ضبطتها على «سؤال» لا تزال تسألك</item>
+        <item quantity="one">أداة واحدة ضبطتها على «سؤال» لا تزال تسألك</item>
+        <item quantity="two">أداتان ضبطتهما على «سؤال» لا تزالان تسألانك (%1$d)</item>
+        <item quantity="few">%1$d أدوات ضبطتها على «سؤال» لا تزال تسألك</item>
+        <item quantity="many">%1$d أداة ضبطتها على «سؤال» لا تزال تسألك</item>
+        <item quantity="other">%1$d أداة ضبطتها على «سؤال» لا تزال تسألك</item>
+    </plurals>
+    <plurals name="settings_permissions_count_auto">
+        <item quantity="zero">%1$d يقررها الوضع التلقائي</item>
+        <item quantity="one">واحدة يقررها الوضع التلقائي</item>
+        <item quantity="two">اثنتان يقررهما الوضع التلقائي (%1$d)</item>
+        <item quantity="few">%1$d يقررها الوضع التلقائي</item>
+        <item quantity="many">%1$d يقررها الوضع التلقائي</item>
+        <item quantity="other">%1$d يقررها الوضع التلقائي</item>
+    </plurals>
+    <string name="settings_permissions_tools_note_auto">الأدوات التي لا تضبطها هنا يقررها الوضع التلقائي. «سماح» يشغّل دون سؤال. «سؤال» يعرض عليك كل إجراء أولًا. «رفض» يحظر الأداة.</string>
     <string name="settings_permissions_reviewer_section">مراجع السلامة</string>
     <string name="settings_permissions_reviewer_note">نموذج ذكاء اصطناعي ثانٍ يقارن الإجراءات بما طلبته قبل تنفيذها. يرى رسائلك الأخيرة والإجراء، ولا يرى أبدًا صفحات الويب أو رسائل البريد أو الملفات التي قرأها الوكيل. كل ما لا يكون متأكدًا منه يُعرض عليك، و«رفض» أدناه له الغلبة دائمًا. لا تُرسَل المحادثات التي تستخدم النموذج على الجهاز للمراجعة، فلا يغادر الهاتف شيء منها: ما كان المراجع سيتحقق منه هناك يُعرض عليك أنت بدلًا من ذلك.</string>
     <string name="settings_permissions_tools_section">الأدوات</string>

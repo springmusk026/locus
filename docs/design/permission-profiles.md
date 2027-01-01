@@ -36,5 +36,6 @@ The project editor's permissions list (`ProjectEditorViewModel.refreshPermission
 
 ## Not done
 
+- Autonomous doesn't turn on [Auto](auto-mode.md), so what asks whatever the policy still comes to the user.
 - A profile isn't remembered: Settings → Permissions shows the policies, not which profile set them. So the 2026-12-17 change applies to profiles picked from then on; someone who picked Careful earlier keeps Allow on the reads that reach out (`email_list`, `email_read`, `mcp_list_tools`, `ssh_job_status`, `browser_back`) until they change them in Settings → Permissions. A migration would need to know the profile, which isn't stored.
 - `browser_scroll`, `browser_wait` and `browser_snapshot` are `PHONE`: they don't load anything themselves, though a page may load more as it scrolls.

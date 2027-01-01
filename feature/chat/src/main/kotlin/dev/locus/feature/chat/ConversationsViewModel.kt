@@ -431,6 +431,7 @@ class ConversationsViewModel @Inject constructor(
                     chatOnly = base != null && model.isNotBlank() &&
                         capabilitiesOf(chatProvider(base), model, m, catalog.takeIf { s.modelCatalog }).tools == dev.locus.core.llm.Support.NO,
                     temporary = d.temporary,
+                    auto = s.reviewerMode == dev.locus.core.model.ReviewerMode.AUTO,
                 ),
                 temporaryExplained = s.temporaryChatExplained,
                 connectors = lib.connectors.filterNot { it.draft }.map { ChatConnector(it.connector.id, it.connector.shownName, it.connector.kind == "mcp") },
@@ -500,6 +501,9 @@ class ConversationsViewModel @Inject constructor(
     fun setBudget(budget: dev.locus.core.model.TaskBudget?) {
         draft.value = draft.value.copy(disabledTools = dev.locus.core.model.TaskBudget.withOverride(draft.value.disabledTools, budget))
     }
+
+    /** Auto on or off, for every chat. */
+    fun setAuto(on: Boolean) { viewModelScope.launch { settings.setAuto(on) } }
 
     fun setMode(mode: dev.locus.core.model.ChatMode) {
         draft.value = draft.value.copy(disabledTools = dev.locus.core.model.ChatMode.withMode(draft.value.disabledTools, mode))

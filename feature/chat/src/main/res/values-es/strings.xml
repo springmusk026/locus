@@ -423,7 +423,10 @@
     <string name="chat_effort_note_keeps_cache">En este modelo, un cambio a mitad del chat conserva la caché del chat, así que no cuesta nada extra. Se aplica desde tu próximo mensaje. En los modelos Claude actuales “Desactivado” significa el esfuerzo mínimo, porque su razonamiento no se puede desactivar.</string>
     <string name="chat_effort_hint">El valor predeterminado de un proveedor se define al editarlo en</string>
     <string name="chat_mode_title">Modo del chat</string>
-    <string name="chat_mode_subtitle">Qué puede cambiar Locus en este chat.</string>
+    <string name="chat_mode_subtitle">Qué puede cambiar Locus en este chat</string>
+    <string name="chat_mode_auto">Automático</string>
+    <string name="chat_mode_auto_description">Trabaja por su cuenta, sin preguntarte. Para todos los chats.</string>
+    <string name="chat_mode_hint_auto">En Automático, los pagos, los inicios de sesión guardados y las herramientas que pusiste en Preguntar siguen preguntando. Los permisos de herramientas están en</string>
     <string name="chat_mode_hint">Un modo solo restringe: el menú de herramientas y tus permisos de herramientas siguen aplicándose, y los pasos de riesgo siguen preguntando. Los ayudantes siguen el modo del chat. Los permisos de herramientas están en</string>
     <string name="chat_controls_selected">Seleccionado</string>
     <string name="chat_tools_title">Herramientas de este chat</string>

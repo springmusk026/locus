@@ -203,6 +203,9 @@ class SettingsRepository @Inject constructor(
         it.copy(toolPolicies = if (policy == null) it.toolPolicies - toolName else it.toolPolicies + (toolName to policy))
     }
 
+    /** Every tool the user set to Ask goes back to its default (Auto's "Let Auto decide"); Allow and Deny stay. */
+    suspend fun clearAskedTools() = store.updateData { it.copy(toolPolicies = it.toolPolicies.filterValues { p -> p != ToolPolicy.ASK }) }
+
     /** Replaces every per-tool override at once, e.g. when the user picks a permission profile. */
     suspend fun setToolPolicies(overrides: Map<String, ToolPolicy>) = store.updateData { it.copy(toolPolicies = overrides) }
 
@@ -392,6 +395,9 @@ class SettingsRepository @Inject constructor(
         store.updateData { it.copy(helperProviderId = providerId, helperModel = model.trim(), helperAutomatic = providerId != null || automatic) }
 
     suspend fun setReviewerMode(mode: dev.locus.core.model.ReviewerMode) = store.updateData { it.copy(reviewerMode = mode) }
+
+    /** Auto on or off (docs/design/auto-mode.md). Off: every tool set to Ask asks the user again. */
+    suspend fun setAuto(on: Boolean) = setReviewerMode(if (on) dev.locus.core.model.ReviewerMode.AUTO else dev.locus.core.model.ReviewerMode.OFF)
 
     suspend fun setReviewerApprovesOutward(enabled: Boolean) = store.updateData { it.copy(reviewerApprovesOutward = enabled) }
 

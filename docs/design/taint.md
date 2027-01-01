@@ -68,6 +68,7 @@ What a gated call does:
   - The call goes to Ask. The approval card gets a line starting "This task has read outside content (from email_read) …".
   - When the safety reviewer is on, the reviewer sees the call with that line as its confirm reason (the "tainted" note).
   - The reviewer may approve it on its own only when Settings allows it to approve outward actions; otherwise the user decides, as with any forced confirmation.
+  - In [Auto](auto-mode.md) the reviewer decides every such call, by its own rules; a deny blocks it instead of asking.
   - Deny still wins.
 - **In a read-only background run** (scheduled tasks), nobody can be asked, so the call is refused with a reason the model can act on. The task's own prompt counts as the user's words, so hosts named in the task stay open. A notification is the exception: it is sent without the links that would have asked, and its result says so ("Notification links").
 - **After-task reflection** has no one to ask, so after a tainted run nothing is saved. A lesson it wanted to save is queued for review in Library → Memory → Lessons to review, with what the run had read; kept, it is saved flagged. See [learning](learning.md#phase-0-make-learning-visible-and-stop-losing-it-built).

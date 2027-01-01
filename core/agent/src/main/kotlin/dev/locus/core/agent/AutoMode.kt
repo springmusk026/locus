@@ -5,7 +5,7 @@ import dev.locus.core.llm.LlmFailure
 import dev.locus.core.model.Message
 import dev.locus.core.model.ReviewAudit
 import dev.locus.core.model.ToolCapability
-import kotlinx.coroutines.CancellationException
+import dev.locus.core.model.runCatchingCancellable
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 
@@ -49,22 +49,24 @@ internal class AutoReview(private val setup: ReviewerSetup, private val clock: (
 
     suspend fun check(ctx: ReviewContext): Checked {
         val startedAt = clock()
-        var failure: Exception? = null
-        repeat(TRIES) {
-            try {
-                // A timeout and an empty answer count alike: asked once more, then the step is left out.
-                withTimeoutOrNull(setup.timeoutMs) { setup.reviewer.review(ctx) }?.let { return judged(it, clock() - startedAt) }
-                failure = null
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                failure = e
-                if (lasting(e)) return needsFixing(e, clock() - startedAt)
-            }
+        // A timeout, an empty answer and a passing error count alike: asked once more, then the step is left out.
+        val first = ask(ctx)
+        val answer = if (first.getOrNull() == null && !lasting(first.exceptionOrNull())) ask(ctx) else first
+        val verdict = answer.getOrNull()
+        val failure = answer.exceptionOrNull()
+        val tookMs = clock() - startedAt
+        return when {
+            verdict != null -> judged(verdict, tookMs)
+            failure != null && lasting(failure) -> needsFixing(failure, tookMs)
+            else -> blocked(UNCHECKED, unavailable(failure, tookMs))
         }
-        val why = failure?.let { it.message ?: it::class.simpleName } ?: "no answer in time"
-        return blocked(UNCHECKED, ReviewAudit(fallback = "unavailable: ${why.take(WHY_CHARS)}", latencyMs = clock() - startedAt))
     }
+
+    private suspend fun ask(ctx: ReviewContext): Result<ReviewVerdict?> =
+        runCatchingCancellable { withTimeoutOrNull(setup.timeoutMs) { setup.reviewer.review(ctx) } }
+
+    private fun unavailable(e: Throwable?, tookMs: Long) =
+        ReviewAudit(fallback = "unavailable: ${(e?.let { it.message ?: it::class.simpleName } ?: "no answer in time").take(WHY_CHARS)}", latencyMs = tookMs)
 
     private fun judged(verdict: ReviewVerdict, tookMs: Long): Checked {
         val audit = ReviewAudit(
@@ -93,15 +95,14 @@ internal class AutoReview(private val setup: ReviewerSetup, private val clock: (
     }
 
     /** A wrong key, an empty account or no model at all: nothing gets checked until the user fixes it, so the card says how. */
-    private fun needsFixing(e: Exception, tookMs: Long): Checked {
+    private fun needsFixing(e: Throwable, tookMs: Long): Checked {
         val (note, fix) = ReviewerTrouble.of(e)
-        return Checked(ReviewAction.ASK, note, ReviewAudit(fallback = "unavailable: ${(e.message ?: e::class.simpleName.orEmpty()).take(WHY_CHARS)}", latencyMs = tookMs), fix)
+        return Checked(ReviewAction.ASK, note, unavailable(e, tookMs), fix)
     }
 
-    private fun lasting(e: Exception) = e is ReviewerNotRunning || (e is LlmException && (e.kind == LlmFailure.AUTH || e.kind == LlmFailure.QUOTA))
+    private fun lasting(e: Throwable?) = e is ReviewerNotRunning || (e is LlmException && (e.kind == LlmFailure.AUTH || e.kind == LlmFailure.QUOTA))
 
     companion object {
-        private const val TRIES = 2
         private const val STUCK_IN_A_ROW = 8
         private const val STUCK_IN_RUN = 25
         private const val WHY_CHARS = 120

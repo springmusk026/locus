@@ -2635,24 +2635,31 @@ class AgentLoop(
         return reason?.let { Authorized(ApprovalDecision.POLICY_DENIED, ToolResult.error(it)) }
     }
 
+    private suspend fun mayPropose(c: CallCheck): Boolean = with(c) {
+        config.proposals != null && limits.readOnly && config.unattended && config.depth == 0 &&
+            tool.spec.name in Proposals.TOOLS && !tool.isObservation(args) &&
+            !withContext(ChatScope.element(limits.project)) { tool.asksFirst(args) }
+    }
+
     /** The user's policy for the call, read-only and proposals taken into account. */
     private suspend fun userPolicy(c: CallCheck) = with(c) {
         // An unattended run's call to a proposable tool goes to the user later instead of being refused (Proposals):
         // it is checked as it would be in a chat, and where that would run it or ask, it's recorded as a proposal.
-        proposable = config.proposals != null && limits.readOnly && config.unattended && config.depth == 0 &&
-            tool.spec.name in Proposals.TOOLS && !tool.isObservation(args) &&
-            !withContext(ChatScope.element(limits.project)) { tool.asksFirst(args) }
+        proposable = mayPropose(c)
         val set = if (limits.readOnly && !proposable && !tool.isObservation(args)) ToolPolicy.DENY else policyFor(tool)
-        userAsks = set == ToolPolicy.ASK && (review?.auto == null || askedByChoice(tool) || onlyUserClears(tool, args))
+        userAsks = set == ToolPolicy.ASK && !autoDecides(c)
         val userPolicy = if (set == ToolPolicy.ASK && !userAsks) ToolPolicy.ALLOW else set
         // A call that asks first (a write to a connected folder) is treated as if the user had chosen Ask, so a
         // remembered "Always for this folder" can still let it through (Tool.asksFirst).
         basePolicy = if (userPolicy == ToolPolicy.ALLOW && withContext(ChatScope.element(limits.project)) { tool.asksFirst(args) }) ToolPolicy.ASK else userPolicy
     }
 
-    /** Using a saved login, say: the user's own yes, in Auto too ([ReviewerClearance.USER_ONLY]). */
-    private suspend fun onlyUserClears(tool: Tool, args: JsonObject): Boolean =
-        withContext(ChatScope.element(limits.project)) { tool.reviewerClearance(args) } == ReviewerClearance.USER_ONLY
+    /**
+     * Whether Auto decides a call of a tool set to Ask: where that is the tool's default and not the user's choice, and
+     * not for what is the user's own yes in Auto too, such as a saved login ([ReviewerClearance.USER_ONLY]).
+     */
+    private suspend fun autoDecides(c: CallCheck): Boolean = c.review?.auto != null && !askedByChoice(c.tool) &&
+        withContext(ChatScope.element(limits.project)) { c.tool.reviewerClearance(c.args) } != ReviewerClearance.USER_ONLY
 
     /** Taint's gate, after the user's policy: a background run that has read outside content is refused. */
     private suspend fun taintGate(c: CallCheck): Authorized? = with(c) {
@@ -3276,11 +3283,9 @@ class AgentLoop(
             ReviewerMode.AUTO -> AutoMode.checks(tool, args, asks = policy == ToolPolicy.ASK)
         }
 
-        suspend fun check(c: CallCheck, clearance: ReviewerClearance): Checked = with(c) {
-            if (trusted.isEmpty()) {
-                return Checked(ReviewAction.ASK, "Reviewer skipped: there's no request from you to check this against", ReviewAudit(fallback = "no_user_message"))
-            }
-            val ctx = ReviewContext(
+        /** What the reviewer sees of [c]; in Auto also what the agent did before it. */
+        private suspend fun contextOf(c: CallCheck): ReviewContext = with(c) {
+            ReviewContext(
                 userMessages = trusted,
                 plan = reviewPlan(transcript),
                 toolName = tool.spec.name,
@@ -3292,6 +3297,13 @@ class AgentLoop(
                 earlier = if (auto != null) AutoMode.earlier(transcript, call.id) else emptyList(),
                 spent = { providerId, billed -> config.budget?.takeIf { it.active }?.record(billed.usage, providerId, billed.model, billed.reported) },
             )
+        }
+
+        suspend fun check(c: CallCheck, clearance: ReviewerClearance): Checked = with(c) {
+            if (trusted.isEmpty()) {
+                return Checked(ReviewAction.ASK, "Reviewer skipped: there's no request from you to check this against", ReviewAudit(fallback = "no_user_message"))
+            }
+            val ctx = contextOf(c)
             auto?.let { return it.check(ctx) }
             val startedAt = clock()
             // Wrapped, so a timeout (null) is told apart from a reviewer that answered with nothing.

@@ -202,6 +202,7 @@ fun ConversationsRoute(
             setToolEnabled = viewModel::setToolEnabled,
             setBudget = viewModel::setBudget,
             setMode = viewModel::setMode,
+            setAuto = viewModel::setAuto,
             onAttach = { viewModel.attach(it) },
             onRemoveAttachment = viewModel::removeAttachment,
             setTemporary = viewModel::setTemporary,

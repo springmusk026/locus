@@ -399,7 +399,10 @@
     <string name="chat_effort_note_keeps_cache">On this model a change mid-chat keeps the chat\'s cache, so it costs nothing extra. It applies from your next message. On current Claude models “Off” means the lowest effort, since their thinking can\'t be switched off.</string>
     <string name="chat_effort_hint">A provider\'s default is set when you edit it in</string>
     <string name="chat_mode_title">Chat mode</string>
-    <string name="chat_mode_subtitle">What Locus may change in this chat.</string>
+    <string name="chat_mode_subtitle">What Locus may change in this chat</string>
+    <string name="chat_mode_auto">Auto</string>
+    <string name="chat_mode_auto_description">Works on its own, without asking you. For all chats.</string>
+    <string name="chat_mode_hint_auto">In Auto, payments, saved logins and tools you set to Ask still ask. Tool permissions are in</string>
     <string name="chat_mode_hint">A mode only narrows: the tools menu and your tool permissions still apply, and risky steps still ask. Helpers follow the chat\'s mode. Tool permissions are in</string>
     <string name="chat_controls_selected">Selected</string>
     <string name="chat_tools_title">Tools for this chat</string>

@@ -524,6 +524,7 @@ private fun ChatViewModel.controlActions() = ChatControlActions(
     setBudget = { setBudget(it) },
     answerBudget = { answerBudget(it) },
     setMode = { setMode(it) },
+    setAuto = { setAuto(it) },
     approvePlan = ::approvePlan,
     cancelPlan = { cancelPlan() },
     runAnyway = ::runAnyway,
@@ -2077,7 +2078,7 @@ private fun ChatComposer(state: ChatUiState, ui: ChatScreenState, index: Transcr
                 setPlanMode = controls.setPlanMode,
                 setToolEnabled = controls.setToolEnabled,
                 setBudget = controls.setBudget,
-                setMode = controls.setMode,
+                setMode = controls.setMode, setAuto = controls.setAuto,
                 onAttach = dock.onAttach,
                 onRemoveAttachment = dock.onRemoveAttachment,
                 onRemovePick = dock.onRemovePick,
@@ -2200,6 +2201,7 @@ internal class ChatControlActions(
     /** Continue (true) or Stop (false) at a budget pause. */
     val answerBudget: (Boolean) -> Unit = {},
     val setMode: (dev.locus.core.model.ChatMode) -> Unit = {},
+    val setAuto: (Boolean) -> Unit = {},
     val approvePlan: () -> Unit = {},
     val cancelPlan: () -> Unit = {},
     /** Overrides the safety reviewer for a blocked call (by call id). */

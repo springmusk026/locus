@@ -188,10 +188,14 @@ internal fun EffortSheet(provider: ChatProvider?, controls: ChatControls, onPick
     }
 }
 
-/** How much this chat may change: Read-only, Workspace or Full. */
+/** Auto, for every chat, and how much this one may change: Read-only, Workspace or Full. */
 @Composable
-internal fun ModeSheet(controls: ChatControls, onPick: (ChatMode) -> Unit, onDismiss: () -> Unit) {
-    LocusSheet(title = stringResource(R.string.chat_mode_title), subtitle = stringResource(R.string.chat_mode_subtitle), onDismiss = onDismiss) {
+internal fun ModeSheet(controls: ChatControls, onPick: (ChatMode) -> Unit, onAuto: (Boolean) -> Unit, onDismiss: () -> Unit) {
+    LocusSheet(title = stringResource(R.string.chat_mode_title), onDismiss = onDismiss) {
+        CardGroup {
+            SwitchRow(stringResource(R.string.chat_mode_auto), checked = controls.auto, onCheckedChange = onAuto, subtitle = stringResource(R.string.chat_mode_auto_description))
+        }
+        SectionLabel(stringResource(R.string.chat_mode_subtitle))
         LocusCard(contentPadding = PaddingValues(0.dp)) {
             ChatMode.entries.forEachIndexed { i, m ->
                 if (i > 0) GroupDivider(inset = Spacing.md)
@@ -200,7 +204,7 @@ internal fun ModeSheet(controls: ChatControls, onPick: (ChatMode) -> Unit, onDis
         }
         SettingsLink(
             SettingsDestination.Permissions,
-            hint = stringResource(R.string.chat_mode_hint),
+            hint = stringResource(if (controls.auto) R.string.chat_mode_hint_auto else R.string.chat_mode_hint),
         )
     }
 }

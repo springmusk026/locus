@@ -120,6 +120,8 @@ internal class ComposerActions(
     val setEffort: (Effort?) -> Unit = {},
     val setPlanMode: (Boolean) -> Unit = {},
     val setMode: (ChatMode) -> Unit = {},
+    /** Auto on or off, for every chat. */
+    val setAuto: (Boolean) -> Unit = {},
     val setToolEnabled: (key: String, enabled: Boolean) -> Unit = { _, _ -> },
     /** The chat's own task budget; null for the default from Settings. */
     val setBudget: (dev.locus.core.model.TaskBudget?) -> Unit = {},
@@ -493,7 +495,7 @@ private fun ComposerSheets(
                 planRun = true,
             )
             ControlSheet.Effort -> EffortSheet(settings.provider, settings.controls, onPick = { close(); actions.setEffort(it) }, onDismiss = close)
-            ControlSheet.Mode -> ModeSheet(settings.controls, onPick = { close(); actions.setMode(it) }, onDismiss = close)
+            ControlSheet.Mode -> ModeSheet(settings.controls, onPick = { close(); actions.setMode(it) }, onAuto = actions.setAuto, onDismiss = close)
             ControlSheet.Tools -> ToolsSheet(settings.controls, settings.connectors, onSetEnabled = actions.setToolEnabled, onDismiss = close)
             ControlSheet.Budget -> BudgetSheet(settings.controls, onSet = actions.setBudget, onDismiss = close, meter = settings.taskMeter)
             ControlSheet.Backups -> settings.backups?.let { ChatBackupSheet(it, onPick = { use -> actions.setBackupUse(use); close() }, onDismiss = close) }

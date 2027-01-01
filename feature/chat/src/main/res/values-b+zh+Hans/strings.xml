@@ -365,7 +365,10 @@
     <string name="chat_effort_note_keeps_cache">在此模型上，对话中途更改此项会保留对话的缓存，不会产生额外费用。更改从你的下一条消息开始生效。对于当前的 Claude 模型，“关闭”表示最低强度，因为它们的思考无法关闭。</string>
     <string name="chat_effort_hint">提供商的默认值在编辑提供商时设置，位置：</string>
     <string name="chat_mode_title">对话模式</string>
-    <string name="chat_mode_subtitle">Locus 在此对话中可以更改的内容。</string>
+    <string name="chat_mode_subtitle">Locus 在此对话中可以更改的内容</string>
+    <string name="chat_mode_auto">自动</string>
+    <string name="chat_mode_auto_description">自行工作，不询问你。适用于所有对话。</string>
+    <string name="chat_mode_hint_auto">在自动模式下，付款、已保存的登录信息以及你设为“询问”的工具仍会询问。工具权限位于</string>
     <string name="chat_mode_hint">模式只会收紧限制：工具菜单和你的工具权限仍然有效，有风险的步骤仍会询问。助手遵循对话的模式。工具权限位于</string>
     <string name="chat_controls_selected">已选择</string>
     <string name="chat_tools_title">此对话的工具</string>

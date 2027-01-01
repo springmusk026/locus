@@ -25,13 +25,12 @@ internal object AutoCommand {
 
     /** Whether every command of [line] is one of these, and nothing in it is hidden, substituted or written to a file. */
     fun plain(line: String): Boolean {
-        if (NetworkCommand.reach(line) != null) return false
-        val commands = ShellLexer(line, 0).commands() ?: return false
-        return commands.isNotEmpty() && commands.all(::plain)
+        val commands = if (NetworkCommand.reach(line) == null) ShellLexer(line, 0).commands() else null
+        return !commands.isNullOrEmpty() && commands.all(::plain)
     }
 
     private fun plain(c: SimpleCommand): Boolean {
-        val name = c.words.firstOrNull() ?: return false
+        val name = c.words.firstOrNull()
         // `2>&1` and `> /dev/null` write nowhere; any other target may be a file that matters.
         val quiet = !c.writes || c.redirects.all { it == "/dev/null" || it.all(Char::isDigit) }
         val written = c.words.all { ShellText.MARK !in it && !it.startsWith(ShellText.VAR) }

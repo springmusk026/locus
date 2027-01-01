@@ -64,6 +64,7 @@ internal fun PermissionsSettings(
     onSetPolicy: (ToolRow, ToolPolicy) -> Unit,
     onSetReviewerMode: (ReviewerMode) -> Unit = {},
     onSetReviewerOutward: (Boolean) -> Unit = {},
+    onLetAutoDecide: () -> Unit = {},
     onRevoke: (String) -> Unit = {},
     /** Undo for a revoke: the rule comes back as it was. */
     onRestore: (RememberedApproval) -> Unit = {},
@@ -71,29 +72,33 @@ internal fun PermissionsSettings(
     onSwitchRetiring: (RetiringModel) -> Unit = {},
 ) {
     SettingsPageScaffold(stringResource(R.string.settings_permissions_title), onBack) {
-        item { SectionLabel(stringResource(R.string.settings_permissions_reviewer_section), Modifier.setting(Setting.Reviewer), large = true) }
-        item { ReviewerCard(state, onSetReviewerMode, onSetReviewerOutward) }
+        item { AutoCard(state, onSetReviewerMode, onLetAutoDecide) }
+        // Auto brings its own rules, so the reviewer's other settings show only without it.
+        if (!state.auto) {
+            item { SectionLabel(stringResource(R.string.settings_permissions_reviewer_section), Modifier.setting(Setting.Reviewer), large = true) }
+            item { ReviewerCard(state, onSetReviewerMode, onSetReviewerOutward) }
+        }
         // The reviewer runs on the helper model chosen by hand: the same warning as on its page.
         state.retirements.helper?.takeIf { state.reviewerMode != ReviewerMode.OFF }?.let { notice ->
             item { HelperModelRetirement(notice, state.reviewerMode, onSwitch = onSwitchRetiring) }
         }
         item {
             SectionNote(
-                stringResource(R.string.settings_permissions_reviewer_note),
+                stringResource(if (state.auto) R.string.settings_permissions_auto_note else R.string.settings_permissions_reviewer_note),
                 NotePadding,
             )
         }
         item { SectionLabel(stringResource(R.string.settings_permissions_tools_section), Modifier.setting(Setting.Tools), large = true) }
-        item { SectionNote(stringResource(R.string.settings_permissions_tools_note), Modifier.padding(top = Spacing.md, start = 0.dp)) }
+        item { SectionNote(stringResource(if (state.auto) R.string.settings_permissions_tools_note_auto else R.string.settings_permissions_tools_note), Modifier.padding(top = Spacing.md, start = 0.dp)) }
         item {
             val groups = state.tools.groupBy { accentFor(it.name).first }.toSortedMap(compareBy { it.ordinal })
             JoinedList {
                 groups.entries.forEach { (accent, tools) ->
-                    piece { PermissionGroup(accent, tools, onSetPolicy) }
+                    piece { PermissionGroup(accent, tools, state.auto, onSetPolicy) }
                 }
             }
         }
-        item { SectionNote(stringResource(R.string.settings_permissions_always_ask_note), NotePadding) }
+        if (!state.auto) item { SectionNote(stringResource(R.string.settings_permissions_always_ask_note), NotePadding) }
         item { SectionLabel(stringResource(R.string.settings_permissions_remembered_section), Modifier.setting(Setting.Remembered), large = true) }
         item { RememberedCard(state.remembered, onRevoke, onRestore) }
         item {
@@ -204,12 +209,42 @@ internal fun rememberedSubtitle(res: Resources, rule: RememberedApproval, now: L
     return if (rule.projectId != null) res.getString(R.string.settings_permissions_remembered_in_project, span) else span
 }
 
+/** Auto is on ([ReviewerMode.AUTO]). */
+private val SettingsUiState.auto: Boolean get() = reviewerMode == ReviewerMode.AUTO
+
 @Composable
 private fun reviewerLabels() = listOf(
     stringResource(R.string.settings_permissions_reviewer_off),
     stringResource(R.string.settings_permissions_reviewer_asks),
     stringResource(R.string.settings_permissions_reviewer_all),
 )
+
+/** Auto: whether the agent works without calling the user, and the tools that still ask because the user said so. */
+@Composable
+private fun AutoCard(state: SettingsUiState, onSetMode: (ReviewerMode) -> Unit, onLetAutoDecide: () -> Unit) {
+    val asked = state.tools.count { !it.isDefault && it.policy == ToolPolicy.ASK }
+    JoinedList {
+        piece {
+            SwitchRow(
+                title = stringResource(R.string.settings_permissions_auto_title),
+                checked = state.auto,
+                onCheckedChange = { onSetMode(if (it) ReviewerMode.AUTO else ReviewerMode.OFF) },
+                modifier = Modifier.setting(Setting.Auto),
+                subtitle = stringResource(R.string.settings_permissions_auto_subtitle),
+                icon = LocusIcons.Play,
+            )
+        }
+        if (state.auto && asked > 0) {
+            piece {
+                ListRow(
+                    title = pluralStringResource(R.plurals.settings_permissions_auto_asked, asked, asked),
+                    titleMaxLines = 3,
+                    trailing = { TextButton(onClick = onLetAutoDecide) { Text(stringResource(R.string.settings_permissions_auto_let)) } },
+                )
+            }
+        }
+    }
+}
 
 /** The reviewer's mode, the model it runs on, and whether it may approve outward-facing actions. */
 @Composable
@@ -244,7 +279,7 @@ private fun ReviewerCard(state: SettingsUiState, onSetMode: (ReviewerMode) -> Un
 private fun reviewerModeHint(res: Resources, mode: ReviewerMode, model: String): String = when (mode) {
     ReviewerMode.OFF -> res.getString(R.string.settings_permissions_reviewer_hint_off)
     ReviewerMode.REVIEW_ASKS -> res.getString(R.string.settings_permissions_reviewer_hint_asks, model)
-    ReviewerMode.REVIEW_ALL_BUT_READS -> res.getString(R.string.settings_permissions_reviewer_hint_all, model)
+    ReviewerMode.REVIEW_ALL_BUT_READS, ReviewerMode.AUTO -> res.getString(R.string.settings_permissions_reviewer_hint_all, model)
 }
 
 /** The helper model's provider, or null when there is none and each chat's own model reviews. */
@@ -284,14 +319,15 @@ private fun policyTint(index: Int) = when (ToolPolicy.entries[index]) {
 
 /** One kind of tool, collapsed to a summary; open it to set each tool or the whole group at once. */
 @Composable
-private fun PermissionGroup(accent: Accent, tools: List<ToolRow>, onSetPolicy: (ToolRow, ToolPolicy) -> Unit) {
+private fun PermissionGroup(accent: Accent, tools: List<ToolRow>, auto: Boolean, onSetPolicy: (ToolRow, ToolPolicy) -> Unit) {
     var expanded by rememberSaveable(accent.name) { mutableStateOf(false) }
-    val counts = tools.groupingBy { it.policy }.eachCount()
+    val byAuto = if (auto) tools.count { it.autoDecides } else 0
+    val counts = tools.filterNot { auto && it.autoDecides }.groupingBy { it.policy }.eachCount()
     Column {
         ListRow(
             title = stringResource(groupTitle(accent)),
             modifier = Modifier.settingAnchor(Setting.tools(accent)),
-            subtitle = policySummary(tools.size, counts),
+            subtitle = policySummary(tools.size, counts, byAuto),
             titleMaxLines = 2,
             subtitleMaxLines = 2,
             onClick = { expanded = !expanded },
@@ -307,7 +343,7 @@ private fun PermissionGroup(accent: Accent, tools: List<ToolRow>, onSetPolicy: (
         )
         AnimatedVisibility(expanded) {
             Column(Modifier.padding(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                val shared = tools.map { it.policy }.distinct().singleOrNull()
+                val shared = tools.map { it.policy.takeUnless { _ -> auto && it.autoDecides } }.distinct().singleOrNull()
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.settings_permissions_all_tools, tools.size), style = LocusType.label, modifier = Modifier.weight(1f))
                     Segmented(
@@ -320,7 +356,7 @@ private fun PermissionGroup(accent: Accent, tools: List<ToolRow>, onSetPolicy: (
                     )
                 }
                 GroupDivider(inset = 0.dp)
-                tools.forEach { tool -> ToolPolicyRow(tool, onSetPolicy) }
+                tools.forEach { tool -> ToolPolicyRow(tool, auto && tool.autoDecides, onSetPolicy) }
             }
         }
     }
@@ -330,8 +366,8 @@ private val SEGMENT_WIDTH = Sizes.policySegmented
 
 /** "All 8 allowed", or "6 allowed · 2 ask first". */
 @Composable
-internal fun policySummary(total: Int, counts: Map<ToolPolicy, Int>): String =
-    counts.keys.singleOrNull()?.let {
+internal fun policySummary(total: Int, counts: Map<ToolPolicy, Int>, byAuto: Int = 0): String =
+    counts.keys.singleOrNull()?.takeIf { byAuto == 0 }?.let {
         pluralStringResource(
             when (it) {
                 ToolPolicy.ALLOW -> R.plurals.settings_permissions_all_allowed
@@ -354,16 +390,19 @@ internal fun policySummary(total: Int, counts: Map<ToolPolicy, Int>): String =
                     it,
                 )
             }
-        },
+        } + listOfNotNull(byAuto.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.settings_permissions_count_auto, it, it) }),
     )
 
 @Composable
-private fun ToolPolicyRow(tool: ToolRow, onSetPolicy: (ToolRow, ToolPolicy) -> Unit) {
+private fun ToolPolicyRow(tool: ToolRow, byAuto: Boolean, onSetPolicy: (ToolRow, ToolPolicy) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(tool.name, style = LocusType.mono, modifier = Modifier.weight(1f).padding(end = Spacing.sm), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.weight(1f).padding(end = Spacing.sm)) {
+            Text(tool.name, style = LocusType.mono, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (byAuto) SupportingText(stringResource(R.string.settings_permissions_auto_decides))
+        }
         Segmented(
             policyLabels(),
-            selected = tool.policy.ordinal,
+            selected = if (byAuto) -1 else tool.policy.ordinal,
             onSelect = { onSetPolicy(tool, ToolPolicy.entries[it]) },
             modifier = Modifier.width(SEGMENT_WIDTH),
             compact = true,
