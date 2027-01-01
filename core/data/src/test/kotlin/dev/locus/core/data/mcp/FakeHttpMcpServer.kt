@@ -42,6 +42,9 @@ class FakeHttpMcpServer(@Volatile var speaks: Speaks) : AutoCloseable {
     /** The server also offers resources. */
     @Volatile var resources: Map<String, JsonElement>? = null
 
+    /** The server also offers skills: their entries, `skills/list`'s, and `skills/get`'s by uri. Their files are [resources]. */
+    @Volatile var skills: List<JsonObject>? = null
+
     /** tools/list's tools. */
     @Volatile var tools: () -> List<JsonObject> = { listOf(tool("echo")) }
 
@@ -107,6 +110,7 @@ class FakeHttpMcpServer(@Volatile var speaks: Speaks) : AutoCloseable {
         if (token != null && r.headers["authorization"] != "Bearer $token") throw Refused(401, -32001, "Token expired")
         val new = (r.params["_meta"] as? JsonObject)?.containsKey("io.modelcontextprotocol/protocolVersion") == true
         if (new && speaks != Speaks.OLD) checkNew(r) else checkOld(r, ex)
+        fun unknown(what: String): Nothing = throw Refused(400, -32602, what)
         return when (r.method) {
             "initialize" -> buildJsonObject {
                 put("protocolVersion", r.params["protocolVersion"]!!)
@@ -116,9 +120,14 @@ class FakeHttpMcpServer(@Volatile var speaks: Speaks) : AutoCloseable {
             "server/discover" -> complete { putJsonArray("supportedVersions") { add(JsonPrimitive(NEW_VERSION)) }; capabilities() }
             // Good for a day, as far as the server is concerned.
             "tools/list" -> complete { putJsonArray("tools") { tools().forEach { add(it) } }; put("ttlMs", 86_400_000); put("cacheScope", "public") }
+            "skills/list" -> complete { putJsonArray("skills") { skills.orEmpty().forEach { add(it) } } }
+            "skills/get" -> {
+                val skill = skills.orEmpty().firstOrNull { it["uri"] == r.params["uri"] } ?: unknown("No such skill")
+                complete { put("skill", skill) }
+            }
             "resources/read" -> {
                 val uri = r.params["uri"]!!.jsonPrimitive.content
-                complete { put("contents", resources?.get(uri) ?: throw Refused(400, -32602, "Resource not found: $uri")) }
+                complete { put("contents", resources?.get(uri) ?: unknown("Resource not found: $uri")) }
             }
             else -> {
                 val content = call(r.params, notify)
@@ -130,6 +139,7 @@ class FakeHttpMcpServer(@Volatile var speaks: Speaks) : AutoCloseable {
     private fun JsonObjectBuilder.capabilities() = putJsonObject("capabilities") {
         putJsonObject("tools") {}
         if (resources != null) putJsonObject("resources") {}
+        if (skills != null) putJsonObject("extensions") { putJsonObject("io.modelcontextprotocol/skills") {} }
     }
 
     private fun complete(body: JsonObjectBuilder.() -> Unit) = buildJsonObject { put("resultType", "complete"); body() }

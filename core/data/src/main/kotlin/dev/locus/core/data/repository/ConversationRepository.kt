@@ -251,7 +251,8 @@ class ConversationRepository @Inject constructor(
         val chosen = runCatching { mcpFirst.choose() }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else emptyMap() }
             // A project that doesn't allow a vendor's MCP server keeps that vendor's built-in tools.
             .filterValues { connector -> projectPrompt?.allowedConnectors?.contains(connector) ?: true }
-        val system = SystemPrompt.forNewChat(custom, { budget -> home.snapshot(budget, projectPrompt, withMemory = !temporary) }, window, recentChats = recent, agentName = home.agentName()) +
+        val serverSkills = dev.locus.core.data.mcp.McpSkillRules.lines(current.mcpToolPins, home.connectors())
+        val system = SystemPrompt.forNewChat(custom, { budget -> home.snapshot(budget, projectPrompt, withMemory = !temporary, serverSkills = serverSkills) }, window, recentChats = recent, agentName = home.agentName()) +
             McpFirst.promptNote(chosen.mapKeys { (id, _) -> Integrations.all.firstOrNull { it.id == id }?.name ?: id }).let { if (it.isEmpty()) "" else "\n\n$it" } +
             // A chat that finds the tools it rarely needs on demand says so (docs/design/tool-discovery.md); frozen like the rest.
             (if (discovery != null) "\n\n" + dev.locus.core.agent.ToolDiscovery.PROMPT_NOTE else "") +

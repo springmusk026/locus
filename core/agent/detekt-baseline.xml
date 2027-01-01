@@ -770,7 +770,6 @@
     <ID>ThrowsCount:ShellSnapshots.kt:ShellSnapshots.&lt;no name provided&gt;$override fun visitFile: FileVisitResult</ID>
     <ID>ThrowsCount:SiteFiles.kt:internal fun collectSiteFiles: SiteFolder</ID>
     <ID>ThrowsCount:SitePublish.kt:SitePublisher$suspend fun unpublish</ID>
-    <ID>ThrowsCount:SkillFrontmatter.kt:SkillFrontmatter$fun validate: Map&lt;String, String&gt;</ID>
     <ID>ThrowsCount:SkillImport.kt:SkillImport$fun bundle: SkillBundle</ID>
     <ID>ThrowsCount:SkillImport.kt:SkillImport$fun readZip: SkillBundle</ID>
     <ID>ThrowsCount:SkillImport.kt:SkillImport$fun safePath: String</ID>

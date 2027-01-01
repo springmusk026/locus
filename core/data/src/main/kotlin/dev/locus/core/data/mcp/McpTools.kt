@@ -310,6 +310,9 @@ class McpClients @Inject constructor(
         }
     }
 
+    /** The skills servers provide, and the user's approvals of them. */
+    val skills = McpSkills(this, home)
+
     /** What each connector linked to in each chat, for [McpReadResource]. */
     internal val links = McpResourceLinks()
 
@@ -356,9 +359,11 @@ class McpClients @Inject constructor(
         local.stop(id, "Stopped: its settings changed")
         // Another key or account may be behind the same address now: what the user allowed was for the one before.
         pins.forgetCalls(id)
+        // Last: whoever shows them asks again at once, on a new connection.
+        skills.forget(id)
     }
 
-    /** The next use of [id] connects and lists its tools afresh, which also renews a refused sign-in. Its account is the same, so what the user allowed stays. */
+    /** The next use of [id] connects and lists its tools afresh, which also renews a refused sign-in. Its account is the same, so what the user allowed stays, and what screens show of it. */
     private suspend fun startOver(id: String) {
         toolLists.remove(id)
         _partLists.update { it - id }
@@ -380,7 +385,7 @@ data class RemoteMcpHealth(
 
 fun mcpTools(clients: McpClients): List<Tool> = listOf(McpListTools(clients), McpCall(clients), McpReadResource(clients))
 
-private class McpListTools(private val clients: McpClients) : Tool {
+internal class McpListTools(private val clients: McpClients) : Tool {
     override val risk = ToolRisk.READ
 
     // Asks the servers for their tools.

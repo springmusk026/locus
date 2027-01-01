@@ -1004,6 +1004,9 @@
     <plurals name="settings_backup_allows_connector_tools">
         <item quantity="other">%1$d 个已批准的连接器工具</item>
     </plurals>
+    <plurals name="settings_backup_allows_connector_skills">
+        <item quantity="other">%1$d 个已批准的连接器技能</item>
+    </plurals>
     <plurals name="settings_backup_allows_folders">
         <item quantity="other">%1$d 个已连接的文件夹</item>
     </plurals>

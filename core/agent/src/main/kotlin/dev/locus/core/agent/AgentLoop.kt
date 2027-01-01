@@ -26,12 +26,14 @@ import dev.locus.core.model.Message
 import dev.locus.core.model.ModeNote
 import dev.locus.core.model.NotShownReason
 import dev.locus.core.model.Part
+import dev.locus.core.model.RemoteRouting
 import dev.locus.core.model.ReplyInfo
 import dev.locus.core.model.ReviewAudit
 import dev.locus.core.model.ReviewerMode
 import dev.locus.core.model.Role
 import dev.locus.core.model.TokenUsage
 import dev.locus.core.model.ToolExtra
+import dev.locus.core.model.ToolGroup
 import dev.locus.core.model.ToolPolicy
 import dev.locus.core.model.ToolRisk
 import dev.locus.core.model.ToolSpec
@@ -2262,21 +2264,27 @@ class AgentLoop(
     }
 
     /** Whether [tool] is off or the limits refuse the call, so nothing about it needs preparing. */
-    private suspend fun refusedUnseen(tool: Tool, args: JsonObject): Boolean = offRefusal(tool) != null || limitRefusal(tool, args) != null
+    private suspend fun refusedUnseen(tool: Tool, args: JsonObject): Boolean = offRefusal(tool, args) != null || limitRefusal(tool, args) != null
 
     /** The refusal of a call whose tool is set to Deny, from the setting alone: a mode's limit may ask what the call does, which a connector's server answers. */
-    private suspend fun offRefusal(tool: Tool): Authorized? = if (policyFor(tool) == ToolPolicy.DENY) policyRefusal(tool) else null
+    private suspend fun offRefusal(tool: Tool, args: JsonObject): Authorized? = if (policyOf(tool, args) == ToolPolicy.DENY) policyRefusal(tool, args) else null
 
-    private suspend fun policyRefusal(tool: Tool) = Authorized(
-        ApprovalDecision.POLICY_DENIED,
-        ToolResult.error(
-            when {
-                limits.readOnly -> "Not allowed: this is a read-only background run."
-                else -> denialFor(tool)?.let { "Not allowed: $it. Don't call ${tool.spec.name} again here; answer the user without it." }
-                    ?: "Not allowed: the user has turned this tool off. Don't call it again; answer the user without it."
-            },
-        ),
-    )
+    /** The tools whose settings hold this call: its own, and the one it follows too ([Tool.alsoFollows]). */
+    private fun settingsOf(tool: Tool, args: JsonObject): List<Tool> = listOfNotNull(tool, tool.alsoFollows(args))
+
+    /** The user's policy for this call: the strictest of [settingsOf]. */
+    private suspend fun policyOf(tool: Tool, args: JsonObject): ToolPolicy = settingsOf(tool, args).map { policyFor(it) }.reduce(RemoteRouting::stricter)
+
+    private suspend fun policyRefusal(tool: Tool, args: JsonObject): Authorized {
+        val followed = tool.alsoFollows(args)?.takeIf { policyFor(tool) != ToolPolicy.DENY }
+        val why = when {
+            limits.readOnly -> "this is a read-only background run."
+            followed != null -> "this one comes from a connector, so it follows ${followed.spec.name}, which is turned off. Don't try it again; answer the user without it."
+            else -> denialFor(tool)?.let { "$it. Don't call ${tool.spec.name} again here; answer the user without it." }
+                ?: "the user has turned this tool off. Don't call it again; answer the user without it."
+        }
+        return Authorized(ApprovalDecision.POLICY_DENIED, ToolResult.error("Not allowed: $why"))
+    }
 
     /**
      * Whether [call] may run alongside its neighbours: it only looks ([Tool.isObservation]), runs
@@ -2294,7 +2302,7 @@ class AgentLoop(
         val args = runCatching { LlmJson.parseToJsonElement(call.argumentsJson) as JsonObject }.getOrNull() ?: return false
         if (INVALID_INPUT_KEY in args || validateArguments(tool.spec.inputSchema, args) != null) return false
         // The settings first: what a call does may be a question to its server ([Tool.isObservation] of a connector's tool).
-        if (policyFor(tool) != ToolPolicy.ALLOW) return false
+        if (policyOf(tool, args) != ToolPolicy.ALLOW) return false
         if (limits.restrict?.invoke(tool, args) != null) return false
         if (!tool.isObservation(args)) return false
         if (tool.mustConfirm(args) != null) return false
@@ -2466,7 +2474,7 @@ class AgentLoop(
                 ToolResult.error(buildJsonObject { put("INVALID_JSON", args?.str(INVALID_INPUT_KEY) ?: call.argumentsJson) }.toString()),
             )
             // Deny and the limits before the arguments' form: a call that may not run isn't sent back to be fixed.
-            else -> offRefusal(tool) ?: limitRefusal(tool, args) ?: validateArguments(tool.spec.inputSchema, args)?.let { Authorized(ApprovalDecision.INVALID_INPUT, ToolResult.error(it)) }
+            else -> offRefusal(tool, args) ?: limitRefusal(tool, args) ?: validateArguments(tool.spec.inputSchema, args)?.let { Authorized(ApprovalDecision.INVALID_INPUT, ToolResult.error(it)) }
                 ?: authorizeWithoutHeldLinks(conversationId, resolved, tool, args, transcript, review, taint)
         }
         // The model's own call is what the audit records: its result says which links were taken out before it ran.
@@ -2556,8 +2564,8 @@ class AgentLoop(
             runCatching { LlmJson.parseToJsonElement(call.argumentsJson) as JsonObject }.getOrNull()
                 ?.let { args -> Taint.urlHost(ran.tool, args) }?.let { taint.reached += it }
         }
-        // From here on the skill it loaded is active, and its manifest applies (SkillScope).
-        if (decision in RAN && call.name == "skill_use" && !result.isError) SkillScope.loadedName(result.content)?.let { taint.skills.active += it }
+        // From here on the skill it loaded, or read a file of, is active, and its manifest applies (SkillScope).
+        if (decision in RAN && !result.isError) SkillScope.activatedBy(call.name, call.argumentsJson, result.content)?.let { taint.skills.active += it }
 
         val bounded = bound(ran.tool, call.name, result, origin)
         if (audit) {
@@ -2690,7 +2698,7 @@ class AgentLoop(
         // An unattended run's call to a proposable tool goes to the user later instead of being refused (Proposals):
         // it is checked as it would be in a chat, and where that would run it or ask, it's recorded as a proposal.
         proposable = mayPropose(c)
-        val set = if (limits.readOnly && !proposable && !tool.isObservation(args)) ToolPolicy.DENY else resolved.batchedUnder ?: policyFor(tool)
+        val set = if (limits.readOnly && !proposable && !tool.isObservation(args)) ToolPolicy.DENY else resolved.batchedUnder ?: policyOf(tool, args)
         val auto = set == ToolPolicy.ASK && autoDecides(c)
         userAsks = set == ToolPolicy.ASK && !auto
         // A call that asks first (a write to a connected folder) is treated as if the user had chosen Ask, so a
@@ -2708,7 +2716,7 @@ class AgentLoop(
      */
     private suspend fun autoDecides(c: CallCheck): Boolean {
         val review = c.review
-        return review?.auto != null && !askedByChoice(c.tool) &&
+        return review?.auto != null && settingsOf(c.tool, c.args).none { askedByChoice(it) } &&
             withContext(c.scope) { c.tool.reviewerClearance(c.args) } != ReviewerClearance.USER_ONLY &&
             (review.setup.reviewer !is NoReviewer || !AutoMode.checks(c.tool, c.args, asks = false, remote = machineOf(c) is CallMachine.Remote))
     }
@@ -2798,7 +2806,7 @@ class AgentLoop(
         confirmReason = listOfNotNull(ownReason, repairedReason, taintReason, disclosureReason, typing, skillReason, escalated).joinToString("\n").ifEmpty { null }
         flags = approvalFlags(c, ownReason, repairedReason)
         policy = if (confirmReason != null) ToolPolicy.ASK else basePolicy
-        if (policy == ToolPolicy.DENY) policyRefusal(tool) else null
+        if (policy == ToolPolicy.DENY) policyRefusal(tool, args) else null
     }
 
     private fun approvalFlags(c: CallCheck, ownReason: String?, repairedReason: String?): Set<ApprovalFlag> = with(c) {
@@ -3076,7 +3084,7 @@ class AgentLoop(
      */
     private suspend fun refusedSince(c: CallCheck): Authorized? = with(c) {
         val waited = decision == ApprovalDecision.USER_APPROVED || decision == ApprovalDecision.REVIEWER_ALLOWED
-        offRefusal(tool) ?: (if (waited) limitRefusal(tool, args) else null)
+        offRefusal(tool, args) ?: (if (waited) limitRefusal(tool, args) else null)
             ?: changedSince(c)?.let { Authorized(ApprovalDecision.POLICY_DENIED, ToolResult.error(it)) }
     }
 
@@ -3218,9 +3226,9 @@ class AgentLoop(
             return SkillScope.reason(tool.spec.name, args, loaded)
         }
 
-        /** Whether this call mustn't run beside others: it loads a skill, or a loaded skill holds it back. */
+        /** Whether this call mustn't run beside others: it makes a skill active, or an active skill holds it back. */
         suspend fun couldGate(tool: Tool, args: JsonObject): Boolean =
-            manifests != null && (tool.spec.name == "skill_use" || reason(tool, args) != null)
+            manifests != null && (tool.spec.name in ToolGroup.SKILL_TOOLS || reason(tool, args) != null)
 
         fun seed(): SkillSeed? = manifests?.let { SkillSeed(active.toSet(), it) }
     }

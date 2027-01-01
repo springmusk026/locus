@@ -89,17 +89,24 @@ object SkillFrontmatter {
     fun validate(md: String): Map<String, String> {
         val (front, _) = parse(md)
             ?: throw SkillImportException(AgentErrorPhrase.SKILL_NO_FRONTMATTER)
-        val name = front["name"]?.trim().orEmpty()
-        if (name.isEmpty()) throw SkillImportException(AgentErrorPhrase.SKILL_NO_NAME)
-        if (!AgentHome.SKILL_NAME.matches(name)) {
-            throw SkillImportException(AgentErrorPhrase.SKILL_BAD_NAME, name.take(80))
-        }
-        val description = front["description"]?.trim().orEmpty()
-        if (description.isEmpty()) throw SkillImportException(AgentErrorPhrase.SKILL_NO_DESCRIPTION)
-        if (description.length > 1024) throw SkillImportException(AgentErrorPhrase.SKILL_DESCRIPTION_TOO_LONG, description.length)
-        if (XML_TAG.containsMatchIn(description)) throw SkillImportException(AgentErrorPhrase.SKILL_DESCRIPTION_XML)
-        front["compatibility"]?.let { if (it.length > 500) throw SkillImportException(AgentErrorPhrase.SKILL_COMPATIBILITY_TOO_LONG, it.length) }
+        problem(front)?.let { throw it }
         return front
+    }
+
+    /** What [validate] has against these fields; null when they are fine. */
+    fun problem(front: Map<String, String>): SkillImportException? {
+        val name = front["name"]?.trim().orEmpty()
+        val description = front["description"]?.trim().orEmpty()
+        val compatibility = front["compatibility"].orEmpty()
+        return when {
+            name.isEmpty() -> SkillImportException(AgentErrorPhrase.SKILL_NO_NAME)
+            !AgentHome.SKILL_NAME.matches(name) -> SkillImportException(AgentErrorPhrase.SKILL_BAD_NAME, name.take(80))
+            description.isEmpty() -> SkillImportException(AgentErrorPhrase.SKILL_NO_DESCRIPTION)
+            description.length > 1024 -> SkillImportException(AgentErrorPhrase.SKILL_DESCRIPTION_TOO_LONG, description.length)
+            XML_TAG.containsMatchIn(description) -> SkillImportException(AgentErrorPhrase.SKILL_DESCRIPTION_XML)
+            compatibility.length > 500 -> SkillImportException(AgentErrorPhrase.SKILL_COMPATIBILITY_TOO_LONG, compatibility.length)
+            else -> null
+        }
     }
 
     /** Sets the top-level `name:` line of a SKILL.md, keeping everything else as it was. */

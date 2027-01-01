@@ -485,7 +485,7 @@ Some settings let Locus do things without asking first. A restore doesn't switch
 | Coding agents the user added | `customAgents` | None |
 | Connectors that run a command on this phone | `agent-home/connectors/`, the local MCP servers | Drafts, which Library → Connectors offers for approval; nothing starts them before. One this phone runs already, just the same, stays active when the backup leaves the workspace out. A draft that already waited under the same id waits on under a free one (`files-2`) |
 | Projects that send their instructions to a coding agent | `agentInstructions` | None |
-| Approved connector tools | `mcpToolPins` | Each waits for review |
+| Approved connector tools, and connectors' skills | `mcpToolPins` | Each waits for review |
 | The default proxy | `network.proxy` | The one this phone has now, if any |
 | A provider's own proxy | `providers[].network`, while it is in use | The way its requests take on this phone now. For a provider new to this phone: the default proxy, if there is one, otherwise straight to it |
 | Certificates trusted for all providers | `network.certificates` | Kept. Trusted for all where this phone trusts the same one for all, otherwise by no one until chosen |

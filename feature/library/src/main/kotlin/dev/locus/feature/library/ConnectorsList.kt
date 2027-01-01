@@ -5,6 +5,7 @@ import dev.locus.core.designsystem.ButtonSpec
 import androidx.compose.runtime.Immutable
 import dev.locus.core.data.mcp.LocalMcpHealth
 import dev.locus.core.data.mcp.McpListing
+import dev.locus.core.data.mcp.McpSkillList
 import dev.locus.core.data.mcp.PendingTool
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
@@ -41,6 +42,7 @@ internal data class ConnectorsTabState(
     private val reviewingToolsState: androidx.compose.runtime.MutableState<String?>,
     private val editingRulesState: androidx.compose.runtime.MutableState<String?>,
     private val openState: androidx.compose.runtime.MutableState<String?>,
+    private val reviewingSkillState: androidx.compose.runtime.MutableState<String?>,
 ) {
     var secretFor by secretForState
     var removing by removingState
@@ -49,6 +51,9 @@ internal data class ConnectorsTabState(
 
     /** The connector whose details are open, by its [listKey]. */
     var open by openState
+
+    /** The address of the skill of that connector under review. */
+    var reviewingSkill by reviewingSkillState
 }
 
 /** What the page knows a connector by: a draft that updates one in use has the same id. */
@@ -77,6 +82,8 @@ internal class ConnectorActions(
     val approveTools: (id: String, shown: List<PendingTool>) -> List<PendingTool>?,
     val checkToolsAgain: (String, () -> Unit) -> Unit,
     val removeConnector: (String) -> Unit,
+    /** The skills of the connectors' servers. */
+    val skills: ServerSkillsModel,
     /** The page that installs Linux, which local servers run in. */
     val openLinux: () -> Unit,
 )
@@ -103,6 +110,7 @@ internal fun LibraryViewModel.connectorActions(onOpenLinux: () -> Unit = {}) = C
     approveTools = ::approveTools,
     checkToolsAgain = ::checkToolsAgain,
     removeConnector = ::removeConnector,
+    skills = serverSkills,
     openLinux = onOpenLinux,
 )
 
@@ -119,17 +127,21 @@ internal class ConnectorsView(
     /** Servers whose last tool listing stopped before the end of the list ([dev.locus.core.data.mcp.McpToolPages]). */
     val partLists: Map<String, McpListing.Partial> = emptyMap(),
     val signIn: SignInStatus? = null,
-)
+    /** The skills of the servers asked for them in this run. */
+    val skills: Map<String, McpSkillList> = emptyMap(),
+) {
+    fun needsUser(entry: ConnectorEntry) = entry.needsUser(toolChanges[entry.connector.id].orEmpty(), skills[entry.connector.id])
+}
 
-/** Whether a connector waits for the user: a draft, a server that didn't start, or tools not approved as they are now. */
-internal fun ConnectorEntry.needsUser(pending: List<PendingTool>): Boolean =
-    draft || health is LocalMcpHealth.Failed || pending.isNotEmpty()
+/** Whether a connector waits for the user: a draft, a server that didn't start, or tools or approved skills that aren't as they were approved. */
+internal fun ConnectorEntry.needsUser(pending: List<PendingTool>, skills: McpSkillList? = null): Boolean =
+    draft || health is LocalMcpHealth.Failed || pending.isNotEmpty() || (skills?.waiting ?: 0) > 0
 
 /** Connectors: what waits first, then the ones in use, and Add a connector under the list. */
 @Composable
 internal fun ConnectorsPage(view: ConnectorsView, ui: ConnectorsTabState, onAddingMcp: (String?) -> Unit, actions: ConnectorActions, modifier: Modifier = Modifier) {
-    val (needing, others) = view.connectors.partition { it.needsUser(view.toolChanges[it.connector.id].orEmpty()) }
-    val waiting = needing.map { connectorWaiting(it, view.toolChanges[it.connector.id].orEmpty(), ui, actions) }
+    val (needing, others) = view.connectors.partition(view::needsUser)
+    val waiting = needing.map { connectorWaiting(it, view, ui, actions) }
     KindPage(modifier, add = ButtonSpec(stringResource(R.string.library_connectors_add), { onAddingMcp(McpStep.SERVICES) })) {
         view.signIn?.let { item(key = "sign-in") { SignInNote(it, actions) } }
         waiting(waiting)
@@ -156,8 +168,9 @@ private fun SignInNote(status: SignInStatus, actions: ConnectorActions) {
 
 /** What a connector waits for, most pressing first. The button starts it, or opens the review: nothing is approved from here. */
 @Composable
-private fun connectorWaiting(entry: ConnectorEntry, pending: List<PendingTool>, ui: ConnectorsTabState, actions: ConnectorActions): Waiting {
+private fun connectorWaiting(entry: ConnectorEntry, view: ConnectorsView, ui: ConnectorsTabState, actions: ConnectorActions): Waiting {
     val c = entry.connector
+    val pending = view.toolChanges[c.id].orEmpty()
     val title = c.displayName(LocalResources.current)
     val health = entry.health
     val key = entry.listKey
@@ -172,6 +185,10 @@ private fun connectorWaiting(entry: ConnectorEntry, pending: List<PendingTool>, 
             stringResource(R.string.library_action_try_again), open, Tone.Critical,
             // Without its key it can't start; the details have where to add it.
             onAction = { if (entry.hasSecret) actions.startLocalMcp(c.id) else open() },
+        )
+        pending.isEmpty() -> Waiting(
+            key, title, stringResource(R.string.library_serverskills_waiting_badge), skillChangesSummary(view.skills[c.id]).orEmpty(), LibraryKind.SKILLS.icon,
+            stringResource(R.string.library_action_review), open,
         )
         else -> Waiting(
             key, title, toolChangesBadge(pending).orEmpty(), toolChangesSummary(pending), LocusIcons.Tool,

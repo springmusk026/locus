@@ -1070,6 +1070,11 @@
         <item quantity="many">%1$d herramientas de conector aprobadas</item>
         <item quantity="other">%1$d herramientas de conector aprobadas</item>
     </plurals>
+    <plurals name="settings_backup_allows_connector_skills">
+        <item quantity="one">%1$d habilidad de conector aprobada</item>
+        <item quantity="many">%1$d habilidades de conector aprobadas</item>
+        <item quantity="other">%1$d habilidades de conector aprobadas</item>
+    </plurals>
     <plurals name="settings_backup_allows_folders">
         <item quantity="one">%1$d carpeta conectada</item>
         <item quantity="many">%1$d carpetas conectadas</item>

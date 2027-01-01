@@ -1,6 +1,7 @@
 package dev.locus.core.data.backup
 
 import dev.locus.core.agent.home.StagedConnectors
+import dev.locus.core.data.mcp.McpPinning
 import dev.locus.core.data.network.withoutProxySignIns
 import dev.locus.core.model.AppSettings
 import java.io.File
@@ -54,7 +55,7 @@ internal class RestoredPermissions(
         val here = same.map { it.id }.toSet()
         val restored = settings?.let { RestoredAddresses(phone).bind(if (granted) it else BackupPermissions.held(it, current).approvedHere(here, current)) }
             // This phone's records are about its own connectors, not about the backup's of the same name.
-            ?: current.takeIf { connectors.servers.isNotEmpty() }?.run { copy(mcpToolPins = mcpToolPins.copy(servers = mcpToolPins.servers - (connectors.servers - here))) }
+            ?: current.takeIf { connectors.servers.isNotEmpty() }?.run { copy(mcpToolPins = (connectors.servers - here).fold(mcpToolPins, McpPinning::forget)) }
         when {
             restored != null -> write(BackedUpSettings.json(restored.copy(mcpToolPins = restored.mcpToolPins.awaiting(connectors.servers))))
             hasSettings -> check(settingsFile.delete() || !settingsFile.exists()) { "Settings that can't be read couldn't be left out" }
@@ -68,7 +69,11 @@ internal class RestoredPermissions(
     /** With the tools of [servers] approved as this phone, which has just the same servers, has them. */
     private fun AppSettings.approvedHere(servers: Set<String>, current: AppSettings): AppSettings {
         val mine = current.mcpToolPins
-        val pins = mcpToolPins.copy(servers = mcpToolPins.servers - servers + mine.servers.filterKeys { it in servers }, restored = mcpToolPins.restored - servers + (mine.restored intersect servers))
+        val pins = mcpToolPins.copy(
+            servers = mcpToolPins.servers - servers + mine.servers.filterKeys { it in servers },
+            restored = mcpToolPins.restored - servers + (mine.restored intersect servers),
+            skills = mcpToolPins.skills - servers + mine.skills.filterKeys { it in servers },
+        )
         return copy(mcpToolPins = pins)
     }
 

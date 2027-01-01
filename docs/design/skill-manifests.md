@@ -60,7 +60,7 @@ hash: sha256:<64 hex>
 | `helpers` | `agent_spawn`, `agent_send` |
 | `email`, `github`, `netlify`, `vercel`, `cloudflare`, `supabase`, `render`, `device`, `notify` | the integration's tools |
 
-Any skill may always load skills (`skill_use`, `skill_read_file`), plan (`todo_write`, `plan_propose`), ask the user (`ask_user`), read chat history, wait on or cancel helpers, and search for tools (`find_tools`). `call_tool` is never checked as itself: it resolves to the tool it names first, and that tool must be covered (docs/design/tool-discovery.md). A test fails if a new tool has no group and isn't in this baseline.
+Any skill may always load skills that are on the phone (`skill_use`, `skill_read_file`; one of an MCP server's needs `mcp` or `mcp:<connector>`), plan (`todo_write`, `plan_propose`), ask the user (`ask_user`), read chat history, wait on or cancel helpers, and search for tools (`find_tools`). `call_tool` is never checked as itself: it resolves to the tool it names first, and that tool must be covered (docs/design/tool-discovery.md). A test fails if a new tool has no group and isn't in this baseline.
 
 **`network`** lists hosts, not links:
 
@@ -88,12 +88,13 @@ A skill is **declared** when it has any of `capabilities`, `network` or `depende
 
 ## Enforcement
 
-A skill is **active** in a chat once a `skill_use` call for it has run and returned its content. These results are in the run's history, so a skill loaded in an earlier turn stays active until compaction drops it. Text that merely quotes `<skill_content …>` doesn't count: only `skill_use` results do. Helpers inherit their parent's active skills with the rest of the parent's `RunScope` (`ToolCallContext.run`, see docs/design/workflows.md), because the parent's task for them may be steered by the skill.
+A skill is **active** in a chat once a `skill_use` call for it has run and returned its content, or `skill_read_file` has returned one of its files (`SkillScope.activatedBy`). These results are in the run's history, so a skill loaded in an earlier turn stays active. When that part is summarised, the checkpoint keeps the names of the active skills (`Part.Checkpoint.activeSkills`). Text that merely quotes `<skill_content …>` doesn't count: only the results of these two tools do. Helpers inherit their parent's active skills with the rest of the parent's `RunScope` (`ToolCallContext.run`, see docs/design/workflows.md), because the parent's task for them may be steered by the skill.
 
 For each call, `AgentLoop.authorizeAndRun` asks `SkillScope.reason` whether every active declared skill covers it. Each one must cover the call, not just one of them. All their instructions are in the model's context, so any of them could be steering it. A union would let skill A borrow skill B's grants. If one or more skills don't cover the call:
 
 - **In a chat:** the call goes to Ask. The approval card, and the reviewer's confirm reason, say "Not declared by skill “pdf”: its manifest doesn't include “linux” (run_command)." Deny still wins, and a call already set to Ask just gains the reason.
 - **In a read-only background run:** the call is refused with that reason.
+- **A connector's skill** (`files:pdf`, [skills from servers](mcp-connectors.md#skills-from-servers-775)) is held to one manifest Locus writes for all of them, whatever its frontmatter says. The card then says "The skill “files:pdf” comes from a connector. Skills like it don't get “linux” (run_command) on their own."
 - **Undeclared skills** add nothing. A chat with only undeclared skills active behaves exactly as before.
 
 Like taint (docs/design/taint.md), this is a policy decision only. The tool list and the system prompt never change, so the provider's prompt cache holds. A call that loads a skill, or that a loaded skill holds back, never runs in parallel with others, so the order of checks matches the order of calls. The `skill_use` result tells the model what the skill declares, so it can plan around it.

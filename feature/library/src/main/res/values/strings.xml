@@ -478,6 +478,50 @@
         <item quantity="other">Its description has %1$d hidden characters (text a person can\'t see). Locus removes them before the AI reads it.</item>
     </plurals>
     <!-- A server's tool list Locus read only part of (docs/design/mcp-connectors.md, "Tool lists in pages") -->
+    <string name="library_serverskills_title">Skills</string>
+    <string name="library_serverskills_intro">Instructions this server offers the AI for certain tasks. None is used until you approve it, and only as you saw it: if one of its files changes, Locus asks you again.</string>
+    <string name="library_serverskills_loading">Getting this server\'s skills…</string>
+    <string name="library_serverskills_empty">This server has no skills right now.</string>
+    <string name="library_serverskills_partial">This server has more skills than Locus reads, so some are missing here.</string>
+    <string name="library_serverskills_not_offered">This server doesn\'t offer skills any more, so chats can\'t use these.</string>
+    <string name="library_serverskills_stopped">Start the server to see its skills as they are now.</string>
+    <string name="library_serverskills_failed">Couldn\'t get this server\'s skills</string>
+    <string name="library_serverskills_new">Not approved</string>
+    <string name="library_serverskills_approved">Approved</string>
+    <string name="library_serverskills_changed">Changed since you approved it</string>
+    <string name="library_serverskills_unusable">Can\'t be used</string>
+    <string name="library_serverskills_from">From “%1$s”</string>
+    <string name="library_serverskills_newer_title">This skill changed while you were reading</string>
+    <string name="library_serverskills_newer_body">Nothing was approved. This is how it is now: read it again before you approve.</string>
+    <string name="library_serverskills_dynamic">The server makes this skill\'s files up as they are asked for, so Locus can\'t check that they stay as you saw them. It doesn\'t use skills like this.</string>
+    <string name="library_serverskills_too_large">Too big: Locus takes skills of up to %1$d files and %2$s.</string>
+    <string name="library_serverskills_invalid">Its name, description or list of files breaks the rules for skills, so Locus can\'t check it.</string>
+    <string name="library_serverskills_unlisted">The server doesn\'t list this skill right now.</string>
+    <string name="library_serverskills_moved">This connector had another address or command when you approved this skill. Look at it again before you approve it.</string>
+    <string name="library_serverskills_changed_body">Something in this skill isn\'t as you approved it. Chats don\'t get it until you approve it as it is now.</string>
+    <string name="library_serverskills_review_body">It came with a backup, or Locus\'s record of it was changed outside Locus. Look at it again before you approve it.</string>
+    <string name="library_serverskills_files_note">Locus gets a file from the server only when you open it or a chat needs it.</string>
+    <string name="library_serverskills_getting">Getting the file…</string>
+    <string name="library_serverskills_file_new">New file</string>
+    <string name="library_serverskills_file_changed">Changed file</string>
+    <string name="library_serverskills_gone">No longer part of it: %1$s</string>
+    <string name="library_serverskills_means">The AI uses a skill as guidance, like a page it read. Approving it gives it no permissions, whatever it says. While it\'s in use, commands, SSH machines and other connectors ask you first, even those you always allow. In Auto, a second AI model checks them instead.</string>
+    <string name="library_serverskills_withdraw">Stop using it</string>
+    <string name="library_serverskills_waiting_badge">Skill changed</string>
+    <string name="library_serverskills_save_failed">Couldn\'t save your answer</string>
+    <string name="library_serverskills_file_differs">The server sent something else than the file it lists: its size or SHA-256 is different.</string>
+    <plurals name="library_serverskills_show_more">
+        <item quantity="one">Show %1$d more</item>
+        <item quantity="other">Show %1$d more</item>
+    </plurals>
+    <plurals name="library_serverskills_files">
+        <item quantity="one">%1$d file, %2$s</item>
+        <item quantity="other">%1$d files, %2$s</item>
+    </plurals>
+    <plurals name="library_serverskills_waiting">
+        <item quantity="one">%1$d skill isn\'t as you approved it. Chats don\'t get it until you look at it.</item>
+        <item quantity="other">%1$d skills aren\'t as you approved them. Chats don\'t get them until you look at them.</item>
+    </plurals>
     <string name="library_toollist_title">Tool list incomplete</string>
     <plurals name="library_toollist_cap">
         <item quantity="one">This server lists more tools than Locus reads. Locus reads only the first %1$d tool it lists, so chats can\'t use the rest.</item>

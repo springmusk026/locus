@@ -1167,6 +1167,14 @@
         <item quantity="many">%1$d أداة موصل تمت الموافقة عليها</item>
         <item quantity="other">%1$d أداة موصل تمت الموافقة عليها</item>
     </plurals>
+    <plurals name="settings_backup_allows_connector_skills">
+        <item quantity="zero">%1$d مهارة موصل تمت الموافقة عليها</item>
+        <item quantity="one">مهارة موصل واحدة تمت الموافقة عليها</item>
+        <item quantity="two">مهارتا موصل تمت الموافقة عليهما (%1$d)</item>
+        <item quantity="few">%1$d مهارات موصلات تمت الموافقة عليها</item>
+        <item quantity="many">%1$d مهارة موصل تمت الموافقة عليها</item>
+        <item quantity="other">%1$d مهارة موصل تمت الموافقة عليها</item>
+    </plurals>
     <plurals name="settings_backup_allows_folders">
         <item quantity="zero">%1$d مجلد متصل</item>
         <item quantity="one">مجلد متصل واحد</item>

@@ -1,5 +1,6 @@
 package dev.locus.feature.library
 
+import dev.locus.core.data.mcp.McpSkillList
 import dev.locus.core.data.mcp.PendingTool
 import dev.locus.core.designsystem.SettingsActionFor
 import dev.locus.core.designsystem.SheetFor
@@ -84,9 +85,10 @@ fun LibraryRoute(
     val kind = LibraryKind.of(tab)
     val library = (state as? LibraryUiState.Ready)?.library
     val toolChanges by viewModel.pendingTools.collectAsStateWithLifecycle()
+    val serverSkills by viewModel.serverSkills.lists.collectAsStateWithLifecycle()
     LocusScreen(stringResource(R.string.library_title), onBack = onBack, largeTitle = true) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            KindBar(kind, waitingCounts(library, toolChanges), onSelect = { tab = it.tab }, Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm))
+            KindBar(kind, waitingCounts(library, toolChanges, serverSkills), onSelect = { tab = it.tab }, Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm))
             when (val s = state) {
                 LibraryUiState.Loading -> LoadingState()
                 is LibraryUiState.Failed -> ErrorState(stringResource(R.string.library_load_failed_title), s.message.asString(), onRetry = viewModel::retryLoad)
@@ -109,9 +111,9 @@ fun LibraryRoute(
 }
 
 /** How many things in each kind need the user: drafts to review, tools to approve, a server that didn't start. */
-internal fun waitingCounts(library: Library?, toolChanges: Map<String, List<PendingTool>>): Map<LibraryKind, Int> = if (library == null) emptyMap() else mapOf(
+internal fun waitingCounts(library: Library?, toolChanges: Map<String, List<PendingTool>>, skills: Map<String, McpSkillList> = emptyMap()): Map<LibraryKind, Int> = if (library == null) emptyMap() else mapOf(
     LibraryKind.SKILLS to library.skills.count { it.draft },
-    LibraryKind.CONNECTORS to library.connectors.count { it.needsUser(toolChanges[it.connector.id].orEmpty()) },
+    LibraryKind.CONNECTORS to library.connectors.count { it.needsUser(toolChanges[it.connector.id].orEmpty(), skills[it.connector.id]) },
     LibraryKind.HELPERS to library.agents.count { it.draft },
 )
 
@@ -162,6 +164,8 @@ private fun ConnectorsTab(
         openState = rememberSaveable { mutableStateOf<String?>(null) },
         // The Home Assistant server whose always-confirm rules are being edited.
         editingRulesState = rememberSaveable { mutableStateOf<String?>(null) },
+        // The skill of the open connector being reviewed.
+        reviewingSkillState = rememberSaveable { mutableStateOf<String?>(null) },
     )
     val setup by viewModel.serviceSetup.collectAsStateWithLifecycle()
     val signIn by viewModel.signInStatus.collectAsStateWithLifecycle()
@@ -173,9 +177,11 @@ private fun ConnectorsTab(
     androidx.compose.runtime.LaunchedEffect(library.connectors) {
         viewModel.checkMcpTools(remoteMcpInUse(library.connectors))
     }
-    val view = ConnectorsView(library.connectors, toolChanges, partLists, signIn)
+    val skills by viewModel.serverSkills.lists.collectAsStateWithLifecycle()
+    val view = ConnectorsView(library.connectors, toolChanges, partLists, signIn, skills)
     ConnectorsPage(view, ui, onAddingMcp, actions, modifier)
     ConnectorHost(view, ui, onAddingMcp, actions)
+    ServerSkillHost(library.connectors, ui, actions.skills)
     // Outside the sheets, which come and go while its question may be open.
     val localNetwork = rememberLocalNetworkGate()
     AddPickerSheets(addingMcp, onAddingMcp, actions)

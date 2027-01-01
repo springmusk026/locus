@@ -3,6 +3,7 @@ package dev.locus.core.agent.home
 import dev.locus.core.agent.PromptBudget
 import dev.locus.core.model.FileTrees
 import dev.locus.core.model.ChatScopeSpec
+import dev.locus.core.model.McpSkillNames
 import dev.locus.core.model.MemoryScope
 import dev.locus.core.model.ServiceAddress
 import dev.locus.core.model.outsideLabel
@@ -352,8 +353,9 @@ class AgentHome(
         return SkillManifest.contentHash(md, files)
     }
 
-    /** The manifest of the active skill [name], for [dev.locus.core.agent.SkillScope]; null when there's no such skill. */
+    /** The manifest of the active skill [name], for [dev.locus.core.agent.SkillScope]; null when there's no such skill. A connector's skill has Locus's own for it. */
     fun skillManifest(name: String): SkillManifest? {
+        McpSkillNames.connector(name)?.let { return ServerSkills.manifest(it) }
         if (!verify(InstructionSet.SKILLS)) return null
         val md = File(namedDir(skillsDir, name) ?: return null, "SKILL.md").takeIf { it.isFile }?.readText() ?: return null
         return SkillManifest.read(md).first
@@ -654,9 +656,15 @@ class AgentHome(
      * catalog and connector catalog ([withMemory] false leaves the memory index out: a temporary chat).
      * Taken once per conversation so the prompt prefix never
      * changes mid-chat. Each part is held to its share of [budget]; what doesn't fit is replaced by a
-     * note naming the tool that reaches the rest (memory_search, skill_use, …).
+     * note naming the tool that reaches the rest (memory_search, skill_use, …). [serverSkills] are listed
+     * with the user's own, those of connectors the project allows.
      */
-    fun snapshot(budget: PromptBudget = PromptBudget.STANDARD, project: ProjectPrompt? = null, withMemory: Boolean = true): String = buildString {
+    fun snapshot(
+        budget: PromptBudget = PromptBudget.STANDARD,
+        project: ProjectPrompt? = null,
+        withMemory: Boolean = true,
+        serverSkills: List<ServerSkillLine> = emptyList(),
+    ): String = buildString {
         PersonaFile.entries.forEach { file ->
             val text = readPersona(file).take(PERSONA_BUDGET).let { full ->
                 PromptBudget.fit(full, budget.persona) { "[… cut to fit this model's prompt budget; the full ${file.fileName} is in the app]" }
@@ -694,18 +702,10 @@ class AgentHome(
                 view.fallback?.let { index("memory_index", it) }
             }
         }
-        appendLine("<available_skills>")
-        val skills = skills()
-        appendLine(
-            if (skills.isEmpty()) "(none yet)"
-            else PromptBudget.fit(skills.joinToString("\n") { "- ${it.name}: ${it.description}" }, budget.skills) { n ->
-                "[… $n more skills not shown: call skill_use with a likely name; an unknown name lists every skill]"
-            },
-        )
-        appendLine("</available_skills>")
-        appendLine()
+        fun allowed(connector: String) = project?.allowedConnectors?.contains(connector) ?: true
+        appendSkills(skills().map { "- ${it.name}: ${it.description}" } + serverSkills.filter { allowed(it.connector) }.map { it.toString() }, budget)
         appendLine("<available_connectors>")
-        val connectors = connectors().filter { project == null || project.allowedConnectors == null || it.id in project.allowedConnectors }
+        val connectors = connectors().filter { allowed(it.id) }
         appendLine(
             if (connectors.isEmpty()) "(none yet)"
             else PromptBudget.fit(
@@ -992,6 +992,19 @@ class AgentHome(
             return front to md.substring(end + 4)
         }
     }
+}
+
+/** The prompt's list of skills, one of [lines] each, held to its share of [budget]. */
+private fun StringBuilder.appendSkills(lines: List<String>, budget: PromptBudget) {
+    appendLine("<available_skills>")
+    appendLine(
+        if (lines.isEmpty()) "(none yet)"
+        else PromptBudget.fit(lines.joinToString("\n"), budget.skills) { n ->
+            "[… $n more skills not shown: call skill_use with a likely name; an unknown name lists every skill]"
+        },
+    )
+    appendLine("</available_skills>")
+    appendLine()
 }
 
 /** An HTTP API the agent can call. Credentials are referenced by name and injected at call time. */

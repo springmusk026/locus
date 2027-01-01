@@ -105,6 +105,8 @@ sealed interface Part {
          * summary covers everything before it, as every checkpoint did before.
          */
         val coversUpTo: String? = null,
+        /** The skills that were active in the summarised part (core/agent `SkillScope`): they stay so in a run that starts here. */
+        val activeSkills: List<String> = emptyList(),
     ) : Part
 
     /**

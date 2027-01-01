@@ -465,6 +465,53 @@
         <item quantity="many">Su descripción tiene %1$d caracteres ocultos (texto que una persona no puede ver). Locus los elimina antes de que la IA la lea.</item>
         <item quantity="other">Su descripción tiene %1$d caracteres ocultos (texto que una persona no puede ver). Locus los elimina antes de que la IA la lea.</item>
     </plurals>
+    <string name="library_serverskills_title">Habilidades</string>
+    <string name="library_serverskills_intro">Instrucciones que este servidor ofrece a la IA para ciertas tareas. Ninguna se usa hasta que la apruebas, y solo tal como la viste: si cambia uno de sus archivos, Locus vuelve a preguntarte.</string>
+    <string name="library_serverskills_loading">Obteniendo las habilidades de este servidor…</string>
+    <string name="library_serverskills_empty">Este servidor no tiene habilidades ahora mismo.</string>
+    <string name="library_serverskills_partial">Este servidor tiene más habilidades de las que lee Locus, así que aquí faltan algunas.</string>
+    <string name="library_serverskills_not_offered">Este servidor ya no ofrece habilidades, así que los chats no pueden usar estas.</string>
+    <string name="library_serverskills_stopped">Inicia el servidor para ver sus habilidades tal como están ahora.</string>
+    <string name="library_serverskills_failed">No se pudieron obtener las habilidades de este servidor</string>
+    <string name="library_serverskills_new">Sin aprobar</string>
+    <string name="library_serverskills_approved">Aprobada</string>
+    <string name="library_serverskills_changed">Cambió desde que la aprobaste</string>
+    <string name="library_serverskills_unusable">No se puede usar</string>
+    <string name="library_serverskills_from">De “%1$s”</string>
+    <string name="library_serverskills_newer_title">Esta habilidad cambió mientras leías</string>
+    <string name="library_serverskills_newer_body">No se aprobó nada. Así es ahora: vuelve a leerla antes de aprobarla.</string>
+    <string name="library_serverskills_dynamic">El servidor crea los archivos de esta habilidad cuando se le piden, así que Locus no puede comprobar que sigan como los viste. No usa habilidades así.</string>
+    <string name="library_serverskills_too_large">Demasiado grande: Locus acepta habilidades de hasta %1$d archivos y %2$s.</string>
+    <string name="library_serverskills_invalid">Su nombre, su descripción o su lista de archivos no cumple las reglas de las habilidades, así que Locus no puede comprobarla.</string>
+    <string name="library_serverskills_unlisted">El servidor no incluye esta habilidad en su lista ahora mismo.</string>
+    <string name="library_serverskills_moved">Este conector tenía otra dirección u otro comando cuando aprobaste esta habilidad. Vuelve a revisarla antes de aprobarla.</string>
+    <string name="library_serverskills_changed_body">Algo de esta habilidad no está como lo aprobaste. Los chats no la reciben hasta que la apruebes tal como está ahora.</string>
+    <string name="library_serverskills_review_body">Vino con una copia de seguridad, o el registro que Locus tiene de ella se cambió fuera de Locus. Vuelve a revisarla antes de aprobarla.</string>
+    <string name="library_serverskills_files_note">Locus pide un archivo al servidor solo cuando lo abres o un chat lo necesita.</string>
+    <string name="library_serverskills_getting">Obteniendo el archivo…</string>
+    <string name="library_serverskills_file_new">Archivo nuevo</string>
+    <string name="library_serverskills_file_changed">Archivo cambiado</string>
+    <string name="library_serverskills_gone">Ya no forma parte de ella: %1$s</string>
+    <string name="library_serverskills_means">La IA usa una habilidad como orientación, igual que una página que haya leído. Aprobarla no le da ningún permiso, diga lo que diga. Mientras está en uso, los comandos, las máquinas SSH y los demás conectores te preguntan antes, incluso los que siempre permites. En el modo Automático, los revisa un segundo modelo de IA.</string>
+    <string name="library_serverskills_withdraw">Dejar de usarla</string>
+    <string name="library_serverskills_waiting_badge">Habilidad cambiada</string>
+    <string name="library_serverskills_save_failed">No se pudo guardar tu respuesta</string>
+    <string name="library_serverskills_file_differs">El servidor envió algo distinto del archivo que indica: su tamaño o su SHA-256 no coincide.</string>
+    <plurals name="library_serverskills_show_more">
+        <item quantity="one">Mostrar %1$d más</item>
+        <item quantity="many">Mostrar %1$d más</item>
+        <item quantity="other">Mostrar %1$d más</item>
+    </plurals>
+    <plurals name="library_serverskills_files">
+        <item quantity="one">%1$d archivo, %2$s</item>
+        <item quantity="many">%1$d archivos, %2$s</item>
+        <item quantity="other">%1$d archivos, %2$s</item>
+    </plurals>
+    <plurals name="library_serverskills_waiting">
+        <item quantity="one">%1$d habilidad no está como la aprobaste. Los chats no la reciben hasta que la revises.</item>
+        <item quantity="many">%1$d habilidades no están como las aprobaste. Los chats no las reciben hasta que las revises.</item>
+        <item quantity="other">%1$d habilidades no están como las aprobaste. Los chats no las reciben hasta que las revises.</item>
+    </plurals>
     <string name="library_toollist_title">Lista de herramientas incompleta</string>
     <plurals name="library_toollist_cap">
         <item quantity="one">Este servidor ofrece más herramientas de las que Locus lee. Locus solo lee %1$d herramienta de su lista, así que los chats no pueden usar el resto.</item>

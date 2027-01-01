@@ -44,6 +44,9 @@ enum class PermissionKind {
     /** Connector tools the user has approved. */
     CONNECTOR_TOOLS,
 
+    /** Connectors' skills the user has approved. */
+    CONNECTOR_SKILLS,
+
     /** Connected folders the agent may change, or that project chats see. */
     FOLDERS,
 
@@ -93,6 +96,7 @@ data class BackupPermissions(
             PermissionKind.LOCAL_CONNECTORS to localConnectors,
             PermissionKind.AGENT_INSTRUCTIONS to s.agentInstructions.values.count { it.isNotEmpty() },
             PermissionKind.CONNECTOR_TOOLS to s.mcpToolPins.servers.values.sumOf { tools -> tools.values.count { it.hash.isNotEmpty() } },
+            PermissionKind.CONNECTOR_SKILLS to s.mcpToolPins.skills.values.sumOf { skills -> skills.values.count { it.hash.isNotEmpty() } },
             PermissionKind.FOLDERS to s.connectedFolders.count { !it.readOnly || it.hiddenWritable || it.projectIds.isNotEmpty() },
             PermissionKind.PROXY to one(s.network.proxy != null),
             PermissionKind.PROVIDER_PROXIES to s.providers.count { it.network.proxyMode == ProxyMode.CUSTOM && it.network.proxy != null },
