@@ -293,7 +293,7 @@
     <string name="settings_privacy_title">你的数据去向</string>
     <string name="settings_privacy_intro">Locus 没有服务器，也没有账号。以下是按你当前的设置可能离开这部手机的全部内容：发往哪里、何时发送。点按某一行即可更改。</string>
     <string name="settings_privacy_models_section">AI 模型</string>
-    <string name="settings_privacy_models_note">对话回复时，其模型会收到对话消息、你附加的文件和图片、工具结果，以及智能体加载的指令和记忆。</string>
+    <string name="settings_privacy_models_note">对话回复时，其模型会收到对话消息、你附加的文件、图片和录音（如果模型能收听，录音会以声音形式发送）、工具结果，以及智能体加载的指令和记忆。</string>
     <string name="settings_privacy_models_none_title">还没有模型</string>
     <string name="settings_privacy_models_none_body">在你添加模型之前不会发送任何内容。</string>
     <string name="settings_privacy_models_on_phone">在这部手机上运行</string>

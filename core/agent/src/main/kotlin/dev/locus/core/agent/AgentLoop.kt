@@ -629,6 +629,8 @@ class AgentConfig(
      * on-device models, which get tool results as text. After a fallback the backup's vision applies.
      */
     val vision: dev.locus.core.llm.Support = dev.locus.core.llm.Support.UNKNOWN,
+    /** Whether this run's own model listens to recordings (docs/design/audio-files.md); the backup's after a fallback. */
+    val audio: dev.locus.core.llm.Support = dev.locus.core.llm.Support.UNKNOWN,
     /**
      * Compaction inside the run: at a step boundary once the last request used
      * [CompactionSetup.threshold] of the window, and when the provider rejects a request as too long
@@ -1291,7 +1293,7 @@ class AgentLoop(
     /** Summarises at the threshold (with the summary started in the background, when there is one), or starts that summary early. */
     private suspend fun FlowCollector<AgentEvent>.compactAtBoundary(s: StepRun, turn: AssistantTurn, tailFrom: Int, setup: CompactionSetup): Unit = with(s) {
         // This step's results, and what came after them: the after-edit rules' output, images.
-        val pending = Compaction.estimateTokens(transcript.drop(tailFrom))
+        val pending = Compaction.estimateTokens(sendable(transcript.drop(tailFrom), serving))
         // A server that reports no usage (#528): estimated from what the step sent and got back, or the threshold never
         // comes. From the transcript, not the request, which a step resumed after a parked approval never sent.
         val used = turn.usage ?: UsageEstimate.of(
@@ -1529,6 +1531,10 @@ class AgentLoop(
 
         /** What the serving model sees in tool results (see [ToolCallContext.vision]). */
         @Volatile var vision: dev.locus.core.llm.Support = config.vision
+
+        /** Whether the serving model gets the chat's recordings as sound ([sendable]). */
+        var audio: dev.locus.core.llm.Support = config.audio
+            private set
         val label: String get() = fellBackTo ?: config.modelLabel ?: servedBy.second ?: "the chat's model"
         private var fellBackTo: String? = null
 
@@ -1585,6 +1591,7 @@ class AgentLoop(
                 servedBy = candidate.providerId to candidate.model
                 fellBackTo = candidate.label
                 vision = candidate.capabilities.vision
+                audio = candidate.capabilities.audio
                 val own = ownWindow(candidate)
                 // A run without compaction stays without; else the backup's setup, or the run's own when it has none.
                 if (config.compaction != null) compaction = own?.compaction ?: config.compaction
@@ -3450,11 +3457,10 @@ class AgentLoop(
      * else a note in their place ([dev.locus.core.llm.withoutConnectorPictures]). Decided per request, by the model actually
      * asked (after a fallback, the backup), so a picture a vision backup got never reaches a model without vision. The
      * stored transcript doesn't change, and a request without such pictures is the same list. What the user left out of
-     * the context is left out first ([LeftOut]).
+     * the context is left out first ([LeftOut]). A recording goes as a note to a model known not to listen; unknown is never "no".
      */
-    private fun sendable(messages: List<Message>, serving: Serving): List<Message> = LeftOut.view(messages, config.leftOut).let {
-        if (serving.vision == dev.locus.core.llm.Support.YES) it else dev.locus.core.llm.withoutConnectorPictures(it)
-    }
+    private fun sendable(messages: List<Message>, serving: Serving): List<Message> =
+        dev.locus.core.llm.sendable(LeftOut.view(messages, config.leftOut), serving.vision, serving.audio)
 
     /** What the user typed in [history] and still stands by: nothing they left out of the context ([LeftOut.standing]). */
     private fun trusted(history: List<Message>, limit: Int = ReviewContext.USER_MESSAGES): List<String> =

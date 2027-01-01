@@ -282,6 +282,7 @@ data class SentView(
                     blocks += when (part.str("type")) {
                         "text" -> SentBlock.Text(part.str("text").orEmpty())
                         "image_url" -> SentBlock.Attachment((part["image_url"] as? JsonObject)?.str("url").orEmpty())
+                        "input_audio" -> SentBlock.Attachment((part["input_audio"] as? JsonObject)?.str("data").orEmpty())
                         else -> SentBlock.Other(part.str("type") ?: "part", prettyOf(part))
                     }
                 }
@@ -312,6 +313,7 @@ data class SentView(
                                 add(role, when (part.str("type")) {
                                     "input_text", "output_text" -> SentBlock.Text(part.str("text").orEmpty())
                                     "input_image" -> SentBlock.Attachment(part.str("image_url").orEmpty())
+                                    "input_audio" -> SentBlock.Attachment(part.str("audio_url").orEmpty())
                                     else -> SentBlock.Other(part.str("type") ?: "part", prettyOf(part))
                                 })
                             }

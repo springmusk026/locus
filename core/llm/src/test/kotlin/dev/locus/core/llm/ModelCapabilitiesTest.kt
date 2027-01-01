@@ -100,6 +100,7 @@ class ModelCapabilitiesTest {
         assertEquals(128_000, m.contextWindow)
         assertEquals(false, m.tools)
         assertEquals(false, m.vision)
+        assertEquals(false, m.audio)
         assertEquals(true, m.reasoning)
         assertEquals(false, m.structuredOutput)
     }

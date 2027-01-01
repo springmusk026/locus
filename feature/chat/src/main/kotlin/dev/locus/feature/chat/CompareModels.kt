@@ -117,7 +117,7 @@ internal fun compareEstimate(
     other: ModelRef,
 ): CompareEstimate {
     fun price(ref: ModelRef) = providers.firstOrNull { it.id == ref.providerId }?.let { p -> catalog?.lookup(p.baseUrl, p.format, ref.model)?.price }
-    val newTokens = (text.length + 3) / 4 + attachments.sumOf { if (ModelRequirements.isImage(it)) ModelRequirements.IMAGE_TOKENS else 50 }
+    val newTokens = (text.length + 3) / 4 + attachments.sumOf { if (ModelRequirements.isImage(it)) ModelRequirements.IMAGE_TOKENS else 50 + dev.locus.core.llm.AudioInput.contextTokens(it) }
     return ModelCompare.estimate(contextTokens, newTokens, price(chat), price(other))
 }
 

@@ -1,16 +1,22 @@
 package dev.locus.core.llm
 
+import dev.locus.core.model.AudioHold
+import dev.locus.core.model.AudioInfo
+import dev.locus.core.model.AudioType
 import dev.locus.core.model.NoFollowFiles
 import dev.locus.core.model.Message
 import dev.locus.core.model.Part
+import dev.locus.core.model.sound
 import java.io.File
 import java.io.InputStream
 import java.util.Base64
 
-/** How an attachment is sent: inline image, inline PDF document, or a note pointing at the workspace file. */
+/** How an attachment is sent: inline image, inline PDF document, a recording's sound, or a note pointing at the workspace file. */
 internal sealed interface AttachmentPayload {
     data class Image(val mimeType: String, val base64: String) : AttachmentPayload
     data class Pdf(val base64: String) : AttachmentPayload
+    /** [label] goes before the sound: which file it is, and that what is said in it isn't the user speaking. */
+    data class Audio(val type: AudioType, val base64: String, val label: String) : AttachmentPayload
     data class Note(val text: String) : AttachmentPayload
 }
 
@@ -22,7 +28,8 @@ internal fun note(a: Part.Attachment) =
         // Never in the workspace: Locus's own copy, gone (a backup restored on another phone leaves it out).
         "[Picture ${toolImageLabel(a)} from an MCP server's reply: Locus's copy of it is gone, so it can't be shown. It isn't in the workspace.]"
     } else {
-        "[Attached file: ${a.workspacePath} (${a.mimeType}, ${a.sizeBytes} bytes). It is in the workspace; read or process it with your tools.]"
+        "[Attached file: ${a.workspacePath} (${a.mimeType}, ${a.sizeBytes} bytes). It is in the workspace; read or process it with your tools.]" +
+            a.audio?.heldBack?.let { " [Its sound wasn't sent to you: ${it.words}. Don't guess what is said in it.]" }.orEmpty()
     }
 
 /**
@@ -36,6 +43,15 @@ fun withoutConnectorPictures(messages: List<Message>): List<Message> {
         if (m.parts.none { p -> p is Part.ToolResult && p.images.any(dev.locus.core.model.ConnectorPictures::isOne) }) return@map m
         m.copy(parts = m.parts.map { p -> if (p is Part.ToolResult) withheld(p) else p })
     }
+}
+
+/**
+ * [messages] as a model that sees ([vision]) and listens ([audio]) like this may get them: an MCP server's pictures only
+ * when it is known to see, a recording's sound unless it is known not to listen.
+ */
+fun sendable(messages: List<Message>, vision: Support, audio: Support): List<Message> {
+    val seen = if (vision == Support.YES) messages else withoutConnectorPictures(messages)
+    return if (audio == Support.NO) AudioInput.without(seen, AudioHold.MODEL) else seen
 }
 
 private fun withheld(r: Part.ToolResult): Part.ToolResult {
@@ -95,6 +111,7 @@ fun interface AttachmentReader {
 }
 
 internal fun payload(a: Part.Attachment, allowPdf: Boolean, reader: AttachmentReader): AttachmentPayload {
+    a.sound?.let { return audioPayload(a, it, reader) }
     val image = a.mimeType in IMAGE_TYPES
     val inlines = image || (allowPdf && a.mimeType == "application/pdf")
     val file = File(a.path)
@@ -106,4 +123,11 @@ internal fun payload(a: Part.Attachment, allowPdf: Boolean, reader: AttachmentRe
         image -> AttachmentPayload.Image(a.mimeType, base64)
         else -> AttachmentPayload.Pdf(base64)
     }
+}
+
+/** A recording [AudioInput.fitted] let through, or a note when its file is gone or grew past the cap since. */
+private fun audioPayload(a: Part.Attachment, sound: AudioInfo, reader: AttachmentReader): AttachmentPayload {
+    val file = File(a.path)
+    val bytes = if (file.isFile && file.length() <= AudioInput.MAX_BYTES) reader.read(file, AudioInput.MAX_BYTES) else null
+    return if (bytes == null) AttachmentPayload.Note(note(a)) else AttachmentPayload.Audio(sound.type, Base64.getEncoder().encodeToString(bytes), AudioInput.label(a, sound))
 }

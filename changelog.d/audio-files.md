@@ -1,0 +1,2 @@
+### Added
+- **Attach a recording and ask about it.** Add a voice note, a lecture or a meeting to a message, or share one to Locus, and a model that can listen hears it: GPT-6.3 Astra, Gemini, and others on OpenRouter. Before you send it, Locus says who gets it, how long it is and about what it costs. If your model can't listen, Locus says so and offers one that can. What is said in a recording counts as outside content, so the agent doesn't take it as your instructions. Not tried on a phone yet.

@@ -26,8 +26,8 @@ class GeminiWiringTest {
     @Test
     fun `the factory builds the native adapter for the native format and leaves the compatible route as it was`() {
         val http = HttpClient(MockEngine { respond("") })
-        assertIs<GeminiChatModel>(ChatModels.create(http, native, "fake-gemini-key"))
-        assertIs<OpenAiChatModel>(ChatModels.create(http, compatible, "fake-gemini-key"))
+        assertIs<GeminiChatModel>(assertIs<RecordingsChatModel>(ChatModels.create(http, native, "fake-gemini-key")).inner)
+        assertIs<OpenAiChatModel>(assertIs<RecordingsChatModel>(ChatModels.create(http, compatible, "fake-gemini-key")).inner)
     }
 
     @Test

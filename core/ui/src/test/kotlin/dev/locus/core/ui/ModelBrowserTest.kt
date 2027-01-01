@@ -15,7 +15,7 @@ class ModelBrowserTest {
     private val models = listOf(
         RemoteModel("openai/gpt-5", "GPT-5", contextWindow = 400_000, tools = true, vision = true),
         RemoteModel("meta/llama-5:free", "Llama 5 (free)", contextWindow = 32_000, tools = true),
-        RemoteModel("google/gemini-3-pro", "Gemini 3 Pro", contextWindow = 1_000_000, vision = true),
+        RemoteModel("google/gemini-3-pro", "Gemini 3 Pro", contextWindow = 1_000_000, vision = true, audio = true),
         RemoteModel("tiny/chat", "Tiny chat"),
     )
     private val describe = { id: String, listed: RemoteModel? ->
@@ -23,6 +23,7 @@ class ModelBrowserTest {
             tools = Support.of(listed?.tools),
             vision = Support.of(listed?.vision),
             contextWindow = listed?.contextWindow,
+            audio = Support.of(listed?.audio),
         ) to isFreeModel(id, null)
     }
     private val choosing = PickerChoice(chosen = listOf("google/gemini-3-pro", "retired/model"))
@@ -52,6 +53,7 @@ class ModelBrowserTest {
         assertEquals(listOf("google/gemini-3-pro"), filterBrowserRows(rows, "gemini pro", emptySet()).map { it.id })
         assertEquals(listOf("openai/gpt-5", "meta/llama-5:free"), filterBrowserRows(rows, "", setOf(BrowserFilter.TOOLS)).map { it.id })
         assertEquals(listOf("openai/gpt-5"), filterBrowserRows(rows, "", setOf(BrowserFilter.TOOLS, BrowserFilter.VISION)).map { it.id })
+        assertEquals(listOf("google/gemini-3-pro"), filterBrowserRows(rows, "", setOf(BrowserFilter.AUDIO)).map { it.id })
         assertEquals(listOf("openai/gpt-5", "google/gemini-3-pro"), filterBrowserRows(rows, "", setOf(BrowserFilter.LONG_CONTEXT)).map { it.id })
         assertEquals(listOf("meta/llama-5:free"), filterBrowserRows(rows, "", setOf(BrowserFilter.FREE)).map { it.id })
         assertEquals(listOf("retired/model", "openai/gpt-5", "google/gemini-3-pro"), filterBrowserRows(rows, "", setOf(BrowserFilter.YOURS)).map { it.id })

@@ -452,6 +452,8 @@ class AnthropicChatModel(
             putJsonObject("source") { put("type", "base64"); put("media_type", "application/pdf"); put("data", p.base64) }
         }
         is AttachmentPayload.Note -> textBlock(p.text)
+        // Never: Anthropic has no audio block, so its recordings are held back (AudioInput.route).
+        is AttachmentPayload.Audio -> textBlock(note(a))
     }
 
     private fun textBlock(text: String) = buildJsonObject {

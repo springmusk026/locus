@@ -276,7 +276,8 @@ class WorkspaceRepository @Inject constructor(
         else files.open(file).use { input -> saveAttachment(real.name, a.mimeType, scope) { out -> input.copyTo(out) } }
     }
 
-    private fun attachment(file: File, mime: String) = Part.Attachment(file.name, mime, file.path, workspace.relative(file), file.length())
+    private fun attachment(file: File, mime: String) =
+        Part.Attachment(file.name, mime, file.path, workspace.relative(file), file.length(), audio = recordingInfo(file, mime))
 
     /** Copies the workspace file at [path] into the document [uri] the picker created; a refusal removes that document. */
     suspend fun export(path: String, uri: Uri) = withContext(io) {

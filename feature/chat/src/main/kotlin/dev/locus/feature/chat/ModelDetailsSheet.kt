@@ -49,6 +49,7 @@ internal fun ModelDetailsSheet(row: PickerRow, catalogOn: Boolean, onDismiss: ()
 private fun abilities(caps: ModelCapabilities): List<Pair<Int, Support>> = listOf(
     R.string.chat_modelsheet_chip_tools to caps.tools,
     R.string.chat_modelsheet_chip_vision to caps.vision,
+    R.string.chat_modelsheet_chip_audio to caps.audio,
     R.string.chat_modelsheet_chip_reasoning to caps.reasoning,
 )
 

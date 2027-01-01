@@ -272,6 +272,7 @@ internal fun LocusComposer(
     ) {
         dock?.invoke()
         ComposerPending(attachments, picked, actions, importing = attach.importing, onCancelImport = attach.cancel)
+        ComposerRecordings(attachments, settings, onSheet)
         ComposerQuoteCards(quotes, focus)
         // `/btw` is a chat's command: shown where side questions are, so it's found the same way.
         ComposerSlash(slash, prompts, text, onTextChange, showBtw = onAsideChange != null, commands = commands, onCommand = onCommand, agents = agentPicking.slash)

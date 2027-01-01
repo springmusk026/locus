@@ -40,6 +40,9 @@ object RejectedFields {
 
         /** Gemini's top-level `cacheControl` (`{"mode": "OFF"}` on one-off Gemini 4 requests, [GeminiCacheWrites]). */
         CACHE_CONTROL,
+
+        /** A recording's sound, per [dev.locus.core.model.AudioType] ([AudioInput]). */
+        AUDIO,
     }
 
     /** How long a refusal is remembered. */

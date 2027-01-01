@@ -205,6 +205,7 @@ private fun filterLabel(f: BrowserFilter): String = stringResource(
         BrowserFilter.YOURS -> R.string.ui_models_browser_filter_yours
         BrowserFilter.TOOLS -> R.string.ui_models_browser_filter_tools
         BrowserFilter.VISION -> R.string.ui_models_browser_filter_vision
+        BrowserFilter.AUDIO -> R.string.ui_models_browser_filter_audio
         BrowserFilter.LONG_CONTEXT -> R.string.ui_models_browser_filter_long
         BrowserFilter.FREE -> R.string.ui_models_browser_filter_free
     },
@@ -223,6 +224,7 @@ private fun BrowserModelRow(row: BrowserRow, onToggle: (Boolean) -> Unit, modifi
         row.caps.contextWindow?.let { Fit.tokensLabel(it) },
         stringResource(R.string.ui_models_browser_filter_tools).takeIf { row.caps.tools == Support.YES },
         stringResource(R.string.ui_models_browser_filter_vision).takeIf { row.caps.vision == Support.YES },
+        stringResource(R.string.ui_models_browser_filter_audio).takeIf { row.caps.audio == Support.YES },
         stringResource(R.string.ui_models_browser_filter_free).takeIf { row.free },
     )
     Row(

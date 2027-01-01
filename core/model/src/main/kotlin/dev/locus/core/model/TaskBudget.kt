@@ -112,12 +112,15 @@ data class ModelPrice(
     val imageOutput: Double? = null,
     /** The prices on other service tiers, by the name a reply gives its tier ([TokenUsage.serviceTier]): `priority`, `flex`, `fast`. */
     val tierPrices: Map<String, ModelPrice> = emptyMap(),
+    /** What an input token of sound costs, when it isn't [input] (`cost.input_audio`); for the estimate shown before sending one. */
+    val inputAudio: Double? = null,
 ) {
     /** Every price at [factor] times this one; [rough] when it's only close to what is paid. */
     fun times(factor: Double, rough: Boolean = false): ModelPrice = ModelPrice(
         input * factor, output * factor, cacheRead?.times(factor), cacheWrite?.times(factor),
         over200k?.times(factor), tiers.map { it.copy(price = it.price.times(factor)) }, this.rough || rough,
         imageOutput?.times(factor), tierPrices.mapValues { (_, price) -> price.times(factor, rough) },
+        inputAudio?.times(factor),
     )
 
     /**

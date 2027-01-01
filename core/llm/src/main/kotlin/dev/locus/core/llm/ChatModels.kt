@@ -46,7 +46,8 @@ object ChatModels {
             )
             ApiFormat.ON_DEVICE -> throw LlmException("On-device models are created by the app, not over HTTP.")
         }
-        return if (added.isEmpty()) model else AddedFieldsChatModel(model, config.name, added)
+        val listening = RecordingsChatModel(model, config)
+        return if (added.isEmpty()) listening else AddedFieldsChatModel(listening, config.name, added)
     }
 
     /** The [credential] a provider can't be asked without, or [missing] as the error. */

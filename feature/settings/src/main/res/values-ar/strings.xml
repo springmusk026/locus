@@ -368,7 +368,7 @@
     <string name="settings_privacy_title">أين تذهب بياناتك</string>
     <string name="settings_privacy_intro">ليس لتطبيق Locus خادم ولا حساب. هذا كل ما يمكن أن يغادر هذا الهاتف بحسب إعداداتك الحالية: إلى أين يذهب، ومتى. انقر على صف لتغييره.</string>
     <string name="settings_privacy_models_section">نماذج الذكاء الاصطناعي</string>
-    <string name="settings_privacy_models_note">عندما ترد محادثة، يتلقى نموذجها رسائل المحادثة والملفات والصور التي ترفقها ونتائج الأدوات والتعليمات وملاحظات الذاكرة التي يحمّلها الوكيل.</string>
+    <string name="settings_privacy_models_note">عندما ترد محادثة، يتلقى نموذجها رسائل المحادثة والملفات والصور والتسجيلات التي ترفقها (التسجيلات كصوت إن كان النموذج يستطيع الاستماع) ونتائج الأدوات والتعليمات وملاحظات الذاكرة التي يحمّلها الوكيل.</string>
     <string name="settings_privacy_models_none_title">لا يوجد نموذج بعد</string>
     <string name="settings_privacy_models_none_body">لا يُرسَل شيء إلى أن تضيف نموذجًا.</string>
     <string name="settings_privacy_models_on_phone">يعمل على هذا الهاتف</string>

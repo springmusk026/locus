@@ -31,6 +31,7 @@ Every row below is: **collected** Yes, **shared** No, **processed ephemerally** 
 | Messages → Emails | `email_list` and `email_read` results (subject, sender, recipients, body) | `core/agent/.../integrations/Email.kt` |
 | Photos and videos → Photos | Photos attached to a message, and photos picked with `photos_pick` | `core/data` `AndroidPhone.pickPhotos`, attachments |
 | Files and docs → Files and docs | Files attached to a message, and files the agent reads in the workspace | attachments, `FileReads` |
+| Audio → Voice or sound recordings, and Other audio files | A recording attached to a message, when the chat's model can listen; sent only to that model's provider, or to the backup or compared model's the user set up. Music can be attached as well, but Locus doesn't look for it or tell it apart, so Music files isn't declared | `AudioInput`, [audio files](design/audio-files.md) |
 | Calendar → Calendar events | `calendar_read` results (title, time, location, notes, attendees), after READ_CALENDAR, which Locus asks for behind its own disclosure sheet ("Let Locus read your calendar?"); and a calendar-triggered task's event (title, location, description) | `DeviceIntegrations.CALENDAR_READ`, `AndroidPhone.calendar`, `EventSources` (core/data tasks/triggers) |
 | Web browsing → Web browsing history | Pages the agent reads: `fetch_url`, `web_read`, the agent browser | `WebTools`, `browser_*` |
 | App activity → Other user-generated content | Memory notes, skills and saved prompts when the agent loads them into a chat | `memory_*`, `skill_use` |
@@ -44,7 +45,7 @@ Every row below is: **collected** Yes, **shared** No, **processed ephemerally** 
 
 | Type | Why |
 |---|---|
-| Voice or sound recordings | Locus never receives audio. Voice mode and dictation use Android's `SpeechRecognizer`; dictation opens the phone's speech app where that doesn't work (`feature/chat/.../voice/AndroidVoice.kt`, `ComposerDictation.kt`); only the transcript text reaches the model, as a chat message. Whether the phone's speech service sends audio to its own provider is the phone's service, and the privacy map says so. Audio attachments only go to external coding agents that accept them (`AttachPlanner`), which talk to their own vendor, not to the user's model provider. |
+| The user's voice from the microphone | Locus never receives it, and never records. Voice mode and dictation use Android's `SpeechRecognizer`; dictation opens the phone's speech app where that doesn't work (`feature/chat/.../voice/AndroidVoice.kt`, `ComposerDictation.kt`); only the transcript text reaches the model, as a chat message. Whether the phone's speech service sends audio to its own provider is the phone's service, and the privacy map says so. Audio files the user attaches are declared above; those in a coding agent's chat go to the agent, when it accepts them (`AttachPlanner`), which talks to its own vendor. |
 | Location, SMS, call log, installed apps | Not read: no permission declared; no tool returns them (`device_open_app` matches an app by name and returns only that app's label). |
 | Analytics, crash logs, diagnostics, device or other IDs | None. Diagnostics is a local log that leaves only if the user taps Share. |
 | Financial, health, personal info (name, email address, user IDs) | No Locus account. |
@@ -74,4 +75,4 @@ Because this is the one developer-side collection, the privacy policy has to say
 
 ## In-app and policy text that must match
 
-The calendar sheets (the read and write sheets in `core/data`, `data_calendar_rationale_*`, shown before Android's prompt; and Settings → Phone and automation, `settings_phone_rationale_text`) and the privacy map's "Phone data the agent reads" row say that read events go to the chat's model provider. The privacy policy page (locus.basanta.app, not in this repo) must list the same data types, say Locus has no server, and say how long reports are kept.
+The calendar sheets (the read and write sheets in `core/data`, `data_calendar_rationale_*`, shown before Android's prompt; and Settings → Phone and automation, `settings_phone_rationale_text`) and the privacy map's "Phone data the agent reads" row say that read events go to the chat's model provider. The privacy map's "AI models" note names attached recordings, and the composer says who gets one before it is sent. The privacy policy page (locus.basanta.app, not in this repo) must list the same data types, say Locus has no server, and say how long reports are kept.

@@ -76,11 +76,13 @@ class SecretScrubber(
     private fun scrubObject(obj: JsonObject): JsonObject {
         // Anthropic: {"type":"base64","media_type":"image/png","data":"…"}; Gemini's inlineData: {"mimeType":"image/png","data":"…"}.
         val gemini = obj["mimeType"] is JsonPrimitive && obj["data"] is JsonPrimitive
-        val base64Source = gemini || ((obj["type"] as? JsonPrimitive)?.contentOrNull == "base64" && obj["data"] is JsonPrimitive)
+        // Chat Completions' recording: {"data":"…","format":"wav"}.
+        val sound = obj["data"] is JsonPrimitive && obj["format"] is JsonPrimitive && obj.size == 2
+        val base64Source = gemini || sound || ((obj["type"] as? JsonPrimitive)?.contentOrNull == "base64" && obj["data"] is JsonPrimitive)
         return JsonObject(
             obj.mapValues { (key, value) ->
                 if (base64Source && key == "data") {
-                    val media = (obj[if (gemini) "mimeType" else "media_type"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+                    val media = if (sound) "audio/" else (obj[if (gemini) "mimeType" else "media_type"] as? JsonPrimitive)?.contentOrNull.orEmpty()
                     JsonPrimitive(label(kindOf(media), decodedSize((value as JsonPrimitive).content)))
                 } else {
                     scrub(value)
@@ -373,6 +375,7 @@ class SecretScrubber(
 
         private fun kindOf(mediaType: String) = when {
             mediaType.startsWith("image/") -> "image"
+            mediaType.startsWith("audio/") -> "recording"
             mediaType == "application/pdf" -> "PDF"
             mediaType.isBlank() -> "file"
             else -> mediaType
