@@ -177,7 +177,7 @@ private class Open(browser: AgentBrowser) : BrowserTool(browser) {
         ) {
             browser.vouch(origin)
         }
-        browser.open(url, newTab = args.bool("new_tab") == true)
+        browser.open(url, dev.locus.core.agent.RedirectRule.ofCall(), newTab = args.bool("new_tab") == true)
         return browser.view()
     }
 }

@@ -860,6 +860,10 @@
     <string name="designsystem_approval_reason_network_url">a URL</string>
     <string name="designsystem_approval_reason_network_inline">inline %1$s code that mentions the network</string>
     <string name="designsystem_approval_reason_network_server">a server other devices can open</string>
+    <string name="designsystem_approval_reason_private_opens_chosen">This task has read your private data (with %1$s). This opens an address it chose.</string>
+    <string name="designsystem_approval_reason_private_opens_host">This task has read your private data (with %1$s). This opens %2$s, which you haven\'t named, and the address itself could carry that data out.</string>
+    <string name="designsystem_approval_reason_private_host_name">This task has read your private data (with %1$s). This opens %2$s, which you haven\'t named, and the host name itself could carry that data out.</string>
+    <string name="designsystem_approval_reason_private_headers">This task has read your private data (with %1$s). This opens %2$s, which you haven\'t named, and the request headers themselves could carry that data out.</string>
     <string name="designsystem_approval_reason_typing_private">This task has read your private data (with %1$s). This types text it chose into a page on %2$s, which could post or send it on.</string>
     <string name="designsystem_approval_reason_connector_destructive">This deletes or irreversibly changes data in %1$s.</string>
     <string name="designsystem_approval_reason_connector_outward">This publishes or sends something from your %1$s account that other people can see.</string>

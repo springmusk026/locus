@@ -1,6 +1,9 @@
 package dev.locus.core.agent.tools
 
 import dev.locus.core.agent.ObjectSchema
+import dev.locus.core.agent.RedirectRule
+import dev.locus.core.agent.RequestHeaders
+import dev.locus.core.agent.Taint
 import dev.locus.core.agent.Tool
 import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.ToolResult
@@ -28,8 +31,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.io.readByteArray
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import org.jsoup.nodes.Node
@@ -162,23 +163,26 @@ private class FetchUrl(private val http: HttpClient, private val network: FetchN
             .build(),
     )
 
-    /** Redirects are followed here, one hop at a time, so each new address is checked like the first. */
+    /** Redirects are followed here, one hop at a time, so each new address is checked too ([stopped], [FetchGuard.refusal]). */
     private val noRedirects: HttpClient by lazy { network.client ?: http.config { followRedirects = false } }
 
     override fun describe(args: JsonObject): String = "${args.str("method")?.uppercase() ?: "GET"} ${args.str("url")}"
 
     override suspend fun isObservation(args: JsonObject) = (args.str("method") ?: "GET").equals("GET", ignoreCase = true)
 
-    private class Redirect(val status: Int, val to: Url)
+    /** What one request came back with. */
+    private sealed interface Answer
 
-    private class Fetched(val status: Int, val type: String, val bytes: ByteArray, val complete: Boolean, val charset: java.nio.charset.Charset, val url: Url)
+    private class Redirect(val status: Int, val to: Url) : Answer
+
+    private class Fetched(val status: Int, val type: String, val bytes: ByteArray, val complete: Boolean, val charset: java.nio.charset.Charset, val url: Url) : Answer
 
     override suspend fun execute(args: JsonObject): ToolResult {
         val start = runCatching { Url(args.str("url").orEmpty().trim()) }.getOrNull()
             ?.takeIf { args.str("url").orEmpty().trim().let { u -> u.startsWith("http://") || u.startsWith("https://") } }
             ?: throw ToolException("Only http(s) URLs are supported.")
         val max = (args.int("max_chars") ?: 20_000).coerceIn(500, 200_000)
-        val extra = (args["headers"] as? JsonObject)?.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.contentOrNull?.let { k to it } }.orEmpty()
+        val extra = RequestHeaders.sent(args)
         // A total limit in real time (on the IO dispatcher), so a server that trickles bytes can't hold the run.
         val fetched = try {
             withContext(Dispatchers.IO) {
@@ -205,29 +209,13 @@ private class FetchUrl(private val http: HttpClient, private val network: FetchN
         var url = start
         var method = firstMethod
         var body = firstBody
+        val rule = RedirectRule.ofCall()
         repeat(MAX_REDIRECTS + 1) {
             FetchGuard.refusal(url, allowed, network.resolve)?.let { throw ToolException(it) }
             // The same server: scheme, host and port. A redirect to another port or to http is another server.
+            // The caller's headers (an API key, say) only ever go to the origin it named.
             val sameOrigin = FetchGuard.originOf(url) == FetchGuard.originOf(start)
-            val outcome = noRedirects.prepareRequest(url) {
-                this.method = method
-                header("User-Agent", USER_AGENT)
-                // The caller's headers (an API key, say) only ever go to the origin it named.
-                if (sameOrigin) extra.forEach { (k, v) -> header(k, v) }
-                body?.let { setBody(it) }
-            }.execute { response ->
-                val status = response.status.value
-                val location = response.headers[HttpHeaders.Location]
-                if (status in 300..399 && location != null) return@execute Redirect(status, URLBuilder(url).takeFrom(location).build())
-                val channel = response.bodyAsChannel()
-                // Never more than the cap in memory, whatever the server sends or claims.
-                val bytes = channel.readRemaining(MAX_BODY_BYTES + 1L).readByteArray()
-                val type = response.contentType()
-                Fetched(
-                    status, type?.toString().orEmpty(), bytes.copyOf(minOf(bytes.size, MAX_BODY_BYTES)), bytes.size <= MAX_BODY_BYTES,
-                    type?.charset() ?: Charsets.UTF_8, url,
-                )
-            }
+            val outcome = send(url, method, body, if (sameOrigin) extra else emptyList())
             if (outcome is Fetched) return outcome
             val next = (outcome as Redirect).to
             if (url.protocol.name == "https" && next.protocol.name == "http") throw ToolException("Blocked: $url redirects to an insecure http:// address ($next).")
@@ -236,9 +224,59 @@ private class FetchUrl(private val http: HttpClient, private val network: FetchN
                 method = HttpMethod.Get
                 body = null
             }
+            stopped(Hop(start, url, next, outcome.status), firstMethod, method, rule)?.let { throw ToolException(it) }
             url = next
         }
         throw ToolException("Too many redirects (more than $MAX_REDIRECTS).")
+    }
+
+    /** One request, without following where it is redirected to. */
+    private suspend fun send(url: Url, method: HttpMethod, body: String?, headers: List<Pair<String, String>>): Answer =
+        noRedirects.prepareRequest(url) {
+            this.method = method
+            if (headers.none { (k, _) -> k.equals("User-Agent", ignoreCase = true) }) header("User-Agent", USER_AGENT)
+            headers.forEach { (k, v) -> header(k, v) }
+            // A GET has no body. The server would still be told its length, which nobody was asked about.
+            if (method != HttpMethod.Get && method != HttpMethod.Head) body?.let { setBody(it) }
+        }.execute { response ->
+            val status = response.status.value
+            val location = response.headers[HttpHeaders.Location]
+            if (status in REDIRECT_STATUSES && location != null) return@execute Redirect(status, target(url, location))
+            val channel = response.bodyAsChannel()
+            // Never more than the cap in memory, whatever the server sends or claims.
+            val bytes = channel.readRemaining(MAX_BODY_BYTES + 1L).readByteArray()
+            val type = response.contentType()
+            Fetched(
+                status, type?.toString().orEmpty(), bytes.copyOf(minOf(bytes.size, MAX_BODY_BYTES)), bytes.size <= MAX_BODY_BYTES,
+                type?.charset() ?: Charsets.UTF_8, url,
+            )
+        }
+
+    /** Where [location] leads from [url]. [takeFrom] alone would keep the first address's query and hand it to the next site. */
+    private fun target(url: Url, location: String): Url =
+        URLBuilder(url).apply { if (!location.startsWith("#")) encodedParameters.clear() }.takeFrom(location).build()
+
+    private class Hop(val start: Url, val from: Url, val to: Url, val status: Int)
+
+    /**
+     * Why [hop] isn't followed, or null. The approval of a request that changes something named one server, so such a
+     * request (still [method] after the redirect, 307 and 308) goes on only to that server. One that only looks goes on
+     * as [RedirectRule] says. [sent] is the method of the request that was answered.
+     */
+    private fun stopped(hop: Hop, sent: HttpMethod, method: HttpMethod, rule: RedirectRule): String? {
+        val looks = method == HttpMethod.Get || method == HttpMethod.Head
+        val why = when {
+            !looks && !sameServer(hop.from, hop.to) -> "redirects the same ${method.value} request to another server."
+            !rule.follows(hop.start.toString(), hop.from.toString(), hop.to.toString()) -> "redirects to another site, and this task has read outside content or private data."
+            else -> null
+        }
+        return why?.let { RedirectRule.stopped("The ${sent.value} request reached ${hop.from.host}, whose answer (HTTP ${hop.status}) $it", hop.to.toString()) }
+    }
+
+    /** One origin, or the two ways of writing a site's own: with or without `www.`, and https on the usual port after http on its. */
+    private fun sameServer(from: Url, to: Url): Boolean {
+        val upgrade = from.protocol.name == "http" && to.protocol.name == "https" && from.port == from.protocol.defaultPort && to.port == to.protocol.defaultPort
+        return Taint.normal(from.host) == Taint.normal(to.host) && (upgrade || (from.protocol == to.protocol && from.port == to.port))
     }
 
     companion object {
@@ -247,6 +285,7 @@ private class FetchUrl(private val http: HttpClient, private val network: FetchN
         /** The most of a response body kept in memory; HTML is several times longer than its text. */
         const val MAX_BODY_BYTES = 2_000_000
         const val MAX_REDIRECTS = 5
+        private val REDIRECT_STATUSES = 300..399
         const val TOTAL_TIMEOUT_MS = 60_000L
     }
 }

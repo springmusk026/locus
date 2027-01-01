@@ -186,6 +186,11 @@ enum class ApprovalPhrase(val english: String, val englishOne: String? = null) {
     REASON_NETWORK_URL("a URL"),
     REASON_NETWORK_INLINE("inline %1\$s code that mentions the network"),
     REASON_NETWORK_SERVER("a server other devices can open"),
+    // An address opened after a private read (Taint.disclosureText): the last three name the part that could carry the data.
+    REASON_PRIVATE_OPENS_CHOSEN("This task has read your private data (with %1\$s). This opens an address it chose."),
+    REASON_PRIVATE_OPENS_HOST("This task has read your private data (with %1\$s). This opens %2\$s, which you haven't named, and the address itself could carry that data out."),
+    REASON_PRIVATE_HOST_NAME("This task has read your private data (with %1\$s). This opens %2\$s, which you haven't named, and the host name itself could carry that data out."),
+    REASON_PRIVATE_HEADERS("This task has read your private data (with %1\$s). This opens %2\$s, which you haven't named, and the request headers themselves could carry that data out."),
     REASON_TYPING_PRIVATE("This task has read your private data (with %1\$s). This types text it chose into a page on %2\$s, which could post or send it on."),
 
     // A tool's own reason to always ask (Tool.mustConfirm).
