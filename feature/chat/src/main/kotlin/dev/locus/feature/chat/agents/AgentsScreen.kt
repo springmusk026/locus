@@ -1,11 +1,11 @@
 package dev.locus.feature.chat.agents
 
+import dev.locus.core.designsystem.JoinedPiece
 import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.SheetPages
 import dev.locus.core.designsystem.isLargeFont
+import dev.locus.core.designsystem.joinedItems
 import dev.locus.core.designsystem.shownChatTitle
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
@@ -34,10 +34,8 @@ import dev.locus.core.data.acp.AgentSignIn
 import androidx.compose.runtime.LaunchedEffect
 import dev.locus.core.designsystem.AddRow
 import dev.locus.core.designsystem.Banner
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.IconTile
-import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LoadingState
 import dev.locus.core.designsystem.Locus
@@ -49,7 +47,6 @@ import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.Tone
-import dev.locus.core.designsystem.cardSegment
 import dev.locus.core.designsystem.relativeTime
 import dev.locus.feature.chat.R
 
@@ -166,7 +163,7 @@ internal fun AgentsScreen(
             item(key = "linux") {
                 Banner(
                     stringResource(R.string.agents_linux_missing_body),
-                    Tone.Info,
+                    Tone.Caution,
                     Modifier.padding(bottom = Spacing.sm),
                     title = stringResource(R.string.agents_linux_missing_title),
                 ) { TextButton(onClick = actions.onOpenLinux) { Text(stringResource(R.string.agents_set_up_linux)) } }
@@ -185,25 +182,15 @@ internal fun AgentsScreen(
     }
 }
 
-/** The agents, as one card, with Add custom agent at its end. */
+/** The agents, as one list, with Add custom agent at its end. */
 private fun LazyListScope.agentItems(state: AgentsUiState, where: AgentWhere, now: Long, onOpen: (String) -> Unit, onAdd: () -> Unit) {
     val agents = state.agents
     item(key = "agents-label") { SectionLabel(stringResource(R.string.agents_section_agents)) }
     itemsIndexed(agents, key = { _, row -> "agent:${row.spec.id}" }) { i, row ->
-        Box(Modifier.cardSegment(i, agents.size + 1)) {
-            Column {
-                if (i > 0) GroupDivider(inset = Insets.iconRow)
-                AgentListRow(row, where, quotaView(row, state.quotas[row.spec.id]), now) { onOpen(row.spec.id) }
-            }
-        }
+        JoinedPiece(i, agents.size + 1) { AgentListRow(row, where, quotaView(row, state.quotas[row.spec.id]), now) { onOpen(row.spec.id) } }
     }
     item(key = "add") {
-        Box(Modifier.cardSegment(agents.size, agents.size + 1)) {
-            Column {
-                GroupDivider(inset = Insets.iconRow)
-                AddRow(stringResource(R.string.agents_add_custom), onClick = onAdd)
-            }
-        }
+        JoinedPiece(agents.size, agents.size + 1) { AddRow(stringResource(R.string.agents_add_custom), onClick = onAdd) }
     }
 }
 
@@ -216,25 +203,20 @@ private val lockedMark: @Composable () -> Unit = {
 private fun LazyListScope.chatItems(chats: List<AgentChatRow>, onOpenChat: (String) -> Unit) {
     if (chats.isEmpty()) return
     item(key = "chats-label") { SectionLabel(stringResource(R.string.agents_section_chats)) }
-    itemsIndexed(chats, key = { _, c -> "chat:${c.id}" }) { i, c ->
-        Box(Modifier.cardSegment(i, chats.size)) {
-            Column {
-                if (i > 0) GroupDivider()
-                val where = when (c.machine) {
-                    null -> stringResource(R.string.agents_where_this_phone)
-                    "" -> stringResource(R.string.agents_where_removed)
-                    else -> stringResource(R.string.agents_where_on_machine, c.machine)
-                }
-                ListRow(
-                    title = if (c.redacted) stringResource(R.string.chat_lock_hidden_title) else shownChatTitle(c.title),
-                    subtitle = listOfNotNull(c.agentName, c.projectName, where, relativeTime(c.updatedAt)).joinToString(" · "),
-                    subtitleMaxLines = 2,
-                    onClick = { onOpenChat(c.id) },
-                    leading = if (c.redacted) lockedMark else null,
-                    trailing = { RowChevron() },
-                )
-            }
+    joinedItems(chats, key = { c -> "chat:${c.id}" }) { c ->
+        val where = when (c.machine) {
+            null -> stringResource(R.string.agents_where_this_phone)
+            "" -> stringResource(R.string.agents_where_removed)
+            else -> stringResource(R.string.agents_where_on_machine, c.machine)
         }
+        ListRow(
+            title = if (c.redacted) stringResource(R.string.chat_lock_hidden_title) else shownChatTitle(c.title),
+            subtitle = listOfNotNull(c.agentName, c.projectName, where, relativeTime(c.updatedAt)).joinToString(" · "),
+            subtitleMaxLines = 2,
+            onClick = { onOpenChat(c.id) },
+            leading = if (c.redacted) lockedMark else null,
+            trailing = { RowChevron() },
+        )
     }
 }
 

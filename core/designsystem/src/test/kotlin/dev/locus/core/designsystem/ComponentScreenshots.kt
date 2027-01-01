@@ -95,10 +95,9 @@ class ComponentScreenshots : ScreenshotTest() {
         LocusListScreen("Agent", onBack = {}, subtitle = "How Locus works on a task") {
             locusSection("Behaviour", note = "Applies to new chats.") {
                 item {
-                    CardGroup {
-                        SwitchRow("Check its own work", checked = true, onCheckedChange = {}, subtitle = "A second look before it says done")
-                        GroupDivider()
-                        KeyValueRow("Task budget", "50k tokens · 10 min", onClick = {})
+                    JoinedList {
+                        piece { SwitchRow("Check its own work", checked = true, onCheckedChange = {}, subtitle = "A second look before it says done") }
+                        piece { KeyValueRow("Task budget", "50k tokens · 10 min", onClick = {}) }
                     }
                 }
             }
@@ -115,7 +114,7 @@ class ComponentScreenshots : ScreenshotTest() {
             Column(Modifier.padding(screenContentPadding(padding))) {
                 SectionLabel("Recent", action = "See all", onAction = {})
                 SectionNote("Files Locus changed in the last week.")
-                CardGroup { ListRow("notes.md", subtitle = "Edited 2 min ago", leading = { FileTypeIcon("notes.md", isDirectory = false) }) }
+                JoinedList { piece { ListRow("notes.md", subtitle = "Edited 2 min ago", leading = { FileTypeIcon("notes.md", isDirectory = false) }) } }
             }
         }
     }
@@ -131,21 +130,19 @@ class ComponentScreenshots : ScreenshotTest() {
                 Text("Needs attention", style = LocusType.cardTitle)
                 SupportingText("An outline marks selection or attention.", style = LocusType.rowSupporting)
             }
-            CardGroup {
-                ListRow("Projects", subtitle = "4 projects", leading = { IconTile(LocusIcons.Folder) }, trailing = { RowChevron() }, onClick = {})
-                GroupDivider(Insets.iconRow)
-                KeyValueRow("Model", "claude-sonnet · Anthropic", mono = true)
-                GroupDivider()
-                KeyValueRow("Status", "Connected", tone = Tone.Live, dense = true)
-                GroupDivider()
-                AddRow("Add a machine", onClick = {})
+            JoinedList {
+                piece { ListRow("Projects", subtitle = "4 projects", leading = { IconTile(LocusIcons.Folder) }, trailing = { RowChevron() }, onClick = {}) }
+                piece { KeyValueRow("Model", "claude-sonnet · Anthropic", mono = true) }
+                piece { KeyValueRow("Status", "Connected", tone = Tone.Live) }
+                piece { AddRow("Add a machine", onClick = {}) }
             }
-            CardGroup {
-                ExpandableRow("Linux", subtitle = "Ubuntu 24.04 · 1.2 GB", icon = LocusIcons.Terminal, badge = "Update", startExpanded = true) {
-                    SupportingText("Expanded content sits under the row.", Modifier.padding(Spacing.lg))
+            JoinedList {
+                piece {
+                    ExpandableRow("Linux", subtitle = "Ubuntu 24.04 · 1.2 GB", icon = LocusIcons.Terminal, badge = "Update", startExpanded = true) {
+                        SupportingText("Expanded content sits under the row.", Modifier.padding(Spacing.lg))
+                    }
                 }
-                GroupDivider(Insets.iconRow)
-                ListRow("Read replies aloud", trailing = { InlineSwitch(checked = true, onCheckedChange = {}, contentDescription = "Read replies aloud") })
+                piece { ListRow("Read replies aloud", trailing = { InlineSwitch(checked = true, onCheckedChange = {}, contentDescription = "Read replies aloud") }) }
             }
         }
     }
@@ -212,8 +209,7 @@ class ComponentScreenshots : ScreenshotTest() {
     @Test
     fun controls() = snap("controls", heightDp = 560) {
         Page {
-            Segmented(listOf("Day", "Week", "Month"), selected = 1, onSelect = {})
-            Segmented(listOf("Allow", "Ask", "Deny"), selected = 0, onSelect = {}, compact = true)
+            ChoiceRow("Show", listOf("Day", "Week", "Month"), selected = 1, onSelect = {})
             TextArea("", onValueChange = {}, placeholder = "What should Locus always keep in mind?", size = TextAreaSize.Regular)
             DestinationLink("Library → Connectors", onNavigate = {}, hint = "Connect more apps in")
             SettingsLink(SettingsDestination.entries.first(), hint = "Change it in")
@@ -226,14 +222,11 @@ class ComponentScreenshots : ScreenshotTest() {
     @Test
     fun choiceRows() = snap("choice-rows", heightDp = 420) {
         Page {
-            CardGroup {
-                RadioRow("Balanced", selected = true, onSelect = {}, subtitle = "Asks before anything risky")
-                GroupDivider()
-                RadioRow("OpenAI-compatible (Chat Completions)", selected = false, onSelect = {}, controlAtStart = true, titleMaxLines = Int.MAX_VALUE)
-                GroupDivider()
-                CheckRow("Use the saved key", checked = true, onCheckedChange = {}, subtitle = "From Settings → Integrations")
-                GroupDivider()
-                CheckRow("Trusted by every provider", checked = true, onCheckedChange = {}, enabled = false)
+            JoinedList {
+                piece { RadioRow("Balanced", selected = true, onSelect = {}, subtitle = "Asks before anything risky") }
+                piece { RadioRow("OpenAI-compatible (Chat Completions)", selected = false, onSelect = {}, controlAtStart = true, titleMaxLines = Int.MAX_VALUE) }
+                piece { CheckRow("Use the saved key", checked = true, onCheckedChange = {}, subtitle = "From Settings → Integrations") }
+                piece { CheckRow("Trusted by every provider", checked = true, onCheckedChange = {}, enabled = false) }
             }
             // The bare controls, as a custom row lays them out; a real row says what it turns on (its text).
             androidx.compose.foundation.layout.Row(Modifier.checkChoice(false) {}.semantics { contentDescription = "Bare controls" }) { RowCheckbox(false); RowRadio(true) }
@@ -363,11 +356,15 @@ class ComponentScreenshots : ScreenshotTest() {
     @Test
     fun actionRow() = snap("action-row", heightDp = 200) {
         Page {
-            CardGroup {
-                ListRow(title = "Qwen3.5 2B", subtitle = "Paused at 0.8 of 1.9 GB")
-                ActionRow {
-                    androidx.compose.material3.TextButton(onClick = {}) { Text("Resume") }
-                    androidx.compose.material3.TextButton(onClick = {}) { Text("Cancel download") }
+            JoinedList {
+                piece {
+                    Column {
+                        ListRow(title = "Qwen3.5 2B", subtitle = "Paused at 0.8 of 1.9 GB")
+                        ActionRow {
+                            androidx.compose.material3.TextButton(onClick = {}) { Text("Resume") }
+                            androidx.compose.material3.TextButton(onClick = {}) { Text("Cancel download") }
+                        }
+                    }
                 }
             }
         }
@@ -379,10 +376,9 @@ class ComponentScreenshots : ScreenshotTest() {
         ListDetailPanes(
             list = {
                 Page {
-                    CardGroup {
-                        ListRow(title = "Fix checkout tests", subtitle = "Anthropic · 2 min ago")
-                        GroupDivider()
-                        ListRow(title = "Plan a 3-day trip to Lisbon", subtitle = "OpenRouter · 3 h ago")
+                    JoinedList {
+                        piece { ListRow(title = "Fix checkout tests", subtitle = "Anthropic · 2 min ago") }
+                        piece { ListRow(title = "Plan a 3-day trip to Lisbon", subtitle = "OpenRouter · 3 h ago") }
                     }
                 }
             },
@@ -398,17 +394,14 @@ class ComponentScreenshots : ScreenshotTest() {
     @Test
     fun listRowSelected() = snap("list-row-selected") {
         Page {
-            CardGroup {
-                ListRow(title = "Fix checkout tests", subtitle = "Anthropic · 2 min ago", onClick = {}, selected = true)
-                GroupDivider()
-                ListRow(title = "Plan a 3-day trip to Lisbon", subtitle = "OpenRouter · 3 h ago", onClick = {})
+            JoinedList {
+                piece { ListRow(title = "Fix checkout tests", subtitle = "Anthropic · 2 min ago", onClick = {}, selected = true) }
+                piece { ListRow(title = "Plan a 3-day trip to Lisbon", subtitle = "OpenRouter · 3 h ago", onClick = {}) }
             }
-            CardGroup {
-                ListRow(title = "Debounce a search field", subtitle = "Anthropic · 5 h ago", onClick = {})
-                GroupDivider()
-                ListRow(title = "Rename photos by date", subtitle = "On device · yesterday", onClick = {}, selected = true)
-                GroupDivider()
-                ListRow(title = "Plan a 3-day trip to Lisbon", subtitle = "OpenRouter · 3 h ago", onClick = {})
+            JoinedList {
+                piece { ListRow(title = "Debounce a search field", subtitle = "Anthropic · 5 h ago", onClick = {}) }
+                piece { ListRow(title = "Rename photos by date", subtitle = "On device · yesterday", onClick = {}, selected = true) }
+                piece { ListRow(title = "Plan a 3-day trip to Lisbon", subtitle = "OpenRouter · 3 h ago", onClick = {}) }
             }
         }
     }

@@ -102,7 +102,9 @@ fun LocusChip(
         filter && !selected -> Color.Transparent
         // On the page's colour, whatever card it stands on: an answer chosen on an amber card stays readable.
         filter -> activeTone.container().compositeOver(MaterialTheme.colorScheme.surface)
-        else -> tone.container()
+        tone == Tone.Neutral -> tone.container()
+        // On a card's colour, so it stays readable on a filled piece too (a picked row, a state's surface).
+        else -> tone.container().compositeOver(Locus.colors.card).compositeOver(MaterialTheme.colorScheme.surface)
     }
     val content: Color = when {
         filter && !selected -> MaterialTheme.colorScheme.onSurfaceVariant

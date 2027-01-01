@@ -1,5 +1,6 @@
 package dev.locus.feature.settings
 
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.StateSurface
 import dev.locus.core.designsystem.rememberTypedSecret
@@ -8,8 +9,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -17,7 +16,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import dev.locus.core.designsystem.ProseField
 import androidx.compose.material3.Text
@@ -28,7 +26,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
@@ -41,7 +38,6 @@ import dev.locus.core.data.connectors.warningText
 import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.ConfirmSheet
-import dev.locus.core.designsystem.CriticalOutlinedButton
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.InlineSpinner
@@ -282,31 +278,25 @@ internal fun ProviderDraftSheet(
             )
         }
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedButton(
-                enabled = url != null && (!needsKey || key.isNotBlank()) && check != DraftCheck.Running,
-                onClick = {
-                    val probe = config(draft.id)
-                    val mine = ++generation
-                    check = DraftCheck.Running
-                    localNetwork.run(probe.baseUrl) {
-                        onTest(probe, key.trim().takeIf { needsKey && it.isNotEmpty() }) { result ->
-                            if (mine == generation) check = result.fold({ DraftCheck.Passed(it) }, { DraftCheck.Failed(it.message?.take(200) ?: noAnswer) })
-                        }
+        MainButton(
+            stringResource(R.string.settings_draft_test),
+            onClick = {
+                val probe = config(draft.id)
+                val mine = ++generation
+                check = DraftCheck.Running
+                localNetwork.run(probe.baseUrl) {
+                    onTest(probe, key.trim().takeIf { needsKey && it.isNotEmpty() }) { result ->
+                        if (mine == generation) check = result.fold({ DraftCheck.Passed(it) }, { DraftCheck.Failed(it.message?.take(200) ?: noAnswer) })
                     }
-                },
-            ) {
-                if (check == DraftCheck.Running) {
-                    InlineSpinner(size = IconSize.small)
-                    Spacer(Modifier.size(Spacing.sm))
                 }
-                Text(stringResource(R.string.settings_draft_test))
-            }
-        }
+            },
+            Modifier.fillMaxWidth(),
+            enabled = url != null && (!needsKey || key.isNotBlank()) && check != DraftCheck.Running, busy = check == DraftCheck.Running, tonal = true,
+        )
         DraftCheckResult(check, model)
         if (headers.isNotEmpty()) SupportingText(stringResource(R.string.settings_draft_test_note))
 
-        CriticalOutlinedButton(stringResource(R.string.settings_draft_discard), onClick = { confirmDiscard = true })
+        MainButton(stringResource(R.string.settings_draft_discard), onClick = { confirmDiscard = true }, Modifier.fillMaxWidth(), tonal = true, tone = Tone.Critical)
     }
 
     SheetWhen(confirmDiscard) {

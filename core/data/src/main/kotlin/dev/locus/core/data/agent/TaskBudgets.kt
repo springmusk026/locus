@@ -150,7 +150,7 @@ internal class TaskBudgets(
 }
 
 /** Why a task's cost limit is off while model details (the models.dev catalogue) are turned off. */
-private const val COST_NEEDS_CATALOG = "Cost needs model prices: turn on model details (models.dev) in Settings → Models. Until then the cost limit is off."
+private const val COST_NEEDS_CATALOG = "Cost needs model prices: turn on model details (models.dev) in Settings → Models and network. Until then the cost limit is off."
 
 /** The model a task runs on: the chat's, or the one an approved plan runs on ([runsOn], docs/design/plan-run.md). */
 private fun taskModel(current: AppSettings, conversation: Conversation, runsOn: ModelRef?): ProviderConfig? =

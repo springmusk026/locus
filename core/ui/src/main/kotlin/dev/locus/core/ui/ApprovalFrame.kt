@@ -40,6 +40,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -363,17 +364,26 @@ fun AllowFor(asked: AskedInView, line: AnnotatedString, reach: String?, choices:
  * Deny and Allow side by side at every size, so neither is ever out of sight. Until all of what is asked was in view, and for
  * a [wider] yes the line that says what it allows is, [allow] shows the rest instead.
  *
+ * Showing the rest also puts the keyboard away: over it a small phone has room for two or three lines at a time.
+ *
  * Neither counts before the card stands still ([StillCard]). Deny waits as well: a no to something nobody has read stops the
  * task just the same, and can't be taken back either.
  */
 @Composable
-fun ApprovalButtons(asked: AskedInView, deny: ButtonSpec, allow: ButtonSpec, modifier: Modifier = Modifier, wider: Boolean = false) = JoinedButtons(
-    quiet = deny.copy(onClick = { asked.still.answer(deny.onClick) }),
-    main = if (asked.mayAnswer(wider)) allow.copy(onClick = { asked.answer(wider, allow.onClick) }) else ButtonSpec(stringResource(R.string.ui_approval_show_rest), asked::showRest),
-    modifier = modifier.padding(top = asked.gap).pressedOnceStill(asked.still).onGloballyPositioned { asked.answersEnd = it.positionInWindow().y + it.size.height },
-    mainWeight = if (largeFont()) 1f else ALLOW_WEIGHT,
-    stack = false,
-)
+fun ApprovalButtons(asked: AskedInView, deny: ButtonSpec, allow: ButtonSpec, modifier: Modifier = Modifier, wider: Boolean = false) {
+    val keyboard = LocalSoftwareKeyboardController.current
+    val showRest = ButtonSpec(stringResource(R.string.ui_approval_show_rest), onClick = {
+        keyboard?.hide()
+        asked.showRest()
+    })
+    JoinedButtons(
+        quiet = deny.copy(onClick = { asked.still.answer(deny.onClick) }),
+        main = if (asked.mayAnswer(wider)) allow.copy(onClick = { asked.answer(wider, allow.onClick) }) else showRest,
+        modifier = modifier.padding(top = asked.gap).pressedOnceStill(asked.still).onGloballyPositioned { asked.answersEnd = it.positionInWindow().y + it.size.height },
+        mainWeight = if (largeFont()) 1f else ALLOW_WEIGHT,
+        stack = false,
+    )
+}
 
 /** Allow against Deny: the wider one, with room for "Always allow". */
 private const val ALLOW_WEIGHT = 1.6f

@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -24,6 +22,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import dev.locus.core.designsystem.Banner
+import dev.locus.core.designsystem.ButtonSpec
+import dev.locus.core.designsystem.JoinedButtons
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.R as DesignR
@@ -39,8 +39,7 @@ import dev.locus.core.designsystem.Tone
  * Shown by the full-screen browser and by the chat whose browser it was.
  *
  * Read top to bottom before acting: the question, what saving does, the username that will be saved,
- * where the password goes, and only then the answers. The answers are stacked full width, as the
- * other three-way sheets are (the send warning): Save, then Not now, then Never for this site.
+ * where the password goes, and only then the answers: Not now and Save side by side, and Never for this site under them.
  */
 @Composable
 fun SaveLoginSheet(
@@ -72,12 +71,10 @@ fun SaveLoginSheet(
             Banner(stringResource(R.string.ui_save_login_failed), Tone.Critical, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         }
         Column(Modifier.fillMaxWidth().padding(top = Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            Button(onClick = { onSave(user) }, modifier = Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget)) {
-                Text(stringResource(if (isUpdate) R.string.ui_save_login_update else DesignR.string.common_save), style = LocusType.label, textAlign = TextAlign.Center)
-            }
-            OutlinedButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget)) {
-                Text(stringResource(DesignR.string.common_not_now), style = LocusType.label, textAlign = TextAlign.Center)
-            }
+            JoinedButtons(
+                quiet = ButtonSpec(stringResource(DesignR.string.common_not_now), onDismiss),
+                main = ButtonSpec(stringResource(if (isUpdate) R.string.ui_save_login_update else DesignR.string.common_save), { onSave(user) }),
+            )
             TextButton(onClick = onNever, modifier = Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget)) {
                 Text(stringResource(R.string.ui_save_login_never), style = LocusType.label, textAlign = TextAlign.Center)
             }

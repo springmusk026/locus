@@ -780,6 +780,7 @@
     <string name="settings_pnet_override_text">A header named Authorization or x-api-key replaces the key Locus sends for this provider. Only turn this on for a gateway that signs requests itself; otherwise your key and this value both go to the same server.</string>
     <string name="settings_pnet_override_switch">Replace the key with this header</string>
     <string name="settings_pnet_proxy_section">Proxy</string>
+    <string name="settings_pnet_proxy_type">Proxy type</string>
     <string name="settings_pnet_proxy_default">Default</string>
     <string name="settings_pnet_proxy_default_none">Default (none)</string>
     <string name="settings_pnet_proxy_none">No proxy</string>

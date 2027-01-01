@@ -226,7 +226,7 @@
     <string name="limits_problem_key">رفض %1$s المفتاح</string>
     <string name="limits_problem_unreadable">استجاب %1$s بصيغة لا يعرفها Locus</string>
     <string name="limits_problem_no_key">لا يوجد مفتاح محفوظ للمزوّد %1$s</string>
-    <string name="limits_problem_unconfirmed">تحقق أولًا من عنوان %1$s في الإعدادات ← النماذج</string>
+    <string name="limits_problem_unconfirmed">تحقق أولًا من عنوان %1$s في الإعدادات ← النماذج والشبكة</string>
     <string name="limits_problem_failed">تعذّرت قراءة رصيد %1$s</string>
     <string name="limits_as_of">آخر تحديث: %1$s</string>
     <string name="limits_resets">تتم إعادة الضبط في %1$s</string>

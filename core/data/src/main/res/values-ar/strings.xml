@@ -175,8 +175,8 @@
         <item quantity="other">يمكن الوصول إليه بمفتاحه: %1$d نموذج في القائمة.</item>
     </plurals>
     <string name="data_selftest_provider_answered">يمكن الوصول إليه بمفتاحه: أجاب النموذج عن طلب تجريبي.</string>
-    <string name="data_selftest_provider_request_refused">استجاب الخادم لكنه رفض الطلب (HTTP %1$d). تحقق من النموذج وصلاحية الوصول إليه في الإعدادات ← النماذج.</string>
-    <string name="data_selftest_provider_request_refused_message">استجاب الخادم لكنه رفض الطلب (HTTP %1$d). تحقق من النموذج وصلاحية الوصول إليه في الإعدادات ← النماذج. %2$s</string>
+    <string name="data_selftest_provider_request_refused">استجاب الخادم لكنه رفض الطلب (HTTP %1$d). تحقق من النموذج وصلاحية الوصول إليه في الإعدادات ← النماذج والشبكة.</string>
+    <string name="data_selftest_provider_request_refused_message">استجاب الخادم لكنه رفض الطلب (HTTP %1$d). تحقق من النموذج وصلاحية الوصول إليه في الإعدادات ← النماذج والشبكة. %2$s</string>
     <string name="data_selftest_provider_refused">رُفض المفتاح (HTTP %1$d).</string>
     <string name="data_selftest_provider_refused_message">رُفض المفتاح (HTTP %1$d). %2$s</string>
     <string name="data_selftest_provider_no_list">استجاب لكنه لا يوفّر قائمة بالنماذج (HTTP %1$d)؛ قد تعمل المحادثات رغم ذلك.</string>
@@ -192,7 +192,7 @@
     </plurals>
 
     <string name="data_integrity_tool_permissions">تم تغيير أذونات أدواتك خارج Locus، لذلك أُعيد ضبطها على إعدادات آمنة: الإجراءات التي تغيّر شيئًا تطلب إذنك أولًا، ومراجع السلامة بالذكاء الاصطناعي متوقف. تم الاحتفاظ بإعدادات الرفض. راجع الإعدادات ← الأذونات.</string>
-    <string name="data_integrity_endpoints">تم تغيير عناوين مزوّدي النماذج أو الخوادم الوسيطة أو حواسيب SSH خارج Locus. لن يرسل Locus إلى أي مزوّد مفتاحه حتى تتحقق من عنوانه وتحفظه مجددًا (الإعدادات ← النماذج)، وأُزيلت الخوادم الوسيطة والشهادات المستوردة، ويجب تأكيد مفتاح المضيف لكل حاسوب SSH من جديد.</string>
+    <string name="data_integrity_endpoints">تم تغيير عناوين مزوّدي النماذج أو الخوادم الوسيطة أو حواسيب SSH خارج Locus. لن يرسل Locus إلى أي مزوّد مفتاحه حتى تتحقق من عنوانه وتحفظه مجددًا (الإعدادات ← النماذج والشبكة)، وأُزيلت الخوادم الوسيطة والشهادات المستوردة، ويجب تأكيد مفتاح المضيف لكل حاسوب SSH من جديد.</string>
     <plurals name="data_integrity_connectors">
         <item quantity="zero">أُضيفت موصلات أو تغيّرت خارج Locus (%1$s)، لذلك أُعيدت إلى المسودّات. راجعها في المكتبة قبل الموافقة عليها مجددًا.</item>
         <item quantity="one">أُضيف موصل أو تغيّر خارج Locus (%1$s)، لذلك أُعيد إلى المسودّات. راجعه في المكتبة قبل الموافقة عليه مجددًا.</item>
@@ -391,9 +391,9 @@
     <string name="data_notif_update_text">تعرّف على الجديد في الإعدادات ← حول التطبيق والخصوصية</string>
 
     <!-- Why a provider can't answer yet (ProviderAccess.problem); the model and the run's state read the English in the code -->
-    <string name="data_provider_not_signed_in">لم يتم تسجيل الدخول إلى %1$s. تابع باستخدام ChatGPT في الإعدادات ← النماذج.</string>
-    <string name="data_provider_no_key">ليس لدى %1$s مفتاح API. أضفه في الإعدادات ← النماذج.</string>
-    <string name="data_provider_unconfirmed">إعدادات %1$s جاءت من نسخة احتياطية أو تغيّرت من خارج Locus، لذلك لا يُرسَل مفتاحه حتى تتحقق من عنوانه (%2$s) وتحفظه في الإعدادات ← النماذج.</string>
+    <string name="data_provider_not_signed_in">لم يتم تسجيل الدخول إلى %1$s. تابع باستخدام ChatGPT في الإعدادات ← النماذج والشبكة.</string>
+    <string name="data_provider_no_key">ليس لدى %1$s مفتاح API. أضفه في الإعدادات ← النماذج والشبكة.</string>
+    <string name="data_provider_unconfirmed">إعدادات %1$s جاءت من نسخة احتياطية أو تغيّرت من خارج Locus، لذلك لا يُرسَل مفتاحه حتى تتحقق من عنوانه (%2$s) وتحفظه في الإعدادات ← النماذج والشبكة.</string>
     <string name="data_vault_needs_reset">يتعذّر على Locus فتح مفاتيحك المحفوظة. افتح Locus لإعادة ضبطها، أو راجع الإعدادات ← حول التطبيق والخصوصية ← التشخيص.</string>
     <string name="data_vault_unavailable">يتعذّر على Locus فتح مفاتيحك المحفوظة الآن. أعد المحاولة بعد قليل؛ التفاصيل في الإعدادات ← حول التطبيق والخصوصية ← التشخيص.</string>
 

@@ -4,9 +4,9 @@ import android.content.res.Resources
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.onContainer
-import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -37,7 +37,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import dev.locus.core.designsystem.CodeSurface
 import dev.locus.core.designsystem.CodeTextStyle
 import dev.locus.core.designsystem.Emphasis
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusIcons
@@ -162,9 +161,10 @@ internal fun CheckGroupRow(group: CheckGroup, running: (ChatItem.ToolCall) -> Bo
 private fun CheckRunsSheet(group: CheckGroup, label: String, running: (ChatItem.ToolCall) -> Boolean, onDismiss: () -> Unit) {
     val n = group.runs.size
     LocusSheet(title = label, subtitle = if (n == 1) commandOf(group.latest.call).orEmpty() else pluralStringResource(R.plurals.chat_checks_runs_in_turn, n, n), onDismiss = onDismiss) {
-        group.runs.withIndex().reversed().forEach { (i, run) ->
-            if (i < n - 1) GroupDivider(inset = 0.dp)
-            RunEntry(run, number = i + 1, total = n, latest = i == n - 1, running = running(run.call))
+        JoinedList {
+            group.runs.withIndex().reversed().forEach { (i, run) ->
+                piece { Box(Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm)) { RunEntry(run, number = i + 1, total = n, latest = i == n - 1, running = running(run.call)) } }
+            }
         }
     }
 }

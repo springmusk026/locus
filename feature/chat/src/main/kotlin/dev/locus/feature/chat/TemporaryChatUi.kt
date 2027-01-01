@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import dev.locus.core.designsystem.IconSize
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.pressable
@@ -25,10 +26,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import dev.locus.core.designsystem.CardGroup
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconTile
-import dev.locus.core.designsystem.Insets
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
@@ -92,10 +90,9 @@ internal fun TemporarySheet(onDismiss: () -> Unit, onTurnOff: (() -> Unit)? = nu
         action = stringResource(R.string.chat_temporary_got_it),
         onAction = onDismiss,
     ) {
-        CardGroup {
-            TEMPORARY_POINTS.forEachIndexed { i, point ->
-                if (i > 0) GroupDivider(inset = Insets.iconRow)
-                ListRow(stringResource(point.title), subtitle = stringResource(point.body), subtitleMaxLines = Int.MAX_VALUE, titleMaxLines = 2, leading = { IconTile(point.icon) })
+        JoinedList {
+            TEMPORARY_POINTS.forEach { point ->
+                piece { ListRow(stringResource(point.title), subtitle = stringResource(point.body), subtitleMaxLines = Int.MAX_VALUE, titleMaxLines = 2, leading = { IconTile(point.icon) }) }
             }
         }
         if (onTurnOff != null) {

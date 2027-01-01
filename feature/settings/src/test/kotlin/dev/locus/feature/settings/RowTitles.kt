@@ -7,7 +7,7 @@ package dev.locus.feature.settings
  */
 internal object RowTitles {
     /** Anything called a row, field, option or choice, and headings, so a new kind is seen without being named here. */
-    private val CALL = Regex("""(?<!fun )(?<!\.)\b(SectionLabel|SwitchLine|Segmented|Choice|[A-Z]\w*(?:Row|Field|Option))\(""")
+    private val CALL = Regex("""(?<!fun )(?<!\.)\b(SectionLabel|SwitchLine|Choice|[A-Z]\w*(?:Row|Field|Option))\(""")
     private val STRING = Regex("""\bR\.string\.(\w+)""")
     private val NAMED = Regex("""^\s*(\w+) = """)
     private val TITLES = setOf("title", "label", "options")
@@ -16,7 +16,7 @@ internal object RowTitles {
         val arguments = arguments(source, call.range.last)
         val shown = arguments.filterIndexed { at, text ->
             val name = NAMED.find(text)?.groupValues?.get(1)
-            if (name != null) name in TITLES else at == 0 || call.groupValues[1] == "Segmented"
+            if (name != null) name in TITLES else at == 0
         }
         shown.flatMap { text -> STRING.findAll(text).map { it.groupValues[1] } }
     }.toList()

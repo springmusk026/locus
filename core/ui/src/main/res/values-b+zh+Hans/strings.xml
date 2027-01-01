@@ -95,6 +95,7 @@
     <string name="ui_question_expand">展开问题</string>
     <string name="ui_question_type_below">请在下方输入你的回答</string>
     <string name="ui_question_send">发送</string>
+    <string name="ui_auth_method">登录方式</string>
     <string name="ui_ssh_auth_key">私钥</string>
     <string name="ui_ssh_auth_password">密码</string>
     <string name="ui_ssh_auth_none_title">无需认证</string>
@@ -207,6 +208,7 @@
     <string name="ui_email_summary_outgoing">发信：%1$s %2$s，端口 %3$s，%4$s</string>
     <string name="ui_email_incoming">收信（IMAP）</string>
     <string name="ui_email_outgoing">发信（SMTP）</string>
+    <string name="ui_email_security">加密方式</string>
     <string name="ui_email_server">服务器</string>
     <string name="ui_email_server_empty_hint">仅用于发送的邮箱请留空</string>
     <string name="ui_email_port">端口</string>
@@ -864,9 +866,9 @@
     <string name="ui_agent_error_chatgpt_no_id_token">OpenAI 没有返回 ID 令牌。</string>
     <string name="ui_agent_error_chatgpt_no_account">ID 令牌中没有指明账户。</string>
     <string name="ui_agent_error_chatgpt_other_account">这不是此提供商使用的 ChatGPT 账户。请为它另外添加一个 ChatGPT 提供商。</string>
-    <string name="ui_agent_error_chatgpt_expired">ChatGPT 登录已过期。请在“设置 → 模型”中重新使用 ChatGPT 继续。</string>
-    <string name="ui_agent_error_chatgpt_client_invalid">OpenAI 已不再识别此 Locus 注册。请在“设置 → 模型”中重新使用 ChatGPT 继续。</string>
-    <string name="ui_agent_error_chatgpt_expired_or_disconnected">ChatGPT 登录已过期或已断开。请在“设置 → 模型”中重新使用 ChatGPT 继续。</string>
+    <string name="ui_agent_error_chatgpt_expired">ChatGPT 登录已过期。请在“设置 → 模型与网络”中重新使用 ChatGPT 继续。</string>
+    <string name="ui_agent_error_chatgpt_client_invalid">OpenAI 已不再识别此 Locus 注册。请在“设置 → 模型与网络”中重新使用 ChatGPT 继续。</string>
+    <string name="ui_agent_error_chatgpt_expired_or_disconnected">ChatGPT 登录已过期或已断开。请在“设置 → 模型与网络”中重新使用 ChatGPT 继续。</string>
     <string name="ui_agent_error_chatgpt_no_access_token">OpenAI 没有返回访问令牌。</string>
     <string name="ui_agent_error_chatgpt_no_signing_keys">无法加载 OpenAI 的签名密钥来校验登录。</string>
     <string name="ui_agent_error_chatgpt_token_malformed">ID 令牌格式不正确。</string>
@@ -882,7 +884,7 @@
     <string name="ui_agent_error_chatgpt_sign_in_failed">登录失败（%1$s）：%2$s</string>
     <string name="ui_agent_error_chatgpt_refresh_code_used">刷新 ChatGPT 登录失败：该代码已被使用或已过期。请重试。</string>
     <string name="ui_agent_error_chatgpt_refresh_failed">刷新 ChatGPT 登录失败（%1$s）：%2$s</string>
-    <string name="ui_agent_error_chatgpt_not_signed_in">尚未登录 ChatGPT。请在“设置 → 模型”中使用 ChatGPT 继续。</string>
+    <string name="ui_agent_error_chatgpt_not_signed_in">尚未登录 ChatGPT。请在“设置 → 模型与网络”中使用 ChatGPT 继续。</string>
     <string name="ui_agent_error_chatgpt_plan_not_allowed">此次登录不允许 Locus 使用你的 ChatGPT 套餐。请重新使用 ChatGPT 继续并允许。</string>
     <string name="ui_agent_error_chatgpt_couldnt_refresh">无法刷新 ChatGPT 登录：%1$s</string>
     <string name="ui_agent_error_chatgpt_no_port">无法为登录打开端口。请重试。</string>

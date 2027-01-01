@@ -120,7 +120,7 @@ class RightToLeftLayoutTest {
     fun `a destination's arrow points the way its words read, and TalkBack leaves it out`() {
         assertEquals("الإعدادات ← النماذج", destinationPath("الإعدادات", "النماذج"))
         assertEquals("الإعدادات, النماذج", destinationSpeech("الإعدادات ← النماذج"))
-        assertEquals("Settings → Models", destinationPath("Settings", "Models"))
+        assertEquals("Settings → Models and network", destinationPath("Settings", "Models and network"))
     }
 
     @Test

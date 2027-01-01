@@ -138,8 +138,8 @@
         <item quantity="other">Reachable with its key: %1$d models listed.</item>
     </plurals>
     <string name="data_selftest_provider_answered">Reachable with its key: the model answered a test request.</string>
-    <string name="data_selftest_provider_request_refused">The server answered but refused the request (HTTP %1$d). Check the model and its access in Settings → Models.</string>
-    <string name="data_selftest_provider_request_refused_message">The server answered but refused the request (HTTP %1$d). Check the model and its access in Settings → Models. %2$s</string>
+    <string name="data_selftest_provider_request_refused">The server answered but refused the request (HTTP %1$d). Check the model and its access in Settings → Models and network.</string>
+    <string name="data_selftest_provider_request_refused_message">The server answered but refused the request (HTTP %1$d). Check the model and its access in Settings → Models and network. %2$s</string>
     <string name="data_selftest_provider_refused">The key was refused (HTTP %1$d).</string>
     <string name="data_selftest_provider_refused_message">The key was refused (HTTP %1$d). %2$s</string>
     <string name="data_selftest_provider_no_list">It answered but doesn\'t list models (HTTP %1$d); chats may still work.</string>
@@ -152,7 +152,7 @@
 
     <!-- Settings changed outside Locus (PolicyIntegrity), shown once at start -->
     <string name="data_integrity_tool_permissions">Your tool permissions were changed outside Locus, so they were reset to safe settings: actions that change something ask you first, and the AI reviewer is off. Deny settings were kept. Check Settings → Permissions.</string>
-    <string name="data_integrity_endpoints">Model provider addresses, proxies or SSH machines were changed outside Locus. Locus won\'t send a provider its key until you check its address and save it again (Settings → Models), proxies and imported certificates were removed, and each SSH machine\'s host key must be confirmed again.</string>
+    <string name="data_integrity_endpoints">Model provider addresses, proxies or SSH machines were changed outside Locus. Locus won\'t send a provider its key until you check its address and save it again (Settings → Models and network), proxies and imported certificates were removed, and each SSH machine\'s host key must be confirmed again.</string>
     <plurals name="data_integrity_connectors">
         <item quantity="one">A connector was added or changed outside Locus (%1$s), so it was moved back to drafts. Review it in Library before approving again.</item>
         <item quantity="other">Connectors were added or changed outside Locus (%1$s), so they were moved back to drafts. Review them in Library before approving again.</item>
@@ -342,9 +342,9 @@
     <string name="data_notif_update_text">See what\'s new in Settings → About &amp; privacy</string>
 
     <!-- Why a provider can't answer yet (ProviderAccess.problem); the model and the run's state read the English in the code -->
-    <string name="data_provider_not_signed_in">%1$s isn\'t signed in. Continue with ChatGPT in Settings → Models.</string>
-    <string name="data_provider_no_key">%1$s has no API key. Add it in Settings → Models.</string>
-    <string name="data_provider_unconfirmed">%1$s\'s settings came from a backup or were changed outside Locus, so its key isn\'t sent until you check its address (%2$s) and save it in Settings → Models.</string>
+    <string name="data_provider_not_signed_in">%1$s isn\'t signed in. Continue with ChatGPT in Settings → Models and network.</string>
+    <string name="data_provider_no_key">%1$s has no API key. Add it in Settings → Models and network.</string>
+    <string name="data_provider_unconfirmed">%1$s\'s settings came from a backup or were changed outside Locus, so its key isn\'t sent until you check its address (%2$s) and save it in Settings → Models and network.</string>
     <string name="data_vault_needs_reset">Locus can\'t open your saved keys. Open Locus to reset them, or see Settings → About &amp; privacy → Diagnostics.</string>
     <string name="data_vault_unavailable">Locus can\'t open your saved keys right now. Try again in a moment; details are in Settings → About &amp; privacy → Diagnostics.</string>
 

@@ -756,6 +756,7 @@
     <string name="settings_pnet_override_text">名为 Authorization 或 x-api-key 的标头会替换 Locus 为此提供商发送的密钥。仅当网关会自行为请求签名时才开启；否则你的密钥和此值都会发到同一台服务器。</string>
     <string name="settings_pnet_override_switch">用此标头替换密钥</string>
     <string name="settings_pnet_proxy_section">代理</string>
+    <string name="settings_pnet_proxy_type">代理类型</string>
     <string name="settings_pnet_proxy_default">默认</string>
     <string name="settings_pnet_proxy_default_none">默认（无）</string>
     <string name="settings_pnet_proxy_none">不使用代理</string>

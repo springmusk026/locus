@@ -2,11 +2,9 @@ package dev.locus.feature.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
@@ -19,6 +17,7 @@ import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.InlineSpinner
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.LocusIcons
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
@@ -49,13 +48,11 @@ internal fun ConnectionTestSection(
     Column(modifier, verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         SectionLabel(stringResource(R.string.settings_models_test_title))
         SupportingText(stringResource(R.string.settings_models_test_caption))
-        OutlinedButton(onClick = onRun, enabled = block == null && !running) {
-            if (running) {
-                InlineSpinner(size = IconSize.small)
-                Spacer(Modifier.size(Spacing.sm))
-            }
-            Text(stringResource(if (state is ConnectionTestState.Idle || running) R.string.settings_models_test_run else R.string.settings_models_test_again))
-        }
+        MainButton(
+            stringResource(if (state is ConnectionTestState.Idle || running) R.string.settings_models_test_run else R.string.settings_models_test_again),
+            onRun,
+            Modifier.fillMaxWidth(), enabled = block == null && !running, busy = running, tonal = true,
+        )
         // Why the button is off; a result from before stays below it.
         if (block != null) SupportingText(stringResource(block.textRes))
         TestResults(config, state)

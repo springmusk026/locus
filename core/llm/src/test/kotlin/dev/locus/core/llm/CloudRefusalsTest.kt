@@ -82,7 +82,7 @@ class CloudRefusalsTest {
             assertWorded(LlmErrorText(LlmErrorText.Kind.BEDROCK_PROFILE_NEEDED, listOf("anthropic.claude-opus-5-6")), 400, body, e, sent)
         }
         assertEquals(
-            "Amazon Bedrock can't run anthropic.claude-opus-5-6 by its bare ID in this region. In Settings → Models, put global. (any region) " +
+            "Amazon Bedrock can't run anthropic.claude-opus-5-6 by its bare ID in this region. In Settings → Models and network, put global. (any region) " +
                 "or us. (US regions only) in front of the model ID.",
             LlmErrorText(LlmErrorText.Kind.BEDROCK_PROFILE_NEEDED, listOf("anthropic.claude-opus-5-6")).english,
         )

@@ -2,6 +2,7 @@ package dev.locus.feature.settings
 
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.SheetPages
 import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.designsystem.StateSurface
@@ -18,11 +19,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -47,7 +44,6 @@ import dev.locus.core.designsystem.Meter
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
 import dev.locus.core.designsystem.SettingsActionFor
-import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
@@ -484,13 +480,14 @@ private fun RestoreSheet(
                 )
                 ManifestPreview(step.manifest)
                 BackupPermissionsCard(step.manifest.permissions, step.withPermissions, onWithPermissions)
-                Button(
-                    onClick = onConfirm,
+                MainButton(
+                    stringResource(R.string.settings_backup_restore_confirm),
+                    onConfirm,
+                    Modifier.fillMaxWidth(),
                     // Off while a task runs or the phone hasn't room: the banners above say why.
                     enabled = !runActive && step.noSpace == null,
-                    colors = ButtonDefaults.buttonColors(containerColor = Locus.colors.critical, contentColor = MaterialTheme.colorScheme.surface),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget),
-                ) { Text(stringResource(R.string.settings_backup_restore_confirm)) }
+                    tone = Tone.Critical,
+                )
             }
             RestoreStep.Restoring -> LocusSheet(title = stringResource(R.string.settings_backup_restoring_title), subtitle = stringResource(R.string.settings_backup_restoring_subtitle), onDismiss = {}, dismissible = false) {
                 Meter(null, tone = Tone.Live, contentDescription = stringResource(R.string.settings_backup_restoring_title))

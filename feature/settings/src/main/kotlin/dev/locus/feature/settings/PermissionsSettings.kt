@@ -11,10 +11,7 @@ import dev.locus.core.designsystem.SettingsLinkIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,21 +20,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import dev.locus.core.designsystem.Accent
 import dev.locus.core.designsystem.JoinedList
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.SectionNote
-import dev.locus.core.designsystem.Segmented
-import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.codeSpans
@@ -320,13 +312,6 @@ private fun policyLabels() = listOf(
     stringResource(R.string.settings_permissions_policy_deny),
 )
 
-@Composable
-private fun policyTint(index: Int) = when (ToolPolicy.entries[index]) {
-    ToolPolicy.ALLOW -> MaterialTheme.colorScheme.onSurface
-    ToolPolicy.ASK -> Locus.colors.caution
-    ToolPolicy.DENY -> Locus.colors.critical
-}
-
 /** One kind of tool, collapsed to a summary; open it to set each tool or the whole group at once. */
 @Composable
 private fun PermissionGroup(accent: Accent, tools: List<ToolRow>, auto: Boolean, onSetPolicy: (ToolRow, ToolPolicy) -> Unit) {
@@ -354,25 +339,14 @@ private fun PermissionGroup(accent: Accent, tools: List<ToolRow>, auto: Boolean,
         AnimatedVisibility(expanded) {
             Column(Modifier.padding(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 val shared = tools.map { it.policy.takeUnless { _ -> auto && it.autoDecides } }.distinct().singleOrNull()
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.settings_permissions_all_tools, tools.size), style = LocusType.label, modifier = Modifier.weight(1f))
-                    Segmented(
-                        policyLabels(),
-                        selected = shared?.ordinal ?: -1,
-                        onSelect = { i -> tools.forEach { onSetPolicy(it, ToolPolicy.entries[i]) } },
-                        modifier = Modifier.width(SEGMENT_WIDTH),
-                        compact = true,
-                        selectedTint = { policyTint(it) },
-                    )
-                }
-                GroupDivider(inset = 0.dp)
+                val all = stringResource(R.string.settings_permissions_all_tools, tools.size)
+                Text(all, style = LocusType.label)
+                ChoiceRow(all, policyLabels(), selected = shared?.ordinal ?: -1, onSelect = { i -> tools.forEach { onSetPolicy(it, ToolPolicy.entries[i]) } }, onCard = true)
                 tools.forEach { tool -> ToolPolicyRow(tool, auto && tool.autoDecides, onSetPolicy) }
             }
         }
     }
 }
-
-private val SEGMENT_WIDTH = Sizes.policySegmented
 
 /** "All 8 allowed", or "6 allowed · 2 ask first". */
 @Composable
@@ -405,18 +379,9 @@ internal fun policySummary(total: Int, counts: Map<ToolPolicy, Int>, byAuto: Int
 
 @Composable
 private fun ToolPolicyRow(tool: ToolRow, byAuto: Boolean, onSetPolicy: (ToolRow, ToolPolicy) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(end = Spacing.sm)) {
-            Text(tool.name, style = LocusType.mono, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (byAuto) SupportingText(stringResource(R.string.settings_permissions_auto_decides))
-        }
-        Segmented(
-            policyLabels(),
-            selected = if (byAuto) -1 else tool.policy.ordinal,
-            onSelect = { onSetPolicy(tool, ToolPolicy.entries[it]) },
-            modifier = Modifier.width(SEGMENT_WIDTH),
-            compact = true,
-            selectedTint = { policyTint(it) },
-        )
+    Column(Modifier.padding(top = Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        Text(tool.name, style = LocusType.mono)
+        if (byAuto) SupportingText(stringResource(R.string.settings_permissions_auto_decides))
+        ChoiceRow(tool.name, policyLabels(), selected = if (byAuto) -1 else tool.policy.ordinal, onSelect = { onSetPolicy(tool, ToolPolicy.entries[it]) }, onCard = true)
     }
 }

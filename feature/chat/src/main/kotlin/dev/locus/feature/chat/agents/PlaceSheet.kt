@@ -1,7 +1,5 @@
 package dev.locus.feature.chat.agents
 
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -9,24 +7,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import dev.locus.core.data.acp.AgentPhoneStatus
 import dev.locus.core.data.acp.AgentPlace
 import dev.locus.core.data.acp.MachineAgent
 import dev.locus.core.designsystem.AddRow
-import dev.locus.core.designsystem.CardGroup
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconTile
-import dev.locus.core.designsystem.Insets
-import dev.locus.core.designsystem.ListRow
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.RadioRow
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.SupportingText
@@ -97,22 +91,24 @@ private fun foldersWith(choice: PlaceChoice, listed: List<FolderOption>, onMachi
 private fun RunsOn(row: AgentRow, options: PlaceOptions, where: AgentWhere, choice: PlaceChoice, installable: Boolean, onPick: (PlaceChoice) -> Unit) {
     val settings = Locus.settings
     SectionLabel(stringResource(R.string.agents_start_where))
-    CardGroup {
-        ChoiceRow(
-            stringResource(R.string.agents_where_this_phone), phoneLine(row), choice.hostId == null,
-            enabled = phoneReady(row) || installable, icon = LocusIcons.Phone,
-        ) { if (choice.hostId != null) onPick(options.phone.firstOrNull { it.choice.projectId == choice.projectId }?.choice ?: options.phone.first().choice) }
-        options.machines.forEach { m ->
-            GroupDivider(inset = Insets.iconRow)
-            val seen = where.states[MachineAgent(row.spec.id, m.hostId)]?.takeIf { it.status != null }
-            ChoiceRow(
-                m.alias,
-                if (m.confirmed) seen?.let { machineLabel(it).first } ?: stringResource(R.string.agents_pick_over_ssh) else stringResource(R.string.agents_place_unconfirmed),
-                choice.hostId == m.hostId, enabled = m.confirmed, icon = LocusIcons.Server,
-            ) { if (choice.hostId != m.hostId) onPick(options.folders(m.hostId).firstOrNull()?.choice ?: PlaceChoice(m.hostId, choice.projectId, null)) }
+    JoinedList {
+        piece {
+            PlaceRow(
+                stringResource(R.string.agents_where_this_phone), phoneLine(row), choice.hostId == null,
+                enabled = phoneReady(row) || installable, icon = LocusIcons.Phone,
+            ) { if (choice.hostId != null) onPick(options.phone.firstOrNull { it.choice.projectId == choice.projectId }?.choice ?: options.phone.first().choice) }
         }
-        GroupDivider(inset = Insets.iconRow)
-        AddRow(stringResource(R.string.agents_place_add_machine), onClick = { settings?.open(SettingsDestination.Ssh) })
+        options.machines.forEach { m ->
+            val seen = where.states[MachineAgent(row.spec.id, m.hostId)]?.takeIf { it.status != null }
+            piece {
+                PlaceRow(
+                    m.alias,
+                    if (m.confirmed) seen?.let { machineLabel(it).first } ?: stringResource(R.string.agents_pick_over_ssh) else stringResource(R.string.agents_place_unconfirmed),
+                    choice.hostId == m.hostId, enabled = m.confirmed, icon = LocusIcons.Server,
+                ) { if (choice.hostId != m.hostId) onPick(options.folders(m.hostId).firstOrNull()?.choice ?: PlaceChoice(m.hostId, choice.projectId, null)) }
+            }
+        }
+        piece { AddRow(stringResource(R.string.agents_place_add_machine), onClick = { settings?.open(SettingsDestination.Ssh) }) }
     }
 }
 
@@ -127,15 +123,15 @@ private fun phoneLine(row: AgentRow): String = when {
 @Composable
 private fun FolderSection(folders: List<FolderOption>, choice: PlaceChoice, machine: AgentMachine?, onPick: (PlaceChoice) -> Unit, onBrowse: () -> Unit) {
     SectionLabel(stringResource(R.string.agents_start_folder))
-    CardGroup {
-        folders.forEachIndexed { i, f ->
-            if (i > 0) GroupDivider()
-            val title = f.project ?: if (machine == null) stringResource(R.string.agents_start_workspace) else f.path.substringAfterLast('/')
-            ChoiceRow(title, if (f.synced) stringResource(R.string.agents_place_synced, f.path) else f.path, choice == f.choice) { onPick(f.choice) }
+    JoinedList {
+        folders.forEach { f ->
+            piece {
+                val title = f.project ?: if (machine == null) stringResource(R.string.agents_start_workspace) else f.path.substringAfterLast('/')
+                PlaceRow(title, if (f.synced) stringResource(R.string.agents_place_synced, f.path) else f.path, choice == f.choice) { onPick(f.choice) }
+            }
         }
         if (machine != null) {
-            if (folders.isNotEmpty()) GroupDivider()
-            AddRow(stringResource(R.string.agents_place_browse), icon = LocusIcons.Folder, onClick = onBrowse)
+            piece { AddRow(stringResource(R.string.agents_place_browse), icon = LocusIcons.Folder, onClick = onBrowse) }
         }
     }
 }
@@ -154,24 +150,11 @@ private fun PlaceNote(row: AgentRow, machine: AgentMachine?, folder: FolderOptio
 }
 
 @Composable
-private fun ChoiceRow(
+private fun PlaceRow(
     title: String,
     subtitle: String,
     selected: Boolean,
     enabled: Boolean = true,
     icon: ImageVector? = null,
     onClick: () -> Unit,
-) {
-    ListRow(
-        title = title,
-        subtitle = subtitle,
-        subtitleMaxLines = 4,
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.semantics { this.selected = selected && enabled },
-        leading = icon?.let { { IconTile(it) } },
-        trailing = {
-            if (selected && enabled) Icon(LocusIcons.Check, contentDescription = stringResource(R.string.agents_selected), tint = MaterialTheme.colorScheme.primary)
-        },
-    )
-}
+) = RadioRow(title, selected && enabled, onClick, subtitle = subtitle, leading = icon?.let { { IconTile(it) } }, subtitleMaxLines = 4, enabled = enabled)

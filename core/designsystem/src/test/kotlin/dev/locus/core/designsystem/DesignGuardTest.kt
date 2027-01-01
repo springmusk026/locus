@@ -92,9 +92,6 @@ internal object DesignGuard {
     /** [only]: path prefixes the rule applies to; null for every file. */
     class Rule(val id: String, val pattern: Regex, val fix: String, val only: List<String>? = null)
 
-    /** The modules whose screens have moved to the joined look. Add one when its last screen has. */
-    private val MOVED = listOf("feature/tasks/")
-
     val rules = listOf(
         Rule("raw-colour", Regex("""\bColor\(\s*0[xX]"""), "take colours from MaterialTheme.colorScheme, Locus.colors or a Tone"),
         Rule(
@@ -233,10 +230,10 @@ internal object DesignGuard {
         ),
         Rule(
             "old-look",
-            // A screen that has moved to the joined look doesn't slip back part by part ("Look C parts").
-            Regex("""\b(CardGroup|GroupDivider|Segmented)\b\s*[({]"""),
-            "use JoinedList / joinedItems or ChoiceRow: this module has moved to the joined look",
-            only = MOVED,
+            // Every screen has the joined look ("Look C parts"). The first three parts are gone and don't come back under
+            // their old names; the others are Material's, which look like them.
+            Regex("""\b(CardGroup|GroupDivider|Segmented|(Critical)?OutlinedButton|SegmentedButton|SingleChoiceSegmentedButtonRow)\b\s*[({]|\.cardSegment\("""),
+            "use JoinedList / joinedItems for rows, ChoiceRow for a choice, and MainButton(tonal = true) or JoinedButtons for a second button",
         ),
     )
 

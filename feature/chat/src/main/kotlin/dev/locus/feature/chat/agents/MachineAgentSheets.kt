@@ -2,8 +2,7 @@ package dev.locus.feature.chat.agents
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -19,16 +18,15 @@ import dev.locus.core.data.acp.MachineAgentState
 import dev.locus.core.data.acp.MachineAgentState.Status
 import dev.locus.core.designsystem.AddRow
 import dev.locus.core.designsystem.Banner
-import dev.locus.core.designsystem.CardGroup
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconTile
-import dev.locus.core.designsystem.Insets
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
@@ -68,23 +66,24 @@ internal fun MachinesSection(spec: ExternalAgentSpec, where: AgentWhere, onMachi
     val settings = Locus.settings
     SectionLabel(stringResource(R.string.agents_machines_section))
     if (where.machines.isEmpty()) SupportingText(stringResource(R.string.agents_computer_body, spec.name), style = LocusType.rowSupporting)
-    CardGroup {
+    JoinedList {
         where.machines.forEach { m ->
-            val state = where.states[MachineAgent(spec.id, m.hostId)]
-            val (label, tone) = machineChip(state)
-            ListRow(
-                title = m.alias,
-                subtitle = if (m.confirmed) null else stringResource(R.string.agents_place_unconfirmed),
-                subtitleMaxLines = 4,
-                onClick = { onMachine(m.hostId) },
-                enabled = m.confirmed,
-                leading = { IconTile(LocusIcons.Server) },
-                meta = machineMeta(spec, state).takeIf { m.confirmed },
-                trailing = { if (m.confirmed) LocusChip(label, tone = tone) },
-            )
-            GroupDivider(inset = Insets.iconRow)
+            piece {
+                val state = where.states[MachineAgent(spec.id, m.hostId)]
+                val (label, tone) = machineChip(state)
+                ListRow(
+                    title = m.alias,
+                    subtitle = if (m.confirmed) null else stringResource(R.string.agents_place_unconfirmed),
+                    subtitleMaxLines = 4,
+                    onClick = { onMachine(m.hostId) },
+                    enabled = m.confirmed,
+                    leading = { IconTile(LocusIcons.Server) },
+                    meta = machineMeta(spec, state).takeIf { m.confirmed },
+                    trailing = { if (m.confirmed) LocusChip(label, tone = tone) },
+                )
+            }
         }
-        AddRow(stringResource(R.string.agents_place_add_machine), onClick = { settings?.open(SettingsDestination.Ssh) })
+        piece { AddRow(stringResource(R.string.agents_place_add_machine), onClick = { settings?.open(SettingsDestination.Ssh) }) }
     }
     if (!spec.custom) SupportingText(stringResource(R.string.agents_checked_against, spec.source))
 }
@@ -160,7 +159,7 @@ internal fun MachineBody(spec: ExternalAgentSpec, alias: String, state: MachineA
         }
         Status.INSTALLED -> {
             Says(stringResource(R.string.agents_machine_installed_body))
-            if (spec.login != null) OutlinedButton(onClick = actions.onSignIn) { Text(stringResource(R.string.agents_sign_in)) }
+            if (spec.login != null) MainButton(stringResource(R.string.agents_sign_in), actions.onSignIn, Modifier.fillMaxWidth(), tonal = true)
         }
         Status.UNREACHABLE, Status.REFUSED -> MachineTrouble(alias, state) { actions.onCheck(true) }
         Status.UNKNOWN, null -> Says(stringResource(R.string.agents_machine_unknown_body))
@@ -176,7 +175,7 @@ private fun InstallHere(spec: ExternalAgentSpec, alias: String, onInstall: () ->
     if (spec.desktopInstall.isBlank()) return Says(stringResource(R.string.agents_machine_custom_missing, spec.name, alias))
     Says(stringResource(R.string.agents_machine_missing_body, spec.name, alias))
     CommandBlock(spec.desktopInstall, wrap = true)
-    Button(onClick = onInstall) { Text(stringResource(R.string.agents_machine_install, alias)) }
+    MainButton(stringResource(R.string.agents_machine_install, alias), onInstall, Modifier.fillMaxWidth())
 }
 
 /** Sign in with the same sheet as on the phone, or the command to run there for an agent that has none. */
@@ -186,7 +185,7 @@ private fun SignInHere(spec: ExternalAgentSpec, alias: String, onSignIn: () -> U
     when {
         spec.login != null -> {
             Says(stringResource(R.string.agents_machine_sign_in_body, alias))
-            Button(onClick = onSignIn) { Text(stringResource(R.string.agents_sign_in)) }
+            MainButton(stringResource(R.string.agents_sign_in), onSignIn, Modifier.fillMaxWidth(), tonal = true)
         }
         command != null -> {
             Says(stringResource(R.string.agents_machine_sign_in_command, alias))
@@ -211,7 +210,7 @@ private fun MachineTrouble(alias: String, state: MachineAgentState, onRetry: () 
 @Composable
 internal fun DeniedBody(spec: ExternalAgentSpec, alias: String) {
     val settings = Locus.settings
-    Banner(stringResource(R.string.agents_machine_denied_body), Tone.Info, title = stringResource(R.string.agents_machine_denied_title), actionsBelow = true) {
+    Banner(stringResource(R.string.agents_machine_denied_body), Tone.Caution, title = stringResource(R.string.agents_machine_denied_title), actionsBelow = true) {
         TextButton(onClick = { settings?.open(SettingsDestination.Permissions) }) { Text(stringResource(R.string.agents_machine_open_permissions)) }
     }
     if (spec.desktopInstall.isBlank() && spec.desktopSignIn == null) return

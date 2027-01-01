@@ -798,6 +798,7 @@
     <string name="settings_pnet_override_text">Um cabeçalho chamado Authorization ou x-api-key substitui a chave que o Locus envia para este provedor. Ative somente para um gateway que assine as solicitações por conta própria; caso contrário, sua chave e este valor vão para o mesmo servidor.</string>
     <string name="settings_pnet_override_switch">Substituir a chave por este cabeçalho</string>
     <string name="settings_pnet_proxy_section">Proxy</string>
+    <string name="settings_pnet_proxy_type">Tipo de proxy</string>
     <string name="settings_pnet_proxy_default">Padrão</string>
     <string name="settings_pnet_proxy_default_none">Padrão (nenhum)</string>
     <string name="settings_pnet_proxy_none">Sem proxy</string>

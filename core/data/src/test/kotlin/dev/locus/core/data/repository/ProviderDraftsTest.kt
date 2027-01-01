@@ -141,7 +141,7 @@ class ProviderDraftsTest {
         }
         g.script(
             ScriptedProvider.toolCall("k1", dev.locus.core.model.DiscoveryTools.CALL_TOOL, call.toString()),
-            ScriptedProvider.text("Drafted. Review it in Settings → Models."),
+            ScriptedProvider.text("Drafted. Review it in Settings → Models and network."),
             ScriptedProvider.text("Hello again."),
         )
         val chat = g.conversations.create(quiet.defaultProviderId).id

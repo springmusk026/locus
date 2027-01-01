@@ -96,9 +96,9 @@ class SelfTestAndStorageTest {
     fun `provider results say whether it answered and took the key`() {
         val p = ProviderConfig("p1", "OpenAI", ApiFormat.OPENAI_CHAT, "https://api.openai.com/v1", "gpt-5")
         assertEquals(SelfTestLevel.Pass, SelfTestRules.provider(p, null, listed = 12, error = null).level)
-        val missing = SelfTestRules.provider(p, "OpenAI has no API key. Add it in Settings → Models.", null, null)
+        val missing = SelfTestRules.provider(p, "OpenAI has no API key. Add it in Settings → Models and network.", null, null)
         assertEquals(SelfTestFix.OpenModels, missing.fix)
-        assertEquals(EngineText.Res(R.string.data_selftest_provider_not_checked, "OpenAI has no API key. Add it in Settings → Models."), missing.detail)
+        assertEquals(EngineText.Res(R.string.data_selftest_provider_not_checked, "OpenAI has no API key. Add it in Settings → Models and network."), missing.detail)
         assertEquals(SelfTestFix.OpenModels, SelfTestRules.provider(p, null, null, ProviderError(EngineText.Plain("Unauthorized"), 401)).fix)
         assertEquals(SelfTestLevel.Warn, SelfTestRules.provider(p, null, null, ProviderError(EngineText.Plain("Not found"), 404)).level)
         val down = SelfTestRules.provider(p, null, null, ProviderError(EngineText.Plain("Connection refused"), null))

@@ -100,5 +100,6 @@ internal fun JoinedPartsPreview() = LookSurface {
         JoinedPiece(1, 2, color = offer) { ListRow("News digest", subtitle = "Every day at 7:00", leading = { Icon(LocusIcons.Note, null) }, trailing = { Icon(LocusIcons.Add, null) }, onClick = {}) }
     }
     MainButton("New task", {}, Modifier.fillMaxWidth(), icon = LocusIcons.Add, tonal = true)
+    MainButton("Remove provider", {}, Modifier.fillMaxWidth(), tonal = true, tone = Tone.Critical)
     MainButton("Saving", {}, Modifier.fillMaxWidth(), busy = true)
 }

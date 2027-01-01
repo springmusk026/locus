@@ -126,7 +126,7 @@ sealed interface RunNote {
 
     /** "Add a model provider in Settings → Models first." */
     data object NoProvider : RunNote {
-        override val english get() = "Add a model provider in Settings → Models first."
+        override val english get() = "Add a model provider in Settings → Models and network first."
     }
 
     /** The chat's provider can't answer yet (no key, not signed in, an address to check), as [problem] says. */

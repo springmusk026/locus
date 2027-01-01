@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -27,6 +26,7 @@ import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.ConfirmSheet
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.Sizes
 import dev.locus.core.designsystem.Spacing
@@ -233,9 +233,7 @@ internal fun EmptyChat(
         }
         // Turned into the agent's chat from an empty Locus chat: until something is sent, it can go back.
         if (onUnadopt != null) {
-            OutlinedButton(onClick = onUnadopt, modifier = Modifier.padding(top = Spacing.lg)) {
-                Text(stringResource(R.string.agents_unadopt))
-            }
+            MainButton(stringResource(R.string.agents_unadopt), onUnadopt, Modifier.padding(top = Spacing.lg), tonal = true)
         }
     }
 }

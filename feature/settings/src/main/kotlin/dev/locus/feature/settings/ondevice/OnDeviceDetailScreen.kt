@@ -1,6 +1,7 @@
 package dev.locus.feature.settings.ondevice
 
 import dev.locus.core.designsystem.LocusScreen
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.SheetFor
 import dev.locus.core.designsystem.StateSurface
 import dev.locus.core.ui.onDeviceDescriptionText
@@ -373,9 +374,12 @@ private fun JoinedListScope.estimateRows(state: DetailUiState, onRetry: () -> Un
 private fun DownloadButton(state: DetailUiState, onClick: () -> Unit) {
     val o = state.selectedOption
     val blocked = o == null || !o.usable || o.fit == Fit.TooLarge
-    Button(onClick = onClick, enabled = !blocked, modifier = Modifier.fillMaxWidth().padding(top = Spacing.md)) {
-        Text(if (o == null) stringResource(R.string.settings_ondevice_detail_pick_file) else stringResource(R.string.settings_ondevice_detail_download_size, gb(o.sizeBytes)))
-    }
+    MainButton(
+        if (o == null) stringResource(R.string.settings_ondevice_detail_pick_file) else stringResource(R.string.settings_ondevice_detail_download_size, gb(o.sizeBytes)),
+        onClick,
+        Modifier.fillMaxWidth().padding(top = Spacing.md),
+        enabled = !blocked,
+    )
 }
 
 /** "1 more file isn't listed: a vision projector or a split part, which Locus can't run on its own." */

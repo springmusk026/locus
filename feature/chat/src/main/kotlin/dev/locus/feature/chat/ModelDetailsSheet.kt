@@ -1,17 +1,13 @@
 package dev.locus.feature.chat
 
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
-import dev.locus.core.designsystem.GroupDivider
+import dev.locus.core.designsystem.JoinedList
 import dev.locus.core.designsystem.KeyValueRow
-import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.SectionNote
 import dev.locus.core.designsystem.SettingsLink
-import dev.locus.core.designsystem.Spacing
 import dev.locus.core.llm.ModelCapabilities
 import dev.locus.core.llm.Support
 import dev.locus.core.model.SettingsDestination
@@ -25,23 +21,23 @@ import dev.locus.core.ui.providerName
 internal fun ModelDetailsSheet(row: PickerRow, catalogOn: Boolean, onDismiss: () -> Unit) {
     val resources = LocalResources.current
     LocusSheet(title = row.title, subtitle = resources.providerName(row.providerName), onDismiss = onDismiss) {
-        LocusCard(contentPadding = PaddingValues(0.dp)) {
+        JoinedList {
             // An on-device model's id is its file's key, which means nothing to a person: its file's details instead.
             val detail = row.detail
             if (detail != null) {
-                KeyValueRow(stringResource(R.string.chat_modelsheet_details_file), detail)
+                piece { KeyValueRow(stringResource(R.string.chat_modelsheet_details_file), detail) }
             } else {
-                KeyValueRow(stringResource(R.string.chat_modelsheet_details_id), row.id, mono = true)
+                piece { KeyValueRow(stringResource(R.string.chat_modelsheet_details_id), row.id, mono = true) }
             }
-            GroupDivider(inset = Spacing.lg)
-            KeyValueRow(
-                stringResource(R.string.chat_modelsheet_details_context),
-                row.caps.contextWindow?.let(::contextLabel) ?: stringResource(R.string.chat_modelsheet_details_unknown),
-                mono = row.caps.contextWindow != null,
-            )
+            piece {
+                KeyValueRow(
+                    stringResource(R.string.chat_modelsheet_details_context),
+                    row.caps.contextWindow?.let(::contextLabel) ?: stringResource(R.string.chat_modelsheet_details_unknown),
+                    mono = row.caps.contextWindow != null,
+                )
+            }
             abilities(row.caps).forEach { (label, support) ->
-                GroupDivider(inset = Spacing.lg)
-                KeyValueRow(stringResource(label), supportText(support))
+                piece { KeyValueRow(stringResource(label), supportText(support)) }
             }
         }
         val fit = listOfNotNull(cantUseLabel(resources, row.fit), unconfirmedLabel(resources, row.fit))

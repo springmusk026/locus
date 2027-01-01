@@ -101,7 +101,7 @@ class SettingsLinksTest {
 
     @Test
     fun `an English cost note still leads into its link`() {
-        show { TaskBudgetEditor(TaskBudget(), onChange = {}, costNote = "Cost needs model prices: turn on model details (models.dev) in Settings → Models.") }
+        show { TaskBudgetEditor(TaskBudget(), onChange = {}, costNote = "Cost needs model prices: turn on model details (models.dev) in Settings → Models and network.") }
         compose.onNodeWithContentDescription("Settings, Models and network").performClick()
         assertEquals(listOf(SettingsDestination.Models), opened)
     }

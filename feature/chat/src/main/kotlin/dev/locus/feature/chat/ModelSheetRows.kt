@@ -3,11 +3,9 @@ package dev.locus.feature.chat
 import android.content.res.Resources
 import androidx.annotation.StringRes
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.DropdownMenu
@@ -23,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -34,18 +33,17 @@ import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.unit.dp
 import dev.locus.core.designsystem.ChatGlyphs
 import dev.locus.core.designsystem.IconSize
+import dev.locus.core.designsystem.JoinedList
+import dev.locus.core.designsystem.fill
 import dev.locus.core.designsystem.labelRes
 import dev.locus.core.designsystem.ListRow
-import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusChip
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.ModelLogo
 import dev.locus.core.designsystem.Spacing
-import dev.locus.core.designsystem.Stroke
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.Tone
 import dev.locus.core.llm.Support
@@ -89,21 +87,26 @@ internal fun CurrentModelCard(row: PickerRow, controls: ChatControls, home: Bool
     // From 150% font the thinking chip goes under the name, so neither the name nor the chip is cut.
     val large = LocalDensity.current.fontScale >= LARGE_FONT
     val effort: (@Composable () -> Unit)? = onEffort?.let { open -> { EffortChip(controls, open) } }
-    LocusCard(contentPadding = PaddingValues(0.dp)) {
-        ListRow(
-            title = row.title,
-            subtitle = listOf(where, resources.providerName(row.providerName)).joinToString(" · "),
-            titleMaxLines = 2,
-            subtitleMaxLines = 2,
-            leading = { ModelLogo(row.id, size = IconSize.tileSmall) },
-            meta = retirementMeta(row, effort?.takeIf { large }),
-            trailing = {
-                row.caps.contextWindow?.let { ContextLabel(it) }
-                if (!large) effort?.invoke()
-            },
-        )
+    JoinedList {
+        piece {
+            ListRow(
+                title = row.title,
+                subtitle = listOf(where, resources.providerName(row.providerName)).joinToString(" · "),
+                titleMaxLines = 2,
+                subtitleMaxLines = 2,
+                leading = { ModelLogo(row.id, size = IconSize.tileSmall) },
+                meta = retirementMeta(row, effort?.takeIf { large }),
+                trailing = {
+                    row.caps.contextWindow?.let { ContextLabel(it) }
+                    if (!large) effort?.invoke()
+                },
+            )
+        }
     }
 }
+
+/** The colour of a picked model's or agent's piece in the sheet's lists; null for the others. */
+internal fun pickedFill(picked: Boolean): (@Composable () -> Color)? = if (picked) ({ Tone.Brand.fill() }) else null
 
 /** The chat's thinking effort as a chip that opens the composer's thinking sheet. */
 @Composable
@@ -132,8 +135,8 @@ private fun ContextLabel(tokens: Int) {
 /**
  * One model: logo, name and, only when it says something, one quiet line (its provider when the name alone is
  * ambiguous, Default, an on-device file's details, why it can't serve this chat). The trailing column holds only
- * exceptions (no tools, no vision), the context window in mono, and the check on the picked row, which is also
- * outlined in the accent. Long press opens [menu].
+ * exceptions (no tools, no vision), the context window in mono, and the check on the picked row, whose piece is also
+ * filled in the accent's wash ([pickedFill]). Long press opens [menu].
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -152,7 +155,6 @@ internal fun PickerModelRow(
     val haptics = LocalHapticFeedback.current
     val optionsLabel = stringResource(R.string.chat_modelsheet_options, row.title)
     val subtitle = rowLine(resources, row, showProvider)
-    val outline = if (row.selected) Modifier.border(Stroke.regular, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.medium) else Modifier
     Box {
         ListRow(
             title = row.title,
@@ -160,7 +162,7 @@ internal fun PickerModelRow(
             titleMaxLines = 2,
             subtitleMaxLines = 2,
             enabled = row.pickable,
-            modifier = outline
+            modifier = Modifier
                 .combinedClickable(
                     enabled = row.pickable,
                     onClick = onPick,

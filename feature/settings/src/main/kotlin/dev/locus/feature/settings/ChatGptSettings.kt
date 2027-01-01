@@ -1,12 +1,13 @@
 package dev.locus.feature.settings
 
+import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.SheetWhen
 import dev.locus.core.ui.userText
 import dev.locus.core.designsystem.UiText
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -65,7 +66,7 @@ internal class ChatGptActions(
 @Composable
 private fun PlanNotOfferedNote(planOffered: Boolean, signedIn: Boolean) {
     if (planOffered) return
-    Banner(stringResource(if (signedIn) R.string.settings_chatgpt_not_offered_note else R.string.settings_chatgpt_not_offered_signed_out), Tone.Info)
+    SupportingText(stringResource(if (signedIn) R.string.settings_chatgpt_not_offered_note else R.string.settings_chatgpt_not_offered_signed_out), style = LocusType.rowSupporting)
 }
 
 /**
@@ -185,7 +186,7 @@ internal fun ChatGptAccountSection(providerId: String, signedIn: Boolean, email:
         LocusSheet(title = stringResource(R.string.settings_chatgpt_welcome_title), onDismiss = { welcome = false }) {
             SupportingText(stringResource(R.string.settings_chatgpt_welcome_body))
             TextButton(onClick = { uriHandler.openUri(ChatGptErrors.USAGE_URL) }, modifier = Modifier.heightIn(min = Sizes.touchTarget)) { Text(stringResource(R.string.settings_chatgpt_manage_usage)) }
-            Button(onClick = { welcome = false }, modifier = Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget)) { Text(stringResource(R.string.settings_chatgpt_got_it)) }
+            MainButton(stringResource(R.string.settings_chatgpt_got_it), onClick = { welcome = false }, Modifier.fillMaxWidth())
         }
     }
 }

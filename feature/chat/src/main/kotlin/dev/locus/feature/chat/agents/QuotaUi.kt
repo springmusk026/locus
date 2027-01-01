@@ -3,10 +3,8 @@ package dev.locus.feature.chat.agents
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
@@ -24,6 +22,7 @@ import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.InlineSpinner
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.Meter
 import dev.locus.core.designsystem.MeterSize
 import dev.locus.core.designsystem.SectionLabel
@@ -55,10 +54,7 @@ internal fun PlanSection(
             is QuotaView.Known -> KnownPlan(agentName, view, now)
             QuotaView.Terminal -> {
                 SupportingText(stringResource(R.string.quota_terminal_body, agentName), style = LocusType.rowSupporting)
-                OutlinedButton(onClick = { onTerminal(AgentQuotas.ANTIGRAVITY_COMMAND) }) {
-                    Icon(LocusIcons.Terminal, contentDescription = null, Modifier.padding(end = Spacing.sm))
-                    Text(stringResource(R.string.quota_terminal_action))
-                }
+                MainButton(stringResource(R.string.quota_terminal_action), onClick = { onTerminal(AgentQuotas.ANTIGRAVITY_COMMAND) }, Modifier.fillMaxWidth(), icon = LocusIcons.Terminal, tonal = true)
             }
             QuotaView.ProviderDependent -> SupportingText(stringResource(R.string.quota_provider_dependent, agentName), style = LocusType.rowSupporting)
             QuotaView.SignIn -> SupportingText(stringResource(R.string.quota_sign_in_first, agentName), style = LocusType.rowSupporting)

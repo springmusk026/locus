@@ -2,6 +2,7 @@ package dev.locus.core.ui
 
 import dev.locus.core.model.asciiDigits
 import android.content.res.Resources
+import dev.locus.core.designsystem.ChoiceRow
 import dev.locus.core.designsystem.PasswordField
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Arrangement
@@ -21,7 +22,6 @@ import androidx.compose.ui.text.input.ImeAction
 import dev.locus.core.designsystem.SecretContent
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.R as DesignR
-import dev.locus.core.designsystem.Segmented
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.model.SshAuth
 import dev.locus.core.model.SshHost
@@ -53,11 +53,11 @@ fun SshAuthFields(
     needsSecret: Boolean,
     secretNote: String? = null,
 ) {
-    Segmented(
+    ChoiceRow(
+        stringResource(R.string.ui_auth_method),
         SSH_AUTH_OPTIONS.map { stringResource(it.second) },
         selected = SSH_AUTH_OPTIONS.indexOfFirst { it.first == method },
         onSelect = { onMethod(SSH_AUTH_OPTIONS[it].first) },
-        modifier = Modifier.fillMaxWidth(),
     )
     val note: (@Composable () -> Unit)? = secretNote?.let { { Text(it) } }
     when (method) {

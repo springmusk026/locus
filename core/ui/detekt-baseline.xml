@@ -8,7 +8,6 @@
     <ID>CyclomaticComplexMethod:EmailSheet.kt:@Composable fun EmailSheet</ID>
     <ID>CyclomaticComplexMethod:EmailSheet.kt:@Composable private fun ServerEditor</ID>
     <ID>CyclomaticComplexMethod:EmailSheet.kt:@Composable private fun ServerSettings</ID>
-    <ID>CyclomaticComplexMethod:EmailSheet.kt:@Composable private fun TestResults</ID>
     <ID>CyclomaticComplexMethod:MatrixSheet.kt:@OptIn(ExperimentalLayoutApi::class) @Composable internal fun MatrixSheet</ID>
     <ID>CyclomaticComplexMethod:PromptSheets.kt:@Composable fun PromptEditorSheet</ID>
     <ID>CyclomaticComplexMethod:ReachMeSheet.kt:@OptIn(ExperimentalLayoutApi::class) @Composable fun ReachMeSheet</ID>
@@ -51,12 +50,10 @@
     <ID>ModifierMissing:WorkflowSheets.kt:@Composable fun WorkflowInputFields</ID>
     <ID>ModifierMissing:WorkflowSheets.kt:@Composable fun WorkflowPickerSheet</ID>
     <ID>ModifierMissing:WorkflowSheets.kt:@Composable fun WorkflowRunSheet</ID>
-    <ID>MultipleEmitters:EmailSheet.kt:@Composable private fun BusyLabel</ID>
     <ID>MultipleEmitters:EmailSheet.kt:@Composable private fun ServerSettings</ID>
     <ID>MultipleEmitters:SshAuthFields.kt:@Composable fun SshAddressFields</ID>
     <ID>MultipleEmitters:SshAuthFields.kt:@Composable fun SshAuthFields</ID>
     <ID>MultipleEmitters:TelegramSheet.kt:@Composable @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class) private fun TelegramRemoteSection</ID>
-    <ID>MultipleEmitters:TelegramSheet.kt:@Composable private fun BusyLabel</ID>
     <ID>MutableParams:WorkflowSheets.kt:/** The input values, when the caller needs to read them as they change (the research sheet's depth); null keeps them here. */ values: MutableMap&lt;String, String&gt;? = null</ID>
     <ID>MutableParams:WorkflowSheets.kt:values: MutableMap&lt;String, String&gt;</ID>
     <ID>ParameterNaming:LockGates.kt:onSucceeded: () -&gt; Unit = {}</ID>

@@ -2,15 +2,12 @@ package dev.locus.feature.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -32,8 +29,8 @@ import androidx.compose.ui.text.input.ImeAction
 import dev.locus.core.designsystem.AddRow
 import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.JoinedList
-import dev.locus.core.designsystem.IconSize
-import dev.locus.core.designsystem.InlineSpinner
+import dev.locus.core.designsystem.LocusIcons
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.RadioRow
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
@@ -200,16 +197,11 @@ private fun SampleButton(own: OwnVoice, ui: OwnVoiceUi) {
     val playing = ui.sample == VoiceSample.Playing
     val gate = rememberLocalNetworkGate()
     val line = stringResource(R.string.settings_voice_sample_text)
-    OutlinedButton(
+    MainButton(
+        stringResource(if (playing) R.string.settings_voice_sample_stop else R.string.settings_voice_sample),
         onClick = { if (playing) ui.onStopSample() else gate.run(provider?.baseUrl.orEmpty()) { ui.onSample(line) } },
-        enabled = playing || (provider != null && own.complete),
-    ) {
-        if (playing) {
-            InlineSpinner(size = IconSize.small)
-            Spacer(Modifier.size(Spacing.sm))
-        }
-        Text(stringResource(if (playing) R.string.settings_voice_sample_stop else R.string.settings_voice_sample))
-    }
+        Modifier.fillMaxWidth(), icon = if (playing) LocusIcons.Stop else LocusIcons.Play, enabled = playing || (provider != null && own.complete), tonal = true,
+    )
     val live = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
     val inset = Modifier.padding(horizontal = Spacing.lg)
     when (val sample = ui.sample) {

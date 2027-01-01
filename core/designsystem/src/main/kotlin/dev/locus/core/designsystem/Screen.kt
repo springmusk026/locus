@@ -140,7 +140,7 @@ fun screenContentPadding(bars: PaddingValues): PaddingValues {
 
 /**
  * A titled group on a screen or in a sheet: [SectionLabel] (with an optional action), an optional
- * [note], then [content], usually one [CardGroup] or [LocusCard]. The header's text starts where the
+ * [note], then [content], usually one [JoinedList] or [LocusCard]. The header's text starts where the
  * text in the card's rows does, so a section reads as one block.
  */
 @Composable

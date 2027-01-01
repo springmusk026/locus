@@ -154,7 +154,7 @@ class SettingsRepository @Inject constructor(
             val same = s.providerDrafts.firstOrNull { it.api == draft.api && it.baseUrl == draft.baseUrl }
             val others = s.providerDrafts.filterNot { it === same }
             check(others.size < dev.locus.core.model.ProviderDrafts.MAX_PENDING) {
-                "${others.size} provider drafts already wait for review in Settings → Models. Ask the user to approve or discard them first."
+                "${others.size} provider drafts already wait for review in Settings → Models and network. Ask the user to approve or discard them first."
             }
             s.copy(providerDrafts = others + draft)
         }

@@ -42,7 +42,6 @@ import dev.locus.core.designsystem.LocusSheet
 import dev.locus.core.designsystem.LocusType
 import dev.locus.core.designsystem.SectionLabel
 import dev.locus.core.designsystem.SectionNote
-import dev.locus.core.designsystem.Segmented
 import dev.locus.core.designsystem.SettingsLink
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.designsystem.SwitchRow
@@ -339,14 +338,15 @@ private fun ToolPolicyRow(row: ProjectToolRow, onSet: (ToolPolicy?) -> Unit) {
             ToolPolicy.DENY -> 2
             ToolPolicy.ALLOW -> 3
         }
-        Segmented(
+        ChoiceRow(
+            row.name,
             listOf(
                 stringResource(R.string.chat_projecteditor_policy_same),
                 stringResource(R.string.chat_projecteditor_policy_ask),
                 stringResource(R.string.chat_projecteditor_policy_deny),
                 stringResource(R.string.chat_projecteditor_policy_allow),
             ),
-            selected = selected, compact = true, modifier = Modifier.fillMaxWidth(),
+            selected = selected,
             onSelect = { i -> onSet(listOf(null, ToolPolicy.ASK, ToolPolicy.DENY, ToolPolicy.ALLOW)[i]) },
         )
     }

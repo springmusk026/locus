@@ -1,17 +1,11 @@
 package dev.locus.feature.chat.agents
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,10 +27,10 @@ import dev.locus.core.data.acp.ExternalPhase
 import dev.locus.core.data.acp.ExternalQuestion
 import dev.locus.core.data.acp.ExternalQueued
 import dev.locus.core.data.repository.SettingsRepository
-import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusIcons
 import dev.locus.core.designsystem.LocusType
+import dev.locus.core.designsystem.MainButton
 import dev.locus.core.designsystem.Spacing
 import dev.locus.core.designsystem.SupportingText
 import dev.locus.core.model.VoiceSettings
@@ -231,21 +225,14 @@ internal fun VoiceWaiting(row: ExternalRow.Queued, count: Int, agentName: String
             null -> null
         }
         if (label != null) {
-            Row(Modifier.fillMaxWidth().padding(top = Spacing.sm), horizontalArrangement = Arrangement.End) {
-                OutlinedButton(onClick = { onSendNow(row.item.id) }) { Text(stringResource(label)) }
-            }
+            MainButton(stringResource(label), onClick = { onSendNow(row.item.id) }, Modifier.fillMaxWidth().padding(top = Spacing.md), tonal = true)
         }
     }
 }
 
 /** Stop while the agent works, as the composer's; nothing to do while it stops. */
 @Composable
-internal fun VoiceStop(stopping: Boolean, onStop: () -> Unit) {
-    OutlinedButton(onClick = onStop, enabled = !stopping, modifier = Modifier.padding(top = Spacing.lg)) {
-        Icon(LocusIcons.Stop, contentDescription = null, modifier = Modifier.size(IconSize.medium))
-        Spacer(Modifier.width(Spacing.sm))
-        Text(stringResource(R.string.chat_composer_stop))
-    }
-}
+internal fun VoiceStop(stopping: Boolean, onStop: () -> Unit) =
+    MainButton(stringResource(R.string.chat_composer_stop), onStop, Modifier.padding(top = Spacing.lg), icon = LocusIcons.Stop, enabled = !stopping, tonal = true)
 
 private const val WAITING_LINES = 3

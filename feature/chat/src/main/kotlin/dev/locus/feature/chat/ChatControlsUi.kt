@@ -1,5 +1,7 @@
 package dev.locus.feature.chat
 
+import dev.locus.core.designsystem.JoinedList
+import dev.locus.core.designsystem.RadioRow
 import dev.locus.core.designsystem.StateSurface
 import dev.locus.core.designsystem.StateHeader
 import dev.locus.core.designsystem.JoinedButtons
@@ -13,7 +15,6 @@ import dev.locus.core.designsystem.WorkingMark
 import dev.locus.core.designsystem.WorkingStatusLine
 import dev.locus.core.designsystem.descriptionRes
 import dev.locus.core.designsystem.labelRes
-import dev.locus.core.designsystem.CardGroup
 import dev.locus.core.designsystem.ContextRing
 import dev.locus.core.designsystem.Emphasis
 import dev.locus.core.designsystem.IconSize
@@ -34,7 +35,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -69,8 +69,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.ChatGlyphs
@@ -135,15 +133,18 @@ internal fun BudgetSheet(
             }
             SectionNote(stringResource(R.string.chat_budget_next_task))
         }
-        LocusCard(contentPadding = PaddingValues(0.dp)) {
-            EffortRow(
-                stringResource(R.string.chat_budget_use_default),
-                stringResource(R.string.chat_budget_default_for_every, dev.locus.core.designsystem.TaskBudgetPresets.summary(LocalResources.current, controls.defaultBudget)),
-                selected = own == null,
-            ) { onSet(null) }
-            GroupDivider(inset = Spacing.md)
-            EffortRow(stringResource(R.string.chat_budget_set_chat), stringResource(R.string.chat_budget_set_chat_hint), selected = own != null) {
-                if (own == null) onSet(controls.defaultBudget)
+        JoinedList {
+            piece {
+                EffortRow(
+                    stringResource(R.string.chat_budget_use_default),
+                    stringResource(R.string.chat_budget_default_for_every, dev.locus.core.designsystem.TaskBudgetPresets.summary(LocalResources.current, controls.defaultBudget)),
+                    selected = own == null,
+                ) { onSet(null) }
+            }
+            piece {
+                EffortRow(stringResource(R.string.chat_budget_set_chat), stringResource(R.string.chat_budget_set_chat_hint), selected = own != null) {
+                    if (own == null) onSet(controls.defaultBudget)
+                }
             }
         }
         SettingsLink(SettingsDestination.Agent, hint = stringResource(R.string.chat_budget_change_default))
@@ -173,12 +174,11 @@ internal fun EffortSheet(provider: ChatProvider?, controls: ChatControls, onPick
         subtitle = if (model != null) stringResource(R.string.chat_effort_subtitle_model, model) else stringResource(R.string.chat_effort_subtitle),
         onDismiss = onDismiss,
     ) {
-        LocusCard(contentPadding = PaddingValues(0.dp)) {
-            val note = provider?.defaultEffortNote?.ifBlank { null } ?: stringResource(R.string.chat_effort_provider_setting, stringResource((provider?.defaultEffort ?: Effort.HIGH).labelRes))
-            EffortRow(stringResource(R.string.chat_effort_provider_default), note, selected = !controls.effortOverridden) { onPick(null) }
+        val note = provider?.defaultEffortNote?.ifBlank { null } ?: stringResource(R.string.chat_effort_provider_setting, stringResource((provider?.defaultEffort ?: Effort.HIGH).labelRes))
+        JoinedList {
+            piece { EffortRow(stringResource(R.string.chat_effort_provider_default), note, selected = !controls.effortOverridden) { onPick(null) } }
             Effort.entries.forEach { e ->
-                GroupDivider(inset = Spacing.md)
-                EffortRow(stringResource(e.labelRes), stringResource(e.descriptionRes), selected = controls.effortOverridden && controls.effort == e) { onPick(e) }
+                piece { EffortRow(stringResource(e.labelRes), stringResource(e.descriptionRes), selected = controls.effortOverridden && controls.effort == e) { onPick(e) } }
             }
         }
         // On models with per-message effort a change keeps the chat's cache (docs/design/midchat-config.md).
@@ -192,14 +192,13 @@ internal fun EffortSheet(provider: ChatProvider?, controls: ChatControls, onPick
 @Composable
 internal fun ModeSheet(controls: ChatControls, onPick: (ChatMode) -> Unit, onAuto: (Boolean) -> Unit, onDismiss: () -> Unit) {
     LocusSheet(title = stringResource(R.string.chat_mode_title), onDismiss = onDismiss) {
-        CardGroup {
-            SwitchRow(stringResource(R.string.chat_mode_auto), checked = controls.auto, onCheckedChange = onAuto, subtitle = stringResource(R.string.chat_mode_auto_description))
+        JoinedList {
+            piece { SwitchRow(stringResource(R.string.chat_mode_auto), checked = controls.auto, onCheckedChange = onAuto, subtitle = stringResource(R.string.chat_mode_auto_description)) }
         }
         SectionLabel(stringResource(R.string.chat_mode_subtitle))
-        LocusCard(contentPadding = PaddingValues(0.dp)) {
-            ChatMode.entries.forEachIndexed { i, m ->
-                if (i > 0) GroupDivider(inset = Spacing.md)
-                EffortRow(stringResource(m.labelRes), stringResource(m.descriptionRes), selected = controls.mode == m) { onPick(m) }
+        JoinedList {
+            ChatMode.entries.forEach { m ->
+                piece { EffortRow(stringResource(m.labelRes), stringResource(m.descriptionRes), selected = controls.mode == m) { onPick(m) } }
             }
         }
         SettingsLink(
@@ -210,18 +209,8 @@ internal fun ModeSheet(controls: ChatControls, onPick: (ChatMode) -> Unit, onAut
 }
 
 @Composable
-internal fun EffortRow(title: String, subtitle: String?, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = Spacing.md, vertical = Spacing.md),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = LocusType.rowTitle)
-            if (subtitle != null) SupportingText(subtitle)
-        }
-        if (selected) Icon(LocusIcons.Check, contentDescription = stringResource(R.string.chat_controls_selected), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(IconSize.medium))
-    }
-}
+internal fun EffortRow(title: String, subtitle: String?, selected: Boolean, onClick: () -> Unit) =
+    RadioRow(title, selected, onClick, subtitle = subtitle, subtitleMaxLines = Int.MAX_VALUE, titleMaxLines = 2)
 
 /** Tool groups and connectors this chat may use. */
 @Composable
@@ -253,19 +242,17 @@ private fun ChatOnlyTools(empty: Boolean) {
 @Suppress("UnusedReceiverParameter") // Placed in the sheet's column, like the rest of its content.
 private fun ColumnScope.ToolSwitches(controls: ChatControls, connectors: List<ChatConnector>, onSetEnabled: (key: String, enabled: Boolean) -> Unit) {
     SectionLabel(stringResource(R.string.chat_tools_label))
-    CardGroup {
-        ToolGroup.entries.forEachIndexed { i, g ->
-            if (i > 0) GroupDivider()
-            SwitchRow(stringResource(g.labelRes), checked = g.key !in controls.disabledTools, onCheckedChange = { onSetEnabled(g.key, it) }, subtitle = stringResource(g.descriptionRes))
+    JoinedList {
+        ToolGroup.entries.forEach { g ->
+            piece { SwitchRow(stringResource(g.labelRes), checked = g.key !in controls.disabledTools, onCheckedChange = { onSetEnabled(g.key, it) }, subtitle = stringResource(g.descriptionRes)) }
         }
     }
     if (connectors.isNotEmpty()) {
         SectionLabel(stringResource(R.string.chat_tools_connectors))
-        CardGroup {
-            connectors.forEachIndexed { i, c ->
-                if (i > 0) GroupDivider()
+        JoinedList {
+            connectors.forEach { c ->
                 val key = ToolGroup.connectorKey(c.id)
-                SwitchRow(c.name, checked = key !in controls.disabledTools, onCheckedChange = { onSetEnabled(key, it) }, subtitle = stringResource(if (c.mcp) R.string.chat_tools_mcp else R.string.chat_tools_http))
+                piece { SwitchRow(c.name, checked = key !in controls.disabledTools, onCheckedChange = { onSetEnabled(key, it) }, subtitle = stringResource(if (c.mcp) R.string.chat_tools_mcp else R.string.chat_tools_http)) }
             }
         }
     }

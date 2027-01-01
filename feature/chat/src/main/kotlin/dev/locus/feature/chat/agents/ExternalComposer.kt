@@ -27,7 +27,6 @@ import dev.locus.core.data.acp.ExternalChatState
 import dev.locus.core.data.acp.ExternalPhase
 import dev.locus.core.data.acp.ExternalProblem
 import dev.locus.core.designsystem.ChatGlyphs
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.IconSize
 import dev.locus.core.designsystem.IconTile
 import dev.locus.core.designsystem.ListRow
@@ -166,7 +165,6 @@ private fun PlanStrip(state: ExternalChatState) {
     // Not over a request that waits: the height is the request's.
     if (!plan.isNullOrEmpty() && state.permissions.isEmpty()) {
         ChecklistStrip(plan.map(AcpPlanEntry::toTodo))
-        GroupDivider(inset = Spacing.lg)
     }
 }
 

@@ -38,7 +38,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 
 // Rows that pair a label with a control or a value, and the link that sends the user somewhere.
-// They sit in a CardGroup like ListRow does (and are built on it where they can be).
+// They sit in a JoinedList like ListRow does (and are built on it where they can be).
 
 /**
  * A setting that is on or off. The whole row toggles (TalkBack reads it as a switch with its title

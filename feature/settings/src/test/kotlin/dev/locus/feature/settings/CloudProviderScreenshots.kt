@@ -33,7 +33,16 @@ class CloudProviderScreenshots : ScreenshotTest() {
     @Test fun bedrockAccessKeys() = snapAfter(
         "settings-models-bedrock-access-keys",
         listOf(Step.Tap("Add a model provider"), Step.Tap(ProviderPresets.BEDROCK), Step.Type("eu-central-1", index = 1), Step.Tap("AWS access keys")),
-        heightDp = 2400, variants = variants, content = editor(),
+        heightDp = 2400, variants = variants - Variant.Font200, content = editor(),
+    )
+
+    /** At 200% font the choice is a row that opens. */
+    @Test fun bedrockAccessKeysLargeFont() = snapAfter(
+        "settings-models-bedrock-access-keys",
+        listOf(
+            Step.Tap("Add a model provider"), Step.Tap(ProviderPresets.BEDROCK), Step.Type("eu-central-1", index = 1), Step.Tap("How to sign in"), Step.Tap("AWS access keys"),
+        ),
+        heightDp = 2400, variants = listOf(Variant.Font200), content = editor(),
     )
 
     /** A new Bedrock provider with a wrong region: the field says why, and Save stays off. */

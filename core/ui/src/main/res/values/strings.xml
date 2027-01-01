@@ -135,6 +135,7 @@
     <string name="ui_question_send">Send</string>
 
     <!-- SSH login fields (SshAuthFields.kt). -->
+    <string name="ui_auth_method">How to sign in</string>
     <string name="ui_ssh_auth_key">Private key</string>
     <string name="ui_ssh_auth_password">Password</string>
     <string name="ui_ssh_auth_none_title">No authentication</string>
@@ -269,6 +270,7 @@
     <string name="ui_email_summary_outgoing">Outgoing: %1$s %2$s, port %3$s, %4$s</string>
     <string name="ui_email_incoming">Incoming mail (IMAP)</string>
     <string name="ui_email_outgoing">Outgoing mail (SMTP)</string>
+    <string name="ui_email_security">Encryption</string>
     <string name="ui_email_server">Server</string>
     <!-- %1$s is imap or smtp. -->
     <string name="ui_email_server_example" translatable="false">%1$s.example.com</string>
@@ -961,9 +963,9 @@
     <string name="ui_agent_error_chatgpt_no_id_token">OpenAI returned no ID token.</string>
     <string name="ui_agent_error_chatgpt_no_account">The ID token names no account.</string>
     <string name="ui_agent_error_chatgpt_other_account">That\'s a different ChatGPT account from the one this provider uses. Add another ChatGPT provider for it.</string>
-    <string name="ui_agent_error_chatgpt_expired">The ChatGPT sign-in expired. Continue with ChatGPT again in Settings → Models.</string>
-    <string name="ui_agent_error_chatgpt_client_invalid">OpenAI no longer knows this Locus registration. Continue with ChatGPT again in Settings → Models.</string>
-    <string name="ui_agent_error_chatgpt_expired_or_disconnected">The ChatGPT sign-in expired or was disconnected. Continue with ChatGPT again in Settings → Models.</string>
+    <string name="ui_agent_error_chatgpt_expired">The ChatGPT sign-in expired. Continue with ChatGPT again in Settings → Models and network.</string>
+    <string name="ui_agent_error_chatgpt_client_invalid">OpenAI no longer knows this Locus registration. Continue with ChatGPT again in Settings → Models and network.</string>
+    <string name="ui_agent_error_chatgpt_expired_or_disconnected">The ChatGPT sign-in expired or was disconnected. Continue with ChatGPT again in Settings → Models and network.</string>
     <string name="ui_agent_error_chatgpt_no_access_token">OpenAI returned no access token.</string>
     <string name="ui_agent_error_chatgpt_no_signing_keys">Couldn\'t load OpenAI\'s signing keys to check the sign-in.</string>
     <string name="ui_agent_error_chatgpt_token_malformed">The ID token is malformed.</string>
@@ -979,7 +981,7 @@
     <string name="ui_agent_error_chatgpt_sign_in_failed">Signing in failed (%1$s): %2$s</string>
     <string name="ui_agent_error_chatgpt_refresh_code_used">Refreshing the ChatGPT sign-in failed: the code was already used or expired. Try again.</string>
     <string name="ui_agent_error_chatgpt_refresh_failed">Refreshing the ChatGPT sign-in failed (%1$s): %2$s</string>
-    <string name="ui_agent_error_chatgpt_not_signed_in">Not signed in to ChatGPT. Continue with ChatGPT in Settings → Models.</string>
+    <string name="ui_agent_error_chatgpt_not_signed_in">Not signed in to ChatGPT. Continue with ChatGPT in Settings → Models and network.</string>
     <string name="ui_agent_error_chatgpt_plan_not_allowed">This sign-in doesn\'t allow Locus to use your ChatGPT plan. Continue with ChatGPT again and allow it.</string>
     <string name="ui_agent_error_chatgpt_couldnt_refresh">Couldn\'t refresh the ChatGPT sign-in: %1$s</string>
     <string name="ui_agent_error_chatgpt_no_port">Couldn\'t open a port for the sign-in. Try again.</string>

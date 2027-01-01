@@ -2,7 +2,11 @@ package dev.locus.feature.chat
 
 import dev.locus.core.designsystem.StateSurface
 import dev.locus.core.designsystem.StateHeader
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import dev.locus.core.designsystem.JoinedButtons
+import dev.locus.core.designsystem.JoinedList
+import dev.locus.core.designsystem.ListRow
 import dev.locus.core.designsystem.ButtonSpec
 import dev.locus.core.designsystem.ShapedIcon
 import dev.locus.core.model.Verification
@@ -120,7 +124,6 @@ import dev.locus.core.browser.HandOver
 import dev.locus.core.designsystem.rememberLocalNetworkGate
 import dev.locus.core.designsystem.Banner
 import dev.locus.core.designsystem.CodeTextStyle
-import dev.locus.core.designsystem.GroupDivider
 import dev.locus.core.designsystem.Locus
 import dev.locus.core.designsystem.LocusCard
 import dev.locus.core.designsystem.LocusIcons
@@ -2267,7 +2270,6 @@ private fun StepsGroup(steps: List<ChatItem>, activeTool: String?) {
         list = {
             shown.forEach { StepRow(it, running = it is ChatItem.ToolCall && running(it)) }
             if (reads.isNotEmpty()) MemoryReadRow(reads)
-            if (groups.isNotEmpty() && (shown.isNotEmpty() || reads.isNotEmpty())) GroupDivider(inset = Spacing.md)
             Checks(groups)
         },
     )
@@ -2367,7 +2369,6 @@ private data class Suggestion(@param:androidx.annotation.StringRes val text: Int
 
 private val SUGGESTIONS = listOf(
     Suggestion(R.string.chat_screen_suggestion_web, "web_search"),
-    Suggestion(R.string.chat_screen_suggestion_packing, "write_file"),
     Suggestion(R.string.chat_screen_suggestion_script, "run_command"),
     Suggestion(R.string.chat_screen_suggestion_week, "device_calendar_event"),
 )
@@ -2375,7 +2376,7 @@ private val SUGGESTIONS = listOf(
 @Composable
 private fun Suggestions(modifier: Modifier, onPick: (String) -> Unit, temporary: Boolean = false, onStarters: (() -> Unit)? = null) {
     Column(
-        modifier.fillMaxSize().padding(horizontal = Spacing.lg),
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.lg),
         verticalArrangement = Arrangement.spacedBy(Spacing.md, Alignment.CenterVertically),
     ) {
         Text(stringResource(if (temporary) R.string.chat_screen_temporary_title else R.string.chat_screen_welcome), style = LocusType.screenTitle, modifier = Modifier.entrance(0))
@@ -2384,24 +2385,22 @@ private fun Suggestions(modifier: Modifier, onPick: (String) -> Unit, temporary:
             Modifier.padding(bottom = Spacing.md).entrance(1),
             style = LocusType.rowSupporting,
         )
-        SUGGESTIONS.forEachIndexed { i, suggestion ->
-            val text = stringResource(suggestion.text)
-            LocusCard(Modifier.entrance(i + 2), onClick = { onPick(text) }) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    ShapedIcon(accentFor(suggestion.tool).second, size = IconSize.tileSmall)
-                    Text(text, Modifier.padding(start = Spacing.md), style = LocusType.rowSupporting)
+        JoinedList(Modifier.entrance(2)) {
+            SUGGESTIONS.forEach { suggestion ->
+                piece {
+                    val text = stringResource(suggestion.text)
+                    SuggestedRow(text, accentFor(suggestion.tool).second) { onPick(text) }
                 }
             }
-        }
-        // More, by what the user does: starter prompts to add, then offered by `/` (docs/design/saved-prompts.md).
-        onStarters?.let { open ->
-            TextButton(onClick = open, modifier = Modifier.entrance(SUGGESTIONS.size + 2)) {
-                Icon(LocusIcons.Sparkle, contentDescription = null, modifier = Modifier.padding(end = Spacing.xs).size(IconSize.small))
-                Text(stringResource(dev.locus.core.ui.R.string.ui_prompt_starters))
-            }
+            // More, by what the user does: starter prompts to add, then offered by `/` (docs/design/saved-prompts.md).
+            onStarters?.let { open -> piece { SuggestedRow(stringResource(dev.locus.core.ui.R.string.ui_prompt_starters), LocusIcons.Sparkle, open) } }
         }
     }
 }
+
+@Composable
+private fun SuggestedRow(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) =
+    ListRow(text, onClick = onClick, leading = { ShapedIcon(icon, size = IconSize.tileSmall) }, titleMaxLines = Int.MAX_VALUE)
 
 @Composable
 internal fun UserBubble(
@@ -3263,7 +3262,6 @@ private fun LivePanel(
             }
             IconButton(onClick = onClose) { Icon(LocusIcons.Close, contentDescription = stringResource(R.string.chat_screen_close_panel), modifier = Modifier.size(IconSize.medium)) }
         }
-        GroupDivider(inset = 0.dp)
         when (kind) {
             LivePanelKind.Terminal -> TerminalLog(state, Modifier.fillMaxSize())
             LivePanelKind.Browser -> if (browserView != null && state.browserHasPage) {

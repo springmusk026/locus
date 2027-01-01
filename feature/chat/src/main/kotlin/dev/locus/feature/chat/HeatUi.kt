@@ -3,10 +3,10 @@ package dev.locus.feature.chat
 import dev.locus.core.designsystem.WrappingStatusLine
 import dev.locus.core.designsystem.joinSentences
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -72,9 +72,9 @@ internal fun HeatHoldSheet(hold: HeatHold, onLight: () -> Unit, onSendAnyway: ()
         action = stringResource(R.string.chat_heat_use_light),
         onAction = onLight,
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.End)) {
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.End)) {
             TextButton(onClick = onNotNow) { Text(stringResource(R.string.chat_heat_not_now)) }
-            OutlinedButton(onClick = onSendAnyway) { Text(stringResource(R.string.chat_heat_send_anyway)) }
+            TextButton(onClick = onSendAnyway) { Text(stringResource(R.string.chat_heat_send_anyway)) }
         }
         SupportingText(stringResource(R.string.chat_heat_not_now_note))
     }
