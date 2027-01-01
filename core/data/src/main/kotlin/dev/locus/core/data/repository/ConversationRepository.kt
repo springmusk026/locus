@@ -382,6 +382,7 @@ class ConversationRepository @Inject constructor(
         )
         // The copy uses the backup models the source may (docs/design/fallbacks.md, "Per project and chat").
         settings.copyChatBackupUse(conversationId, id)
+        settings.copyLeftOut(conversationId, id, path.zip(copies).associate { (old, copy) -> old.id to copy.id })
         return conversations.get(id)?.toModel()
     }
 

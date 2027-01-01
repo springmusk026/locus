@@ -2685,7 +2685,8 @@ class AgentRunner @Inject constructor(
                     mode = current.reviewerMode,
                     allowOutward = current.reviewerApprovesOutward,
                     // From the full history: what the user typed before a compaction still counts, the summary never does.
-                    trustedMessages = dev.locus.core.agent.trustedUserMessages(history, if (auto) ReviewContext.AUTO_USER_MESSAGES else ReviewContext.USER_MESSAGES),
+                    // What they left out of the context asks for nothing any more.
+                    trustedMessages = dev.locus.core.agent.trustedUserMessages(dev.locus.core.agent.LeftOut.standing(history, current.leftOut[conversationId]), if (auto) ReviewContext.AUTO_USER_MESSAGES else ReviewContext.USER_MESSAGES),
                     // Nobody is asked instead, so a slow model gets longer.
                     timeoutMs = if (auto) AUTO_REVIEW_TIMEOUT_MS else REVIEW_TIMEOUT_MS,
                 )
@@ -2798,6 +2799,7 @@ class AgentRunner @Inject constructor(
             think = dev.locus.core.model.EffortDefaults.picked(current, provider, turn.conversation.effort),
             // Old tool results leave what's sent after a day's gap, never on Anthropic (docs/design/cold-cache-clearing.md).
             coldClearing = current.clearColdToolResults,
+            leftOut = current.leftOut[conversationId],
             // A scheduled or triggered task's outward calls wait in Needs you instead of being refused (docs/design/needs-you.md).
             proposals = if (background) proposers[conversationId]?.let(proposals::sink) else null,
             // The project's rules (docs/design/rules.md): blocks, after-edit and before-finishing commands; helpers inherit them.

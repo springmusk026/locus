@@ -1537,6 +1537,15 @@
     <string name="chat_summarise_unavailable_nothing_after">这条回复之后没有可总结的内容</string>
     <string name="chat_summarise_unavailable_too_little">从这里往后的内容太少，无需总结</string>
     <string name="chat_summarise_unavailable_server">提供商已在其服务器上压缩了这一部分</string>
+    <string name="chat_leave_out_add">从上下文中去除</string>
+    <string name="chat_leave_out_include">重新加入</string>
+    <string name="chat_leave_out_label">已从上下文中去除</string>
+    <string name="chat_leave_out_step">已排除</string>
+    <string name="chat_leave_out_count">已从上下文中去除：%1$d</string>
+    <string name="chat_leave_out_result">从上下文中去除此结果</string>
+    <string name="chat_leave_out_result_off">无法从上下文中去除：%1$s</string>
+    <string name="chat_leave_out_done">从你的下一条消息起去除。由于提供方要重新读取对话，那条消息的费用可能略高。</string>
+    <string name="chat_leave_out_undone">从你的下一条消息起重新加入</string>
     <string name="chat_rewind_title">回退到这里？</string>
     <string name="chat_rewind_body_user">对话会回到这条消息之前，消息文字会放回输入框。之后的消息保留在另一个分支上，你可以随时切换回去。</string>
     <string name="chat_rewind_body_reply">对话将从这条回复继续。之后的消息保留在另一个分支上，你可以随时切换回去。</string>

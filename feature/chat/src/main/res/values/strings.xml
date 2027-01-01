@@ -1667,6 +1667,15 @@
     <string name="chat_summarise_unavailable_nothing_after">Nothing after this reply to summarise</string>
     <string name="chat_summarise_unavailable_too_little">Too little from here on to summarise</string>
     <string name="chat_summarise_unavailable_server">The provider already compacted this part on its server</string>
+    <string name="chat_leave_out_add">Leave out of the context</string>
+    <string name="chat_leave_out_include">Include again</string>
+    <string name="chat_leave_out_label">Left out of the context</string>
+    <string name="chat_leave_out_step">Left out</string>
+    <string name="chat_leave_out_count">Left out of the context: %1$d</string>
+    <string name="chat_leave_out_result">Leave this result out of the context</string>
+    <string name="chat_leave_out_result_off">Can\'t be left out of the context: %1$s</string>
+    <string name="chat_leave_out_done">Left out from your next message on. That message can cost a little more, since the provider reads the chat again.</string>
+    <string name="chat_leave_out_undone">Included again from your next message on</string>
     <string name="chat_rewind_title">Rewind to here?</string>
     <string name="chat_rewind_body_user">The chat goes back to just before this message, and its text goes back into the message box. The later messages stay on another branch you can switch back to.</string>
     <string name="chat_rewind_body_reply">The chat continues from this reply. The later messages stay on another branch you can switch back to.</string>

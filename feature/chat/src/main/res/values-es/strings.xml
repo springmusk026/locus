@@ -1719,6 +1719,15 @@
     <string name="chat_summarise_unavailable_nothing_after">No hay nada que resumir después de esta respuesta</string>
     <string name="chat_summarise_unavailable_too_little">Hay muy poco desde aquí para resumir</string>
     <string name="chat_summarise_unavailable_server">El proveedor ya compactó esta parte en su servidor</string>
+    <string name="chat_leave_out_add">Dejar fuera del contexto</string>
+    <string name="chat_leave_out_include">Volver a incluir</string>
+    <string name="chat_leave_out_label">Fuera del contexto</string>
+    <string name="chat_leave_out_step">Excluido</string>
+    <string name="chat_leave_out_count">Fuera del contexto: %1$d</string>
+    <string name="chat_leave_out_result">Dejar este resultado fuera del contexto</string>
+    <string name="chat_leave_out_result_off">No se puede dejar fuera del contexto: %1$s</string>
+    <string name="chat_leave_out_done">Fuera desde tu próximo mensaje. Ese mensaje puede costar un poco más, porque el proveedor vuelve a leer el chat.</string>
+    <string name="chat_leave_out_undone">Incluido de nuevo desde tu próximo mensaje</string>
     <string name="chat_rewind_title">¿Rebobinar hasta aquí?</string>
     <string name="chat_rewind_body_user">El chat vuelve a justo antes de este mensaje y su texto vuelve al cuadro de mensaje. Los mensajes posteriores quedan en otra rama a la que puedes volver.</string>
     <string name="chat_rewind_body_reply">El chat continúa desde esta respuesta. Los mensajes posteriores quedan en otra rama a la que puedes volver.</string>

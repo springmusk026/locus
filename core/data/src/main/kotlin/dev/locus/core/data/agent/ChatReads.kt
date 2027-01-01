@@ -1,5 +1,6 @@
 package dev.locus.core.data.agent
 
+import dev.locus.core.agent.LeftOut
 import dev.locus.core.agent.Taint
 import dev.locus.core.agent.TaintSeed
 import dev.locus.core.agent.trustedUserMessages
@@ -20,7 +21,7 @@ internal class ChatReads(val sources: Set<String>, val privateReads: Set<String>
     companion object {
         suspend fun of(conversationId: String, conversations: ConversationRepository, settings: SettingsRepository, tools: ToolCatalog): ChatReads {
             val history = conversations.history(conversationId)
-            val trusted = Taint.hostsIn(trustedUserMessages(history, limit = Int.MAX_VALUE)) +
+            val trusted = Taint.hostsIn(trustedUserMessages(LeftOut.standing(history, settings.current().leftOut[conversationId]), limit = Int.MAX_VALUE)) +
                 tools.userHosts(settings.current()) + tools.addressBarHosts(conversationId)
             return ChatReads(Taint.sourcesIn(history), Taint.privateReadsIn(history), trusted, Taint.outsideFor(history))
         }

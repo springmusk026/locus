@@ -36,14 +36,14 @@ class RewindScreenshots : ScreenshotTest() {
      * doesn't finish drawing): Copy, Edit, Fork, then the two history entries.
      */
     @androidx.compose.runtime.Composable
-    private fun Menu(actions: MessageActions, running: Boolean = false) {
+    private fun Menu(actions: MessageActions, running: Boolean = false, leaveOut: LeaveOutItem = LeaveOutItem(leftOut = false, running, actions.leaveOut) {}) {
         Box(Modifier.fillMaxSize().padding(Spacing.lg), contentAlignment = Alignment.TopEnd) {
             Surface(shape = MaterialTheme.shapes.extraSmall, color = MaterialTheme.colorScheme.surfaceContainer, shadowElevation = Spacing.xs) {
                 Column(Modifier.widthIn(max = Sizes.readable).width(IntrinsicSize.Max).padding(vertical = Spacing.sm)) {
                     DropdownMenuItem(text = { Text(stringResource(R.string.chat_screen_copy)) }, leadingIcon = { Icon(LocusIcons.Copy, null) }, onClick = {})
                     DropdownMenuItem(text = { Text(stringResource(R.string.chat_screen_edit)) }, leadingIcon = { Icon(LocusIcons.Edit, null) }, enabled = !running, onClick = {})
                     DropdownMenuItem(text = { Text(stringResource(R.string.chat_screen_fork)) }, leadingIcon = { Icon(LocusIcons.Branch, null) }, onClick = {})
-                    HistoryMenuItems(actions, running = running, onRewind = {}, onSummarise = {})
+                    HistoryMenuItems(actions, running = running, onRewind = {}, onSummarise = {}, leaveOut = leaveOut)
                 }
             }
         }
@@ -55,7 +55,7 @@ class RewindScreenshots : ScreenshotTest() {
     /** An earlier summary already covers the message: Summarise from here is greyed with the reason. */
     @Test
     fun menuSummarised() = snap("message-menu-summarised", heightDp = 480) {
-        Menu(MessageActions(summarise = SummariseUnavailable.SUMMARISED))
+        Menu(MessageActions(summarise = SummariseUnavailable.SUMMARISED, leaveOut = SummariseUnavailable.SUMMARISED))
     }
 
     @Test

@@ -690,6 +690,8 @@ class AgentConfig(
      * after a fallback with the backup's. The store is never touched.
      */
     val coldClearing: Boolean = false,
+    /** What the user left out of the chat's context ([LeftOut], docs/design/leave-out.md); null for nothing. */
+    val leftOut: dev.locus.core.model.LeftOutMessages? = null,
     /**
      * Where a [readOnly], [unattended] run's calls to [Proposals.TOOLS] go instead of being refused: recorded as
      * proposals the user approves later in Needs you, with a result telling the model so (docs/design/needs-you.md).
@@ -848,7 +850,7 @@ class AgentLoop(
         }
 
         private fun reviewOf(setup: ReviewerSetup?, messages: List<Message>): RunReview? =
-            setup?.takeIf { !limits.readOnly && it.mode != ReviewerMode.OFF }?.let { RunReview(it, it.trustedMessages ?: trustedUserMessages(messages)) }
+            setup?.takeIf { !limits.readOnly && it.mode != ReviewerMode.OFF }?.let { RunReview(it, it.trustedMessages ?: trusted(messages)) }
 
         val cacheKey = config.cacheKey ?: PromptCacheKey.forChat(conversation.id)
         // A resumed run's step already had results before it parked: they tainted it then, and do again.
@@ -1289,7 +1291,7 @@ class AgentLoop(
         // A server that reports no usage (#528): estimated from what the step sent and got back, or the threshold never
         // comes. From the transcript, not the request, which a step resumed after a parked approval never sent.
         val used = turn.usage ?: UsageEstimate.of(
-            ChatRequest(conversation.systemPrompt, transcript.take(tailFrom).map { it.forModel() }, specsFor(conversation.id)),
+            ChatRequest(conversation.systemPrompt, sendable(transcript.take(tailFrom).map { it.forModel() }, serving), specsFor(conversation.id)),
             outputChars = 0,
         )
         val context = used.context + pending
@@ -1656,7 +1658,7 @@ class AgentLoop(
             return false
         }
         val text = turn.text.trim()
-        val checkpoint = Message(ids(), conversation.id, Role.USER, listOf(Compaction.checkpoint(text, transcript, setup.contextWindow, taint.sources, taint.fromOutside)), clock())
+        val checkpoint = Message(ids(), conversation.id, Role.USER, listOf(Compaction.checkpoint(text, transcript, setup.contextWindow, taint.sources, taint.fromOutside, config.leftOut)), clock())
         val replaced = transcript.size
         store.append(checkpoint)
         emit(AgentEvent.MessageAppended(checkpoint))
@@ -1842,7 +1844,7 @@ class AgentLoop(
             Compaction.keepsTurnsAfterSummary(serving.model.format) &&
             kept.all(Compaction::keptAfterSummary) &&
             // What came after it, plus its view, leaves a context well under the threshold.
-            context - taken.started.context + Compaction.estimateTokens(Compaction.render(conversation.id, Compaction.checkpoint(text, covered, setup.contextWindow))) <=
+            context - taken.started.context + Compaction.estimateTokens(Compaction.render(conversation.id, Compaction.checkpoint(text, covered, setup.contextWindow, leftOut = config.leftOut))) <=
             limit * Compaction.KEPT_AFTER_SHARE
         if (!usable || last == null) {
             unused(taken)
@@ -1850,7 +1852,7 @@ class AgentLoop(
         }
         recordReply(budget, turn, summary.estimate, servedBy.first, turn.servedModel ?: servedBy.second, durationMs)
         // It covers what it read: the run's taint so far, and whatever the summarised part read.
-        val part = Compaction.checkpoint(text, covered, setup.contextWindow, taint.sources, taint.fromOutside).copy(coversUpTo = last.id)
+        val part = Compaction.checkpoint(text, covered, setup.contextWindow, taint.sources, taint.fromOutside, config.leftOut).copy(coversUpTo = last.id)
         val checkpoint = Message(ids(), conversation.id, Role.USER, listOf(part), clock())
         store.append(checkpoint)
         emit(AgentEvent.MessageAppended(checkpoint))
@@ -2372,11 +2374,11 @@ class AgentLoop(
             fromOutside = Taint.outsideFor(history).let { read -> concurrentSetOf(limits.taint?.fromOutside.orEmpty() + read + (extra - (Taint.sourcesIn(history) - read))) },
             userHosts = concurrentSetOf(
                 limits.taint?.trustedHosts
-                    ?: Taint.hostsIn(config.reviewer?.trustedMessages ?: trustedUserMessages(history, limit = Int.MAX_VALUE)),
+                    ?: Taint.hostsIn(config.reviewer?.trustedMessages ?: trusted(history, limit = Int.MAX_VALUE)),
             ),
             // What the user typed, for remembered approvals in a tainted run; a helper's task isn't the user's words.
             userText = java.util.concurrent.CopyOnWriteArrayList(
-                if (limits.taint != null) emptyList() else config.reviewer?.trustedMessages ?: trustedUserMessages(history, limit = Int.MAX_VALUE),
+                if (limits.taint != null) emptyList() else config.reviewer?.trustedMessages ?: trusted(history, limit = Int.MAX_VALUE),
             ),
             skills = RunSkills(
                 limits.skills?.manifests,
@@ -3417,10 +3419,16 @@ class AgentLoop(
      * [messages] as the model serving the run may get them: an MCP server's pictures only when it's known to see images,
      * else a note in their place ([dev.locus.core.llm.withoutConnectorPictures]). Decided per request, by the model actually
      * asked (after a fallback, the backup), so a picture a vision backup got never reaches a model without vision. The
-     * stored transcript doesn't change, and a request without such pictures is the same list.
+     * stored transcript doesn't change, and a request without such pictures is the same list. What the user left out of
+     * the context is left out first ([LeftOut]).
      */
-    private fun sendable(messages: List<Message>, serving: Serving): List<Message> =
-        if (serving.vision == dev.locus.core.llm.Support.YES) messages else dev.locus.core.llm.withoutConnectorPictures(messages)
+    private fun sendable(messages: List<Message>, serving: Serving): List<Message> = LeftOut.view(messages, config.leftOut).let {
+        if (serving.vision == dev.locus.core.llm.Support.YES) it else dev.locus.core.llm.withoutConnectorPictures(it)
+    }
+
+    /** What the user typed in [history] and still stands by: nothing they left out of the context ([LeftOut.standing]). */
+    private fun trusted(history: List<Message>, limit: Int = ReviewContext.USER_MESSAGES): List<String> =
+        trustedUserMessages(LeftOut.standing(history, config.leftOut), limit)
 
     /** The context [callId] runs with in this run (see [ToolCallContext]). */
     private suspend fun callContext(conversationId: String, callId: String, transcript: List<Message>, review: RunReview?, taint: RunTaint) = ToolCallContext(

@@ -1,5 +1,8 @@
 package dev.locus.feature.chat
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import dev.locus.core.model.Branch
 import org.junit.After
@@ -56,6 +59,28 @@ class MessageA11yActionsTest {
             UserBubble("Hello there", emptyList(), onEdit = {}, historyActions = HistoryA11y(MessageActions(), running = false, onRewind = {}, onSummarise = {}))
         }
         assertEquals(listOf("Copy", "Edit", "Fork into new chat", "Rewind here", "Summarise from here"), host.labels())
+    }
+
+    @Test
+    fun `Leave out of the context joins last, says Include again once left out, and goes while running`() {
+        val asked = mutableListOf<Boolean>()
+        fun item(out: Boolean, running: Boolean = false, off: SummariseUnavailable? = null) = LeaveOutItem(out, running, off) { asked += it }
+        var shown by mutableStateOf(item(out = false))
+        host.show {
+            UserBubble("Hello there", emptyList(), onEdit = {}, historyActions = HistoryA11y(MessageActions(), shown.running, onRewind = {}, onSummarise = {}, leaveOut = shown))
+        }
+        fun labels(item: LeaveOutItem): List<String> {
+            shown = item
+            compose.waitForIdle()
+            return host.labels()
+        }
+        assertEquals("Leave out of the context", labels(item(out = false)).last())
+        host.invoke("Leave out of the context")
+        assertEquals("Include again", labels(item(out = true)).last())
+        host.invoke("Include again")
+        assertEquals(listOf(true, false), asked)
+        assertEquals("Fork into new chat", labels(item(out = false, running = true)).last())
+        assertEquals("Summarise from here", labels(item(out = false, off = SummariseUnavailable.SUMMARISED)).last())
     }
 
     @Test

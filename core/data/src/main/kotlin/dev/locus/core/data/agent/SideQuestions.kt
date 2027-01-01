@@ -1,5 +1,6 @@
 package dev.locus.core.data.agent
 
+import dev.locus.core.agent.LeftOut
 import dev.locus.core.agent.recoverTranscript
 import dev.locus.core.data.auth.ProviderAccess
 import dev.locus.core.data.di.ApplicationScope
@@ -126,7 +127,8 @@ class SideQuestions @Inject constructor(
         }
         access.missing(provider)?.let { error(it) }
         // A snapshot of the chat as it is now; the task appending meanwhile doesn't change it.
-        val history = directory.picturesFor(provider, modelContext(conversations.history(conversationId)))
+        val shown = LeftOut.view(modelContext(conversations.history(conversationId)), settings.current().leftOut[conversationId])
+        val history = directory.picturesFor(provider, shown)
         val chatTools = tools.forChat(conversation)
         val model = access.chatModel(provider, conversationId = conversationId)
         val clearing = dev.locus.core.agent.ColdClearing.policyFor(model.format, settings.current().clearColdToolResults)

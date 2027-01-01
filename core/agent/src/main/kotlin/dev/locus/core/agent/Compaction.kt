@@ -4,6 +4,7 @@ import dev.locus.core.agent.tools.Todos
 import dev.locus.core.llm.AssistantTurn
 import dev.locus.core.llm.ChatRequest
 import dev.locus.core.llm.StopReason
+import dev.locus.core.model.LeftOutMessages
 import dev.locus.core.model.Message
 import dev.locus.core.model.ModeNote
 import dev.locus.core.model.Part
@@ -230,9 +231,11 @@ object Compaction {
         contextWindow: Int? = null,
         tainted: Set<String> = emptySet(),
         outside: Set<String> = tainted,
+        /** What the user left out of the chat's context: not kept word for word either ([LeftOut]). */
+        leftOut: LeftOutMessages? = null,
     ): Part.Checkpoint =
         Part.Checkpoint(
-            summary.trim(), transcript.size, keep(userMessages(transcript), keptTokens(contextWindow)), todos(transcript),
+            summary.trim(), transcript.size, keep(userMessages(LeftOut.standing(transcript, leftOut)), keptTokens(contextWindow)), todos(transcript),
             // The summary may repeat outside text it read: a run that starts from it is tainted too.
             untrustedSources = (tainted + Taint.sourcesIn(transcript)).sorted(),
             outsideSources = (outside + Taint.outsideFor(transcript)).sorted(),
@@ -405,10 +408,11 @@ object Compaction {
         contextWindow: Int? = null,
         tainted: Set<String> = emptySet(),
         clearing: ColdClearing.Policy? = null,
+        leftOut: LeftOutMessages? = null,
     ): Part.Checkpoint {
-        if (start <= 0) return checkpoint(summary, context, contextWindow, tainted)
+        if (start <= 0) return checkpoint(summary, context, contextWindow, tainted, leftOut = leftOut)
         val tail = context.drop(start)
-        return checkpoint(summary, tail, contextWindow, tainted).copy(
+        return checkpoint(summary, tail, contextWindow, tainted, leftOut = leftOut).copy(
             from = context[start].id,
             clearedResults = ColdClearing.clearedBefore(context, start, clearing),
         )
