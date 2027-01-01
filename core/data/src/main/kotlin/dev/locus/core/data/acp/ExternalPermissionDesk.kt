@@ -1,5 +1,6 @@
 package dev.locus.core.data.acp
 
+import dev.locus.core.model.ReviewAudit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -96,3 +97,7 @@ internal class ExternalPermissionDesk(
 }
 
 private fun ExternalPermission.with(ruling: ExternalAuto.Ruling?) = copy(note = ruling?.note, fix = ruling?.fix, flagged = ruling?.flagged == true)
+
+/** What the reviewer said of the agent's question about tool call [id] ([ExternalItem.Tool.review]). */
+private fun ExternalTranscript.reviewed(id: String, audit: ReviewAudit): ExternalTranscript =
+    copy(items = items.map { if (it is ExternalItem.Tool && it.call.id == id) it.copy(review = audit) else it })

@@ -180,7 +180,7 @@ class AcpClientTest {
         assertEquals(AcpEnd.Exited(159), e.end)
         assertEquals("Bad system call", e.stderrTail)
         assertFalse(client.connection.isOpen)
-        assertIs<ExternalProblem.BadSystemCall>(ExternalAgentSession.problemOf(e.end, e.stderrTail))
+        assertIs<ExternalProblem.BadSystemCall>(agentProblemOf(e.end, e.stderrTail))
     }
 
     @Test

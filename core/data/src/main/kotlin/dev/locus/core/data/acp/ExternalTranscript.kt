@@ -242,10 +242,6 @@ data class ExternalTranscript(
         return copy(items = items.toMutableList().also { it[at] = old.copy(call = change(old.call)) })
     }
 
-    /** What the reviewer said of the agent's question about tool call [id] ([ExternalItem.Tool.review]). */
-    fun reviewed(id: String, audit: ReviewAudit): ExternalTranscript =
-        copy(items = items.map { if (it is ExternalItem.Tool && it.call.id == id) it.copy(review = audit) else it })
-
     /** Tool calls still pending or running when the turn ended: marked failed, so no card spins forever. */
     fun settle(): ExternalTranscript = copy(
         items = items.map { i ->
