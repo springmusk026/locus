@@ -31,6 +31,8 @@ class LeaveOutScreenshots : ScreenshotTest() {
 
     private fun leaveOut(vararg out: String) = LeaveOut(mutableStateOf(out.toSet()), mutableStateOf(emptyMap()), mutableStateOf(false)) { _, _ -> }
 
+    private val summarised = LeaveOut(mutableStateOf(emptySet()), mutableStateOf(mapOf("a" to MessageActions(leaveOut = SummariseUnavailable.SUMMARISED))), mutableStateOf(false)) { _, _ -> }
+
     private val out = LeaveOutItem(leftOut = true, running = false, unavailable = null) {}
 
     @Composable
@@ -64,7 +66,6 @@ class LeaveOutScreenshots : ScreenshotTest() {
                     LeaveOutResult("a:k")
                     LeaveOutResult("b:k")
                 }
-                val summarised = LeaveOut(mutableStateOf(emptySet()), mutableStateOf(mapOf("a" to MessageActions(leaveOut = SummariseUnavailable.SUMMARISED))), mutableStateOf(false)) { _, _ -> }
                 CompositionLocalProvider(LocalLeaveOut provides summarised) { LeaveOutResult("a:k") }
             }
         }

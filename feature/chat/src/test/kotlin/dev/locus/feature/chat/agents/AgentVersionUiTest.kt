@@ -199,7 +199,7 @@ class AgentVersionUiTest {
             compose.waitForIdle()
             compose.onNodeWithContentDescription(context.getString(R.string.external_more)).performClick()
             if (takes) {
-                compose.onNodeWithText(label).performClick()
+                compose.onNodeWithText(label).performScrollTo().performClick()
                 compose.onNodeWithText("You run here.").performScrollTo()
             } else {
                 compose.onNodeWithText(label).assertDoesNotExist()
