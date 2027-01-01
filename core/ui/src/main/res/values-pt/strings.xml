@@ -892,9 +892,9 @@
     <string name="ui_agent_error_chatgpt_no_id_token">A OpenAI não retornou nenhum token de ID.</string>
     <string name="ui_agent_error_chatgpt_no_account">O token de ID não indica nenhuma conta.</string>
     <string name="ui_agent_error_chatgpt_other_account">Essa é outra conta do ChatGPT, não a que este provedor usa. Adicione outro provedor do ChatGPT para ela.</string>
-    <string name="ui_agent_error_chatgpt_expired">O login do ChatGPT expirou. Continue com o ChatGPT de novo em Configurações → Modelos.</string>
-    <string name="ui_agent_error_chatgpt_client_invalid">A OpenAI não reconhece mais este registro do Locus. Continue com o ChatGPT de novo em Configurações → Modelos.</string>
-    <string name="ui_agent_error_chatgpt_expired_or_disconnected">O login do ChatGPT expirou ou foi desconectado. Continue com o ChatGPT de novo em Configurações → Modelos.</string>
+    <string name="ui_agent_error_chatgpt_expired">O login do ChatGPT expirou. Continue com o ChatGPT de novo em Configurações → Modelos e rede.</string>
+    <string name="ui_agent_error_chatgpt_client_invalid">A OpenAI não reconhece mais este registro do Locus. Continue com o ChatGPT de novo em Configurações → Modelos e rede.</string>
+    <string name="ui_agent_error_chatgpt_expired_or_disconnected">O login do ChatGPT expirou ou foi desconectado. Continue com o ChatGPT de novo em Configurações → Modelos e rede.</string>
     <string name="ui_agent_error_chatgpt_no_access_token">A OpenAI não retornou nenhum token de acesso.</string>
     <string name="ui_agent_error_chatgpt_no_signing_keys">Não foi possível carregar as chaves de assinatura da OpenAI para verificar o login.</string>
     <string name="ui_agent_error_chatgpt_token_malformed">O token de ID está malformado.</string>
@@ -910,7 +910,7 @@
     <string name="ui_agent_error_chatgpt_sign_in_failed">O login falhou (%1$s): %2$s</string>
     <string name="ui_agent_error_chatgpt_refresh_code_used">A renovação do login do ChatGPT falhou: o código já foi usado ou expirou. Tente de novo.</string>
     <string name="ui_agent_error_chatgpt_refresh_failed">A renovação do login do ChatGPT falhou (%1$s): %2$s</string>
-    <string name="ui_agent_error_chatgpt_not_signed_in">Você não entrou no ChatGPT. Continue com o ChatGPT em Configurações → Modelos.</string>
+    <string name="ui_agent_error_chatgpt_not_signed_in">Você não entrou no ChatGPT. Continue com o ChatGPT em Configurações → Modelos e rede.</string>
     <string name="ui_agent_error_chatgpt_plan_not_allowed">Este login não permite que o Locus use seu plano do ChatGPT. Continue com o ChatGPT de novo e permita.</string>
     <string name="ui_agent_error_chatgpt_couldnt_refresh">Não foi possível renovar o login do ChatGPT: %1$s</string>
     <string name="ui_agent_error_chatgpt_no_port">Não foi possível abrir uma porta para o login. Tente de novo.</string>

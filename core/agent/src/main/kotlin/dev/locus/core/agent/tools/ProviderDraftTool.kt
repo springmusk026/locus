@@ -60,7 +60,7 @@ class ProviderDraftTool(
 
     override val spec = ToolSpec(
         ProviderDrafts.TOOL,
-        "Draft a model provider (an AI API endpoint for Locus's chats) for the user to review in Settings → Models. Use this when the user " +
+        "Draft a model provider (an AI API endpoint for Locus's chats) for the user to review in Settings → Models and network. Use this when the user " +
             "asks to add or set up a provider, a model API, a gateway or a local model server (Ollama, LM Studio, llama.cpp, vLLM); " +
             "don't tell them it can't be done. Give only non-secret details: a display name, the API type, the base URL, optionally " +
             "model ids, non-secret headers and extra request fields. There is no key argument, and any value that looks like an API key, token or password is " +
@@ -95,7 +95,7 @@ class ProviderDraftTool(
         return ToolResult(
             buildString {
                 append("Drafted provider “${saved.name}” (${saved.api.label}, ${saved.baseUrl}). It is NOT active: no chat, helper or fallback uses it, ")
-                append("and it isn't the default. Tell the user to review it in Settings → Models, where it shows as Needs review: ")
+                append("and it isn't the default. Tell the user to review it in Settings → Models and network, where it shows as Needs review: ")
                 append(if (saved.local) "they can test it and approve it (a local server usually needs no key). " else "they paste the API key there, test it and approve it. ")
                 append("Don't ask them for the key in the chat.")
                 if (saved.cleartext) append(" It uses plain http, which is only acceptable on their own network; the review says so.")
@@ -107,7 +107,7 @@ class ProviderDraftTool(
     internal suspend fun parse(args: JsonObject): ProviderDraft {
         args.keys.firstOrNull { it !in ARGUMENTS }?.let { key ->
             throw ToolException(
-                if (KEY_NAME.containsMatchIn(key)) "There is no “$key” argument, on purpose: keys never go through the chat. Draft the provider without it; the user pastes the key in Settings → Models when reviewing."
+                if (KEY_NAME.containsMatchIn(key)) "There is no “$key” argument, on purpose: keys never go through the chat. Draft the provider without it; the user pastes the key in Settings → Models and network when reviewing."
                 else "Unknown argument “$key”. provider_draft takes ${ARGUMENTS.joinToString()}.",
             )
         }
@@ -134,7 +134,7 @@ class ProviderDraftTool(
         values.firstOrNull { (_, v) -> KeyLike.looksLikeKey(v, vault) }?.let { (field, _) ->
             throw ToolException(
                 "Refused: the $field value looks like an API key, token or password. Keys never go through the chat or into a draft. " +
-                    "Draft the provider without it; the user pastes the key in Settings → Models when reviewing.",
+                    "Draft the provider without it; the user pastes the key in Settings → Models and network when reviewing.",
             )
         }
 
@@ -145,10 +145,10 @@ class ProviderDraftTool(
         models.firstOrNull { it.length > 200 || it.any(Char::isWhitespace) }?.let { throw ToolException("“${it.take(60)}” isn't a model id.") }
         if (headers.size > ProviderDrafts.MAX_HEADERS) throw ToolException("At most ${ProviderDrafts.MAX_HEADERS} headers.")
         for ((k, v) in headers) {
-            if (KEY_NAME.containsMatchIn(k)) throw ToolException("“$k” looks like a credential header, so it can't be drafted: the user adds keys in Settings → Models when reviewing.")
+            if (KEY_NAME.containsMatchIn(k)) throw ToolException("“$k” looks like a credential header, so it can't be drafted: the user adds keys in Settings → Models and network when reviewing.")
             when (val verdict = HeaderRules.check(k)) {
                 HeaderVerdict.Allowed -> Unit
-                is HeaderVerdict.Credential -> throw ToolException("“$k” carries a credential, so it can't be drafted: the user adds keys in Settings → Models when reviewing.")
+                is HeaderVerdict.Credential -> throw ToolException("“$k” carries a credential, so it can't be drafted: the user adds keys in Settings → Models and network when reviewing.")
                 is HeaderVerdict.Forbidden -> throw ToolException(verdict.reason)
             }
             HeaderRules.checkValue(v)?.let { throw ToolException("Header “$k”: $it") }

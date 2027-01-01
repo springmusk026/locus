@@ -60,7 +60,7 @@ class TextActionScreenshots : ScreenshotTest() {
     @Test fun noModel() = snap("text-action-no-model") { TextActionSheet(ui(TextActionStep.NoModel()), None) }
 
     @Test fun noKey() = snap("text-action-no-key") {
-        TextActionSheet(ui(TextActionStep.NoModel(UiText.Plain("Add an API key for OpenRouter in Settings → Models."))), None)
+        TextActionSheet(ui(TextActionStep.NoModel(UiText.Plain("Add an API key for OpenRouter in Settings → Models and network."))), None)
     }
 
     @Test fun failed() = snap("text-action-failed") { TextActionSheet(ui(TextActionStep.Failed(TextAction.REWRITE)), None) }

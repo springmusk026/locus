@@ -892,9 +892,9 @@
     <string name="ui_agent_error_chatgpt_no_id_token">OpenAI no devolvió ningún token de ID.</string>
     <string name="ui_agent_error_chatgpt_no_account">El token de ID no indica ninguna cuenta.</string>
     <string name="ui_agent_error_chatgpt_other_account">Esa es otra cuenta de ChatGPT, no la que usa este proveedor. Añade otro proveedor de ChatGPT para ella.</string>
-    <string name="ui_agent_error_chatgpt_expired">El inicio de sesión de ChatGPT caducó. Vuelve a continuar con ChatGPT en Ajustes → Modelos.</string>
-    <string name="ui_agent_error_chatgpt_client_invalid">OpenAI ya no reconoce este registro de Locus. Vuelve a continuar con ChatGPT en Ajustes → Modelos.</string>
-    <string name="ui_agent_error_chatgpt_expired_or_disconnected">El inicio de sesión de ChatGPT caducó o se desconectó. Vuelve a continuar con ChatGPT en Ajustes → Modelos.</string>
+    <string name="ui_agent_error_chatgpt_expired">El inicio de sesión de ChatGPT caducó. Vuelve a continuar con ChatGPT en Ajustes → Modelos y red.</string>
+    <string name="ui_agent_error_chatgpt_client_invalid">OpenAI ya no reconoce este registro de Locus. Vuelve a continuar con ChatGPT en Ajustes → Modelos y red.</string>
+    <string name="ui_agent_error_chatgpt_expired_or_disconnected">El inicio de sesión de ChatGPT caducó o se desconectó. Vuelve a continuar con ChatGPT en Ajustes → Modelos y red.</string>
     <string name="ui_agent_error_chatgpt_no_access_token">OpenAI no devolvió ningún token de acceso.</string>
     <string name="ui_agent_error_chatgpt_no_signing_keys">No se pudieron cargar las claves de firma de OpenAI para comprobar el inicio de sesión.</string>
     <string name="ui_agent_error_chatgpt_token_malformed">El token de ID está mal formado.</string>
@@ -910,7 +910,7 @@
     <string name="ui_agent_error_chatgpt_sign_in_failed">Falló el inicio de sesión (%1$s): %2$s</string>
     <string name="ui_agent_error_chatgpt_refresh_code_used">Falló la renovación del inicio de sesión de ChatGPT: el código ya se usó o caducó. Inténtalo de nuevo.</string>
     <string name="ui_agent_error_chatgpt_refresh_failed">Falló la renovación del inicio de sesión de ChatGPT (%1$s): %2$s</string>
-    <string name="ui_agent_error_chatgpt_not_signed_in">No has iniciado sesión en ChatGPT. Continúa con ChatGPT en Ajustes → Modelos.</string>
+    <string name="ui_agent_error_chatgpt_not_signed_in">No has iniciado sesión en ChatGPT. Continúa con ChatGPT en Ajustes → Modelos y red.</string>
     <string name="ui_agent_error_chatgpt_plan_not_allowed">Este inicio de sesión no permite que Locus use tu plan de ChatGPT. Vuelve a continuar con ChatGPT y permítelo.</string>
     <string name="ui_agent_error_chatgpt_couldnt_refresh">No se pudo renovar el inicio de sesión de ChatGPT: %1$s</string>
     <string name="ui_agent_error_chatgpt_no_port">No se pudo abrir un puerto para iniciar sesión. Inténtalo de nuevo.</string>

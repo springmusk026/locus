@@ -110,7 +110,7 @@ class AnalyticsViewModelTest {
         val state = vm.turnOnAndWait(PricesSetup.Idle)
 
         assertEquals(PricesSetup.Idle, state.prices)
-        assertTrue(g.settingsRepository.current().modelCatalog, "the same setting as Settings → Models")
+        assertTrue(g.settingsRepository.current().modelCatalog, "the same setting as Settings → Models and network")
         assertNotNull(vm.uiState.first { it.catalog != null }.catalog)
         assertTrue(g.requests.any { "models.dev" in it.url.host })
     }

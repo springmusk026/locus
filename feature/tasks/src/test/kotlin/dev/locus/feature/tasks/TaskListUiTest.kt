@@ -104,8 +104,8 @@ class TaskListUiTest {
 
     @Test
     fun `a failed task that needs a setting first links to it`() {
-        show(failed("Failed: OpenAI has no API key. Add it in Settings → Models.").first)
-        compose.onNodeWithText("OpenAI has no API key. Add it in Settings → Models.", useUnmergedTree = true).assertExists()
+        show(failed("Failed: OpenAI has no API key. Add it in Settings → Models and network.").first)
+        compose.onNodeWithText("OpenAI has no API key. Add it in Settings → Models and network.", useUnmergedTree = true).assertExists()
         compose.onAllNodesWithText("Run again").assertCountEquals(1)
         compose.onAllNodesWithText("Open the run").assertCountEquals(1)
     }

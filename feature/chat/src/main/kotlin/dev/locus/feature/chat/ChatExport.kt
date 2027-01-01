@@ -253,7 +253,7 @@ internal class ExportWords(
     val sent: String = "Sent you %1\$s",
     /** The provider's name, its host and [modelsPage]. */
     val providerDraft: String = "Drafted provider %1\$s (%2\$s) for review in %3\$s",
-    val modelsPage: String = "Settings → Models",
+    val modelsPage: String = "Settings → Models and network",
     /** The proposed task's name. */
     val taskDraft: String = "Drafted the task %1\$s for review in Tasks",
     /** The file and its change ("+12 −3"). */

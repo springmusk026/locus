@@ -53,7 +53,7 @@ class DesignSystemTest {
     @Test
     fun `destinations are written with arrows and spoken without them`() {
         val path = destinationPath("Settings", "Models")
-        assertEquals("Settings → Models", path)
+        assertEquals("Settings → Models and network", path)
         assertEquals("Settings, Models", destinationSpeech(path))
         assertEquals("Library, Connectors, GitHub", destinationSpeech("Library > Connectors → GitHub"))
         assertEquals("Settings", destinationSpeech("Settings"))
@@ -65,12 +65,12 @@ class DesignSystemTest {
         assertEquals("Settings → About and privacy → Diagnostics", settingsPath(dev.locus.core.model.SettingsDestination.Diagnostics))
         assertEquals("Settings, SSH machines", destinationSpeech(settingsPath(dev.locus.core.model.SettingsDestination.Ssh)))
         // A chat error that names a page gets a button; one that doesn't, doesn't.
-        assertTrue(hasSettingsAction("OpenAI has no API key. Add it in Settings → Models."))
+        assertTrue(hasSettingsAction("OpenAI has no API key. Add it in Settings → Models and network."))
         assertTrue(!hasSettingsAction("The model didn't answer.") && !hasSettingsAction(null))
         // Translated text names no English page; the page passed with it is what counts.
         assertTrue(!hasSettingsAction("Añade una clave en Ajustes → Modelos."))
         assertTrue(hasSettingsAction("Añade una clave en Ajustes → Modelos.", dev.locus.core.model.SettingsDestination.Models))
-        assertTrue(!hasSettingsAction("OpenAI has no API key. Add it in Settings → Models.", destination = null))
+        assertTrue(!hasSettingsAction("OpenAI has no API key. Add it in Settings → Models and network.", destination = null))
         // Every page's link text leads back to that page, so a message can't name a page the link doesn't open.
         dev.locus.core.model.SettingsDestination.entries.forEach {
             assertEquals(it, dev.locus.core.model.SettingsDestination.inText(settingsPath(it)), it.name)

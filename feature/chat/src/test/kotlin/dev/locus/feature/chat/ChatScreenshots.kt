@@ -889,7 +889,7 @@ class ChatScreenshots : ScreenshotTest() {
             Fx.state(
                 Fx.conversation + ChatItem.User("u3", "Now write a test for it"),
                 title = "Debounce a search field",
-                run = RunState(error = "No API key for Anthropic. Add it in Settings → Models."),
+                run = RunState(error = "No API key for Anthropic. Add it in Settings → Models and network."),
             ),
         )
     }

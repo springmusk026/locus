@@ -12,6 +12,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -22,6 +24,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -44,6 +47,7 @@ import dev.locus.core.designsystem.LocusTheme
 import dev.locus.core.model.ApprovalScopeKind
 import dev.locus.core.model.ToolRisk
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.test.assertTrue
@@ -68,6 +72,12 @@ class ApprovalAnswersTest {
     private val calls = mutableListOf<String>()
     private var shown by mutableStateOf(request())
 
+    private var keyboardOpen = true
+    private val keyboard = object : SoftwareKeyboardController {
+        override fun show() { keyboardOpen = true }
+        override fun hide() { keyboardOpen = false }
+    }
+
     @Before
     fun registerHost() {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -90,7 +100,7 @@ class ApprovalAnswersTest {
         scenario = ActivityScenario.launch(ComponentActivity::class.java).onActivity {
             it.setContent {
                 LocusTheme(darkTheme = false) {
-                    CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                    CompositionLocalProvider(LocalLayoutDirection provides direction, LocalSoftwareKeyboardController provides keyboard) {
                         Box(if (pinned) Modifier.heightIn(max = height) else Modifier) {
                             ApprovalCard(
                                 shown,
@@ -121,6 +131,23 @@ class ApprovalAnswersTest {
 
     private fun titleActions(): List<String> =
         compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions)).fetchSemanticsNode().config[SemanticsActions.CustomActions].map { it.label }
+
+    @Test
+    fun `Show the rest makes room by putting the keyboard away, and Allow leaves it`() {
+        shown = request(command = (1..40).joinToString("\n") { "echo step $it" })
+        show(pinned = true, height = 420.dp)
+        tap("Show the rest")
+        assertFalse(keyboardOpen)
+        var taps = 1
+        while (compose.onAllNodesWithText("Allow").fetchSemanticsNodes().isEmpty()) {
+            assertTrue(++taps < 40, "Allow never came")
+            tap("Show the rest")
+        }
+        keyboardOpen = true
+        tap("Allow")
+        assertTrue(keyboardOpen)
+        assertEquals(listOf("answer:${shown.key}:true"), calls)
+    }
 
     @Test
     fun `every new card starts at Once, whatever the last one was allowed for`() {

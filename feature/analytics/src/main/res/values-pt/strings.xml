@@ -186,7 +186,7 @@
     <string name="limits_problem_key">%1$s recusou a chave</string>
     <string name="limits_problem_unreadable">%1$s respondeu num formato que o Locus não conhece</string>
     <string name="limits_problem_no_key">Nenhuma chave salva para %1$s</string>
-    <string name="limits_problem_unconfirmed">Primeiro confira o endereço de %1$s em Configurações → Modelos</string>
+    <string name="limits_problem_unconfirmed">Primeiro confira o endereço de %1$s em Configurações → Modelos e rede</string>
     <string name="limits_problem_failed">Não foi possível ler o saldo de %1$s</string>
     <string name="limits_as_of">Às %1$s</string>
     <string name="limits_resets">reinicia %1$s</string>

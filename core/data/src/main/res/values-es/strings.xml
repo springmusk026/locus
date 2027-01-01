@@ -142,8 +142,8 @@
         <item quantity="other">Accesible con su clave: %1$d modelos en la lista.</item>
     </plurals>
     <string name="data_selftest_provider_answered">Accesible con su clave: el modelo respondió a una solicitud de prueba.</string>
-    <string name="data_selftest_provider_request_refused">El servidor respondió pero rechazó la solicitud (HTTP %1$d). Revisa el modelo y su acceso en Ajustes → Modelos.</string>
-    <string name="data_selftest_provider_request_refused_message">El servidor respondió pero rechazó la solicitud (HTTP %1$d). Revisa el modelo y su acceso en Ajustes → Modelos. %2$s</string>
+    <string name="data_selftest_provider_request_refused">El servidor respondió pero rechazó la solicitud (HTTP %1$d). Revisa el modelo y su acceso en Ajustes → Modelos y red.</string>
+    <string name="data_selftest_provider_request_refused_message">El servidor respondió pero rechazó la solicitud (HTTP %1$d). Revisa el modelo y su acceso en Ajustes → Modelos y red. %2$s</string>
     <string name="data_selftest_provider_refused">Se rechazó la clave (HTTP %1$d).</string>
     <string name="data_selftest_provider_refused_message">Se rechazó la clave (HTTP %1$d). %2$s</string>
     <string name="data_selftest_provider_no_list">Respondió, pero no lista modelos (HTTP %1$d); puede que los chats funcionen igual.</string>
@@ -156,7 +156,7 @@
     </plurals>
 
     <string name="data_integrity_tool_permissions">Los permisos de tus herramientas se cambiaron fuera de Locus, así que se restablecieron a una configuración segura: las acciones que cambian algo te preguntan primero y el revisor de IA está desactivado. Se conservaron los rechazos. Revisa Ajustes → Permisos.</string>
-    <string name="data_integrity_endpoints">Las direcciones de proveedores de modelos, los proxies o las máquinas SSH se cambiaron fuera de Locus. Locus no enviará a un proveedor su clave hasta que compruebes su dirección y la vuelvas a guardar (Ajustes → Modelos); se quitaron los proxies y los certificados importados, y hay que volver a confirmar la clave de host de cada máquina SSH.</string>
+    <string name="data_integrity_endpoints">Las direcciones de proveedores de modelos, los proxies o las máquinas SSH se cambiaron fuera de Locus. Locus no enviará a un proveedor su clave hasta que compruebes su dirección y la vuelvas a guardar (Ajustes → Modelos y red); se quitaron los proxies y los certificados importados, y hay que volver a confirmar la clave de host de cada máquina SSH.</string>
     <plurals name="data_integrity_connectors">
         <item quantity="one">Se agregó o cambió un conector fuera de Locus (%1$s), así que volvió a borradores. Revísalo en Biblioteca antes de aprobarlo de nuevo.</item>
         <item quantity="many">Se agregaron o cambiaron conectores fuera de Locus (%1$s), así que volvieron a borradores. Revísalos en Biblioteca antes de aprobarlos de nuevo.</item>
@@ -340,9 +340,9 @@
     <string name="data_notif_update_text">Mira las novedades en Ajustes → Acerca de y privacidad</string>
 
     <!-- Why a provider can't answer yet (ProviderAccess.problem); the model and the run's state read the English in the code -->
-    <string name="data_provider_not_signed_in">%1$s no tiene la sesión iniciada. Continúa con ChatGPT en Ajustes → Modelos.</string>
-    <string name="data_provider_no_key">%1$s no tiene clave de API. Añádela en Ajustes → Modelos.</string>
-    <string name="data_provider_unconfirmed">La configuración de %1$s viene de una copia de seguridad o se cambió fuera de Locus, así que su clave no se envía hasta que compruebes su dirección (%2$s) y la guardes en Ajustes → Modelos.</string>
+    <string name="data_provider_not_signed_in">%1$s no tiene la sesión iniciada. Continúa con ChatGPT en Ajustes → Modelos y red.</string>
+    <string name="data_provider_no_key">%1$s no tiene clave de API. Añádela en Ajustes → Modelos y red.</string>
+    <string name="data_provider_unconfirmed">La configuración de %1$s viene de una copia de seguridad o se cambió fuera de Locus, así que su clave no se envía hasta que compruebes su dirección (%2$s) y la guardes en Ajustes → Modelos y red.</string>
     <string name="data_vault_needs_reset">Locus no puede abrir tus claves guardadas. Abre Locus para restablecerlas, o consulta Ajustes → Acerca de y privacidad → Diagnóstico.</string>
     <string name="data_vault_unavailable">Locus no puede abrir tus claves guardadas ahora mismo. Vuelve a intentarlo en un momento; hay más detalles en Ajustes → Acerca de y privacidad → Diagnóstico.</string>
 

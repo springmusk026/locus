@@ -180,12 +180,12 @@ data class LlmErrorText(
     private fun render(v: List<String> = values): String = when (kind) {
         Kind.PROVIDER_WORDS -> "${v[0]} returned HTTP ${v[1]}: ${v[2]}"
         Kind.BAD_REQUEST -> "${v[0]} couldn't accept the request (HTTP 400)."
-        Kind.KEY_REFUSED -> "${v[0]} didn't accept the API key (HTTP 401). Check it in Settings → Models."
-        Kind.FORBIDDEN -> "${v[0]} refused the request (HTTP 403). The key may not have access to this model. Check it in Settings → Models."
-        Kind.NOT_FOUND -> "${v[0]} couldn't find the model or the address (HTTP 404). Check the base URL and model in Settings → Models."
+        Kind.KEY_REFUSED -> "${v[0]} didn't accept the API key (HTTP 401). Check it in Settings → Models and network."
+        Kind.FORBIDDEN -> "${v[0]} refused the request (HTTP 403). The key may not have access to this model. Check it in Settings → Models and network."
+        Kind.NOT_FOUND -> "${v[0]} couldn't find the model or the address (HTTP 404). Check the base URL and model in Settings → Models and network."
         Kind.TIMED_OUT -> "The request to ${v[0]} timed out (HTTP 408). Try again."
         Kind.TOO_LARGE -> "The request was too large for ${v[0]} (HTTP 413). Try a shorter message or fewer attachments."
-        Kind.HEADERS_TOO_LARGE -> "${v[0]}'s gateway refused the request because its headers were too large (HTTP ${v[1]}). Check this provider's API key and custom headers in Settings → Models."
+        Kind.HEADERS_TOO_LARGE -> "${v[0]}'s gateway refused the request because its headers were too large (HTTP ${v[1]}). Check this provider's API key and custom headers in Settings → Models and network."
         Kind.RATE_LIMITED -> "${v[0]} is limiting how often requests can be made (HTTP 429). Wait a moment and try again."
         Kind.INTERNAL_ERROR -> "${v[0]} had an internal error (HTTP 500). This is usually temporary. Try again."
         Kind.BAD_GATEWAY -> "${v[0]}'s gateway got no valid answer from the model server (HTTP 502). This is usually temporary. Try again."
@@ -246,7 +246,7 @@ data class LlmErrorText(
             Kind.MODEL_OUT_OF_MEMORY ->
                 "Not enough memory to load ${v[0]} with ${v[1]}K of context. Close other apps, use a smaller quantisation, or pick another model."
             Kind.MODEL_ARCH_UNSUPPORTED -> "Locus's llama.cpp can't run ${v[0]} (architecture “${v[1]}”). Pick another model for this chat."
-            Kind.MODEL_FILE_DAMAGED -> "${v[0]} looks damaged and couldn't be loaded. Delete it in Settings → Models and import it again."
+            Kind.MODEL_FILE_DAMAGED -> "${v[0]} looks damaged and couldn't be loaded. Delete it in Settings → Models and network and import it again."
             else ->
                 "${v[0]} needs about ${v[1]} GB of memory and this phone has ${v[2]} GB. Android would stop Locus while loading it. " +
                     "Pick a smaller model or quantisation."
@@ -255,11 +255,11 @@ data class LlmErrorText(
         /** The messages about a field the user added to a provider's requests ([AddedFieldsChatModel], core/data `AddedFields`). */
         fun addedField(kind: Kind, v: List<String>): String = when (kind) {
             Kind.FIELD_REFUSED ->
-                "${v[0]} refused a field you added to its requests: ${v[1]}. Change or remove it in Settings → Models, under Extra request fields. ${v[0]} said: ${v[2]}"
+                "${v[0]} refused a field you added to its requests: ${v[1]}. Change or remove it in Settings → Models and network, under Extra request fields. ${v[0]} said: ${v[2]}"
             Kind.FIELD_NO_VALUE ->
-                "The field ${v[1]} you added to ${v[0]}'s requests has no saved value, so nothing was sent. Enter it again or remove it in Settings → Models, under Extra request fields."
+                "The field ${v[1]} you added to ${v[0]}'s requests has no saved value, so nothing was sent. Enter it again or remove it in Settings → Models and network, under Extra request fields."
             else ->
-                "The field ${v[1]} you added to ${v[0]}'s requests is one Locus sets itself, so nothing was sent. Remove it in Settings → Models, under Extra request fields."
+                "The field ${v[1]} you added to ${v[0]}'s requests is one Locus sets itself, so nothing was sent. Remove it in Settings → Models and network, under Extra request fields."
         }
 
         /** The messages for what Anthropic's API, Bedrock and Vertex send about Claude (core/llm `AnthropicFailures`). */
@@ -277,7 +277,7 @@ data class LlmErrorText(
         /** The messages for what Amazon Bedrock and Vertex AI refuse a Claude model for (core/llm `AnthropicFailures`). */
         fun cloud(kind: Kind, v: List<String>): String = when (kind) {
             Kind.BEDROCK_PROFILE_NEEDED ->
-                "Amazon Bedrock can't run ${v[0]} by its bare ID in this region. In Settings → Models, put global. (any region) " +
+                "Amazon Bedrock can't run ${v[0]} by its bare ID in this region. In Settings → Models and network, put global. (any region) " +
                     "or us. (US regions only) in front of the model ID."
             Kind.BEDROCK_DATA_RETENTION ->
                 "${v[0]} needs Amazon Bedrock's data retention mode set to aws_review in ${v[1]}. AWS then keeps prompts and replies " +
@@ -288,7 +288,7 @@ data class LlmErrorText(
                     "location ${v[1]} with dataSharingEnabledProvider set to ANTHROPIC. Claude Opus 5.5 doesn't need it."
         }
 
-        const val SIGN_IN_REFUSED = "ChatGPT didn't accept this sign-in. Sign in again in Settings → Models."
+        const val SIGN_IN_REFUSED = "ChatGPT didn't accept this sign-in. Sign in again in Settings → Models and network."
 
         fun billing(provider: String, detail: String) =
             "$provider: $detail\nThis is a billing or spend limit, not a rate limit, so Locus won't retry. " +

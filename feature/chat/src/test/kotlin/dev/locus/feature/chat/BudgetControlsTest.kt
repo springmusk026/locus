@@ -35,7 +35,7 @@ class BudgetControlsTest {
         val catalog = ModelCatalogIndex.parseModelsDev("""{"openai":{"models":{"gpt-5":{"cost":{"input":1.25,"output":10}},"free-ish":{}}}}""")
         val off = costNote(AppSettings(), provider, "gpt-5", catalog)
         assertEquals(UiText.Res(R.string.chat_budget_cost_off), off)
-        assertTrue("Settings → Models" in off?.asString(testResources).orEmpty())
+        assertTrue("Settings → Models and network" in off?.asString(testResources).orEmpty())
         // Only this note sends the user to a Settings page; the others are about waiting or about the model.
         assertEquals(SettingsDestination.Models, costNoteDestination(off))
         val on = AppSettings(modelCatalog = true)

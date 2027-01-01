@@ -298,7 +298,7 @@ class ProviderDraftToolTest {
     fun `the result tells the agent the draft is inactive and where the user reviews it`() = runTest {
         val result = ProviderDraftTool(Store()).execute(args())
         assertFalse(result.isError)
-        assertTrue("NOT active" in result.content && "Settings → Models" in result.content && "Don't ask them for the key" in result.content, result.content)
+        assertTrue("NOT active" in result.content && "Settings → Models and network" in result.content && "Don't ask them for the key" in result.content, result.content)
     }
 
     // ---- The prompt-injection scenario, through the agent loop

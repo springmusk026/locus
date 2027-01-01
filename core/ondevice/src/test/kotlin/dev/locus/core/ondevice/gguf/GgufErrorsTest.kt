@@ -41,7 +41,7 @@ class GgufErrorsTest {
             "unknown model architecture: 'qwen9'\nfailed to load model",
             load("arch\nunknown model architecture: 'qwen9'\nfailed to load model"),
         )
-        check(Kind.MODEL_FILE_DAMAGED, "Qwen looks damaged and couldn't be loaded. Delete it in Settings → Models and import it again.", null, load("corrupt\n"))
+        check(Kind.MODEL_FILE_DAMAGED, "Qwen looks damaged and couldn't be loaded. Delete it in Settings → Models and network and import it again.", null, load("corrupt\n"))
     }
 
     @Test
