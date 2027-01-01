@@ -1315,7 +1315,10 @@ class AgentRunner @Inject constructor(
      * chat and what to tell the user; posts "tap to continue". Replaced in tests.
      */
     internal var onBackgroundStartRefused: (conversationId: String, title: EngineText, text: EngineText) -> Unit = { id, title, text ->
-        AgentService.postTapToContinue(context, id, title, text)
+        scope.launch {
+            val quiet = runCatching { id in settings.current().mutedChats }.getOrDefault(false)
+            AgentService.postTapToContinue(context, id, title, text, quiet)
+        }
     }
 
     /**
@@ -1339,7 +1342,7 @@ class AgentRunner @Inject constructor(
         val plan = dev.locus.core.agent.workflow.WorkflowRender.active(history)?.takeIf { it.id == dev.locus.core.agent.workflow.ResearchWorkflow.ID }
         val reply = history.lastOrNull { it.role == dev.locus.core.model.Role.ASSISTANT }?.text
         val notice = dev.locus.core.data.attention.runEndNotice(end.outcome, researchGoal = plan?.goal, reply = reply)
-            .copy(chat = dev.locus.core.data.attention.chatNamed(conversations.get(conversationId)?.title))
+            .copy(chat = dev.locus.core.data.attention.chatNamed(conversations.get(conversationId)?.title), quiet = conversationId in settings.current().mutedChats)
         // A locked chat's notice names nothing (FinishedNotices.shown); the hook gets what would be posted.
         val lock = dev.locus.core.data.attention.AskLock.of(settings.current().appLock)
         onRunFinished(conversationId, dev.locus.core.data.attention.FinishedNotices.shown(conversationId, notice, lock), lock)

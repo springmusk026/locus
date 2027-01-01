@@ -2130,6 +2130,11 @@
     <string name="chat_lock_locked">تم قفل المحادثة. اسمها مخفي، وتطلب بصمتك أو وجهك أو رقم PIN عند فتحها.</string>
     <string name="chat_lock_unlocked">تم إلغاء قفل المحادثة</string>
     <string name="chat_lock_prompt_remove">إلغاء قفل هذه المحادثة</string>
+    <string name="chat_mute_add">كتم هذه المحادثة</string>
+    <string name="chat_mute_remove">إلغاء كتم هذه المحادثة</string>
+    <string name="chat_mute_muted">تم كتم المحادثة. ستصل إشعاراتها دون صوت أو نافذة منبثقة.</string>
+    <string name="chat_mute_unmuted">تم إلغاء كتم المحادثة</string>
+    <string name="chat_mute_label">مكتومة</string>
     <string name="chat_composer_prompts">إدراج موجّه</string>
     <string name="chat_composer_prompts_hint">املأ المربع بنص حفظته. لا يُرسَل شيء حتى تنقر على «إرسال».</string>
     <string name="chat_composer_slash_none_title">الموجّهات المحفوظة</string>

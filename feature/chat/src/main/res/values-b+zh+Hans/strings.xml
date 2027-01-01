@@ -1629,6 +1629,11 @@
     <string name="chat_lock_locked">对话已锁定。它的名称会被隐藏，打开时需要指纹、面孔或 PIN 码。</string>
     <string name="chat_lock_unlocked">对话已解锁</string>
     <string name="chat_lock_prompt_remove">解锁此对话</string>
+    <string name="chat_mute_add">将此对话静音</string>
+    <string name="chat_mute_remove">取消此对话的静音</string>
+    <string name="chat_mute_muted">对话已静音。它的通知仍会出现，但没有声音，也不会弹出。</string>
+    <string name="chat_mute_unmuted">对话已取消静音</string>
+    <string name="chat_mute_label">已静音</string>
     <string name="chat_composer_prompts">插入提示词</string>
     <string name="chat_composer_prompts_hint">用保存的文本填入输入框。点按“发送”之前不会发送任何内容。</string>
     <string name="chat_composer_slash_none_title">保存的提示词</string>

@@ -1839,6 +1839,11 @@
     <string name="chat_lock_locked">Chat bloqueado. O nome fica oculto, e ele pede sua digital, rosto ou PIN ao ser aberto.</string>
     <string name="chat_lock_unlocked">Chat desbloqueado</string>
     <string name="chat_lock_prompt_remove">Desbloquear este chat</string>
+    <string name="chat_mute_add">Silenciar este chat</string>
+    <string name="chat_mute_remove">Reativar o som deste chat</string>
+    <string name="chat_mute_muted">Chat silenciado. As notificações dele continuam chegando, sem som nem pop-up.</string>
+    <string name="chat_mute_unmuted">Som do chat reativado</string>
+    <string name="chat_mute_label">Silenciado</string>
     <string name="chat_composer_prompts">Inserir um prompt</string>
     <string name="chat_composer_prompts_hint">Preencha a caixa com um texto salvo. Nada é enviado até você tocar em Enviar.</string>
     <string name="chat_composer_slash_none_title">Prompts salvos</string>

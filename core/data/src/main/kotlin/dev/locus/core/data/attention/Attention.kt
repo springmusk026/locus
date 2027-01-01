@@ -110,9 +110,17 @@ data class AgentAsks(
 }
 
 /** Something on the list, and when Locus first saw it (they carry no time of their own), for the order. */
-data class AttentionItem(val attention: Attention, val since: Long) {
+data class AttentionItem(
+    val attention: Attention,
+    val since: Long,
+    /** Its chat is muted ([dev.locus.core.model.AppSettings.mutedChats]): its notification comes without a sound. */
+    val muted: Boolean = false,
+) {
     val key: String get() = attention.key
     val chatId: String get() = attention.chatId
+
+    /** Its notification never sounds or pops up. */
+    val quiet: Boolean get() = muted || attention.quiet
 }
 
 /**

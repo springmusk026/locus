@@ -19,6 +19,8 @@ internal data class RowActions(
     val lock: (ConversationRow) -> Unit = {},
     /** The phone has a screen lock, so "Lock chat" is offered. */
     val lockAvailable: Boolean = false,
+    /** Mute or unmute the chat's notifications ([rememberChatMuter]); null where it isn't offered. */
+    val mute: ((ConversationRow) -> Unit)? = null,
     /** "Select" in a row's menu: All chats with this chat selected (on home, where long-press opens the menu). */
     val select: ((ConversationRow) -> Unit)? = null,
     /** "Add to home screen" (docs/design/android-bridge.md); null where it isn't offered. */
@@ -29,7 +31,7 @@ internal data class RowActions(
     val namesProvider: Boolean = false,
 )
 
-/** A chat row's menu (long-press, or its ⋮): pin, add to the home screen, rename, lock, select and delete. [close] closes it. */
+/** A chat row's menu (long-press, or its ⋮): pin, add to the home screen, rename, mute, lock, select and delete. [close] closes it. */
 @Composable
 internal fun ColumnScope.ChatRowMenuItems(row: ConversationRow, actions: RowActions, close: () -> Unit) {
     DropdownMenuItem(
@@ -41,6 +43,13 @@ internal fun ColumnScope.ChatRowMenuItems(row: ConversationRow, actions: RowActi
     // A hidden chat's name isn't shown, so it can't be edited until it's unlocked.
     if (!row.redacted) {
         DropdownMenuItem(text = { Text(stringResource(R.string.chat_home_rename)) }, leadingIcon = { Icon(LocusIcons.Note, null) }, onClick = { close(); actions.rename(row) })
+    }
+    actions.mute?.takeIf { row.canMute }?.let { mute ->
+        DropdownMenuItem(
+            text = { Text(stringResource(if (row.muted) R.string.chat_mute_remove else R.string.chat_mute_add)) },
+            leadingIcon = { Icon(if (row.muted) LocusIcons.Bell else LocusIcons.BellOff, null) },
+            onClick = { close(); mute(row) },
+        )
     }
     if (actions.lockAvailable || row.locked) {
         DropdownMenuItem(

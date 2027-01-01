@@ -39,7 +39,7 @@ object FinishedNotices {
      * says only that it has news, never its title, agent or reply. With Lock Locus on the chat isn't named either.
      */
     internal fun shown(chatId: String, end: EndNotice, lock: AskLock): EndNotice = when {
-        lock.locked(chatId) -> EndNotice(EngineText.Res(R.string.data_lock_public_title), EngineText.Res(R.string.data_lock_chat_finished))
+        lock.locked(chatId) -> EndNotice(EngineText.Res(R.string.data_lock_public_title), EngineText.Res(R.string.data_lock_chat_finished), quiet = end.quiet)
         lock.privacy.enabled -> end.copy(chat = null)
         else -> end
     }
@@ -118,6 +118,7 @@ object FinishedNotices {
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setContentIntent(open)
             .setAutoCancel(true)
+            .setSilent(notice.quiet)
             .privateWhenLocked(context, lock.privacy, CHANNEL)
     }
 
@@ -141,7 +142,7 @@ object FinishedNotices {
  * What a chat's "finished" says. [from]: [text] is this sender's own words (Locus's or a coding agent's reply), so it's
  * posted as a message from them; null for anything Locus says about the run (it failed, tap to see it). [chat]: the
  * chat's title ([chatNamed]), beside the app's name, so two chats' notices can be told apart. [look]: how it ended, which a
- * locked chat's doesn't say ([FinishedNotices.shown]).
+ * locked chat's doesn't say ([FinishedNotices.shown]). [quiet]: its chat is muted, so it comes without a sound.
  */
 internal data class EndNotice(
     val title: EngineText,
@@ -149,6 +150,7 @@ internal data class EndNotice(
     val from: EngineText? = null,
     val chat: String? = null,
     val look: NoticeLook = NoticeLook.LOCUS,
+    val quiet: Boolean = false,
 )
 
 /** The colour of something that ended well ([done]) or didn't. */

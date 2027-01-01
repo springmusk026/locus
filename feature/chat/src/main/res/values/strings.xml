@@ -1773,6 +1773,11 @@
     <string name="chat_lock_locked">Chat locked. Its name is hidden, and it asks for your fingerprint, face or PIN when opened.</string>
     <string name="chat_lock_unlocked">Chat unlocked</string>
     <string name="chat_lock_prompt_remove">Unlock this chat</string>
+    <string name="chat_mute_add">Mute this chat</string>
+    <string name="chat_mute_remove">Unmute this chat</string>
+    <string name="chat_mute_muted">Chat muted. Its notifications still come, without a sound or a pop-up.</string>
+    <string name="chat_mute_unmuted">Chat unmuted</string>
+    <string name="chat_mute_label">Muted</string>
     <!-- Saved prompts in the composer (docs/design/saved-prompts.md) -->
     <string name="chat_composer_prompts">Insert a prompt</string>
     <string name="chat_composer_prompts_hint">Fill the box with text you saved. Nothing is sent until you tap Send.</string>

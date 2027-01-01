@@ -203,6 +203,14 @@ The title says the same in words. A locked chat's notice has Locus's own colour 
 - Opening a chat, however it's opened, takes its finished and tap-to-continue notifications down (`ChatPresence`, from the chat routes); a task's result seen (opened, marked read, Mark all read) takes its result notification down (`TaskWork.resultsSeen`).
 - Two downloads at once each keep their own progress notification (`DownloadNotificationIds`; the LiteRT one had one fixed id, GGUF's low 12 bits collided).
 
+## A muted chat
+
+"Mute this chat" in a chat's menu (on Home, All chats and in the chat, a coding agent's chat too) makes that chat's notifications quiet (#984): what it waits for, its finished notice and "Tap to continue" still come, without sound, vibration or a pop-up. Nothing is hidden, so an approval is never missed by muting: it stands in Needs you, in the shade and on the chat's row as before. The row says "Muted".
+
+- Stored as `AppSettings.mutedChats`, chat ids only, so no database change. It goes when the chat is deleted for good (`SettingsRepository.forgetChats`) and is in a backup with the other settings. A fork starts unmuted.
+- `AttentionItem.quiet` is the one place that says whether an item may alert; the poster asks nothing else. `EndNotice.quiet` does the same for a finished notice, and a locked chat's notice keeps it.
+- Not muted with it: a scheduled task's result (every run has its own chat, and the task has its own notification choice), the count of proposals, and remote mode's Telegram messages.
+
 ## Tests
 
 - `ProposalsTest` (core/agent): a scheduled run's email becomes a proposal with its exact arguments, call id and flags, nothing is sent and nobody is asked; a tool set to Allow is proposed too; a tainted run's proposal carries its sources and reason; non-proposable tools, a tool turned off, a connected folder, no sink, a Read-only chat (not unattended) and a helper are refused as before; an interactive chat asks and runs; at most five per run, a repeat not counted; a sink's refusal; approving runs exactly the call once as the user's approval with nothing appended, re-checks the policy and the chat's limits, a refusing gate runs nothing, and taint is still shown.

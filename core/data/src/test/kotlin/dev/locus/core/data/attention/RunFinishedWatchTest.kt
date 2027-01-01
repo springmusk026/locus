@@ -37,7 +37,7 @@ class RunFinishedWatchTest {
         g.externalAgents.launcher = ExternalLauncher { _, _, s: CoroutineScope -> FakeAcpAgent(s) }
         val lock = AppLock.forTest(g.settingsRepository, DeviceSecurity { true }, backgroundScope)
         lock.status.first { it != null }
-        RunFinishedWatch(context, g.externalAgents, g.linuxSetup, g.onDeviceModels, GgufDownloads(context, g.modelNetwork, g.ggufModels), lock, g.conversations, backgroundScope).start()
+        RunFinishedWatch(context, g.externalAgents, g.linuxSetup, g.onDeviceModels, GgufDownloads(context, g.modelNetwork, g.ggufModels), lock, g.conversations, g.settingsRepository, backgroundScope).start()
         val chat = g.externalAgents.create(agent.id, projectId = null, hostId = null)
         g.conversations.rename(chat, "Move to Postgres")
         assertNotNull(g.externalAgents.show(chat)).send("Hi")

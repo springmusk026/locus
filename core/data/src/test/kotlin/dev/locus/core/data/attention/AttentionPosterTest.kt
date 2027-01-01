@@ -70,6 +70,13 @@ class AttentionPosterTest {
     }
 
     @Test
+    fun `what a muted chat waits for is posted without alerting`() {
+        val sink = FakeSink()
+        AttentionPoster(sink).update(see(a, b).map { it.copy(muted = it.key == a.key) }, appVisible = false)
+        assertEquals(listOf("show ${a.key} quiet", "show ${b.key} alert"), sink.log)
+    }
+
+    @Test
     fun `a parked approval keeps its one notification and never alerts again, not even after a restart`() {
         val sink = FakeSink()
         val poster = AttentionPoster(sink)

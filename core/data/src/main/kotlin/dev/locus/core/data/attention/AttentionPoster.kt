@@ -101,7 +101,7 @@ class AttentionPoster(private val sink: AttentionSink) {
     }
 
     /** Whether posting [item] now sounds and peeks: the first time (unless it's quiet), or once more after [remind]. */
-    private fun alerts(item: AttentionItem): Boolean = item.key in reminded || (item.key !in alerted && !item.attention.quiet)
+    private fun alerts(item: AttentionItem): Boolean = item.key in reminded || (item.key !in alerted && !item.quiet)
 
     /**
      * [key]'s answer from its notification was refused until the unlock ([NotificationAnswerGate]): the next [update]

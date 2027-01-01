@@ -98,6 +98,7 @@ internal class ExternalChrome(
     /** The chat's id, for its folder of shared copies in cache/exports (#713). */
     val chatId: String? = null,
     val lock: dev.locus.feature.chat.ChatMenuItem? = null,
+    val mute: dev.locus.feature.chat.ChatMenuItem? = null,
     val waiting: dev.locus.feature.chat.WaitingBannerState? = null,
     val onOpenWaiting: (String) -> Unit = {},
     val onOpenProject: ((String) -> Unit)? = null,
@@ -127,7 +128,7 @@ internal fun rememberExternalChrome(
     onContinueOn: (() -> Unit)?,
 ) = ExternalChrome(
     title = title, chatId = chatId,
-    lock = dev.locus.feature.chat.rememberChatLockItem(chatId), addToHome = dev.locus.feature.chat.rememberAddToHome(chatId),
+    lock = dev.locus.feature.chat.rememberChatLockItem(chatId), mute = dev.locus.feature.chat.rememberChatMuteItem(chatId), addToHome = dev.locus.feature.chat.rememberAddToHome(chatId),
     waiting = dev.locus.feature.chat.rememberWaitingChats(chatId),
     onOpenWaiting = onOpenChat,
     onOpenProject = onOpenProject,
