@@ -760,6 +760,7 @@ class AgentLoop(
         project = config.scope,
         trustedHosts = config.trustedHosts,
         rules = config.rules,
+        policy = policyFor,
     ) and config.inherited
 
     /** Proposals this run has recorded ([AgentConfig.proposals]); at most [Proposals.MAX_PER_RUN]. */

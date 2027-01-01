@@ -212,6 +212,25 @@ class PermissionChangedMidRunTest {
     }
 
     @Test
+    fun `a helper started after the project was deleted or the tool set to Allow may do no more than its task`() = runTest {
+        for (deleted in listOf(true, false)) {
+            val g = graph(if (deleted) settings else settings.copy(toolPolicies = settings.toolPolicies + ("write_file" to ToolPolicy.DENY)))
+            val project = assertNotNull(g.projects.create("Garden"))
+            if (deleted) g.projects.setPolicy(project.id, ProjectPolicy(toolPolicies = mapOf("write_file" to ToolPolicy.DENY)))
+            g.replies(
+                "" to { write("a") },
+                "a" to { if (deleted) g.projects.delete(project.id) else g.set("write_file", ToolPolicy.ALLOW); spawn },
+                TASK to { write("b") },
+                "b" to { ScriptedProvider.text("helper done") },
+                "s1" to { ScriptedProvider.text("done") },
+            )
+            val chat = g.chat(project.id)
+            task(g, chat)
+            assertEquals(ApprovalDecision.POLICY_DENIED, g.result(g.conversations.helpers(chat).single().id, "b").decision, "deleted: $deleted")
+        }
+    }
+
+    @Test
     fun `a remembered approval taken back while the task runs asks again at the next call`() = runTest {
         val rule = RememberedApproval("r1", "write_file", ApprovalScopeKind.FOLDER, "notes", createdAt = 0, expiresAt = Long.MAX_VALUE)
         val g = graph(settings.copy(toolPolicies = mapOf("write_file" to ToolPolicy.ASK), rememberedApprovals = listOf(rule)))
