@@ -61,13 +61,14 @@ class ExternalAuto(
     }
 
     private suspend fun ruled(call: AcpToolCall, answers: AutoAnswers, transcript: ExternalTranscript): Ruling? {
-        val typed = transcript.typed()
+        val scrub = scrubber()
+        val typed = transcript.typed(scrub)
         val turn = turnOf(transcript.turnKey)
         return when {
             typed.isEmpty() -> Ruling(note = ReviewerTrouble.NO_REQUEST)
             turn.budget?.exceeded() != null -> Ruling(note = ReviewerTrouble.BUDGET_USED)
             else -> {
-                val checked = turn.review.check(contextOf(call, transcript, typed, turn.budget))
+                val checked = turn.review.check(contextOf(call, transcript, typed, turn.budget, scrub))
                 // Turned off while it was being checked: the user's again.
                 if (on()) ruling(checked, answers) else null
             }
@@ -88,25 +89,25 @@ class ExternalAuto(
         }
     }
 
-    private suspend fun contextOf(call: AcpToolCall, transcript: ExternalTranscript, typed: List<String>, budget: RunBudget?): ReviewContext {
-        val scrub = scrubber()
+    /** What the reviewer is told. Everything goes through [scrub] before it's cut: the first part of a key across the cut would be found by nothing. */
+    private fun contextOf(call: AcpToolCall, transcript: ExternalTranscript, typed: List<String>, budget: RunBudget?, scrub: (String) -> String): ReviewContext {
+        val line = { text: String -> scrub(text).onOneLine() }
+        val place = when (where) {
+            is ExternalWhere.Phone -> "on the phone, in ${line(where.cwd)}"
+            is ExternalWhere.Ssh -> "on the user's machine ${line(where.hostLabel)}, in ${line(where.cwd)}"
+        }
         return ReviewContext(
-            userMessages = typed.map(scrub),
-            plan = transcript.plan?.takeIf { it.isNotEmpty() }?.let { steps -> scrub(reviewChecklist(steps.map { it.content to (TodoStatus.parse(it.status) ?: TodoStatus.PENDING) })) },
+            userMessages = typed,
+            plan = transcript.plan?.takeIf { it.isNotEmpty() }?.let { steps -> reviewChecklist(steps.map { it.content to (TodoStatus.parse(it.status) ?: TodoStatus.PENDING) }, scrub) },
             toolName = call.kind.wire,
             risk = call.risk,
-            summary = scrub(call.title.onOneLine()),
-            confirmReason = "a coding agent (${agent.onOneLine()}) asks before it does this ${where.named()}; the summary and the arguments are its own words",
+            summary = line(call.title),
+            confirmReason = "a coding agent (${line(agent)}) asks before it does this $place; the summary and the arguments are its own words",
             argumentsJson = ReviewContext.autoArgs(scrub(call.reviewArguments().toString())),
             auto = true,
-            earlier = transcript.earlierCalls(call.id).map(scrub),
+            earlier = transcript.earlierCalls(call.id, scrub),
             spent = { providerId, billed -> budget?.record(billed.usage, providerId, billed.model, billed.reported) },
         )
-    }
-
-    private fun ExternalWhere.named() = when (this) {
-        is ExternalWhere.Phone -> "on the phone, in ${cwd.onOneLine()}"
-        is ExternalWhere.Ssh -> "on the user's machine ${hostLabel.onOneLine()}, in ${cwd.onOneLine()}"
     }
 }
 
@@ -127,7 +128,18 @@ private class AutoAnswers(val allow: String, val reject: String) {
 
 /** Whether the reviewer can judge this request: not a plan or a change of mode, and all the agent sent of it is here to read. */
 private val AcpToolCall.reviewable: Boolean
-    get() = kind != AcpToolKind.SWITCH_MODE && !cut && (title.isNotBlank() || input != null || content.isNotEmpty() || locations.isNotEmpty())
+    get() = kind != AcpToolKind.SWITCH_MODE && !cut && content.none { it.unseen(id) } && (title.isNotBlank() || input != null || content.isNotEmpty() || locations.isNotEmpty())
+
+/**
+ * What [reviewArguments] can't carry, so the user looks: a picture or a file's content the agent sent along, and a terminal
+ * whose output isn't here or is only its end. One named as [call] itself is where Codex will show the command it asks for,
+ * which the input has; nothing has run in it yet.
+ */
+private fun AcpToolContent.unseen(call: String): Boolean = when (this) {
+    is AcpToolContent.Terminal -> truncated || (output == null && id != call)
+    is AcpToolContent.File -> file.inline || file.stored || file.path.isBlank()
+    is AcpToolContent.Text, is AcpToolContent.Diff -> false
+}
 
 /** A kind the agent doesn't say may be anything, so it counts as running something. */
 private val AcpToolCall.risk: ToolRisk
@@ -142,11 +154,13 @@ private val AcpToolCall.risk: ToolRisk
 private fun AcpToolCall.reviewArguments(): JsonElement {
     val sent = input.orEmpty()
     fun unsent(text: String?) = text?.let(::JsonPrimitive)?.takeUnless { it.toString() in sent }
-    val files = locations.map { it.path } + content.filterIsInstance<AcpToolContent.File>().map { it.file.path.ifBlank { it.file.name } }
+    val files = locations.map { it.path } + content.filterIsInstance<AcpToolContent.File>().map { it.file.path }
+    val printed = content.filterIsInstance<AcpToolContent.Terminal>().mapNotNull { it.output }
     return buildJsonObject {
         if (files.isNotEmpty()) put("files", files.distinct().asJson())
         textsBeside(title).takeIf { it.isNotEmpty() }?.let { put("says", it.asJson()) }
         input?.let { put("input", argumentsOrText(it)) }
+        if (printed.isNotEmpty()) put("terminal", printed.asJson())
         val changes = content.filterIsInstance<AcpToolContent.Diff>()
         if (changes.isNotEmpty()) {
             put(
@@ -173,21 +187,22 @@ private fun List<String>.asJson() = JsonArray(map(::JsonPrimitive))
 
 /**
  * What the user typed in this chat, oldest first, the last few. Not what the agent replayed as theirs (a session opened from
- * its list: those have no time), nor a message that never went to it.
+ * its list: those have no time), nor a message that never went to it. [scrub]bed before the cut.
  */
-private fun ExternalTranscript.typed(): List<String> = items.filterIsInstance<ExternalItem.User>().filter { !it.notSent && it.at > 0 }
-    .mapNotNull { trustedText(it.ownWords, it.attachments.map { a -> a.name }) }.takeLast(ReviewContext.AUTO_USER_MESSAGES)
+private fun ExternalTranscript.typed(scrub: (String) -> String): List<String> = items.filterIsInstance<ExternalItem.User>().filter { !it.notSent && it.at > 0 }
+    .mapNotNull { trustedText(it.ownWords, it.attachments.map { a -> a.name }, scrub) }.takeLast(ReviewContext.AUTO_USER_MESSAGES)
 
 /**
  * The message without the passages quoted in it, which are the agent's words ([dev.locus.core.agent.QuoteWords.blockQuote]
- * marks each of their lines). Of a shortened one only the part before the cut: after it a line may have lost its mark.
+ * marks each of their lines). Of a shortened one only the part before the cut, without the word that was cut: after it a
+ * line may have lost its mark, and of a key only the first part may be left.
  */
 private val ExternalItem.User.ownWords: String
-    get() = (if (shortened == null) text else text.substringBefore(ExternalTranscriptCap.MARKER)).lines().filterNot { it.startsWith(">") }.joinToString("\n")
+    get() = (if (shortened == null) text else text.substringBefore(ExternalTranscriptCap.MARKER).dropLastWhile { !it.isWhitespace() }).lines().filterNot { it.startsWith(">") }.joinToString("\n")
 
 /** The agent's latest steps before call [id]: what they were called with, never what came of them. */
-private fun ExternalTranscript.earlierCalls(id: String): List<String> = AutoMode.earlier(
-    items.asReversed().asSequence().filterIsInstance<ExternalItem.Tool>().map { it.call }.filter { it.id != id }.map { it.kind.wire to (it.input ?: it.title) },
+private fun ExternalTranscript.earlierCalls(id: String, scrub: (String) -> String): List<String> = AutoMode.earlier(
+    items.asReversed().asSequence().filterIsInstance<ExternalItem.Tool>().map { it.call }.filter { it.id != id }.map { it.kind.wire to (it.input ?: it.title) }, scrub,
 )
 
 private val SPACE = Regex("\\s+")

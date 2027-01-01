@@ -2669,7 +2669,8 @@ class AgentRunner @Inject constructor(
 
     /**
      * The safety reviewer by [current]: never for read-only background runs. Without a model it may use (an on-device chat, or none
-     * set up), what it would check comes to the user ([ReviewerModel.reviewerOrAsk]), never runs unchecked.
+     * set up), or while the saved keys it must not be sent can't be read, what it would check comes to the user
+     * ([ReviewerModel.reviewerOrAsk]), never runs unchecked.
      */
     private suspend fun turnReviewer(
         conversationId: String,
@@ -2681,16 +2682,19 @@ class AgentRunner @Inject constructor(
             null
         } else {
             val auto = current.reviewerMode == dev.locus.core.model.ReviewerMode.AUTO
+            val known = reviewerModel.scrubber()
+            val scrubber = known ?: dev.locus.core.agent.SecretScrubber()
             reviewerModel.reviewerOrAsk(conversationId) { served.provider }.let {
                 dev.locus.core.agent.ReviewerSetup(
-                    reviewer = it,
+                    reviewer = if (known != null || it is dev.locus.core.agent.NoReviewer) it else dev.locus.core.agent.NoReviewer(onDevice = false),
                     mode = current.reviewerMode,
                     allowOutward = current.reviewerApprovesOutward,
                     // From the full history: what the user typed before a compaction still counts, the summary never does.
                     // What they left out of the context asks for nothing any more.
-                    trustedMessages = dev.locus.core.agent.trustedUserMessages(dev.locus.core.agent.LeftOut.standing(history, current.leftOut[conversationId]), if (auto) ReviewContext.AUTO_USER_MESSAGES else ReviewContext.USER_MESSAGES),
+                    trustedMessages = dev.locus.core.agent.trustedUserMessages(dev.locus.core.agent.LeftOut.standing(history, current.leftOut[conversationId]), if (auto) ReviewContext.AUTO_USER_MESSAGES else ReviewContext.USER_MESSAGES, scrubber::scrub),
                     // Nobody is asked instead, so a slow model gets longer.
                     timeoutMs = if (auto) dev.locus.core.agent.ReviewerSetup.AUTO_TIMEOUT_MS else REVIEW_TIMEOUT_MS,
+                    scrubber = scrubber,
                 )
             }
         }
