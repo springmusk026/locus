@@ -64,31 +64,26 @@ internal fun ChipsPreview() = PreviewSurface {
 @LocusPreviews
 @Composable
 internal fun RowsPreview() = PreviewSurface {
-    CardGroup {
-        SwitchRow("Read replies aloud", checked = true, onCheckedChange = {}, subtitle = "Uses the phone's voice", icon = LocusIcons.Speaker)
-        GroupDivider(Insets.iconRow)
-        SwitchRow("Remote approvals", checked = false, onCheckedChange = {}, subtitle = "Telegram isn't connected", icon = LocusIcons.Phone, enabled = false)
-        GroupDivider(Insets.iconRow)
-        SwitchRow("Sync memory", checked = true, onCheckedChange = {}, icon = LocusIcons.Library, busy = true)
-        GroupDivider(Insets.iconRow)
-        SwitchRow("Notifications", checked = false, onCheckedChange = {}, icon = LocusIcons.Note, error = "Android blocked notifications for Locus.")
-        GroupDivider(Insets.iconRow)
-        ListRow("A disabled row", subtitle = "Can't be opened right now", leading = { IconTile(LocusIcons.Folder) }, onClick = {}, enabled = false)
-        GroupDivider(Insets.iconRow)
-        ListRow(
-            "Morning backup",
-            subtitle = "Daily at 07:00",
-            leading = { IconTile(LocusIcons.Clock) },
-            onClick = {},
-            trailing = { InlineSwitch(checked = true, onCheckedChange = {}, contentDescription = "Run “Morning backup” on its schedule") },
-        )
+    JoinedList {
+        piece { SwitchRow("Read replies aloud", checked = true, onCheckedChange = {}, subtitle = "Uses the phone's voice", icon = LocusIcons.Speaker) }
+        piece { SwitchRow("Remote approvals", checked = false, onCheckedChange = {}, subtitle = "Telegram isn't connected", icon = LocusIcons.Phone, enabled = false) }
+        piece { SwitchRow("Sync memory", checked = true, onCheckedChange = {}, icon = LocusIcons.Library, busy = true) }
+        piece { SwitchRow("Notifications", checked = false, onCheckedChange = {}, icon = LocusIcons.Note, error = "Android blocked notifications for Locus.") }
+        piece { ListRow("A disabled row", subtitle = "Can't be opened right now", leading = { IconTile(LocusIcons.Folder) }, onClick = {}, enabled = false) }
+        piece {
+            ListRow(
+                "Morning backup",
+                subtitle = "Daily at 07:00",
+                leading = { IconTile(LocusIcons.Clock) },
+                onClick = {},
+                trailing = { InlineSwitch(checked = true, onCheckedChange = {}, contentDescription = "Run “Morning backup” on its schedule") },
+            )
+        }
     }
-    CardGroup {
-        KeyValueRow("Version", "1.4.0", mono = true)
-        GroupDivider()
-        KeyValueRow("Status", "Failed", tone = Tone.Critical)
-        GroupDivider()
-        KeyValueRow("Model", "claude-haiku-4-5", onClick = {})
+    JoinedList {
+        piece { KeyValueRow("Version", "1.4.0", mono = true) }
+        piece { KeyValueRow("Status", "Failed", tone = Tone.Critical) }
+        piece { KeyValueRow("Model", "claude-haiku-4-5", onClick = {}) }
     }
     LocusCard {
         KeyValueRow("Took", "42 s", dense = true)

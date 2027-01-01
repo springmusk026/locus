@@ -32,7 +32,7 @@ import androidx.compose.ui.tooling.preview.Preview
  * so the page keeps the height a second bar took (docs/design/browser.md, "Chrome").
  *
  * While [editing], the field takes the whole row, so a long address and a large font still fit. The
- * bottom edge is a hairline, or the page-load [progress] (0..1) while loading, drawn inside the row's
+ * page-load [progress] (0..1) is a thin line at the bottom edge while loading, drawn inside the row's
  * padding so the page never moves when loading starts or stops. Takes the status-bar inset itself:
  * pass it as [LocusScreen]'s `topBar`.
  */
@@ -58,11 +58,9 @@ fun BrowserToolbar(
                 Box(Modifier.weight(1f)) { field() }
                 if (!editing) actions()
             }
-            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth()) {
-                if (progress != null) {
+            if (progress != null) {
+                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth()) {
                     Meter(progress, tone = Tone.Live, size = MeterSize.Hairline, contentDescription = stringResource(R.string.designsystem_browser_page_loading))
-                } else {
-                    Box(Modifier.fillMaxWidth().height(Stroke.hairline).background(Locus.colors.hairline))
                 }
             }
         }

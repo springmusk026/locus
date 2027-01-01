@@ -1,23 +1,15 @@
 package dev.locus.core.designsystem
 
-import androidx.compose.foundation.ScrollState
-import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.layout.positionInParent
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.unit.LayoutDirection
 import java.util.Locale
 import android.content.res.Resources
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,7 +18,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -34,12 +25,10 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
@@ -56,7 +45,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
@@ -69,12 +57,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
@@ -88,19 +73,15 @@ import androidx.compose.ui.graphics.isUnspecified
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 // ---------------------------------------------------------------------------------------------
@@ -229,20 +210,9 @@ fun LocusCard(
 
 /**
  * A [LocusCard]'s inset: [Spacing.lg] at the sides, the same as a [ListRow]'s, so a card's text starts
- * where a [SectionLabel] above it and the rows of a [CardGroup] next to it do; [Spacing.md] top and bottom.
+ * where a [SectionLabel] above it and the rows of a [JoinedList] next to it do; [Spacing.md] top and bottom.
  */
 val CardPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.md)
-
-/** A card holding a list of [ListRow]s separated by inset hairlines. */
-@Composable
-fun CardGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    LocusCard(modifier, contentPadding = PaddingValues(0.dp), content = content)
-}
-
-@Composable
-fun GroupDivider(inset: Dp = Spacing.lg) {
-    Box(Modifier.padding(start = inset).fillMaxWidth().height(Stroke.hairline).background(Locus.colors.hairline))
-}
 
 /**
  * The one list row: optional leading tile, a title, a secondary line, and a trailing slot for a
@@ -553,109 +523,6 @@ fun Banner(
 // ---------------------------------------------------------------------------------------------
 
 /**
- * A pill segmented control with a sliding selection. Used for tabs and for three-way choices
- * like Allow / Ask / Deny, so every switcher in the app looks and moves the same.
- *
- * When a label doesn't fit its equal share of the width (a large font, a long label), the options
- * become a row of pills sized to their labels that scrolls sideways, so every label is read whole.
- */
-@Composable
-fun Segmented(
-    options: List<String>,
-    selected: Int,
-    onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-    compact: Boolean = false,
-    selectedTint: @Composable (Int) -> Color? = { null },
-) {
-    // Grows with the user's font size so labels never clip.
-    val height = (if (compact) 32.dp else 40.dp) * LocalDensity.current.fontScale.coerceIn(1f, 2f)
-    val track = MaterialTheme.colorScheme.onSurface.copy(alpha = Emphasis.subtleFill)
-    val style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge
-    val measurer = rememberTextMeasurer()
-    val haptics = rememberLocusHaptics()
-    // A tick only when the choice moves: tapping the selected option changes nothing.
-    val select: (Int) -> Unit = { i -> haptics.takeIf { i != selected }?.tick(); onSelect(i) }
-    // The track draws at [height]; minimumInteractiveComponentSize keeps a 48dp touch row around it, which
-    // each segment's touches extend into (Material's segmented buttons do the same).
-    BoxWithConstraints(modifier.minimumInteractiveComponentSize().height(height).clip(Radius.pill).background(track).padding(3.dp)) {
-        val segment = maxWidth / options.size
-        val segmentPx = with(LocalDensity.current) { (segment - Spacing.sm * 2).toPx() }
-        val fits = remember(options, style, segmentPx) { options.all { measurer.measure(it, style, maxLines = 1).size.width <= segmentPx } }
-        val labelColor: @Composable (Int) -> Color = { i ->
-            if (i == selected) selectedTint(i) ?: MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-        }
-        if (fits) {
-            val offset by animateDpAsState(segment * selected, Motion.spring(), label = "segment")
-            Box(
-                Modifier.offset { IntOffset(offset.roundToPx(), 0) }.width(segment).fillMaxHeight()
-                    .background(Locus.colors.raised, Radius.pill)
-                    .border(Stroke.hairline, Locus.colors.hairline, Radius.pill),
-            )
-            Row(Modifier.fillMaxSize()) {
-                options.forEachIndexed { i, label ->
-                    val isSelected = i == selected
-                    Box(
-                        Modifier.weight(1f).fillMaxHeight().clip(Radius.pill)
-                            .semantics { role = Role.Tab; this.selected = isSelected }
-                            .clickable { select(i) },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(label, style = style, color = labelColor(i), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
-        } else {
-            ScrollingSegments(options, selected, select, style, labelColor)
-        }
-    }
-}
-
-/** [Segmented] when a label doesn't fit its share: pills as wide as their labels in a row that scrolls, the chosen one in view. */
-@Composable
-private fun ScrollingSegments(options: List<String>, selected: Int, onSelect: (Int) -> Unit, style: TextStyle, color: @Composable (Int) -> Color) {
-    val scroll = rememberScrollState()
-    var chosen by remember { mutableStateOf<IntRange?>(null) }
-    KeepInView(chosen, scroll)
-    Row(Modifier.fillMaxSize().horizontalScroll(scroll)) {
-        options.forEachIndexed { i, label ->
-            val isSelected = i == selected
-            Box(
-                Modifier.fillMaxHeight()
-                    .then(if (isSelected) Modifier.onPlaced { val x = it.positionInParent().x.roundToInt(); chosen = x..x + it.size.width } else Modifier)
-                    .clip(Radius.pill)
-                    .then(
-                        if (isSelected) {
-                            Modifier.background(Locus.colors.raised, Radius.pill).border(Stroke.hairline, Locus.colors.hairline, Radius.pill)
-                        } else {
-                            Modifier
-                        },
-                    )
-                    .semantics { role = Role.Tab; this.selected = isSelected }
-                    .clickable { onSelect(i) }
-                    .padding(horizontal = Spacing.md),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(label, style = style, color = color(i), maxLines = 1, softWrap = false)
-            }
-        }
-    }
-}
-
-/** Scrolls a row of options sideways so the [chosen] one, by its place in the row, is in the middle: it is never out of sight. */
-@Composable
-private fun KeepInView(chosen: IntRange?, scroll: ScrollState) {
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    LaunchedEffect(chosen, scroll.viewportSize, scroll.maxValue) {
-        chosen ?: return@LaunchedEffect
-        val middle = (chosen.first + chosen.last) / 2
-        // Read from the right, the scroll counts from the row's right end.
-        val from = if (rtl) scroll.viewportSize + scroll.maxValue - middle else middle
-        scroll.scrollTo((from - scroll.viewportSize / 2).coerceIn(0, scroll.maxValue))
-    }
-}
-
-/**
  * The standard top bar: back, a title, an optional [subtitle] (one muted line: a project, a count, a
  * URL) or a custom [status] line under it, and actions. The title is marked as a heading for TalkBack.
  */
@@ -739,21 +606,6 @@ fun EmptyState(
         )
         if (action != null) Column(Modifier.padding(top = Spacing.xl).entrance(3)) { action() }
     }
-}
-
-/**
- * For long lazy lists that should still look like one [CardGroup]: each row draws its own slice of
- * the card, rounded only at the group's first and last row.
- */
-fun Modifier.cardSegment(index: Int, count: Int): Modifier = composed {
-    val r = Radius.card
-    val shape = RoundedCornerShape(
-        topStart = if (index == 0) r else 0.dp,
-        topEnd = if (index == 0) r else 0.dp,
-        bottomStart = if (index == count - 1) r else 0.dp,
-        bottomEnd = if (index == count - 1) r else 0.dp,
-    )
-    clip(shape).background(Locus.colors.card).border(Stroke.hairline, Locus.colors.hairline, shape)
 }
 
 // ---------------------------------------------------------------------------------------------

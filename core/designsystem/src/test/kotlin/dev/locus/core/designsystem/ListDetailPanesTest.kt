@@ -117,9 +117,9 @@ class ListDetailPanesTest {
     @Test
     fun `only the row open beside the list is selected`() {
         show {
-            CardGroup {
-                ListRow(title = "Fix checkout tests", onClick = {}, selected = true)
-                ListRow(title = "Plan a 3-day trip to Lisbon", onClick = {})
+            JoinedList {
+                piece { ListRow(title = "Fix checkout tests", onClick = {}, selected = true) }
+                piece { ListRow(title = "Plan a 3-day trip to Lisbon", onClick = {}) }
             }
         }
         val open = compose.onNodeWithText("Fix checkout tests", useUnmergedTree = false).fetchSemanticsNode()

@@ -99,8 +99,7 @@ class JoinedListScope internal constructor() {
 }
 
 /**
- * A list of joined pieces: a group of rows, settings or files. It replaces [CardGroup] with its [GroupDivider]s. [color] is
- * every piece's unless one says its own. [content] only names the pieces (it isn't composable; what's in a piece is). For a
+ * A list of joined pieces: a group of rows, settings or files. [color] is every piece's unless one says its own. [content] only names the pieces (it isn't composable; what's in a piece is). For a
  * long or changing list use [joinedItems] in a lazy one.
  */
 @Composable
@@ -111,7 +110,7 @@ fun JoinedList(modifier: Modifier = Modifier, color: Color = Locus.colors.card, 
     }
 }
 
-/** [JoinedList] in a lazy list, a piece per item; it replaces `cardSegment`. Pieces move to their new place when the list changes. */
+/** [JoinedList] in a lazy list, a piece per item. Pieces move to their new place when the list changes. */
 fun <T> LazyListScope.joinedItems(items: List<T>, key: (T) -> Any, color: @Composable (T) -> Color = { Locus.colors.card }, item: @Composable (T) -> Unit) =
     itemsIndexed(items, key = { _, each -> key(each) }, contentType = { _, _ -> "joined" }) { i, each ->
         JoinedPiece(i, items.size, Modifier.animateItem(), color(each)) { item(each) }

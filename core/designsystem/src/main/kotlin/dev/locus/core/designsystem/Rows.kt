@@ -27,7 +27,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 
-// Rows for a CardGroup of ListRows with a 36dp leading tile; dividers between them use Insets.iconRow.
+// Rows for a JoinedList of ListRows with a leading tile.
 
 /** A list row's trailing chevron: the row opens a page or a sheet. */
 @Composable

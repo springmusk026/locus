@@ -386,9 +386,6 @@ object Sizes {
     /** The least a timeline row's duration column gets, so durations line up; widened with the font scale like [timelineTime]. */
     val timelineDuration = 44.dp
 
-    /** A compact three-way [Segmented] beside a row's label: Allow / Ask / Deny for a tool. */
-    val policySegmented = 156.dp
-
     /** A short number box inside a sentence ("every [2] days"): four digits at a large font. */
     val numberBox = 88.dp
 

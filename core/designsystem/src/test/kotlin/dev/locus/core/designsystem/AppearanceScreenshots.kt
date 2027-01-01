@@ -7,10 +7,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Button
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
@@ -77,12 +75,11 @@ class AppearanceScreenshots : ScreenshotTest() {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 SectionLabel("Settings")
-                CardGroup {
-                    ListRow("Models", subtitle = "OpenAI · default", leading = { IconTile(LocusIcons.Key) }, trailing = { RowChevron() }, onClick = {})
-                    GroupDivider(inset = Insets.iconRow)
-                    SwitchRow("Pure black", checked = true, onCheckedChange = {}, subtitle = "Only affects the dark theme", icon = LocusIcons.Contrast)
+                JoinedList {
+                    piece { ListRow("Models", subtitle = "OpenAI · default", leading = { IconTile(LocusIcons.Key) }, trailing = { RowChevron() }, onClick = {}) }
+                    piece { SwitchRow("Pure black", checked = true, onCheckedChange = {}, subtitle = "Only affects the dark theme", icon = LocusIcons.Contrast) }
                 }
-                Segmented(listOf("System", "Light", "Dark"), selected = 2, onSelect = {}, modifier = Modifier.fillMaxWidth())
+                ChoiceRow("Theme", listOf("System", "Light", "Dark"), selected = 2, onSelect = {})
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                     StatusPill("Running", Tone.Live, dot = true)
                     StatusPill("Needs you", Tone.Caution)
@@ -90,10 +87,7 @@ class AppearanceScreenshots : ScreenshotTest() {
                     StatusPill("Info", Tone.Info)
                 }
                 Banner("Approve to run npm test in garden-app.", Tone.Caution, title = "Waiting for approval")
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    Button(onClick = {}) { Text("Allow") }
-                    OutlinedButton(onClick = {}) { Text("Deny") }
-                }
+                JoinedButtons(ButtonSpec("Deny", {}), ButtonSpec("Allow", {}))
             }
         }
     }

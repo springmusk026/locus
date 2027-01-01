@@ -129,11 +129,9 @@
     <ID>MatchingDeclarationName:TaskBudgetEditor.kt:TaskBudgetPresets</ID>
     <ID>MatchingDeclarationName:Voice.kt:VoiceSizes</ID>
     <ID>MatchingDeclarationName:Widget.kt:WidgetSizes</ID>
-    <ID>ModifierComposed:Components.kt:fun Modifier.cardSegment: Modifier</ID>
     <ID>ModifierComposed:Components.kt:fun Modifier.entrance: Modifier</ID>
     <ID>ModifierComposed:Components.kt:fun Modifier.pressable: Modifier</ID>
     <ID>ModifierComposed:Composer.kt:fun Modifier.floatingSurface: Modifier</ID>
-    <ID>ModifierMissing:Components.kt:@Composable fun GroupDivider</ID>
     <ID>ModifierMissing:Links.kt:@Composable fun SettingsActionFor</ID>
     <ID>ModifierMissing:Rows.kt:@Composable fun AddRow</ID>
     <ID>ModifierMissing:Rows.kt:@Composable fun ExpandableRow</ID>
