@@ -51,6 +51,8 @@ data class CatalogModel(
     val released: String? = null,
     /** `status: "deprecated"`: "no longer served by the provider's public API". */
     val deprecated: Boolean? = null,
+    /** Listens to sound: `modalities.input` containing `audio`. */
+    val audio: Boolean? = null,
 )
 
 /** One catalogue provider: its API base URL when it has a fixed one, and its models by id. */
@@ -212,14 +214,19 @@ private class RawModel(
     fun toCatalog() = CatalogModel(
         name = (name as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() },
         context = ((limit as? JsonObject)?.get("context") as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 },
-        vision = ((modalities as? JsonObject)?.get("input") as? JsonArray)?.any { (it as? JsonPrimitive)?.contentOrNull == "image" },
+        vision = takes("image"),
         tools = (toolCall as? JsonPrimitive)?.booleanOrNull,
         reasoning = (reasoning as? JsonPrimitive)?.booleanOrNull,
         structuredOutput = (structuredOutput as? JsonPrimitive)?.booleanOrNull,
         price = (cost as? JsonObject)?.let { priceOf(it) },
         released = (releaseDate as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { RELEASE_DATE.matches(it) },
         deprecated = (status as? JsonPrimitive)?.contentOrNull?.let { it.trim().equals("deprecated", ignoreCase = true) },
+        audio = takes("audio"),
     )
+
+    /** Whether `modalities.input` lists [kind]; null when the entry has no such list. */
+    private fun takes(kind: String): Boolean? =
+        ((modalities as? JsonObject)?.get("input") as? JsonArray)?.any { (it as? JsonPrimitive)?.contentOrNull == kind }
 
     private companion object {
         val RELEASE_DATE = Regex("""^\d{4}-\d{2}(-\d{2})?$""")
@@ -234,6 +241,7 @@ private class RawModel(
             input, output, num("cache_read"), num("cache_write"),
             over200k = if (nested) null else (o["context_over_200k"] as? JsonObject)?.let { priceOf(it, nested = true) },
             tiers = if (nested) emptyList() else tiersOf(o["tiers"]),
+            inputAudio = num("input_audio"),
         )
     }
 
@@ -370,8 +378,9 @@ class ModelCatalog(
          * Bumped when [CatalogModel] gains a field, so a copy written before is fetched again. 1: prices.
          * 2: abilities are tri-state (an older copy stored "no" and "unknown" alike as false) and
          * structured output. 3: price steps (`cost.tiers`). 4: release dates and deprecation, for the automatic helper model.
+         * 5: audio input and its price.
          */
-        const val CACHE_VERSION = 4
+        const val CACHE_VERSION = 5
         private const val FETCH_TIMEOUT_MS = 60_000L
         private val cacheJson = Json { ignoreUnknownKeys = true }
     }

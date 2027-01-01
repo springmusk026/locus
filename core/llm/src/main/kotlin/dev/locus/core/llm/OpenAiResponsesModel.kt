@@ -396,6 +396,10 @@ class OpenAiResponsesModel(
                                     put("image_url", "data:${p.mimeType};base64,${p.base64}")
                                     put("detail", "auto")
                                 })
+                                is AttachmentPayload.Audio -> {
+                                    add(inputText(p.label))
+                                    add(buildJsonObject { put("type", "input_audio"); put("audio_url", "data:${p.type.mimeType};base64,${p.base64}") })
+                                }
                                 is AttachmentPayload.Pdf, is AttachmentPayload.Note -> add(inputText(note(a)))
                             }
                         }
@@ -472,7 +476,7 @@ class OpenAiResponsesModel(
             put("image_url", "data:${p.mimeType};base64,${p.base64}")
             put("detail", "auto")
         }
-        is AttachmentPayload.Pdf, is AttachmentPayload.Note -> inputText(note(a))
+        is AttachmentPayload.Pdf, is AttachmentPayload.Audio, is AttachmentPayload.Note -> inputText(note(a))
     }
 
     /** [response] with [items] as its output when the server left `output` empty. */

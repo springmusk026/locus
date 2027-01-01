@@ -364,6 +364,13 @@ class OpenAiChatModel(
                                         put("type", "image_url")
                                         putJsonObject("image_url") { put("url", "data:${p.mimeType};base64,${p.base64}") }
                                     })
+                                    is AttachmentPayload.Audio -> {
+                                        add(buildJsonObject { put("type", "text"); put("text", p.label) })
+                                        add(buildJsonObject {
+                                            put("type", "input_audio")
+                                            putJsonObject("input_audio") { put("data", p.base64); put("format", p.type.format) }
+                                        })
+                                    }
                                     is AttachmentPayload.Pdf, is AttachmentPayload.Note -> add(buildJsonObject {
                                         put("type", "text")
                                         put("text", note(a))
@@ -454,7 +461,7 @@ class OpenAiChatModel(
                                 put("detail", "auto")
                             }
                         })
-                        is AttachmentPayload.Pdf, is AttachmentPayload.Note -> add(buildJsonObject { put("type", "text"); put("text", note(a)) })
+                        is AttachmentPayload.Pdf, is AttachmentPayload.Audio, is AttachmentPayload.Note -> add(buildJsonObject { put("type", "text"); put("text", note(a)) })
                     }
                 }
             }

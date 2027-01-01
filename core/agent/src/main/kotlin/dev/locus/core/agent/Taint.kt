@@ -54,6 +54,9 @@ object Taint {
     /** The URL observation that can also send headers the model wrote ([RequestHeaders]). */
     private const val FETCH = "fetch_url"
 
+    /** What a recording the user attached counts as (docs/design/audio-files.md, "Trust"). */
+    const val AUDIO_SOURCE = "a recording you attached"
+
     /** Observations that open an address the model chose, which carries data out in its path and query. */
     private val URL_OBSERVATIONS = setOf("browser_open", FETCH, "web_read")
 
@@ -161,6 +164,8 @@ object Taint {
                             add(RuleHooks.taintLabel(info.name))
                         }
                     }
+                    // Anyone can be speaking in a recording, whoever attached it, and the model hears what they say.
+                    if (m.attachments.any { it.audio != null }) add(AUDIO_SOURCE)
                     m.parts.forEach { p ->
                         // A compaction summary of a run that had read outside text (docs/design/compaction.md).
                         if (p is Part.Checkpoint) addAll(if (forFiles) p.outsideSources ?: p.untrustedSources else p.untrustedSources.filterNot { skipLocal && FileOrigin.isOwn(it) })

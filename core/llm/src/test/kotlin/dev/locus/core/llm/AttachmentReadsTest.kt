@@ -70,7 +70,7 @@ class AttachmentReadsTest {
             ProviderConfig("o", "O", ApiFormat.OPENAI_CHAT, "https://x.test/v1", "m"),
             ProviderConfig("r", "R", ApiFormat.OPENAI_RESPONSES, "https://api.openai.com/v1", "m"),
             ProviderConfig("g", "G", ApiFormat.GEMINI, "https://generativelanguage.googleapis.com/v1beta", "m"),
-        ).map { ChatModels.create(http, it, "k", attachments = reader) }
+        ).map { assertIs<RecordingsChatModel>(ChatModels.create(http, it, "k", attachments = reader)).inner }
         val wires = models.map { model ->
             when (model) {
                 is AnthropicChatModel -> model.toWireMessages(history).toString()

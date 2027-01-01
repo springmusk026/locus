@@ -2764,6 +2764,7 @@ class AgentRunner @Inject constructor(
             modelLabel = FallbackChain.label(provider, provider.model),
             // view_image says so instead of showing images to a model that can't see them (docs/design/view-image.md).
             vision = if (provider.format == ApiFormat.ON_DEVICE) dev.locus.core.llm.Support.NO else directory.capabilities(provider, provider.model).vision,
+            audio = directory.capabilities(provider, provider.model).audio,
             budget = budgets[conversationId],
             // A workflow that asks for it (the research report) finishes from what it has when the budget stops it.
             budgetWrapUp = workflowPlan?.wrapUp?.ifBlank { null },

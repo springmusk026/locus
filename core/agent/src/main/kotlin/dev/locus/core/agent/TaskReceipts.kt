@@ -319,6 +319,9 @@ object TaskReceipts {
 
         /** Workspace files that came from outside ([FileOrigin]). */
         FILES("files from outside"),
+
+        /** Recordings attached to the chat ([Taint.AUDIO_SOURCE]). */
+        RECORDINGS("recordings"),
         ;
 
         companion object {
@@ -337,6 +340,7 @@ object TaskReceipts {
                 source == QuotedReplies.SOURCE -> QUOTED_REPLIES
                 source == EarlierChats.SOURCE -> EARLIER_CHATS
                 source.startsWith(FileOrigin.SOURCE_PREFIX) -> FILES
+                source == Taint.AUDIO_SOURCE -> RECORDINGS
                 else -> null
             }
 

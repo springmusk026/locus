@@ -25,6 +25,7 @@ import java.net.URI
  *   `capabilities.thinking` and `capabilities.structured_outputs`; Gemini's `thinking`.
  * - [vision]: OpenRouter's `architecture.input_modalities` containing `image`; Anthropic's
  *   `capabilities.image_input`.
+ * - [audio]: OpenRouter's `architecture.input_modalities` containing `audio`.
  */
 data class RemoteModel(
     val id: String,
@@ -39,6 +40,7 @@ data class RemoteModel(
      * llama.cpp" for an on-device file); shown in place of the id under the name.
      */
     val detail: String? = null,
+    val audio: Boolean? = null,
 )
 
 /**
@@ -115,6 +117,7 @@ object ModelLister {
             contextWindow = m.int("max_input_tokens") ?: m.int("context_length"),
             tools = params?.let { "tools" in it },
             vision = inputs?.let { "image" in it } ?: cap("image_input"),
+            audio = inputs?.let { "audio" in it },
             reasoning = params?.let { p -> REASONING_PARAMS.any { it in p } } ?: cap("thinking"),
             structuredOutput = params?.let { "structured_outputs" in it } ?: cap("structured_outputs"),
         )

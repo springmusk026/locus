@@ -19,7 +19,8 @@ sealed interface Part {
     /**
      * A file the user attached, or an image a tool showed the model ([ToolResult.images]). [path] is
      * absolute on the device; [workspacePath] is how the agent refers to it. [width] and [height] are the
-     * pixels of the bytes at [path], when known (tool images); null for user attachments.
+     * pixels of the bytes at [path], when known (tool images); null for user attachments. [audio] says it is a
+     * recording the model may listen to (docs/design/audio-files.md); like the size, left out of the stored JSON when null.
      */
     @Serializable
     @SerialName("attachment")
@@ -31,6 +32,7 @@ sealed interface Part {
         val sizeBytes: Long,
         val width: Int? = null,
         val height: Int? = null,
+        val audio: AudioInfo? = null,
     ) : Part
 
     @Serializable

@@ -184,6 +184,16 @@ class WorkspaceRepositoryTest {
     }
 
     @Test
+    fun `a recording is attached as one, and stays one when its chat moves into a project`() = runTest {
+        val g = TestGraph(backgroundScope)
+        // Not a real recording: the phone can't read its length, and it is attached all the same.
+        val before = g.workspaceRepository.saveAttachment("note.opus", "application/octet-stream", null) { it.write("x".toByteArray()) }
+        assertEquals(dev.locus.core.model.AudioInfo(dev.locus.core.model.AudioType.OGG), before.audio)
+        assertEquals(before.audio, g.workspaceRepository.attachmentFor(before, project).audio)
+        assertNull(g.workspaceRepository.saveAttachment("data.csv", "text/csv", null) { it.write("a,b".toByteArray()) }.audio)
+    }
+
+    @Test
     fun `an attachment waiting in a chat moved out of a project keeps its file, under its workspace path`() = runTest {
         val g = TestGraph(backgroundScope)
         val before = g.workspaceRepository.saveAttachment("data.csv", "text/csv", project) { it.write("a,b".toByteArray()) }

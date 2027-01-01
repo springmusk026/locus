@@ -3,6 +3,8 @@ package dev.locus.core.llm
 import dev.locus.core.model.ApiFormat
 import dev.locus.core.model.Message
 import dev.locus.core.model.Part
+import dev.locus.core.model.Role
+import dev.locus.core.model.sound
 import java.net.URI
 
 /** Whether a model has an ability: known yes, known no, or nobody said. Unknown is never "no". */
@@ -44,6 +46,8 @@ data class ModelCapabilities(
     val structuredOutput: Support = Support.UNKNOWN,
     val contextWindow: Int? = null,
     val caching: CacheStyle = CacheStyle.UNKNOWN,
+    /** Listens to recordings, over the way Locus reaches it ([AudioInput]). */
+    val audio: Support = Support.UNKNOWN,
 ) {
     /** What this knows, with the gaps filled from [fallback]: the earlier source wins field by field. */
     infix fun orElse(fallback: ModelCapabilities) = ModelCapabilities(
@@ -53,6 +57,7 @@ data class ModelCapabilities(
         structuredOutput = structuredOutput.or(fallback.structuredOutput),
         contextWindow = contextWindow ?: fallback.contextWindow,
         caching = if (caching == CacheStyle.UNKNOWN) fallback.caching else caching,
+        audio = audio.or(fallback.audio),
     )
 
     /** How well this model serves [needs]: what it's known to lack, and what nobody could confirm. */
@@ -69,6 +74,7 @@ data class ModelCapabilities(
         }
         check(needs.tools, tools, Need.TOOLS)
         check(needs.images, vision, Need.VISION)
+        check(needs.audio, audio, Need.AUDIO)
         check(needs.reasoning, reasoning, Need.REASONING)
         check(needs.structuredOutput, structuredOutput, Need.STRUCTURED_OUTPUT)
         val wanted = needs.contextTokens + ModelRequirements.headroom(contextWindow)
@@ -90,6 +96,7 @@ data class ModelCapabilities(
 enum class Need(val label: String, val lacking: String, val hard: Boolean) {
     TOOLS("tool calling", "no tool calling", hard = true),
     VISION("vision", "no vision", hard = true),
+    AUDIO("audio", "can't listen to recordings", hard = true),
     CONTEXT("context window", "context too small", hard = true),
     REASONING("reasoning", "doesn't reason", hard = false),
     STRUCTURED_OUTPUT("structured output", "no structured output", hard = true),
@@ -140,6 +147,8 @@ data class ModelRequirements(
     val structuredOutput: Boolean = false,
     /** The estimated size of the prompt in tokens; 0 when not estimated. */
     val contextTokens: Int = 0,
+    /** A recording to listen to in the message being answered; one in an earlier message goes as a note to a model that can't. */
+    val audio: Boolean = false,
 ) {
     companion object {
         /** Room left for the reply on top of the prompt when judging whether a window is big enough. */
@@ -181,6 +190,8 @@ data class ModelRequirements(
             reasoning = reasoning,
             structuredOutput = structuredOutput,
             contextTokens = estimateTokens(request) + estimate(pending),
+            audio = pending.any { it is Part.Attachment && it.sound != null } ||
+                request.messages.lastOrNull { it.role == Role.USER }?.attachments.orEmpty().any { it.sound != null },
         )
 
         fun isImage(a: Part.Attachment): Boolean = a.mimeType.lowercase() in IMAGE_TYPES
@@ -208,7 +219,7 @@ data class ModelRequirements(
                 is Part.Text -> chars(p.text)
                 is Part.ToolCall -> chars(p.name) + chars(p.argumentsJson)
                 is Part.ToolResult -> chars(p.content) + p.images.sumOf { if (isImage(it)) IMAGE_TOKENS else 50 }
-                is Part.Attachment -> if (isImage(p)) IMAGE_TOKENS else 50
+                is Part.Attachment -> if (isImage(p)) IMAGE_TOKENS else 50 + AudioInput.contextTokens(p)
                 is Part.Checkpoint -> chars(p.summary) + p.recentUserMessages.sumOf(::chars) + chars(p.todos.orEmpty())
                 is Part.ReplyPictures -> chars(dev.locus.core.model.ReplyPictures.NOTE)
                 // Never sent.
@@ -237,7 +248,11 @@ object ModelCapabilityResolver {
         catalog: CatalogModel? = null,
         /** The context window the user set for the provider; applies to its default model only, so pass it only for that. */
         configuredContext: Int? = null,
-    ): ModelCapabilities = fromProvider(listed, configuredContext) orElse fromCatalog(catalog) orElse CapabilityRules.of(format, baseUrl, modelId)
+    ): ModelCapabilities {
+        val known = fromProvider(listed, configuredContext) orElse fromCatalog(catalog) orElse CapabilityRules.of(format, baseUrl, modelId)
+        // A model that listens somewhere else, but not over this API: Locus couldn't send it the sound.
+        return if (AudioInput.route(format, baseUrl, modelId) == null) known.copy(audio = Support.NO) else known
+    }
 
     fun fromProvider(listed: RemoteModel?, configuredContext: Int? = null) = ModelCapabilities(
         tools = Support.of(listed?.tools),
@@ -245,6 +260,7 @@ object ModelCapabilityResolver {
         reasoning = Support.of(listed?.reasoning),
         structuredOutput = Support.of(listed?.structuredOutput),
         contextWindow = configuredContext ?: listed?.contextWindow,
+        audio = Support.of(listed?.audio),
     )
 
     fun fromCatalog(catalog: CatalogModel?) = ModelCapabilities(
@@ -253,6 +269,7 @@ object ModelCapabilityResolver {
         reasoning = Support.of(catalog?.reasoning),
         structuredOutput = Support.of(catalog?.structuredOutput),
         contextWindow = catalog?.context,
+        audio = Support.of(catalog?.audio),
     )
 }
 
@@ -273,14 +290,14 @@ object CapabilityRules {
         val caching = cachingOf(format, baseUrl)
         // An imported GGUF model (llama.cpp): no images in v1; tools and window depend on the file, which
         // the on-device model list reports (ModelDirectory), so here they stay unknown.
-        if (format == ApiFormat.ON_DEVICE && dev.locus.core.model.isGgufModel(modelId)) return ModelCapabilities(vision = N, caching = CacheStyle.NONE)
+        if (format == ApiFormat.ON_DEVICE && dev.locus.core.model.isGgufModel(modelId)) return ModelCapabilities(vision = N, caching = CacheStyle.NONE, audio = N)
         // Gemma 4 on the phone: tools are declared to LiteRT-LM, and the latest user message's images are sent.
-        if (format == ApiFormat.ON_DEVICE) return ModelCapabilities(tools = Y, vision = Y, contextWindow = ON_DEVICE_CONTEXT, caching = CacheStyle.NONE)
+        if (format == ApiFormat.ON_DEVICE) return ModelCapabilities(tools = Y, vision = Y, contextWindow = ON_DEVICE_CONTEXT, caching = CacheStyle.NONE, audio = N)
         // Claude on Bedrock or Vertex: its Claude API id (`us.anthropic.claude-opus-5-5` → `claude-opus-5-5`) and documented window.
         val cloud = format == ApiFormat.ANTHROPIC_MESSAGES && dev.locus.core.model.AnthropicCloud.parse(baseUrl) != null
         val raw = if (cloud) dev.locus.core.model.AnthropicCloud.canonicalModel(modelId) else modelId
         val id = raw.trim().lowercase().removePrefix("models/").substringAfterLast('/')
-        val known = family(id).copy(caching = if (caching == CacheStyle.UNKNOWN && id.startsWith("claude-")) CacheStyle.EXPLICIT else caching)
+        val known = family(id).copy(audio = listens(id), caching = if (caching == CacheStyle.UNKNOWN && id.startsWith("claude-")) CacheStyle.EXPLICIT else caching)
         return if (cloud) known.copy(contextWindow = dev.locus.core.model.AnthropicCloud.documentedContextWindow(modelId)) else known
     }
 
@@ -306,6 +323,20 @@ object CapabilityRules {
         id == "deepseek-reasoner" -> ModelCapabilities(vision = N, reasoning = Y)
         else -> ModelCapabilities.UNKNOWN
     }
+
+    /**
+     * Audio input, read 2027-01-01: OpenAI's audio understanding guide ("GPT-6.3 Astra" alone) and its audio guide for
+     * Chat Completions (the `gpt-audio` models), Gemini's audio understanding guide (every Gemini model but those that
+     * draw), and Anthropic's Messages reference, whose content blocks have none. A newer GPT stays unknown.
+     */
+    private fun listens(id: String): Support = when {
+        LISTENING.containsMatchIn(id) && !GeminiModels.drawsPictures(id) -> Y
+        NOT_LISTENING.containsMatchIn(id) || GeminiModels.drawsPictures(id) -> N
+        else -> Support.UNKNOWN
+    }
+
+    private val LISTENING = Regex("""^(gpt-6\.3-astra|gpt-audio|gpt-4o-audio|gemini-(1\.5|[2-9]|helium))""")
+    private val NOT_LISTENING = Regex("""^(claude-|deepseek-|o[1-9](-|$)|gpt-(oss|[1-5](\D|$)|6(-|$|\.[0-3](\D|$))))""")
 
     /** Prompt caching follows the endpoint more than the model. */
     fun cachingOf(format: ApiFormat, baseUrl: String): CacheStyle {

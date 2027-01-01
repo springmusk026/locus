@@ -464,7 +464,7 @@ object Compaction {
 
     /**
      * About what [messages] add to the next request: their text, tool calls and results, summaries, and
-     * [dev.locus.core.llm.ModelRequirements.IMAGE_TOKENS] for each image (a tool's, or the user's). For the step's tail
+     * [dev.locus.core.llm.ModelRequirements.IMAGE_TOKENS] for each image (a tool's, or the user's), and a recording's length in sound. For the step's tail
      * after the reply whose usage was reported, at the compaction check.
      */
     fun estimateTokens(messages: List<Message>): Int = messages.sumOf { m ->
@@ -473,7 +473,7 @@ object Compaction {
                 is Part.Text -> estimateTokens(p.text)
                 is Part.ToolCall -> estimateTokens(p.name) + estimateTokens(p.argumentsJson)
                 is Part.ToolResult -> estimateTokens(p.content) + p.images.size * dev.locus.core.llm.ModelRequirements.IMAGE_TOKENS
-                is Part.Attachment -> if (dev.locus.core.llm.ModelRequirements.isImage(p)) dev.locus.core.llm.ModelRequirements.IMAGE_TOKENS else estimateTokens(p.name)
+                is Part.Attachment -> if (dev.locus.core.llm.ModelRequirements.isImage(p)) dev.locus.core.llm.ModelRequirements.IMAGE_TOKENS else estimateTokens(p.name) + dev.locus.core.llm.AudioInput.contextTokens(p)
                 is Part.Checkpoint -> estimateTokens(p.summary)
                 else -> 0
             }

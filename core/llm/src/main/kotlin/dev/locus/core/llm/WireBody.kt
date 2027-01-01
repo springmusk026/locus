@@ -19,6 +19,7 @@ fun ChatModel.wireBody(request: ChatRequest): JsonObject? = when (this) {
     is GeminiChatModel -> buildBody(request)
     // An added field may hold a secret, and what was sent is shown and copied: its name only.
     is AddedFieldsChatModel -> inner.wireBody(request)?.let { RequestFieldValues.hidden(it, fields, format) }
+    is RecordingsChatModel -> inner.wireBody(AudioInput.fitted(config, request))
     is WrappingChatModel -> inner.wireBody(request)
     else -> null
 }

@@ -108,11 +108,13 @@ data class ModelPrice(
     val tiers: List<PriceTier> = emptyList(),
     /** Not quite what the request pays: worked out from a listed price, or by a rule that may not fit ([RequestCost.rough]). */
     val rough: Boolean = false,
+    /** What an input token of sound costs, when it isn't [input] (`cost.input_audio`); for the estimate shown before sending one. */
+    val inputAudio: Double? = null,
 ) {
     /** Every price at [factor] times this one; [rough] when it's only close to what is paid. */
     fun times(factor: Double, rough: Boolean = false): ModelPrice = ModelPrice(
         input * factor, output * factor, cacheRead?.times(factor), cacheWrite?.times(factor),
-        over200k?.times(factor), tiers.map { it.copy(price = it.price.times(factor)) }, this.rough || rough,
+        over200k?.times(factor), tiers.map { it.copy(price = it.price.times(factor)) }, this.rough || rough, inputAudio?.times(factor),
     )
 
     /**
