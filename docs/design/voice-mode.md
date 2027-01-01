@@ -157,10 +157,10 @@ Status: built 2026-12-27 (#977), tested with Robolectric's recognizer; *not trie
 - **Another app that records without audio focus and without coming to the front can't be noticed**: the recognizer hears silence, and the 60 s end it.
 - **The microphone is asked for at the first tap.** Refused, the strip says what it is for, with Allow microphone (Android's question, or Locus's settings once Android asks no more) and the phone's own dictation, which needs no permission.
 - **The phone's own dictation screen** also stays for a phone with no recognizer that works in place: it opens instead, and from then on until the chat is reopened.
-- **With text in the box the mic stands beside Send**, to go on dictating; not while a task runs in a Locus chat, where the row is full.
+- **With text in the box the mic stands beside Send**, to go on dictating; not while a task runs in a Locus chat, where the row is full. While the agent waits for an answer typed there, the mic stands beside Stop, then Send.
 - **TalkBack** reads "Stop dictation" and "Microphone on" on the mic. The words being said aren't announced, as the recognizer would hear them.
 
-Left for later: the mic on question cards, and choosing the recognizer (#984).
+**On question cards** (built 2027-01-01) the same mic stands in the answer field: of a Locus question with "Other…" or in the full-screen browser, and of a coding agent's text fields. `CardDictation` gives the cards the message box's dictation through `LocalAnswerDictation` (core/ui), set by `ReadAloudHost`. Words go after what the field holds, and Send takes along what is being said, then checks the form. There is no mic for a question that surely asks for a password or key (`SecretAsk`), in a form with such a field, in a field for an address, and on the card voice mode shows, which voice mode fills in itself.
 
 ## Approvals by voice
 

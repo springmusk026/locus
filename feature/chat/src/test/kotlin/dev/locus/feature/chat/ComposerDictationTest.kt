@@ -44,10 +44,16 @@ import androidx.core.app.ActivityOptionsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import dev.locus.core.agent.tools.UserQuestion
+import dev.locus.core.data.acp.AcpElicitAnswer
+import dev.locus.core.data.acp.AcpElicitField
+import dev.locus.core.data.acp.AcpElicitValue
+import dev.locus.core.data.acp.AcpElicitation
 import dev.locus.core.data.acp.AgentCatalog
 import dev.locus.core.data.acp.ExternalChatState
 import dev.locus.core.data.acp.ExternalItem
 import dev.locus.core.data.acp.ExternalPhase
+import dev.locus.core.data.acp.ExternalQuestion
 import dev.locus.core.data.acp.ExternalQueued
 import dev.locus.core.data.acp.ExternalTranscript
 import dev.locus.core.data.acp.ExternalWhere
@@ -57,15 +63,26 @@ import dev.locus.core.designsystem.AppInFront
 import dev.locus.core.designsystem.LocalAppInFront
 import dev.locus.core.designsystem.LocusTheme
 import dev.locus.core.model.VoiceSettings
+import dev.locus.core.ui.LocalAnswerDictation
+import dev.locus.core.ui.QuestionCard
 import dev.locus.feature.chat.agents.ComposerOffer
 import dev.locus.feature.chat.agents.ExternalChatActions
 import dev.locus.feature.chat.agents.ExternalChatHeader
 import dev.locus.feature.chat.agents.ExternalChatScreen
 import dev.locus.feature.chat.agents.ExternalComposer
+import dev.locus.feature.chat.agents.ExternalQuestionActions
+import dev.locus.feature.chat.agents.ExternalQuestionCard
 import dev.locus.feature.chat.voice.MicTurn
 import dev.locus.feature.chat.voice.VoiceAgentView
 import dev.locus.feature.chat.voice.VoiceMode
+import dev.locus.feature.chat.voice.VoiceWords
 import dev.locus.feature.chat.voice.chatVoiceAgent
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotSame
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import org.junit.After
@@ -77,12 +94,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowSpeechRecognizer
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertNotSame
-import kotlin.test.assertNull
-import kotlin.test.assertSame
-import kotlin.test.assertTrue
 
 /** The mic in both message boxes, on Robolectric's recognizer (docs/design/voice-mode.md, "Dictation in the message box"). */
 @RunWith(RobolectricTestRunner::class)
@@ -595,5 +606,95 @@ class ComposerDictationTest {
         compose.onNodeWithContentDescription("Speak").performClick()
         settle()
         assertEquals(2, screensOpened)
+    }
+
+    /** A Locus question's card, which takes the answer itself, with the app's dictation. */
+    private val answers = mutableListOf<String?>()
+
+    private fun card(ask: String): @Composable () -> Unit = {
+        CompositionLocalProvider(LocalAnswerDictation provides CardDictation { VoiceSettings() }) {
+            QuestionCard(UserQuestion("c", "q", ask), onAnswer = { _, answer -> answers += answer.text }, composerBelow = false)
+        }
+    }
+
+    @Test
+    fun `a question card listens too, and Send takes what is being said`() {
+        show(card("What should the page say?"))
+        tapMic()
+        assertListening()
+        hears("Opening hours")
+        ready()
+        compose.onNode(hasSetTextAction()).assertTextEquals("Opening hours")
+        shows("and the address")
+        // A card that just came up takes no answer yet.
+        compose.mainClock.advanceTimeBy(CARD_STILL_MS)
+        android.os.SystemClock.sleep(CARD_STILL_MS)
+        compose.onNodeWithText("Send").performClick()
+        settle()
+        assertEquals(listOf<String?>("Opening hours and the address"), answers)
+        assertTrue(recognizer.isDestroyed)
+        assertOff()
+    }
+
+    @Test
+    fun `a question for a password has no mic`() {
+        show(card("What is the database password?"))
+        compose.onNodeWithContentDescription("Speak").assertDoesNotExist()
+    }
+
+    private fun agentCard(vararg fields: AcpElicitField, sent: MutableList<AcpElicitAnswer>): @Composable () -> Unit = {
+        CompositionLocalProvider(LocalAnswerDictation provides CardDictation { VoiceSettings() }) {
+            ExternalQuestionCard(
+                ExternalQuestion(1, AcpElicitation(AcpElicitation.Mode.FORM, "Details", sessionId = "s", fields = fields.toList())), "Claude",
+                ExternalQuestionActions(onAnswer = { _, answer -> sent += answer }),
+            )
+        }
+    }
+
+    @Test
+    fun `a coding agent's card sends the words being said`() {
+        val answered = mutableListOf<AcpElicitAnswer>()
+        show(agentCard(AcpElicitField.Text("t", "Title", required = true), sent = answered))
+        tapMic()
+        shows("garden app")
+        compose.mainClock.advanceTimeBy(CARD_STILL_MS)
+        android.os.SystemClock.sleep(CARD_STILL_MS)
+        compose.onNodeWithText("Send").performClick()
+        settle()
+        assertEquals(listOf<AcpElicitAnswer>(AcpElicitAnswer.Accept(mapOf("t" to AcpElicitValue.Text("garden app")))), answered)
+        assertOff()
+    }
+
+    @Test
+    fun `a form that asks for a secret has no mic, nor has an address`() {
+        show(agentCard(AcpElicitField.Text("u", "User name"), AcpElicitField.Text("p", "Password"), sent = mutableListOf()))
+        compose.onNodeWithContentDescription("Speak").assertDoesNotExist()
+        content(agentCard(AcpElicitField.Text("e", "Where to write", format = "email"), sent = mutableListOf()))
+        settle()
+        compose.onNodeWithContentDescription("Speak").assertDoesNotExist()
+    }
+
+    @Test
+    fun `with an app chosen that is gone it says so, and the phone's own screen doesn't open instead`() {
+        val speech = ComponentName(context, "SpeechScreen")
+        shadowOf(context.packageManager).run {
+            addActivityIfNotPresent(speech)
+            addIntentFilterForActivity(speech, IntentFilter(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply { addCategory(android.content.Intent.CATEGORY_DEFAULT) })
+        }
+        show {
+            LocusComposer(
+                text = text, onTextChange = { text = it }, settings = ComposerSettings(voice = VoiceSettings(recognizer = "com.example.gone/.Listener")), actions = ComposerActions(currentText = { text }),
+                sheet = null, onSheet = {}, onSend = ::send,
+            )
+        }
+        compose.onNodeWithContentDescription("Speak").performClick()
+        settle()
+        compose.onNodeWithText(VoiceWords().appGone).assertIsDisplayed()
+        assertTrue(launched.isEmpty())
+    }
+
+    private companion object {
+        /** Longer than a card takes to stand still. */
+        const val CARD_STILL_MS = 1_000L
     }
 }

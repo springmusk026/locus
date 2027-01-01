@@ -76,7 +76,8 @@ class ReadAloudViewModel @Inject constructor(
         combine(conversations.observe(id), appLock.status) { chat, lock -> ReadingChat(id, chat?.title?.takeUnless { lock == null || lock.isLockedChat(id) }) }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    internal val speed: StateFlow<Float> = settings.settings.map { it.voice.rate }.stateIn(viewModelScope, SharingStarted.Eagerly, 1f)
+    /** Settings → Voice, for the bar's speed and the question cards' dictation. */
+    internal val voice: StateFlow<VoiceSettings> = settings.settings.map { it.voice }.stateIn(viewModelScope, SharingStarted.Eagerly, VoiceSettings())
 
     /** The voice for chat [id], as the setting and the chat's provider are now. */
     private fun voiceOf(id: String): Flow<VoiceSettings> =

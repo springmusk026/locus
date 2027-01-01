@@ -55,11 +55,13 @@ fun QuestionCard(
     val hasOptions = question.options.isNotEmpty()
     // With no composer below, an open question gets its own answer field from the start.
     val typing = other || (!composerBelow && !hasOptions)
+    val mic = answerMic(question, typing, collapsed, { otherText }) { otherText = it }
     // An answer sent confirms, like the composer's Send (docs/design/design-system.md, "Haptics").
     val haptics = dev.locus.core.designsystem.rememberLocusHaptics()
     fun send() {
         still.answer {
             haptics.confirm()
+            mic?.finish()
             onAnswer(question.key, QuestionAnswer(question.options.filter { it in selected }, otherText.takeIf { typing }))
         }
     }
@@ -77,14 +79,19 @@ fun QuestionCard(
         } else {
             Choices(question, typing = other, onChoose = { still.answer { haptics.confirm(); onAnswer(question.key, QuestionAnswer(chosen = listOf(it))) } }, onOther = { other = true }, Modifier.pressedOnceStill(still))
         }
-        if (typing) AnswerField(otherText, onChange = { otherText = it })
+        if (typing) AnswerField(otherText, mic, onChange = { otherText = it })
         Column(Modifier.fillMaxWidth().padding(top = Spacing.sm)) {
             // One choice is answered by its button; Send is for several picks or the user's own words.
-            if (question.multi || typing) SendAnswer(ready = selected.isNotEmpty() || (typing && otherText.isNotBlank()), onSend = ::send, Modifier.pressedOnceStill(still))
+            if (question.multi || typing) SendAnswer(ready = selected.isNotEmpty() || (typing && (otherText + mic?.partial.orEmpty()).isNotBlank()), onSend = ::send, Modifier.pressedOnceStill(still))
             if (composerBelow) TypeBelow(hasOptions)
         }
     }
 }
+
+/** The user's own words can be said while the card has a field for them; an open question with a composer below has its mic there. */
+@Composable
+private fun answerMic(question: UserQuestion, typing: Boolean, collapsed: Boolean, text: () -> String, onText: (String) -> Unit): AnswerMic? =
+    if (typing && !collapsed) LocalAnswerDictation.current?.mic(question.question, text, onText) else null
 
 @Composable
 private fun SendAnswer(ready: Boolean, onSend: () -> Unit, modifier: Modifier = Modifier) = MainButton(stringResource(R.string.ui_question_send), onSend, modifier.fillMaxWidth(), enabled = ready)
@@ -114,14 +121,18 @@ private fun Picks(question: UserQuestion, selected: List<String>, other: Boolean
 }
 
 @Composable
-private fun AnswerField(text: String, onChange: (String) -> Unit) = OutlinedTextField(
-    value = text,
-    onValueChange = onChange,
-    modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm),
-    placeholder = { Text(stringResource(R.string.ui_question_answer_hint)) },
-    maxLines = 4,
-    textStyle = LocusType.body,
-)
+private fun AnswerField(text: String, mic: AnswerMic?, onChange: (String) -> Unit) = Column(Modifier.fillMaxWidth()) {
+    mic?.Strip()
+    OutlinedTextField(
+        value = text,
+        onValueChange = onChange,
+        modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm),
+        placeholder = { Text(stringResource(R.string.ui_question_answer_hint)) },
+        trailingIcon = mic?.let { { it.Button() } },
+        maxLines = 4,
+        textStyle = LocusType.body,
+    )
+}
 
 @Composable
 private fun CheckRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
