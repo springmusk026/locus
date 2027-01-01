@@ -118,8 +118,8 @@ def make_backup(phone):
     phone.wait("^Backup saved: ", 60, scroll=True)
 
 
-def check_backup(phone, old_name):
-    """The new version opens the old one's backup with its password and reads every part. It isn't restored."""
+def pick_backup(phone):
+    """Settings → Backup & restore → Restore from a backup, up to where Locus asks for the password."""
     open_backup_page(phone)
     phone.tap("^Restore from a backup$", 60, scroll=True)
     if not phone.shows(BACKUP, 15):  # the picker opened somewhere else
@@ -128,10 +128,20 @@ def check_backup(phone, old_name):
         phone.tap("^Downloads$")
     phone.tap(BACKUP)
     phone.wait("^Open backup$")
+
+
+def unlock_backup(phone):
+    """The password, and the page that says what's in the backup."""
     phone.fill(0, PASSWORD)
     phone.tap("^Check$")
     phone.wait("^Restore this backup\\?$", 60)
     phone.save_screen("backup-opened")
+
+
+def check_backup(phone, old_name):
+    """The new version opens the old one's backup with its password and reads every part. It isn't restored."""
+    pick_backup(phone)
+    unlock_backup(phone)
     phone.wait(f"^Locus {re.escape(old_name)}$", scroll=True)
     phone.wait("^Workspace files$", scroll=True)
 

@@ -456,12 +456,13 @@ No workflow uses the flag, on a pull request or a release
 | `ScreensOpenTest` | Every route in `Routes.kt` (listed in `OpenedRoutes.kt`) and every page a `SettingsDestination` names opens over home through the app's own navigation entries, with its real Hilt view model (a missing generated Hilt module crashes here, not at build time). Each shows its title (the browser: its name for TalkBack) and something besides, and back returns to home. All of them again in dark, with 200% text, in the right-to-left pseudolocale. A route that isn't listed fails it, and fails `RoutesListedTest` (JVM) on the pull request that adds it. Not opened: Appearance and the privacy map, two Settings pages no link names. |
 | `LaunchTest` | MainActivity starts on setup on a first run, and at home otherwise; home's doors open and come back through the real navigation. |
 | `LongTaskTest` | 64 tool steps (real file writes) run to the end with no step cap; during the run Compose keeps reaching idle and the main thread answers in under a second. |
-| `ApprovalTest` | A tool set to Ask shows the approval card; Allow runs it, Deny is recorded (audit and an error result). In the background the request is a notification with Deny/Allow, and tapping Allow in the shade runs it. |
-| `LifecycleTest` | Home mid-task: the run goes on in the foreground service with its notification and finishes in the background. Rotation and an activity recreation mid-task: it carries on and nothing runs twice. |
+| `ApprovalTest` | A tool set to Ask shows the approval card; Allow runs it, Deny is recorded (audit and an error result). In the background the request is a notification with Deny/Allow, and tapping Allow in the shade runs it. With two chats waiting, Allow on one notification and Deny on the other each reach their own chat. |
+| `LifecycleTest` | Home mid-task: the run goes on in the foreground service with its notification and finishes in the background. Rotation and an activity recreation mid-task: it carries on and nothing runs twice. A run that starts as the last one ends keeps the service (#534). |
 | `ProcessDeathTest` | The process dies mid-task; on the next start the chat offers Continue, and continuing finishes without repeating a step or the user's message. |
 | `MidTaskTest` | A note sent while the agent works (#55) joins the same task once, after a step; `/btw` (#52) is answered apart and never enters the chat or the task. |
 | `RestoreTest` | A confirmed restore is applied at the next start; a swap that fails part-way (forced with file modes) is rolled back and the "Restore didn't finish" notice shows once. |
 | `ScheduledRunTest` | A scheduled task through WorkManager's test driver: the real worker runs and its result is recorded; a worker Android stops is recorded as stopped. |
+| `RealSchedulerTest` | A daily task on Android's own job scheduler: Locus is ended and started again before its time, then it runs once by itself and the next day's run waits. Takes up to a minute and a half. |
 | `UndoTest` | Change tracking (#68): a scripted turn edits files, the card shows them, and Undo all puts them back (the agent's version goes to the trash). |
 | `DropdownsTest` | The browser's page helper and `browser_select` in a real WebView, on hand-written fixture pages (`androidTest/assets/dropdowns`): native and multi selects, a portal listbox outside a modal, an async autocomplete, a virtualised list, Bootstrap-style and hover menus, shadow DOM, a same-origin frame, overlays, re-rendered options, a date field. One class: `./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=dev.locus.browser.DropdownsTest`. |
 | `ArtifactNetworkTest` | An HTML preview in the chat reaches no local TCP socket (images, `fetch`, WebSocket, link hints) and sends no STUN packet, from the page or from frames it makes. The same page in an ordinary WebView must reach every one. See [artifacts.md](design/artifacts.md#checked-on-the-emulator). |
@@ -469,7 +470,8 @@ No workflow uses the flag, on a pull request or a release
 | `StoreScreenshotsTest` | Not a check: takes the README and store screenshots from demo content, and only with `-Pandroid.testInstrumentationRunnerArguments.storeScreenshots=true` (skipped otherwise). See [docs/screenshots/README.md](screenshots/README.md). |
 
 **Where it has run.** Only on the CI emulator (API 35, x86_64): all 42 tests passed there on
-2026-12-24. Between 7 November and 23 December it ran in full once, on 2026-12-04; the other nightly runs
+2026-12-24. `RealSchedulerTest` and the two cases named last above for `ApprovalTest` and `LifecycleTest`
+were written on 2027-01-01 and **have only been compiled so far**. Between 7 November and 23 December it ran in full once, on 2026-12-04; the other nightly runs
 that got as far as the emulator were too short to have run it, and the reports that still exist say 0
 tests (#862). `StoreScreenshotsTest` has also run on a phone; nothing records the other classes running on one.
 Most likely to need adjusting on a given phone: `ApprovalTest.allowFromTheNotification`
@@ -491,7 +493,7 @@ file modes for the app's own files, and fail early with a clear message if it do
   process fail; it also gives the two-phase tests their real restart. There's no `clearPackageData`:
   `LocusTest` wipes Locus's data itself before each test (database, settings, workspace, agent home,
   queued messages, restore stage; not the vault or its Keystore key) and cleans up after.
-- **Two-phase tests** (`ProcessDeathTest`, `RestoreTest`): the first test is `@KeepDataAfter`, the
+- **Two-phase tests** (`ProcessDeathTest`, `RestoreTest`, `RealSchedulerTest`): the first test is `@KeepDataAfter`, the
   second `@KeepDataBefore`, and `@FixMethodOrder(NAME_ASCENDING)` keeps them in order. The
   orchestrator ends the first test's process with the task still running (or the restore staged),
   so the second test is a genuine next start. Run such a class whole, never one of its methods.
@@ -501,7 +503,8 @@ file modes for the app's own files, and fail early with a clear message if it do
   from the tool results already in the chat; a `Gate` holds a reply until the test opens it, which is
   how tests act "mid-task" without timing. Settings (`LocusTest.seed`) turn off titles, suggestions
   and reflection, so nothing else calls the model.
-- **WorkManager** gets `WorkManagerTestInitHelper` with Hilt's worker factory; `getTestDriver` runs work.
+- **WorkManager** gets `WorkManagerTestInitHelper` with Hilt's worker factory; `getTestDriver` runs work. A
+  test with `realScheduler = true` gets the real WorkManager instead, whose jobs Android starts.
 - **UI**: Compose's `v2` test rules; `testing/ChatUi.kt` types into the composer (tagged
   `COMPOSER_TAG`) and taps buttons by their labels. UiAutomator presses Home, rotates and drives the
   shade. `HiltTestActivity` (debug builds only) hosts single screens.
@@ -538,8 +541,7 @@ reports, `logcat.txt` and `crashes.txt` (the crash lines from it) for 14 days, w
 
 `.github/workflows/instrumentation-weekly.yml` runs the same job on API 34 and API 36 every Sunday and on
 demand, when main moved since the last weekly run. It keeps no caches. In both workflows `device_tests.sh`
-first checks that the emulator really runs the API level asked for. **The weekly run hasn't run yet**
-(written 2026-12-25), so tests that only work on API 35 may show up in its first run.
+first checks that the emulator really runs the API level asked for.
 
 API 37 isn't in it. Its image exists (`system-images;android-37.0;google_apis;x86_64`), but GitHub's Ubuntu
 image has [command-line tools 12.0](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md),
@@ -618,6 +620,23 @@ opened nor in this list, so a new screen can't be forgotten.
 Both checks start on Home. `HomeFromOutsideTest` (feature/chat) finds the labels they tap there on the real Home, at the
 emulator's size and in their order, so moving or renaming a door fails on the PR and not first on the emulator;
 `tools/test_app_driver.py` fails when its lists and the scripts differ.
+
+## Ended mid-task, and a backup restored
+
+`tools/stops_test.py` does to this tree's release build what the device suite can't: that one's process ends only
+with the test, and it restores a backup without the buttons.
+
+- The agent has done one step, Locus is in the background and its service keeps the task going. The process is ended
+  with SIGKILL, from root. Opened again, the chat offers Continue, and the next request carries the step once, with
+  its result.
+- The same while an approval waits: nothing it asked for was done, before or after Continue.
+- A backup is saved with Android's own file picker, Locus is used further, and the backup is restored. A wrong
+  password changes nothing. With the right one Locus restarts itself; the chat from before is there, the later one is
+  gone.
+
+It's the pre-release check `stops`, and runs in the same workflow as the update test, with the same rules and the same
+`must_fail`. **It hasn't run yet** (written 2027-01-01): only its parts that need no emulator are tested, in
+`tools/test_app_driver.py`.
 
 ## Known gaps
 

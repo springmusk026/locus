@@ -183,6 +183,21 @@
       "timeout_minutes": 60
     },
     {
+      "id": "stops",
+      "title": "Ended mid-task, and a backup restored",
+      "where": "ci",
+      "protects": "Ended in the background by Android, the release build goes on where it was and does nothing that wasn't allowed; a backup is restored through its buttons.",
+      "run": [
+        ["tools/release_apks.sh", "build/stops/apks"],
+        ["timeout", "-k", "30s", "20m", "python3", "-u", "tools/stops_test.py", "--serial", "emulator-5554", "--apk", "build/stops/apks/new.apk"]
+      ],
+      "count": {"output": "(?m)^Every stop held: (\\d+) things checked\\.$"},
+      "min_tests": 4,
+      "apks": ["build/stops/apks/new.apk"],
+      "needs": ["java", "ndk", "emulator"],
+      "timeout_minutes": 50
+    },
+    {
       "id": "phone-suite",
       "title": "Device suite in Locus Check on a real phone",
       "where": "phone",

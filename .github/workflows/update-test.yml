@@ -3,7 +3,9 @@
 #                               the saved key, memory, files, tasks, settings and a backup survive
 #                               (tools/update_test.py)
 #   release-opens-every-screen  opens the main screens of this tree's build (tools/release_screens_test.py)
-# Both are pre-release checks too, and run here exactly as they do there: tools/prerelease_checks.json has
+#   stops                       ends this tree's build in the middle of a task, and restores a backup through its
+#                               buttons (tools/stops_test.py)
+# All are pre-release checks too, and run here exactly as they do there: tools/prerelease_checks.json has
 # their commands. See docs/TESTING.md, "Update test" and "The release build's screens".
 #
 # Weekly, on demand, and on PRs that change the database schema or these tests. The APKs are signed with a key
@@ -17,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       must_fail:
-        description: Break both on purpose, to see that they fail (data cleared after the update; a label no screen has)
+        description: Break each on purpose, to see that they fail (data cleared after the update or the backup; a label no screen has)
         type: boolean
         default: false
   pull_request:
@@ -26,6 +28,7 @@ on:
       - 'tools/app_driver.py'
       - 'tools/release_apks.sh'
       - 'tools/release_screens_test.py'
+      - 'tools/stops_test.py'
       - 'tools/update_test.py'
       - '.github/workflows/update-test.yml'
 
@@ -49,7 +52,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check: [update-lane, release-opens-every-screen]
+        check: [update-lane, release-opens-every-screen, stops]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -101,4 +104,5 @@ jobs:
           path: |
             build/reports/update-test/
             build/reports/release-screens/
+            build/reports/stops/
           retention-days: 14
