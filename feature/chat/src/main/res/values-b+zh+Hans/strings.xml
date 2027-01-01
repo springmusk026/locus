@@ -1267,7 +1267,7 @@
     <string name="chat_checks_on_host">在 %1$s 上</string>
     <string name="chat_voice_title">语音模式</string>
     <string name="chat_voice_mic_on">麦克风已开启</string>
-    <string name="chat_voice_note">%1$s 不会保留任何音频。</string>
+    <string name="chat_voice_note">%1$s Locus 不会保留任何音频。</string>
     <string name="chat_voice_end">结束语音模式</string>
     <string name="chat_voice_try_again">重试</string>
     <string name="chat_voice_allow_settings">在设置中允许</string>
@@ -2001,6 +2001,8 @@
     <string name="chat_voice_say_could_not_start">无法启动语音识别。点按重试。</string>
     <string name="chat_voice_say_needs_connection">语音识别现在需要网络连接。请检查后点按重试。</string>
     <string name="chat_voice_say_service_busy">语音服务繁忙。请稍等，然后点按重试。</string>
+    <string name="chat_voice_say_app_gone">在“设置 → 语音”中选择的语音识别应用已不在这部手机上。请在那里选择其他应用，然后点按重试。</string>
+    <string name="chat_voice_say_app_no_microphone">在“设置 → 语音”中选择的语音识别应用没有麦克风权限。请在 Android 设置中允许，然后点按重试。</string>
     <string name="chat_voice_say_no_language">这部手机的语音识别还不支持你的语言。请在手机的语音设置中添加。</string>
     <string name="chat_voice_say_no_microphone">无法通过麦克风录音，可能有其他应用正在使用。点按重试。</string>
     <string name="chat_voice_say_recognizer_closed">语音识别已关闭。点按重新启动。</string>

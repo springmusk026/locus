@@ -100,6 +100,7 @@ internal enum class Setting(
     SayStatus(SettingsPage.Voice, R.string.settings_voice_status_title, R.string.settings_find_say_status, R.string.settings_voice_status_subtitle),
     Interrupt(SettingsPage.Voice, R.string.settings_voice_interrupt_title, R.string.settings_find_interrupt, R.string.settings_voice_interrupt_subtitle),
     ListenLanguage(SettingsPage.Voice, R.string.settings_voice_language_title, R.string.settings_find_listen_language, R.string.settings_voice_language_note),
+    ListenApp(SettingsPage.Voice, R.string.settings_voice_app_title, R.string.settings_find_listen_app, R.string.settings_voice_app_note),
     WhenToSend(SettingsPage.Voice, R.string.settings_voice_pause_title, R.string.settings_find_when_to_send, R.string.settings_voice_pause_note),
 
     Calendar(SettingsPage.Phone, R.string.settings_phone_calendar_section, R.string.settings_find_calendar, R.string.settings_phone_calendar_note),

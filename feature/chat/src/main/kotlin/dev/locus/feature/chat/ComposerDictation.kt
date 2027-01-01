@@ -48,6 +48,7 @@ import androidx.lifecycle.withResumed
 import dev.locus.core.data.speech.VoiceFocus
 import dev.locus.core.designsystem.LocalAppInFront
 import dev.locus.core.designsystem.rememberLocusHaptics
+import dev.locus.core.model.VoiceSettings
 import dev.locus.feature.chat.voice.MicTurn
 import dev.locus.feature.chat.voice.SystemEars
 import dev.locus.feature.chat.voice.VoiceEars
@@ -145,6 +146,7 @@ internal class DictationBox(
 private class SystemDictationMic(
     context: Context,
     words: VoiceWords,
+    private val app: () -> String,
     private val language: () -> String?,
     private val dictation: () -> Dictation?,
     private val ears: SystemEars = SystemEars(context, words) { dictation()?.listener },
@@ -157,6 +159,7 @@ private class SystemDictationMic(
 
     override fun take() {
         MicTurn.take { dictation()?.finish() }
+        ears.app = app()
         ears.language = language()
         focus.request()
     }
@@ -215,23 +218,26 @@ private class SpeechOnPhone(context: Context) {
 private fun micAllowed(context: Context) = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
 /**
- * Dictation into [box] (docs/design/voice-mode.md, "Dictation in the message box"). It listens only while the composer is
- * on screen and Locus is the app in front, and goes on after a rotation.
+ * Dictation into a message box or a card's answer field (docs/design/voice-mode.md, "Dictation in the message box"): each
+ * final part goes to [insert]. It listens as [voice] says (Settings → Voice), only while the box is on screen and Locus is
+ * the app in front, and goes on after a rotation.
  */
 @Composable
-internal fun rememberComposerDictation(box: DictationBox, inAppLanguage: Boolean): ComposerDictation {
+internal fun rememberComposerDictation(voice: VoiceSettings, insert: (String) -> Unit): ComposerDictation {
     val context = LocalContext.current
     val phone = remember { SpeechOnPhone(context) }
-    val latest = rememberUpdatedState(box)
-    val openScreen by rememberUpdatedState(rememberSpeechScreen(inAppLanguage) { latest.value.insert(it) })
+    val put by rememberUpdatedState(insert)
+    val openScreen by rememberUpdatedState(rememberSpeechScreen(voice.listenInAppLanguage) { put(it) })
     // The recognizer failed for good: the phone's own screen from then on, until the chat is reopened.
-    val screenOnly = rememberSaveable { mutableStateOf(!phone.inPlace) }
-    val dictation = rememberDictation(inAppLanguage, insert = { latest.value.insert(it) }) {
-        if (phone.screen) {
+    val screenOnly = rememberSaveable(voice.recognizer) { mutableStateOf(!phone.inPlace) }
+    // Not instead of an app the user chose: the phone's screen may be another app's, which would hear them unasked.
+    val instead by rememberUpdatedState(phone.screen && voice.recognizer.isBlank())
+    val dictation = rememberDictation(voice, insert = { put(it) }) {
+        if (instead) {
             screenOnly.value = true
             openScreen()
         }
-        phone.screen
+        instead
     }
     val wanted = startWhenInFront(dictation)
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
@@ -262,16 +268,17 @@ internal fun rememberComposerDictation(box: DictationBox, inAppLanguage: Boolean
 
 /** The [Dictation] with its recognizer, for as long as the composer is there. */
 @Composable
-private fun rememberDictation(inAppLanguage: Boolean, insert: (String) -> Unit, elsewhere: () -> Boolean): Dictation {
+private fun rememberDictation(voice: VoiceSettings, insert: (String) -> Unit, elsewhere: () -> Boolean): Dictation {
     val context = LocalContext.current.applicationContext
     val words = rememberVoiceWords()
     val interrupted = stringResource(R.string.chat_dictation_interrupted)
-    val language = rememberUpdatedState(listeningLanguage(inAppLanguage))
+    val language = rememberUpdatedState(listeningLanguage(voice.listenInAppLanguage))
+    val app = rememberUpdatedState(voice.recognizer)
     val other by rememberUpdatedState(elsewhere)
     val put by rememberUpdatedState(insert)
     return remember {
         var holder: Dictation? = null
-        val mic = SystemDictationMic(context, words, { language.value }, { holder })
+        val mic = SystemDictationMic(context, words, { app.value }, { language.value }, { holder })
         Dictation(mic, SystemClock::elapsedRealtime, words, interrupted, insert = { put(it) }, elsewhere = { other() }).also { holder = it }
     }
 }

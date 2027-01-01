@@ -92,6 +92,15 @@ When the language can't be recognized, `EarsRoute` goes on: the on-device recogn
 
 The recognizer's language changes nothing about what counts as an approval: the answer words, the confirm step and the word rule over prompts stay the same.
 
+## The app that listens
+
+Status: built 2027-01-01 (#984, the recognizer part), tested with Robolectric's recognizer; *not tried on a phone*. Settings → Voice → **Speech app** lists the phone's recognition services (`RecognizerApps`, core/data) after **Automatic**, which is the default and works as before.
+
+- [`createSpeechRecognizer(Context, ComponentName)`](https://developer.android.com/reference/android/speech/SpeechRecognizer) (read 2027-01-01) wants the caller to check with `PackageManager.queryIntentServices` first that the service exists, so `SystemEars` looks it up each time it makes a recognizer.
+- **Nothing else listens in its place.** A chosen app is asked to stay offline, then without that, then without the language (`EarsRoute`), and no other app after it. When it is gone, or Android doesn't let it use the microphone, voice mode and dictation say so and point to the setting, and dictation doesn't open the phone's own dictation screen instead, which may be another app's. The screen names the app.
+- The choice is kept in `VoiceSettings.recognizer` and goes into backups with the other voice settings. On a phone without that app the setting shows it as gone.
+- **The on-device recognizer's calls** (`createOnDeviceSpeechRecognizer`, `isOnDeviceRecognitionAvailable`) are marked as deprecated in an Android that isn't released yet, in favour of `createSpeechRecognizer` with `EXTRA_PREFER_OFFLINE` (read 2027-01-01). Automatic still asks for them first, because only they promise that the audio stays on the phone. Where they are missing or fail, the system's recognizer asked to stay offline is next already, so nothing has to change when they go.
+
 ## Pausing to think
 
 Status: built 2026-12-23 (#838), tested on virtual time; *not tried on a phone*.
@@ -348,6 +357,7 @@ A match is said as the app's word for "a secret" (`agent_voice_secret`, also in 
 
 ## Later (out of scope for v1)
 
+- A speech app the user chose hears them instead, and no other when it can't ([The app that listens](#the-app-that-listens)).
 ### v2: OpenAI Realtime and Gemini Live with your own key
 
 - [OpenAI Realtime](https://developers.openai.com/api/docs/guides/realtime): "The session connects over WebRTC in the browser or WebSocket on the server." The model named is `gpt-realtime-2.1`. "Use POST /v1/realtime/client_secrets to create ephemeral credentials for browser or mobile clients." Sessions take function tools and MCP servers and handle "audio turns, tools, interruptions, and handoffs inside that session"; turn detection is server or semantic VAD (above).
@@ -358,6 +368,7 @@ Plan: a `RealtimeVoice` adapter per provider behind the same `VoiceSession` shap
 ### On-device speech: sherpa-onnx
 
 - [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0) runs "without Internet connection". It does streaming and non-streaming ASR, Silero VAD and TTS on Android, with Kotlin and Java APIs.
+- **Speech app**: Automatic (the default), or one of the phone's recognition services ([The app that listens](#the-app-that-listens)). Also for the microphone in the message box and on question cards.
 
 Plan (roadmap "On-device speech"): swap `SystemEars` for sherpa-onnx streaming ASR with Silero VAD, which also gives true echo-aware barge-in from a local VAD instead of recognizer partials. Swap `SystemMouth` for a local TTS model (Kokoro or Piper). The loop, approvals and tests don't change. Models are downloads of tens to hundreds of MB, handled like on-device LLMs (Wi-Fi only by default, `ModelDownloadWorker`).
 

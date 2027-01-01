@@ -24,6 +24,11 @@ data class VoiceSettings(
      * since many people read Locus in one language and speak another.
      */
     val listenInAppLanguage: Boolean = false,
+    /**
+     * The speech recognition app voice mode and dictation use, as its service's name. Blank: on the phone when it can,
+     * else the phone's own. One that is gone is never replaced by another, which would hear the user unasked.
+     */
+    val recognizer: String = "",
     /** A voice from one of the user's providers instead of the phone's. */
     val own: OwnVoice = OwnVoice(),
 ) {

@@ -376,7 +376,7 @@ internal fun ExternalChatScreen(
                     onOption = { o -> ui.sheet = if (o == null) MODE_SHEET else OPTION_SHEET + o.id },
                     onToggle = { o, on -> actions.onOption(o.id, on.toString()) },
                     switchTo = rememberAgentSwitch(header, shown, others, setText, actions.onSwitch),
-                    listenInAppLanguage = voiceSettings.listenInAppLanguage, currentText = { text }, onVoiceMode = voice?.opener,
+                    voice = voiceSettings, currentText = { text }, onVoiceMode = voice?.opener,
                     usage = rememberUsageCommand(header, shown.commands),
                     // The agent's own `/context` wins: it can say more about its context than Locus can.
                     onContext = { ui.sheet = CONTEXT_SHEET }.takeIf { shown.commands.none { it.word.equals(CONTEXT_SHEET, ignoreCase = true) } },
