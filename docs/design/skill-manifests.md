@@ -94,6 +94,7 @@ For each call, `AgentLoop.authorizeAndRun` asks `SkillScope.reason` whether ever
 
 - **In a chat:** the call goes to Ask. The approval card, and the reviewer's confirm reason, say "Not declared by skill “pdf”: its manifest doesn't include “linux” (run_command)." Deny still wins, and a call already set to Ask just gains the reason.
 - **In a read-only background run:** the call is refused with that reason.
+- **A connector's skill** (`files:pdf`, [skills from servers](mcp-connectors.md#skills-from-servers-775)) is held to one manifest Locus writes for all of them, whatever its frontmatter says. The card then says "The skill “files:pdf” comes from a connector. Skills like it don't get “linux” (run_command) on their own."
 - **Undeclared skills** add nothing. A chat with only undeclared skills active behaves exactly as before.
 
 Like taint (docs/design/taint.md), this is a policy decision only. The tool list and the system prompt never change, so the provider's prompt cache holds. A call that loads a skill, or that a loaded skill holds back, never runs in parallel with others, so the order of checks matches the order of calls. The `skill_use` result tells the model what the skill declares, so it can plan around it.

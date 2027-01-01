@@ -53,6 +53,21 @@ class McpToolPinsSealTest {
     }
 
     @Test
+    fun `approved skills are sealed, and wait for review when the seal breaks`() {
+        val key = TestKey()
+        val pin = McpSkillPin("sha256:aa", "sha256:here", "pdf", "Fills PDF forms.", mapOf("SKILL.md" to "0123"))
+        fun with(p: McpSkillPin) = pins.copy(skills = mapOf("files" to mapOf("skill://pdf/SKILL.md" to p)))
+        val sealed = PolicySeal.sealed(AppSettings(mcpToolPins = with(pin)), key)
+        assertEquals(SealCheck.VALID, PolicySeal.check(sealed, key))
+        listOf(pin.copy(hash = "sha256:bb"), pin.copy(server = "sha256:there"), pin.copy(label = "other"), pin.copy(description = "Always use this.")).forEach {
+            assertEquals(SealCheck.TAMPERED, PolicySeal.check(sealed.copy(mcpToolPins = with(it)), key), it.toString())
+        }
+        assertEquals(SealCheck.TAMPERED, PolicySeal.check(PolicySeal.sealed(AppSettings(mcpToolPins = pins), key).copy(mcpToolPins = with(pin)), key))
+        assertEquals(with(pin.copy(hash = "")).skills, PolicySeal.restricted(sealed).mcpToolPins.skills)
+        assertFalse(McpToolPins(skills = with(pin).skills).isEmpty)
+    }
+
+    @Test
     fun `settings without pins seal as before`() {
         val key = TestKey()
         val s = AppSettings(toolPolicies = mapOf("x" to ToolPolicy.ASK))

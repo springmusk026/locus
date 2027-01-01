@@ -212,7 +212,15 @@ object PolicySeal {
                 },
             ),
             // Only when there are any, so seals made before restored connectors were marked still match.
-        ) + if (p.restored.isEmpty()) emptyMap() else mapOf("restored" to JsonArray(p.restored.sorted().map(::JsonPrimitive))),
+        ) + (if (p.restored.isEmpty()) emptyMap() else mapOf("restored" to JsonArray(p.restored.sorted().map(::JsonPrimitive)))) +
+            if (p.skills.isEmpty()) emptyMap() else mapOf("skills" to skillsPayload(p.skills)),
+    )
+
+    /** What lets a server's skill reach the model: what was approved, where, its name, and the description prompts give. The files' list is only shown. */
+    private fun skillsPayload(skills: Map<String, Map<String, McpSkillPin>>) = JsonObject(
+        skills.toSortedMap().mapValues { (_, list) ->
+            JsonObject(list.toSortedMap().mapValues { (_, pin) -> JsonArray(listOf(pin.hash, pin.server, pin.label, pin.description).map(::JsonPrimitive)) })
+        },
     )
 
     private fun projectPayload(p: ProjectPolicy) = JsonObject(

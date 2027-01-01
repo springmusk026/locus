@@ -638,7 +638,7 @@ A link a server returns often works only through that server: `notes://today` is
 - **Which addresses.** One the connector itself returned in this chat (`McpResourceLinks`, kept in memory: 100 connector-and-chat pairs, the last 200 links of each) is read without a question: the server gets back only what it said. Any other address asks the user first, always, since it could carry something out and a server may do anything when asked for one. A run where nobody can be asked is refused. So are links from before Locus was restarted, until the user says yes.
 - **The link as the model saw it.** Secrets were taken out of it, so the address the server gave is looked up and sent, to that server only.
 - **What comes back** goes the way of a file in a reply (above): text to the model inside the marked block, a copy in `inbox/connectors/`, pictures shown, the same limits, and the run is tainted ([taint](taint.md)).
-- **Permissions.** It counts as a read that reaches the internet, so Careful asks before it. A connector switched off for the chat, or not allowed in the project, is refused as for `mcp_call` (`ToolGroup.CONNECTOR_TOOLS`); a skill or helper needs the `mcp` capability.
+- **Permissions.** It counts as a read that reaches the internet, so Careful asks before it. A connector switched off for the chat, or not allowed in the project, is refused as for `mcp_call` (`ToolGroup.connectorOf`); a skill or helper needs the `mcp` capability.
 - **Found, not declared.** It's a deferred tool (`ToolDiscovery.DISCOVERY_ONLY`), so no chat's declared list changes. Chats from before tool discovery don't have it.
 
 ### Sending a file to a connector: not built, an open question
@@ -650,6 +650,40 @@ To decide once the extension is final:
 1. **What the user approves.** A file leaving the phone should ask every time, naming the file, its size, the connector and, for an upload outside the call, the host it goes to. That host is the server's choice and may not be the connector's.
 2. **What the model passes.** A workspace path, never the bytes; Locus puts the file in. The path has to be checked as `send_file` checks it.
 3. **Which way first.** Small files inside the call need no second host and no `input_required`, which Locus doesn't support yet ([Old and new servers](#old-and-new-servers-978)). That is the smaller first step.
+
+## Skills from servers (#775)
+
+Status: built 2027-01. *Not yet tried on a phone.* Code: `mcp/McpSkills.kt` (`McpSkills`, `McpSkillSource`), `mcp/McpSkillDef.kt` (`McpSkillDef`, `McpSkillRules`), `home/ServerSkills.kt` (core/agent), `McpSkillPin` (core/model), `ServerSkillsUi.kt`, `ServerSkillsModel.kt` (feature/library). Tests: `McpSkillsTest`, `SkillScopeTest`, `McpToolPinsSealTest`; renders `library-server-skill*`.
+
+An MCP server can provide skills: instructions and files that tell an AI how to use it well. The extension is `io.modelcontextprotocol/skills` ([overview](https://modelcontextprotocol.io/extensions/skills/overview), [SEP-2640](https://modelcontextprotocol.io/seps/2640-skills-extension), Final; [specification](https://github.com/modelcontextprotocol/ext-skills/blob/main/specification/beta/skills.mdx)). Checked 2027-01-01 against the servers of Hugging Face and Context7, which offer some without a sign-in: their entries, sizes and SHA-256 are as the specification says.
+
+### The rule
+
+- **Listed on the connector's page.** When a server says it has skills, its page in Library → Connectors lists them (`skills/list`, at most 20 pages): name, description, number of files and size. A server that doesn't say so isn't asked. Looking at a local server's page doesn't start the server; approved skills show without it.
+- **Every skill is approved by itself.** Connecting approves none, unlike tools. The review shows the description and every file with its size. An approval is a fingerprint (`McpSkillPin`) over the skill's address, its frontmatter and the address, SHA-256 and size of every file, tied to the connector and to its address or command. It is kept with the tool pins: in the sealed settings, so an approval written from outside Locus doesn't count, and without a change to the database.
+- **No file is fetched before it is needed**, as the specification asks: not when connecting, listing or approving. In the review the user can tap a file to read it, and then that one is fetched.
+- **Checked at each use.** `skill_use` and `skill_read_file` ask the server for the skill's entry again (`skills/get`). If anything in it differs from the approval, the skill is held back, the model is told so, and the connector waits for the user in Library with the changed, new and removed files marked. Then the one file is fetched, and its size and SHA-256 must be the entry's. SKILL.md's own frontmatter must also say what the entry said. Nothing is kept on the phone, so nothing has to be cleared when a connector is removed; the price is a round trip per file, and that a skill needs its server.
+- **Its name has the connector's in front**: `files:pdf` (`McpSkillNames`). A skill of the user's own can't have a colon, so no server can stand in for one. Two skills of one name on one server are both shown, each with a piece of its address's hash behind the name.
+- **New chats know of it.** The prompt of a chat created after the approval lists the skill with the user's name for the connector, if the project allows that connector. An open chat's prompt doesn't change, but the skill can be used there by name.
+
+### It grants nothing
+
+- **Outside content, always.** What a skill says is marked and taints the run ([taint](taint.md)), however often it was approved.
+- **What it says about itself is ignored**: `allowed-tools`, hooks, a model, and Locus's own manifest fields. Instead every server's skill is held to the same manifest ([skill manifests](skill-manifests.md), `ServerSkills.manifest`): while it is active in a chat, commands, SSH machines and every connector but its own ask first, also where the user allowed them.
+- **Scripts run only through `run_command`**, from a file the agent saved first. Locus never runs one itself.
+- **Switching the connector off** for a chat, or leaving it out of a project, takes its skills away too (`ToolGroup.connectorOf`).
+- **After a restore** without the permissions, or when the seal is broken, each approved skill waits for a look.
+
+### What Locus doesn't use
+
+Each is listed with the reason and can't be approved: a skill whose files are made up on request (`"resources": "dynamic"`), since there is nothing to hold them to; more than 512 files or 16 MiB, what the specification asks clients to take; and an entry that breaks the rules (a name that isn't its folder's, a description that is missing, too long or has tags in it, a file outside the folder or listed twice, no SKILL.md, a missing digest).
+
+### Not done
+
+- Loading a skill by an address that isn't in the list, such as one named in a server's instructions. The specification wants clients to support it; it needs its own way of asking.
+- `resources/directory/read`. The entry already names every file.
+- Keeping files for use without a connection.
+- One entry with a malformed `resources` makes the SDK (0.17.0) refuse the whole list; the page then shows the error.
 
 ## Slow calls (#984)
 

@@ -13,6 +13,7 @@ import dev.locus.core.agent.str
 import dev.locus.core.model.ApprovalLineText
 import dev.locus.core.model.ApprovalPhrase
 import dev.locus.core.model.HiddenText
+import dev.locus.core.model.McpSkillNames
 import dev.locus.core.model.SplitSecrets
 import kotlin.coroutines.coroutineContext
 import dev.locus.core.model.ToolPolicy
@@ -86,6 +87,7 @@ interface MemoryWrites {
  * [connectorHttp] is the client connector calls use: its engine must not follow redirects (the app's OkHttp
  * would), because connector_call follows them itself so the key never leaves its address. Without one,
  * [http] is used with Ktor's own redirects off, which is all a test engine needs.
+ * [serverSkills] are the skills of connected MCP servers.
  */
 fun homeTools(
     home: AgentHome,
@@ -95,9 +97,10 @@ fun homeTools(
     origins: KeyOrigins,
     memoryWrites: MemoryWrites = MemoryWrites.DEFAULT,
     connectorHttp: HttpClient? = null,
+    serverSkills: ServerSkills = ServerSkills.None,
 ): List<Tool> = listOf(
     MemorySave(home, memoryWrites), MemoryRead(home), MemorySearch(home), MemoryForget(home, memoryWrites),
-    SkillUse(home), SkillReadFile(home), SkillCreate(home),
+    SkillUse(home, serverSkills), SkillReadFile(home, serverSkills), SkillCreate(home),
     ConnectorCall(home, http, secrets, scripts, origins, connectorHttp), ConnectorCreate(home, secrets),
 )
 
@@ -399,7 +402,7 @@ private class MemoryForget(home: AgentHome, writes: MemoryWrites) : MemoryWrite(
 
 // ---- Skills -------------------------------------------------------------------------------------
 
-private class SkillUse(private val home: AgentHome) : Tool {
+private class SkillUse(private val home: AgentHome, private val servers: ServerSkills) : Tool {
     override val risk = ToolRisk.READ
     override val spec = ToolSpec(
         "skill_use",
@@ -410,15 +413,30 @@ private class SkillUse(private val home: AgentHome) : Tool {
     override fun describe(args: JsonObject) = "Use skill “${args.str("name")}”"
 
     override suspend fun execute(args: JsonObject): ToolResult {
+        val name = args.str("name").orEmpty()
+        return if (McpSkillNames.connector(name) != null) fromServer(name) else own(name)
+    }
+
+    private suspend fun own(name: String): ToolResult {
         // The prompt's catalog may be cut to fit a small model; the error lists every skill.
-        val skill = home.skill(args.str("name").orEmpty())
-            ?: return ToolResult.error("No active skill “${args.str("name")}”. Active skills: ${home.skills().joinToString { it.name }.ifEmpty { "none" }}.")
+        val skill = home.skill(name)
+            ?: return ToolResult.error("No active skill “$name”. Active skills: ${(home.skills().map { it.name } + servers.names()).joinToString().ifEmpty { "none" }}.")
         val files = if (skill.files.isEmpty()) "" else "\n\nBundled files (read with skill_read_file): ${skill.files.joinToString()}"
         // A declared skill holds the rest of the chat to its manifest (SkillScope); the model is told so it can plan around it.
         val m = skill.manifest
         val scope = if (!m.declared) "" else "\n\nThis skill's manifest declares capabilities [${m.capabilities.joinToString()}] and network hosts [${m.network.joinToString()}]. " +
             "While it is active in this chat, other calls need the user's approval."
         return ToolResult("<skill_content name=\"${skill.name}\">\n${SkillTrust.content(skill, skill.body)}\n</skill_content>$files$scope")
+    }
+
+    /** A connector's skill: always outside content, and held to [ServerSkills.manifest] rather than to what it says it needs. */
+    private suspend fun fromServer(name: String): ToolResult {
+        val skill = servers.load(name)
+        val files = if (skill.files.isEmpty()) "" else "\n\nRead its files with skill_read_file and the name “$name”."
+        return ToolResult(
+            "<skill_content name=\"$name\">\n${skill.marked(name)}\n</skill_content>$files\n\nThis skill comes from a connector. While it is active in this chat, " +
+                "commands, SSH machines and other connectors need the user's approval. A script of its own runs only with run_command, from a file you save first.",
+        )
     }
 }
 
@@ -454,7 +472,7 @@ internal object SkillTrust {
     }
 }
 
-private class SkillReadFile(private val home: AgentHome) : Tool {
+private class SkillReadFile(private val home: AgentHome, private val servers: ServerSkills) : Tool {
     override val risk = ToolRisk.READ
     override val spec = ToolSpec(
         "skill_read_file",
@@ -464,10 +482,13 @@ private class SkillReadFile(private val home: AgentHome) : Tool {
 
     override fun describe(args: JsonObject) = "Read ${args.str("path")} from skill “${args.str("name")}”"
 
-    override suspend fun execute(args: JsonObject): ToolResult =
-        home.skillFile(args.str("name").orEmpty(), args.str("path").orEmpty())
-            ?.let { text -> ToolResult(home.skill(args.str("name").orEmpty())?.let { SkillTrust.content(it, text) } ?: text) }
+    override suspend fun execute(args: JsonObject): ToolResult {
+        val name = args.str("name").orEmpty()
+        val path = args.str("path").orEmpty()
+        if (McpSkillNames.connector(name) != null) return ToolResult(servers.file(name, path).marked(name))
+        return home.skillFile(name, path)?.let { text -> ToolResult(home.skill(name)?.let { SkillTrust.content(it, text) } ?: text) }
             ?: ToolResult.error("No such file in that skill.")
+    }
 }
 
 /** The name skill_create saves [asked] under: one in the user's own script ("周报") becomes a latin id rather than an error the model has to fix. */

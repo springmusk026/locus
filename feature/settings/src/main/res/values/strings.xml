@@ -1038,6 +1038,10 @@
         <item quantity="one">%1$d approved connector tool</item>
         <item quantity="other">%1$d approved connector tools</item>
     </plurals>
+    <plurals name="settings_backup_allows_connector_skills">
+        <item quantity="one">%1$d approved connector skill</item>
+        <item quantity="other">%1$d approved connector skills</item>
+    </plurals>
     <plurals name="settings_backup_allows_folders">
         <item quantity="one">%1$d connected folder</item>
         <item quantity="other">%1$d connected folders</item>

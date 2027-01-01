@@ -6,6 +6,7 @@ import dev.locus.core.model.ApprovalScopeKind
 import dev.locus.core.model.ConnectedFolder
 import dev.locus.core.model.CustomAgent
 import dev.locus.core.model.McpToolPin
+import dev.locus.core.model.McpSkillPin
 import dev.locus.core.model.McpToolPins
 import dev.locus.core.model.MemoryApproval
 import dev.locus.core.model.NetworkDefaults
@@ -35,6 +36,7 @@ class BackupPermissionsTest {
     private val block = ProjectRule("block", "No push", RuleTrigger.BEFORE_COMMAND, pattern = "git push", message = "Ask first")
 
     /** One of each kind, beside what restricts. */
+    private val skill = McpSkillPin("abc", "here", "pdf")
     private val everything = AppSettings(
         customInstructions = "Answer briefly.",
         toolPolicies = mapOf("email_send" to ToolPolicy.ALLOW, "run_command" to ToolPolicy.DENY, "write_file" to ToolPolicy.ASK),
@@ -48,7 +50,7 @@ class BackupPermissionsTest {
         projectRemotes = mapOf("p" to ProjectRemote("h", "/srv/app")),
         customAgents = listOf(CustomAgent("custom-1", "Mine", "my-agent --acp")),
         agentInstructions = mapOf("p" to setOf("codex")),
-        mcpToolPins = McpToolPins(mapOf("srv" to mapOf("search" to McpToolPin("abc")))),
+        mcpToolPins = McpToolPins(mapOf("srv" to mapOf("search" to McpToolPin("abc"))), skills = mapOf("srv" to mapOf("skill://pdf/SKILL.md" to skill))),
         connectedFolders = listOf(ConnectedFolder("f", "notes", "content://tree/notes")),
         automationEnabled = true,
         automationCallers = mapOf("one.app" to true, "other.app" to false),
@@ -84,7 +86,10 @@ class BackupPermissionsTest {
         assertEquals(ProjectPolicy(mapOf("run_command" to ToolPolicy.DENY), allowedConnectors = setOf("github")), held.projectPolicies["p"])
         assertEquals(listOf(edit.copy(suspended = true, restored = true), block), held.projectRules["p"])
         assertEquals(false, held.automationCallers["other.app"])
-        assertEquals(McpToolPins(mapOf("srv" to mapOf("search" to McpToolPin(""))), restored = setOf("srv")), held.mcpToolPins)
+        assertEquals(
+            McpToolPins(mapOf("srv" to mapOf("search" to McpToolPin(""))), restored = setOf("srv"), skills = mapOf("srv" to mapOf("skill://pdf/SKILL.md" to skill.copy(hash = "")))),
+            held.mcpToolPins,
+        )
         // Its headers stay as they are: they go to the provider's own address.
         assertEquals(ProviderNetwork(listOf("X-Team"), allowAuthOverride = true, proxyMode = ProxyMode.DIRECT), held.providers.single().network)
         assertEquals(everything.network.certificates.map { it.copy(allProviders = false) }, held.network.certificates)

@@ -3,6 +3,7 @@ package dev.locus.core.agent
 import dev.locus.core.agent.home.SkillManifest
 import dev.locus.core.model.AgentControlTools
 import dev.locus.core.model.LocalNetwork
+import dev.locus.core.model.McpSkillNames
 import dev.locus.core.model.Message
 import dev.locus.core.model.Role
 import dev.locus.core.model.SubagentTools
@@ -134,7 +135,8 @@ object SkillScope {
     /** The name in a `skill_use` result, or null for an error or other text. */
     fun loadedName(content: String): String? = LOADED.find(content)?.groupValues?.get(1)
 
-    private val LOADED = Regex("^<skill_content name=\"([a-z0-9-]{1,64})\">")
+    /** A skill's name, with the connector's id in front and a suffix for one of several of that name when a server provides it ([McpSkillNames]). */
+    private val LOADED = Regex("^<skill_content name=\"((?:[a-z0-9-]+:)?[a-z0-9-]{1,64}(?:~[0-9a-f]+)?)\">")
 
     /**
      * What a call to [toolName] with [args] needs that [manifest] doesn't declare, in plain words, or
@@ -180,6 +182,8 @@ object SkillScope {
         if (outside.isEmpty()) return null
         val names = outside.map { "“${it.first}”" }
         val who = if (names.size == 1) "skill ${names.single()}" else "skills ${names.dropLast(1).joinToString()} and ${names.last()}"
-        return "Not declared by $who: its manifest doesn't include ${outside.first().second}."
+        return outside.firstOrNull { McpSkillNames.connector(it.first) != null }
+            ?.let { (name, what) -> "The skill “$name” comes from a connector. Skills like it don't get $what on their own." }
+            ?: "Not declared by $who: its manifest doesn't include ${outside.first().second}."
     }
 }

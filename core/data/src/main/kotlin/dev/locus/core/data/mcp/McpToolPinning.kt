@@ -8,6 +8,7 @@ import dev.locus.core.model.AppSettings
 import dev.locus.core.model.ApprovalScopeKind
 import dev.locus.core.model.ExactCall
 import dev.locus.core.model.HiddenText
+import dev.locus.core.model.McpSkillPin
 import dev.locus.core.model.McpToolPin
 import dev.locus.core.model.McpToolPins
 import dev.locus.core.model.RememberedApproval
@@ -182,7 +183,7 @@ object McpPinning {
     }
 
     /** [pins] without [server]'s, after the connector was removed: a connector added again is a first connect. */
-    fun forget(pins: McpToolPins, server: String): McpToolPins = pins.copy(servers = pins.servers - server, restored = pins.restored - server)
+    fun forget(pins: McpToolPins, server: String): McpToolPins = pins.copy(servers = pins.servers - server, restored = pins.restored - server, skills = pins.skills - server)
 
     private fun pin(def: McpToolDef, approvedAt: Long) = McpToolPin(def.hash, def.description, def.schemaText, approvedAt)
 
@@ -193,8 +194,7 @@ object McpPinning {
             put("inputSchema", canonical(def.schema))
             put("annotations", def.annotations?.let(::canonical) ?: JsonObject(emptyMap()))
         }
-        val digest = MessageDigest.getInstance("SHA-256").digest(obj.toString().encodeToByteArray())
-        return "sha256:" + digest.joinToString("") { "%02x".format(it) }
+        return hashed(obj)
     }
 
     /** [e] with every object's keys sorted, so the same schema always gives the same text. */
@@ -225,6 +225,11 @@ object McpPinning {
 
     private val SENTENCE = Regex("(?<=[.!?])\\s+")
 }
+
+/** [e]'s text as `sha256:` and its digest in hex. */
+internal fun hashed(e: JsonElement): String = sha256(e.toString().encodeToByteArray())
+
+internal fun sha256(bytes: ByteArray): String = "sha256:" + MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
 /**
  * The pins in the settings store and what's waiting for approval, for [McpClients] and Library.
@@ -306,7 +311,18 @@ class McpToolPinStore @Inject constructor(
         }
     }
 
-    /** Drops [server]'s pins (the connector was removed). */
+    /** The approvals as they are saved. */
+    suspend fun current(): McpToolPins = store.data.first().mcpToolPins
+
+    /** Saves [change] to the approved skills of [server] ([McpSkills]). */
+    suspend fun changeSkills(server: String, change: (Map<String, McpSkillPin>) -> Map<String, McpSkillPin>) {
+        store.updateData { s ->
+            val skills = change(s.mcpToolPins.skills[server].orEmpty())
+            s.copy(mcpToolPins = s.mcpToolPins.run { copy(skills = if (skills.isEmpty()) this.skills - server else this.skills + (server to skills)) })
+        }
+    }
+
+    /** Drops [server]'s pins and approved skills (the connector was removed). */
     suspend fun forget(server: String) {
         last = store.updateData { s -> s.copy(mcpToolPins = McpPinning.forget(s.mcpToolPins, server)) }.mcpToolPins
         _pending.update { it - server }

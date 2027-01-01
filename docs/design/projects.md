@@ -127,7 +127,7 @@ Both the global settings and the overlay are read for every call ([changed while
 
 Then the chat's own limits (plan mode, Read-only/Workspace mode, tools switched off), `Tool.mustConfirm`, taint and the reviewer apply as before. None of them can be loosened by a project.
 
-The allow-list is enforced at run time on `mcp_list_tools`, `mcp_call`, `mcp_read_resource` and `connector_call` (`ToolGroup.CONNECTOR_TOOLS`), with a refusal the model can act on. The `<available_connectors>` catalogue in a project chat's prompt lists only allowed connectors, frozen at creation.
+The allow-list is enforced at run time on `mcp_list_tools`, `mcp_call`, `mcp_read_resource` and `connector_call`, and on loading a skill that a connector provides (`ToolGroup.connectorOf`), with a refusal the model can act on. The `<available_connectors>` catalogue in a project chat's prompt lists only allowed connectors, frozen at creation.
 
 **Sealing.** Since #78, tool policies live in the settings DataStore under an HMAC seal (`PolicySeal`, Keystore key). Project policies are stored there too, as `AppSettings.projectPolicies`, not in Room. Room is plaintext, and anything that could write `locus.db` could otherwise grant itself Allow in a project. With the policies in the sealed store:
 

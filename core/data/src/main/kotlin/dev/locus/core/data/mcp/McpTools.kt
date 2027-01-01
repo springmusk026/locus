@@ -309,6 +309,9 @@ class McpClients @Inject constructor(
         }
     }
 
+    /** The skills servers provide, and the user's approvals of them. */
+    val skills = McpSkills(this, home)
+
     /** What each connector linked to in each chat, for [McpReadResource]. */
     internal val links = McpResourceLinks()
 
@@ -352,6 +355,7 @@ class McpClients @Inject constructor(
     /** Drops a cached connection (or stops a local server), e.g. after the connector or its key changed. */
     suspend fun forget(id: String) {
         toolLists.remove(id)
+        skills.forget(id)
         _partLists.update { it - id }
         // Its settings changed: what we saw of it before no longer says anything.
         _health.update { h -> h.copy(working = h.working - id, failing = h.failing - id, generation = h.generation + 1) }
