@@ -116,10 +116,10 @@ These were planned as checks of their own. Their issues are closed, and their te
 
 ## The release build on an emulator
 
-`update-lane` and `release-opens-every-screen` build this commit's x86_64 release APK with R8 and drive it from outside ([TESTING.md](../TESTING.md#update-test)). `tools/release_apks.sh` signs it, and the last release's APK, with a key made for the run, never the release key. The last release is `--previous`; without it, the script's own `FROM_TAG`. Each builds its own APK, so the two jobs don't depend on each other. The screens they save are text (uiautomator's XML), uploaded only when a check fails.
+`update-lane`, `release-opens-every-screen` and `stops` build this commit's x86_64 release APK with R8 and drive it from outside ([TESTING.md](../TESTING.md#update-test)). `tools/release_apks.sh` signs it, and the last release's APK, with a key made for the run, never the release key. The last release is `--previous`; without it, the script's own `FROM_TAG`. Each builds its own APK, so the jobs don't depend on each other. The screens they save are text (uiautomator's XML), uploaded only when a check fails.
 
-`.github/workflows/update-test.yml` runs both through the same `tools/prerelease.py run`, so they are tried every week and not only on release day.
+`.github/workflows/update-test.yml` runs them through the same `tools/prerelease.py run`, so they are tried every week and not only on release day.
 
 ## What isn't covered yet
 
-The "No check yet" section of every report lists them: random actions, and Linux isolation and Doze on a phone. The release build's screens that aren't opened are in [TESTING.md](../TESTING.md#the-release-builds-screens).
+The "No check yet" section of every report lists them: Linux isolation and Doze on a phone. The release build's screens that aren't opened are in [TESTING.md](../TESTING.md#the-release-builds-screens).

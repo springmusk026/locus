@@ -164,6 +164,7 @@ internal class MachineProgram private constructor(
     private val client: SshClient,
     private val host: SshHost,
     private val session: SshSession,
+    private val announceMs: Long,
 ) {
     private val stream = ChunkStream()
     private val announced = AnnouncedOutput(stream)
@@ -229,7 +230,7 @@ internal class MachineProgram private constructor(
      * still starting: without waiting for that it would go on running with nobody knowing.
      */
     private suspend fun halted(): Boolean {
-        val program = withTimeoutOrNull(ANNOUNCE_TIMEOUT_MS) { announced.program.await() }?.takeIf { it.valid } ?: return exited()
+        val program = withTimeoutOrNull(announceMs) { announced.program.await() }?.takeIf { it.valid } ?: return exited()
         return runCatching {
             val said = ssh.execOn(client, host, RemoteAgentScripts.stop(program), STOP_TIMEOUT_MS)
             RemoteAgentScripts.STOPPED in said || RemoteAgentScripts.GONE in said
@@ -240,14 +241,14 @@ internal class MachineProgram private constructor(
         private const val STOP_TIMEOUT_MS = 20_000L
 
         /** How long [stop] waits to hear which program to stop: a login shell with slow start-up files takes seconds. */
-        private const val ANNOUNCE_TIMEOUT_MS = 10_000L
+        const val ANNOUNCE_TIMEOUT_MS = 10_000L
         private const val MAX_ERRORS = 8_000
 
         /** The exit code of a program a signal ended, as a shell gives it for one without a number. */
         private const val SIGNALLED = 128
 
         /** A session on [client] for one program; nothing runs yet. */
-        suspend fun open(ssh: SshService, client: SshClient, host: SshHost): MachineProgram =
-            MachineProgram(ssh, client, host, client.openSession() ?: throw ToolException("Couldn't open a session on ${host.alias}."))
+        suspend fun open(ssh: SshService, client: SshClient, host: SshHost, announceMs: Long = ANNOUNCE_TIMEOUT_MS): MachineProgram =
+            MachineProgram(ssh, client, host, client.openSession() ?: throw ToolException("Couldn't open a session on ${host.alias}."), announceMs)
     }
 }

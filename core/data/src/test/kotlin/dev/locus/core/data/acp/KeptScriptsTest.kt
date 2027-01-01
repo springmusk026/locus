@@ -30,7 +30,8 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * An agent that outlives its connection (docs/design/external-agents.md, "Keeping the turn alive"): [KeptTransport] and
- * the real [KeptScripts], run by this machine's own `sh`. Real time: the scripts and the agents are real.
+ * the real [KeptScripts], run by this machine's own `sh`. Real time: the scripts and the agents are real, but a second of
+ * theirs is a fifth of one here ([dev.locus.core.data.remote.BriskSleep]), and the phone's beat with it.
  */
 class KeptScriptsTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -52,11 +53,11 @@ class KeptScriptsTest {
         dev.locus.core.model.FileTrees.delete(home)
     }
 
-    private fun limits(away: Int = 3600, idle: Int = 60, output: Int = 60, bytes: Long = 1L shl 30) =
+    private fun limits(away: Int = 3600, idle: Int = 300, output: Int = 300, bytes: Long = 1L shl 30) =
         KeptLimits(away.seconds, idle.seconds, output.seconds, 1.seconds, bytes)
 
     private fun transport(saved: KeptRun = KeptRun(machine.run)) = KeptTransport(
-        machine, saved, KeptTimings(pauses = listOf(20.milliseconds), steady = 1.hours, beat = 1.seconds, limit = 1.hours), MutableStateFlow(0L), orphaned = { orphans++ },
+        machine, saved, KeptTimings(pauses = listOf(20.milliseconds), steady = 1.hours, beat = 200.milliseconds, settle = 500.milliseconds, limit = 1.hours), MutableStateFlow(0L), orphaned = { orphans++ },
     )
 
     private suspend fun started(command: String = echo, limits: KeptLimits = limits()): KeptTransport {
@@ -233,11 +234,12 @@ class KeptScriptsTest {
 
     @Test
     fun `an agent that ends says its code, all its output first, also when it ended during a drop`() = runBlocking {
-        val t = started("sh -c 'read -r l; echo \"\$l\"; sleep 2; echo last; echo why >&2; exit 7'").go()
+        val t = started("sh -c 'read -r l; echo \"\$l\"; while [ ! -f \"\$HOME/go\" ]; do sleep 0.05; done; echo last; echo why >&2; exit 7'").go()
         t.writeLine("a")
         assertEquals("a", t.next())
         machine.reachable = false
         machine.dropAll()
+        File(home, "go").writeText("")
         until("it ended meanwhile") { File(machine.folder, "end").isFile }
         machine.reachable = true
         assertEquals("last", t.next())
@@ -279,8 +281,9 @@ class KeptScriptsTest {
 
     @Test
     fun `a turn with no phone goes on until the limit, then the agent is stopped and the chat learns why`() = runBlocking {
-        val (pid, t) = leftAlone(limits(away = 5, idle = 2))
-        delay(3_500)
+        val (pid, t) = leftAlone(limits(away = 12, idle = 2))
+        // Three times the idle time, and half the limit.
+        delay(1_200)
         assertTrue(alive(pid), "past the idle time, a turn goes on")
         until("stopped at the limit") { !alive(pid) }
         scope.launch { t.keepUp() }

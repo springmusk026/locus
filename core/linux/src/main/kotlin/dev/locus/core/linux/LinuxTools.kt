@@ -23,13 +23,22 @@ import dev.locus.core.model.ToolRisk
 import dev.locus.core.model.ToolSpec
 import kotlinx.serialization.json.JsonObject
 
+private const val FIRST_OUTPUT_MS = 4_000L
+
 /**
  * [remote] routes a project's commands to the SSH machine it's linked to (docs/design/remote-execution.md);
  * null, or a project without one, runs everything in Linux on the phone. [commandChanges] snapshots a
  * project's folder around run_command when the project asks for it (docs/design/shell-snapshots.md).
+ * linux_service_start waits [firstOutputMs] for a service's first output; tests shorten it.
  */
-fun linuxTools(linux: LinuxEnvironment, ws: Workspace, remote: RemoteBackend? = null, commandChanges: CommandChangeTracker? = null): List<Tool> =
-    listOf(RunCommand(linux, ws, remote, commandChanges), ServiceStart(linux, ws, remote), ServiceStop(linux, remote), ServiceList(linux, remote))
+fun linuxTools(
+    linux: LinuxEnvironment,
+    ws: Workspace,
+    remote: RemoteBackend? = null,
+    commandChanges: CommandChangeTracker? = null,
+    firstOutputMs: Long = FIRST_OUTPUT_MS,
+): List<Tool> =
+    listOf(RunCommand(linux, ws, remote, commandChanges), ServiceStart(linux, ws, remote, firstOutputMs), ServiceStop(linux, remote), ServiceList(linux, remote))
 
 /**
  * What run_command says about its saved output. The agent loop adds the line naming the file (see
@@ -189,7 +198,7 @@ private class RunCommand(
     }
 }
 
-private class ServiceStart(private val linux: LinuxEnvironment, private val ws: Workspace, private val remote: RemoteBackend?) : Tool {
+private class ServiceStart(private val linux: LinuxEnvironment, private val ws: Workspace, private val remote: RemoteBackend?, private val firstOutputMs: Long) : Tool {
     override val risk = ToolRisk.EXECUTE
     override val spec = ToolSpec(
         "linux_service_start",
@@ -224,15 +233,10 @@ private class ServiceStart(private val linux: LinuxEnvironment, private val ws: 
         linuxNotReadyMessage(linux.status.value)?.let { return ToolResult.error(it) }
         val service = linux.startService(name, args.str("command").orEmpty(), args.str("cwd") ?: "/workspace")
         // The first output, after a few seconds or as soon as the service ends, whichever comes first.
-        val ended = kotlinx.coroutines.runInterruptible(Dispatchers.IO) { service.process.waitFor(FIRST_OUTPUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS) }
+        val ended = kotlinx.coroutines.runInterruptible(Dispatchers.IO) { service.process.waitFor(firstOutputMs, java.util.concurrent.TimeUnit.MILLISECONDS) }
         val log = serviceOutput(linux.serviceLog(service.id).orEmpty().ifBlank { "(no output yet)" })
         return if (!ended && linux.isAlive(service)) ToolResult("Service “$name” is running.\n$log")
         else ToolResult.error("Service “$name” exited right away (exit code ${runCatching { service.process.exitValue() }.getOrNull()}).\n$log")
-    }
-
-    private companion object {
-        /** How long to wait for a service's first output. */
-        const val FIRST_OUTPUT_MS = 4_000L
     }
 }
 
