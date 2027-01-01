@@ -336,6 +336,7 @@ fun ChatRoute(
         LocalProviderDrafts provides providerDrafts,
         LocalTaskDrafts provides taskDrafts,
         LocalOpenWorkspaceFile provides onOpenWorkspaceFile,
+        LocalLeaveOut provides rememberLeaveOut(conversationId, state),
         LocalBrowserPages provides viewModel::pageAt,
     ) { // (body not re-indented, to keep the diff small)
     ReplyReportHost(reporting, reportSheet, replyReports.actions) {
@@ -343,10 +344,13 @@ fun ChatRoute(
     // "Continue in Locus" on an imported archive: a new chat whose first message (a draft the user sends) names this one.
     val continueDraft = state.importedFrom?.let { stringResource(R.string.chat_imported_continue_draft, state.title, it.displayName, conversationId) }
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().hiddenUnderVoice(voiceOpen)) {
+    LeftoversHost()
     ChatScreen(
         waiting = waiting,
         onOpenWaiting = { id -> onOpenChat(id, null) },
         lock = lock,
+        mute = rememberChatMuteItem(conversationId),
+        leftovers = rememberLeftoversItem(conversationId),
         onContinueImported = { viewModel.continueImported { id -> onOpenChat(id, continueDraft) } },
         onVoiceMode = if (canVoice) ({ voiceOpen = true }) else null,
         state = withWebPages,
@@ -638,6 +642,10 @@ internal fun ChatScreen(
     projectHeader: (@Composable () -> Unit)? = null,
     /** Lock or unlock this chat ([rememberChatLockItem]); null where the phone has no screen lock. */
     lock: ChatMenuItem? = null,
+    /** Mute or unmute this chat's notifications ([rememberChatMuteItem]). */
+    mute: ChatMenuItem? = null,
+    /** What this chat left behind ([rememberLeftoversItem]). */
+    leftovers: ChatMenuItem? = null,
     /** Where the chat's short messages show (above the composer); the route shares it with what it sets up. */
     feedbackState: LocusFeedbackState = rememberLocusFeedbackState(),
     onBack: () -> Unit,
@@ -808,7 +816,7 @@ internal fun ChatScreen(
     // The chat hosts its own messages, so they show above the composer rather than over it.
     ChatFrame(
             feedbackState, title = if (state.loading) "" else shownChatTitle(state.title),
-            topBar = { ChatTopBar(state, ui, ChatHeaderSlots(projectHeader, lock, waiting, onOpenWaiting), onBack, onSaveExport, chatId) },
+            topBar = { ChatTopBar(state, ui, ChatHeaderSlots(projectHeader, lock, mute, leftovers, waiting, onOpenWaiting), onBack, onSaveExport, chatId) },
             dock = {
                 val dock = DockActions(
                     onSend = onSend, onStop = status.stop, onResume = onResume, onDismissMessages = onDismissMessages, onCompact = onCompact,
@@ -1022,6 +1030,8 @@ private data class TranscriptActions(
 private class ChatHeaderSlots(
     val projectHeader: (@Composable () -> Unit)?,
     val lock: ChatMenuItem?,
+    val mute: ChatMenuItem?,
+    val leftovers: ChatMenuItem?,
     val waiting: WaitingBannerState?,
     val onOpenWaiting: (String) -> Unit,
 )
@@ -1503,7 +1513,7 @@ private fun rememberReceiptActions(
 /**
  * The header. The model is shown (and changed) in the composer's bar, so it has just the title, and under
  * it the chat's project (and where its commands run); then what needs a look now (a nearly spent budget, a nearly full
- * memory), Share, and the menu with the rest: the task's budget, the memory in use and the lock.
+ * memory), Share, and the menu with the rest: the task's budget, the memory in use, mute, what the chat left behind and the lock.
  */
 @Composable
 private fun ChatTopBar(
@@ -1543,7 +1553,7 @@ private fun ChatTopBar(
         actions = {
             // Nothing to share until the chat has a message.
             if (state.items.isNotEmpty()) ShareChatButton(state.title, state.createdAt, state.items, onSaveExport, chatId = chatId)
-            ChatMenu(listOfNotNull(budget?.let { budgetMenuItem(it, openBudget) }, tokens.takeIf { it.context > 0 }?.let { memoryMenuItem(it.fraction, it.context.toLong(), openTokens) }, slots.lock))
+            ChatMenu(listOfNotNull(budget?.let { budgetMenuItem(it, openBudget) }, tokens.takeIf { it.context > 0 }?.let { memoryMenuItem(it.fraction, it.context.toLong(), openTokens) }, slots.mute.takeIf { state.importedFrom == null }, slots.leftovers.takeIf { state.items.isNotEmpty() }, slots.lock))
         },
         // Other chats waiting for the user sit under the title.
         below = { WaitingChatsSlot(slots.waiting, slots.onOpenWaiting, Modifier.padding(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.xs)) },
@@ -1750,7 +1760,8 @@ private fun TranscriptItem(
 /** A user message, with Edit, its branches and its history menu. */
 @Composable
 private fun UserRow(item: ChatItem.User, state: RowState, messageActions: MessageActions, ui: ChatScreenState, actions: TranscriptActions) {
-    UserBubble(
+    val leaveOut = LocalLeaveOut.current?.item(item.key)
+    LeaveOutFrame(leaveOut, end = true) { UserBubble(
         item.text, item.attachments,
         picked = item.picked,
         quotes = item.quotes,
@@ -1768,6 +1779,8 @@ private fun UserRow(item: ChatItem.User, state: RowState, messageActions: Messag
                 running = state.running,
                 onRewind = { close(); actions.history.prepareRewind(item.key) },
                 onSummarise = { close(); ui.summariseFrom = item.key },
+                leaveOut = leaveOut,
+                close = close,
             )
         },
         archive = state.importedFrom != null,
@@ -1777,18 +1790,20 @@ private fun UserRow(item: ChatItem.User, state: RowState, messageActions: Messag
             running = state.running,
             onRewind = { actions.history.prepareRewind(item.key) },
             onSummarise = { ui.summariseFrom = item.key },
+            leaveOut = leaveOut,
         ),
-    )
+    ) }
 }
 
 /** A reply with text: its usage, receipt, branches, history menu, Read aloud and "What was sent". */
 @Composable
 private fun AssistantRow(item: ChatItem.Assistant, state: RowState, own: RowOwn, ui: ChatScreenState, actions: TranscriptActions) {
     if (item.text.isBlank() && item.pictures.isEmpty()) return
+    val leaveOut = LocalLeaveOut.current?.item(item.key)
     androidx.compose.runtime.CompositionLocalProvider(
         LocalLinkContext provides state.links.copy(outsideContent = item.outsideContent),
     ) {
-        AssistantText(
+        LeaveOutFrame(leaveOut) { AssistantText(
             item.text, item.usage,
             model = item.model?.takeIf { item.turn?.branch != null },
             compare = item.compare,
@@ -1809,6 +1824,8 @@ private fun AssistantRow(item: ChatItem.Assistant, state: RowState, own: RowOwn,
                     running = state.running,
                     onRewind = { close(); actions.history.prepareRewind(item.key) },
                     onSummarise = { close(); ui.summariseFrom = item.key },
+                    leaveOut = leaveOut,
+                    close = close,
                 )
             },
             historyActions = HistoryA11y(
@@ -1816,6 +1833,7 @@ private fun AssistantRow(item: ChatItem.Assistant, state: RowState, own: RowOwn,
                 running = state.running,
                 onRewind = { actions.history.prepareRewind(item.key) },
                 onSummarise = { ui.summariseFrom = item.key },
+                leaveOut = leaveOut,
             ),
             archive = state.importedFrom != null,
             onWhatWasSent = { actions.showSent(item.key) },
@@ -1835,7 +1853,7 @@ private fun AssistantRow(item: ChatItem.Assistant, state: RowState, own: RowOwn,
             // The pages the turn read or found (docs/design/web-sources.md); their taps go through the reply's link check.
             sources = { SourcesRow(item.sources, rowKey = "sources:${item.key}") },
             pictures = item.pictures,
-        )
+        ) }
     }
 }
 
@@ -2252,7 +2270,7 @@ private fun StepsGroup(steps: List<ChatItem>, activeTool: String?) {
     val failed = remember(calls) { calls.count { it.result?.isError == true && it.result.decision != ApprovalDecision.USER_DENIED } }
     val latestNote = remember(shown) { shown.lastOrNull { it is ChatItem.Note } as ChatItem.Note? }
     val resources = LocalResources.current
-    val line = remember(allCalls, resources) { workLine(resources, workOf(allCalls), allCalls.size) }
+    val line = remember(allCalls, resources) { workLine(resources, workOf(allCalls), allCalls.size) } + leftOutNote(allCalls)
     // Folded, a check that passed is told by the run's result, and one that runs by the live line.
     val open = groups.filter { g -> runState(g.latest, running(g.latest.call)).let { it != RunState.PASSED && !(it == RunState.RUNNING && g.runs.size == 1) } }
 
@@ -2751,8 +2769,10 @@ private fun ToolCallRow(item: ChatItem.ToolCall, running: Boolean) {
     val refused = decision == ApprovalDecision.USER_DENIED || decision == ApprovalDecision.POLICY_DENIED || decision == ApprovalDecision.REVIEWER_DENIED
     val failed = item.result?.isError == true && !refused
     val done = item.result != null && !failed && !refused
+    val out = LocalLeaveOut.current?.item(item.key)?.leftOut == true
     val status = when {
         running -> ToolRowStatus.Running
+        out -> ToolRowStatus.Said(stringResource(R.string.chat_leave_out_step), critical = false)
         done -> ToolRowStatus.Done
         else -> ToolRowStatus.Said(
             stringResource(
@@ -2772,7 +2792,7 @@ private fun ToolCallRow(item: ChatItem.ToolCall, running: Boolean) {
         key = item.key,
         icon = accentFor(item.name).second,
         label = localizedToolLabel(item.name, item.argumentsJson, done = done),
-        muted = refused,
+        muted = refused || out,
         status = status,
         extras = { expanded ->
             if (item.name == dev.locus.core.model.AgentControlTools.ASK_USER && item.result != null) {
@@ -2797,6 +2817,7 @@ private fun ToolCallRow(item: ChatItem.ToolCall, running: Boolean) {
             CodeBlock(stringResource(R.string.chat_screen_input), prettyJson(item.argumentsJson))
             // The safety envelope around outside text is for the model; the user sees the text itself.
             item.result?.let { CodeBlock(stringResource(R.string.chat_screen_result), dev.locus.core.model.Envelopes.strip(it.content).take(4000)) }
+            if (item.result != null) LeaveOutResult(item.key)
         },
     )
 }

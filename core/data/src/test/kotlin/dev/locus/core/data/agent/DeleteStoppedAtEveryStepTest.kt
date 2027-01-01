@@ -297,6 +297,8 @@ class DeleteStoppedAtEveryStepTest {
                 "approval of $id".takeIf { s.rememberedApprovals.any { it.conversationId == id } },
                 "backup choice of $id".takeIf { id in s.chatBackupUse },
                 "hidden reply of $id".takeIf { s.hiddenReplies.any { id in it } },
+                "mute of $id".takeIf { id in s.mutedChats },
+                "left out of $id".takeIf { id in s.leftOut },
                 "comparison of $id".takeIf { s.compareTurns.any { it.conversationId == id } },
                 "lock of $id".takeIf { id in s.appLock.lockedChats },
             )

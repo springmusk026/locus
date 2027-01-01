@@ -56,7 +56,12 @@ data class ConversationRow(
     val draft: String? = null,
     /** The coding agent of an external-agent chat (docs/design/unified-agent-chats.md); null for Locus's own chats. */
     val agent: RowAgent? = null,
+    /** Its notifications come without a sound or a pop-up (docs/design/needs-you.md, "A muted chat"). */
+    val muted: Boolean = false,
 ) {
+    /** An imported archive never notifies, so it has nothing to mute. */
+    val canMute: Boolean get() = imported == null
+
     /** A read-only chat imported from ChatGPT or Claude (docs/design/import-chats.md); null for Locus's own. */
     val imported: dev.locus.core.model.ChatImportSource? get() = dev.locus.core.model.ImportedChats.sourceOf(conversation.id)
 }
@@ -647,7 +652,7 @@ class ConversationsViewModel @Inject constructor(
                         draft = unsent[c.id],
                     ),
                     lock,
-                )
+                ).copy(muted = c.id in s.mutedChats)
             },
             hits = hits.associateBy { it.conversation.id },
             searchPending = pending,

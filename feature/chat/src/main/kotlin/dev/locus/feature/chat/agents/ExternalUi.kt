@@ -180,7 +180,7 @@ private fun AgentLine(header: ExternalChatHeader, maxLines: Int, modifier: Modif
     }
 }
 
-/** The menu: the memory in use, the agent's earlier sessions (when it lists them), Continue on…, what it's told, Reconnect and the lock; Add to home screen and Delete follow. */
+/** The menu: the memory in use, the agent's earlier sessions (when it lists them), Continue on…, what it's told, Reconnect, mute and the lock; Add to home screen and Delete follow. */
 @Composable
 private fun agentMenu(header: ExternalChatHeader, state: ExternalChatState, chrome: ExternalChrome, ui: ExternalUi, hasPlan: Boolean, actions: ExternalChatActions): List<ChatMenuItem> {
     val usage = state.transcript.usage
@@ -195,6 +195,7 @@ private fun agentMenu(header: ExternalChatHeader, state: ExternalChatState, chro
         chrome.onContinueOn?.let { ChatMenuItem(stringResource(R.string.continue_on_title), onClick = it) },
         ChatMenuItem(stringResource(R.string.external_brief_title, header.spec.name)) { ui.sheet = BRIEF_SHEET }.takeIf { state.agent?.systemPrompt == true },
         ChatMenuItem(stringResource(R.string.external_reconnect), enabled = !state.connecting, onClick = actions.onReconnect),
+        chrome.mute,
         chrome.lock,
     )
 }

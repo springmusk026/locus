@@ -218,7 +218,7 @@
     <string name="settings_permissions_tools_note">Permitir executa sem perguntar. Perguntar mostra cada ação antes. Negar bloqueia a ferramenta.</string>
     <string name="settings_permissions_always_ask_note">Algumas ações, como cliques sensíveis no navegador, sempre perguntam, independentemente destas configurações.</string>
     <string name="settings_permissions_remembered_section">Lembradas</string>
-    <string name="settings_permissions_remembered_note">Respostas que você deu com “Este chat” ou “Sempre” em um cartão de aprovação. Cada uma vale para uma ferramenta e um site, pasta, destinatário ou comando. “Sempre” dura 30 dias. Negar, os limites do projeto, os pagamentos e o revisor continuam prevalecendo.</string>
+    <string name="settings_permissions_remembered_note">Respostas que você deu com “Este chat” ou “Sempre” em um cartão de aprovação. Cada uma vale para uma ferramenta e um site, pasta, destinatário ou comando, ou uma chamada a um conector com exatamente os mesmos valores. “Sempre” dura 30 dias. Negar, os limites do projeto, os pagamentos e o revisor continuam prevalecendo.</string>
     <string name="settings_permissions_remembered_empty_title">Nada lembrado</string>
     <string name="settings_permissions_remembered_empty_subtitle">Toda ação em Perguntar pergunta a você.</string>
     <string name="settings_permissions_revoke">Revogar</string>

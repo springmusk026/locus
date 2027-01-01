@@ -269,6 +269,24 @@ class SettingsRepository @Inject constructor(
         it.copy(chatBackupUse = dev.locus.core.model.BackupRules.with(it.chatBackupUse, conversationId, use))
     }
 
+    /** Mutes chat [conversationId]'s notifications, or unmutes them ([AppSettings.mutedChats]). */
+    suspend fun setChatMuted(conversationId: String, muted: Boolean) = store.updateData {
+        it.copy(mutedChats = if (muted) it.mutedChats + conversationId else it.mutedChats - conversationId)
+    }
+
+    /** Leaves [key] out of chat [conversationId]'s context, or includes it again ([AppSettings.leftOut]); [lastAt]: when its last message was written. */
+    suspend fun setLeftOut(conversationId: String, key: String, out: Boolean, lastAt: Long) = store.updateData { s ->
+        val old = s.leftOut[conversationId] ?: dev.locus.core.model.LeftOutMessages()
+        val now = old.with(key, out, lastAt)
+        if (now == old) s else s.copy(leftOut = s.leftOut + (conversationId to now))
+    }
+
+    /** A copy of chat [from] (a branch) leaves out what [from] did; [copies]: each copied message's id by the original's. */
+    suspend fun copyLeftOut(from: String, to: String, copies: Map<String, String>) {
+        val copied = current().leftOut[from]?.copied(copies)?.takeIf { it.touched.isNotEmpty() } ?: return
+        store.updateData { it.copy(leftOut = it.leftOut + (to to copied)) }
+    }
+
     /** A copy of chat [from] (a branch) keeps its backup choice as [to]'s. Nothing is written when [from] has none. */
     suspend fun copyChatBackupUse(from: String, to: String) {
         if (current().chatBackupUse[from] == null) return
@@ -343,7 +361,7 @@ class SettingsRepository @Inject constructor(
 
     /**
      * Drops what the settings keep of deleted chats [conversationIds], in one write: their "Allow for this chat"
-     * approvals, backup choices, hidden replies, and which of their messages were answered by two models (the picks'
+     * approvals, backup choices, hidden replies, mutes, what was left out of their context, and which of their messages were answered by two models (the picks'
      * tally stays).
      */
     suspend fun forgetChats(conversationIds: Collection<String>) {
@@ -354,6 +372,8 @@ class SettingsRepository @Inject constructor(
                 rememberedApprovals = s.rememberedApprovals.filterNot { it.conversationId in ids },
                 chatBackupUse = s.chatBackupUse - ids,
                 hiddenReplies = s.hiddenReplies.filterNot { dev.locus.core.model.HiddenReplies.chatOf(it) in ids },
+                mutedChats = s.mutedChats - ids,
+                leftOut = s.leftOut - ids,
                 compareTurns = s.compareTurns.filterNot { it.conversationId in ids },
             )
         }

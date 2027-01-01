@@ -200,7 +200,7 @@
     <string name="settings_permissions_tools_note">“允许”直接运行，无需询问。“询问”会先向你展示每个操作。“拒绝”会阻止该工具。</string>
     <string name="settings_permissions_always_ask_note">部分操作（例如浏览器中的敏感点击）无论如何设置都会询问你。</string>
     <string name="settings_permissions_remembered_section">已记住</string>
-    <string name="settings_permissions_remembered_note">你在批准卡片上选择“本次对话”或“始终”所作的回答。每条只针对一个工具以及一个网站、文件夹、收件人或命令。“始终”有效期为 30 天。“拒绝”、项目限制、付款和审查器仍然优先。</string>
+    <string name="settings_permissions_remembered_note">你在批准卡片上选择“本次对话”或“始终”所作的回答。每条只针对一个工具以及一个网站、文件夹、收件人或命令，或者一次参数完全相同的连接器调用。“始终”有效期为 30 天。“拒绝”、项目限制、付款和审查器仍然优先。</string>
     <string name="settings_permissions_remembered_empty_title">没有已记住的项</string>
     <string name="settings_permissions_remembered_empty_subtitle">所有设为“询问”的操作都会询问你。</string>
     <string name="settings_permissions_revoke">撤销</string>

@@ -68,7 +68,7 @@ internal class RandomApp(val process: TestProcess, private val context: Context,
 
     private val notifying = Job(scope.coroutineContext.job)
     private val attention = AttentionNotifier(
-        context, AttentionList.forTest(graph.runner.states.map { attentionOf(it, emptyMap()) }, scope, clock), lock, Phrases, CoroutineScope(scope.coroutineContext + notifying),
+        context, AttentionList.forTest(graph.runner.states.map { attentionOf(it, emptyMap()) }, scope, clock = clock), lock, Phrases, CoroutineScope(scope.coroutineContext + notifying),
     )
 
     init {

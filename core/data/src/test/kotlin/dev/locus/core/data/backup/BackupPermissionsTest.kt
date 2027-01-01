@@ -104,7 +104,7 @@ class BackupPermissionsTest {
             "suggestionsPrompt", "compactionPrompt", "taskBudget", "builtInOverMcp", "fallbackModels", "power", "voice",
             "appearance", "agentAwayHours", "shellSnapshotProjects", "projectBackupUse", "chatBackupUse", "policySeal", "endpointSeal",
             "phone", "reminders", "effortDefaults", "effortChosen", "learningPaused", "aiDisclosure", "appLock", "compareTurns", "modelPicks",
-            "compareConfirmed", "planRunConfirmed", "linuxConsentVersion", "hiddenReplies",
+            "compareConfirmed", "planRunConfirmed", "linuxConsentVersion", "hiddenReplies", "mutedChats", "leftOut",
         )
         val descriptor = AppSettings.serializer().descriptor
         val all = (0 until descriptor.elementsCount).map(descriptor::getElementName).toSet()

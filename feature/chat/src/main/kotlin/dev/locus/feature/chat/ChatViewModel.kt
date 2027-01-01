@@ -1234,7 +1234,8 @@ class ChatViewModel @AssistedInject constructor(
      * derived once per change of this chat, off the main thread. See docs/design/transcript-reads.md.
      */
     private val transcript = combine(
-        conversations.observeThread(conversationId),
+        // With what the user left out of the context (docs/design/leave-out.md).
+        combine(conversations.observeThread(conversationId), settings.settings.map { it.leftOut[conversationId] }.distinctUntilChanged(), ::Pair),
         // Both re-emit on writes to their tables from any chat; equal results change nothing here.
         // With the notes about commands whose changes weren't tracked (docs/design/shell-snapshots.md).
         combine(changes.observe(conversationId).distinctUntilChanged(), changes.observeNotes(conversationId), ::Pair),
@@ -1242,7 +1243,7 @@ class ChatViewModel @AssistedInject constructor(
         combine(receipts.inputs(conversationId).distinctUntilChanged(), runState.map { it.waitingCall }.distinctUntilChanged()) { stored, call -> stored.copy(waitingCall = call) },
         // With recent on-device reply speeds, which live in memory only; only an on-device chat follows them.
         onDeviceSpeeds(onDeviceChat, onDevice.recentTurns),
-    ) { thread, (changed, shellNotes), inputs, (onDeviceProvider, speeds) ->
+    ) { (thread, leftOut), (changed, shellNotes), inputs, (onDeviceProvider, speeds) ->
         val receiptList = inputs.receipts(thread.messages, changed)
         // A project chat's sent files live in its folder, as send_file resolved them (ChatScope).
         val scope = projectRepository?.scopeOf(conversations.get(conversationId))
@@ -1254,9 +1255,9 @@ class ChatViewModel @AssistedInject constructor(
             rowKeeper.keep(groupSteps(items)),
             tokens(thread.messages, window = null),
             currentTodos(thread.messages),
-            chatNeeds(thread.messages),
+            chatNeeds(thread.messages, leftOut = leftOut),
             outsideContent = dev.locus.core.agent.Taint.sourcesIn(thread.messages).isNotEmpty(),
-            typedHosts = dev.locus.core.agent.LinkGuard.namedHosts(thread.messages, emptyList()),
+            typedHosts = dev.locus.core.agent.LinkGuard.namedHosts(dev.locus.core.agent.LeftOut.standing(thread.messages, leftOut), emptyList()),
             actions = messageActions(thread.messages, dev.locus.core.agent.Compaction.modelContext(thread.messages)),
             halfPlaces = dev.locus.core.data.agent.HalfReply.places(thread.messages),
             continuation = thread.continuation,

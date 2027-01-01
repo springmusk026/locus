@@ -22,6 +22,12 @@ enum class ApprovalScopeKind {
      * changing events without guests; deleting and inviting always confirm (docs/design/phone-integrations.md).
      */
     CALENDAR,
+
+    /**
+     * One connector tool as the user approved it, with exactly the values of the call ([ExactCall]). The one kind that may
+     * also answer the tool's own confirmation, since nothing about the call can differ.
+     */
+    VALUE,
 }
 
 /**

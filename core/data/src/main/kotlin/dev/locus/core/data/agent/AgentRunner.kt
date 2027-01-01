@@ -1315,7 +1315,10 @@ class AgentRunner @Inject constructor(
      * chat and what to tell the user; posts "tap to continue". Replaced in tests.
      */
     internal var onBackgroundStartRefused: (conversationId: String, title: EngineText, text: EngineText) -> Unit = { id, title, text ->
-        AgentService.postTapToContinue(context, id, title, text)
+        scope.launch {
+            val quiet = runCatching { id in settings.current().mutedChats }.getOrDefault(false)
+            AgentService.postTapToContinue(context, id, title, text, quiet)
+        }
     }
 
     /**
@@ -1339,7 +1342,7 @@ class AgentRunner @Inject constructor(
         val plan = dev.locus.core.agent.workflow.WorkflowRender.active(history)?.takeIf { it.id == dev.locus.core.agent.workflow.ResearchWorkflow.ID }
         val reply = history.lastOrNull { it.role == dev.locus.core.model.Role.ASSISTANT }?.text
         val notice = dev.locus.core.data.attention.runEndNotice(end.outcome, researchGoal = plan?.goal, reply = reply)
-            .copy(chat = dev.locus.core.data.attention.chatNamed(conversations.get(conversationId)?.title))
+            .copy(chat = dev.locus.core.data.attention.chatNamed(conversations.get(conversationId)?.title), quiet = conversationId in settings.current().mutedChats)
         // A locked chat's notice names nothing (FinishedNotices.shown); the hook gets what would be posted.
         val lock = dev.locus.core.data.attention.AskLock.of(settings.current().appLock)
         onRunFinished(conversationId, dev.locus.core.data.attention.FinishedNotices.shown(conversationId, notice, lock), lock)
@@ -2682,7 +2685,8 @@ class AgentRunner @Inject constructor(
                     mode = current.reviewerMode,
                     allowOutward = current.reviewerApprovesOutward,
                     // From the full history: what the user typed before a compaction still counts, the summary never does.
-                    trustedMessages = dev.locus.core.agent.trustedUserMessages(history, if (auto) ReviewContext.AUTO_USER_MESSAGES else ReviewContext.USER_MESSAGES),
+                    // What they left out of the context asks for nothing any more.
+                    trustedMessages = dev.locus.core.agent.trustedUserMessages(dev.locus.core.agent.LeftOut.standing(history, current.leftOut[conversationId]), if (auto) ReviewContext.AUTO_USER_MESSAGES else ReviewContext.USER_MESSAGES),
                     // Nobody is asked instead, so a slow model gets longer.
                     timeoutMs = if (auto) dev.locus.core.agent.ReviewerSetup.AUTO_TIMEOUT_MS else REVIEW_TIMEOUT_MS,
                 )
@@ -2795,6 +2799,7 @@ class AgentRunner @Inject constructor(
             think = dev.locus.core.model.EffortDefaults.picked(current, provider, turn.conversation.effort),
             // Old tool results leave what's sent after a day's gap, never on Anthropic (docs/design/cold-cache-clearing.md).
             coldClearing = current.clearColdToolResults,
+            leftOut = current.leftOut[conversationId],
             // A scheduled or triggered task's outward calls wait in Needs you instead of being refused (docs/design/needs-you.md).
             proposals = if (background) proposers[conversationId]?.let(proposals::sink) else null,
             // The project's rules (docs/design/rules.md): blocks, after-edit and before-finishing commands; helpers inherit them.

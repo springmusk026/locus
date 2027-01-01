@@ -37,7 +37,9 @@ import dev.locus.core.designsystem.localizedToolLabel
 import dev.locus.core.designsystem.accentFor
 import androidx.compose.material3.TextButton
 import dev.locus.core.model.ApprovalScopeKind
+import dev.locus.core.model.ExactCall
 import dev.locus.core.model.RememberedApproval
+import dev.locus.core.ui.exactCallText
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import dev.locus.core.model.ReviewerMode
@@ -162,12 +164,8 @@ private fun rememberedTitleText(res: Resources, rule: RememberedApproval): Strin
             // The tool's verb ("Write", "Edit", "Delete") with the folder's files in place of one path.
             label("path" to FOLDER_SLOT, "from" to FOLDER_SLOT).replace(FOLDER_SLOT, files)
         }
-        ApprovalScopeKind.SITE -> {
-            // fetch_url's rules carry the method first ("GET https://api.github.com").
-            val method = rule.value.substringBefore(' ', "").takeIf { it.isNotEmpty() && it.all(Char::isUpperCase) }
-            val site = if (method != null) rule.value.substringAfter(' ') else rule.value
-            method?.let { res.getString(R.string.settings_permissions_remembered_with_method, label("url" to site), it) } ?: label("url" to site)
-        }
+        ApprovalScopeKind.SITE -> siteTitle(res, rule.value) { label("url" to it) }
+        ApprovalScopeKind.VALUE -> ExactCall.read(rule.value)?.let { exactCallText(res, label("connector" to it.connector, "tool" to it.tool), it) } ?: label()
         ApprovalScopeKind.RECIPIENT -> label("to" to rule.value, "number" to rule.value)
         // "12:Personal": the calendar's name after its id.
         ApprovalScopeKind.CALENDAR -> {
@@ -178,6 +176,12 @@ private fun rememberedTitleText(res: Resources, rule: RememberedApproval): Strin
             )
         }
     }
+}
+
+/** A site's rule; fetch_url's carry the method first ("GET https://api.github.com"). */
+private fun siteTitle(res: Resources, value: String, label: (String) -> String): String {
+    val method = value.substringBefore(' ', "").takeIf { it.isNotEmpty() && it.all(Char::isUpperCase) } ?: return label(value)
+    return res.getString(R.string.settings_permissions_remembered_with_method, label(value.substringAfter(' ')), method)
 }
 
 /** Stands for the folder while the sentence is made. In plain characters: one that can't be seen would be written out ([dev.locus.core.designsystem.directionShown]). */

@@ -37,6 +37,9 @@
     <string name="ui_approval_allow_in_chat">Allow %1$s in this chat</string>
     <!-- %1$s as above. -->
     <string name="ui_approval_always_allow">Always allow %1$s</string>
+    <!-- One connector tool with the values of the call, as the argument of the lines above: "Always allow GitHub · Create issue with exactly {…}". %1$s is the tool, %2$s the values. -->
+    <string name="ui_approval_exact_call">%1$s with exactly %2$s</string>
+    <string name="ui_approval_exact_call_empty">%1$s without any values</string>
     <!-- %1$s is the helper's name. -->
     <string name="ui_approval_asked_by">Asked by %1$s</string>
     <!-- %1$s is a host name. -->

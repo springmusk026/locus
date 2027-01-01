@@ -208,6 +208,7 @@ private fun RunEntry(run: CheckRun, number: Int, total: Int, latest: Boolean, ru
                     SelectionContainer { Text(Envelopes.strip(result.content).take(OUTPUT_MAX), Modifier.padding(Spacing.sm), style = LocusType.code) }
                 }
             }
+            LeaveOutResult(run.call.key)
         }
     }
 }

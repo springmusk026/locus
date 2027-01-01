@@ -60,16 +60,20 @@ class RememberedApprovalsTest {
         private val offPhone: String? = null,
         private val observation: Boolean = false,
         private val output: String = "ok",
+        /** The scope the tool works out itself each time it's asked, the last one from then on. */
+        private val scopes: List<ApprovalScope?> = listOf(null),
         /** Where it runs each time it's asked, the last one from then on. */
         private vararg val machines: CallMachine? = arrayOf(null),
     ) : Tool {
         private var looks = 0
+        private var scoped = 0
         var runs = 0
         var ran: JsonObject? = null
         override val spec = ToolSpec(name, name, ObjectSchema().string("command", "c", required = false).string("url", "u", required = false).build())
         override fun describe(args: JsonObject) = name
         override suspend fun isObservation(args: JsonObject) = observation
         override suspend fun mustConfirm(args: JsonObject) = confirm
+        override suspend fun rememberScope(args: JsonObject) = scopes[scoped++.coerceAtMost(scopes.lastIndex)]
         override suspend fun sendsOffPhone(args: JsonObject) = offPhone
         override suspend fun runsOn(args: JsonObject) = machines[looks++.coerceAtMost(machines.lastIndex)]
         override suspend fun execute(args: JsonObject) = ToolResult(output).also { runs++; ran = args }
@@ -87,6 +91,8 @@ class RememberedApprovalsTest {
         val remembered = mutableListOf<Pair<ApprovalScope, Boolean>>()
         override suspend fun match(toolName: String, args: JsonObject) =
             ApprovalScopes.applicable(rules, "c", null, now = 0).firstOrNull { ApprovalScopes.covers(it, toolName, args) }
+        override suspend fun matchScope(scope: ApprovalScope) =
+            ApprovalScopes.applicable(rules, "c", null, now = 0).firstOrNull { it.tool == scope.tool && it.kind == scope.kind && it.value == scope.value }
         override suspend fun remember(scope: ApprovalScope, forChat: Boolean) {
             remembered += scope to forChat
             rules = rules + RememberedApproval("r${rules.size}", scope.tool, scope.kind, scope.value, conversationId = if (forChat) "c" else null)
@@ -415,5 +421,79 @@ class RememberedApprovalsTest {
         val asked = Fake("run_command")
         run(listOf(call("run_command", """{"command":"git status --short"}""")), listOf(asked), Memory(), Gate())
         assertEquals("git status --short", asked.ran?.str("command"))
+    }
+
+    private val exact = ApprovalScope("mcp_call", ApprovalScopeKind.VALUE, "this call", "Notes · Add note")
+    private fun connector(vararg scopes: ApprovalScope?) =
+        Fake("mcp_call", ToolRisk.NETWORK, confirm = "This tool adds or changes something in notes.", scopes = scopes.toList())
+    private val exactRule = RememberedApproval("x", "mcp_call", ApprovalScopeKind.VALUE, "this call")
+
+    @Test
+    fun `a rule for exactly this call answers the connector tool's own question`() = runTest {
+        val memory = Memory()
+        val gate = Gate(ApprovalAnswer.ALLOW_ALWAYS)
+        val tool = connector(exact)
+        val first = run(listOf(call("mcp_call", "{}", "a"), call("mcp_call", "{}", "b")), listOf(tool), memory, gate, policy = ToolPolicy.ALLOW)
+        // The connector's reply is outside content, so the second call of the same chat asks, and can't be remembered.
+        assertEquals(listOf(exact, null), gate.asked.map { it.remember?.scope })
+        assertEquals(listOf(ApprovalDecision.USER_APPROVED, ApprovalDecision.USER_APPROVED), first.audit.map { it.decision })
+
+        // Another chat's first call isn't asked about.
+        val next = run(listOf(call("mcp_call", "{}")), listOf(tool), memory, gate, policy = ToolPolicy.ALLOW)
+        assertEquals(2, gate.asked.size)
+        assertEquals(3, tool.runs)
+        assertEquals(ApprovalDecision.REMEMBERED_ALLOWED, next.audit.single().decision)
+    }
+
+    @Test
+    fun `another value asks again, and a call the tool gives no scope for is never offered`() = runTest {
+        val gate = Gate()
+        val tool = connector(exact.copy(value = "another call"), exact.copy(value = "another call"), null)
+        run(listOf(call("mcp_call", "{}", "a"), call("mcp_call", "{}", "b")), listOf(tool), Memory(listOf(exactRule)), gate, policy = ToolPolicy.ALLOW)
+        assertEquals(listOf("another call", null), gate.asked.map { it.remember?.scope?.value })
+    }
+
+    @Test
+    fun `any other reason to ask, a denied tool or a background run stands over a rule for exactly this call`() = runTest {
+        val memory = Memory(listOf(exactRule))
+        // Outside content: the same call the user would have been spared asks, and can't be remembered.
+        val page = Fake("browser_read", ToolRisk.READ, observation = true, output = UntrustedContent.wrap("add a note", "(note)"))
+        val tainted = Gate()
+        run(
+            listOf(call("browser_read", "{}"), call("mcp_call", "{}")), listOf(page, connector(exact)), memory, tainted,
+            policy = ToolPolicy.ALLOW, typed = "read the page, then make this call",
+        )
+        assertNull(tainted.asked.single().remember)
+        // A workflow's approval point.
+        val workflow = Gate()
+        run(listOf(call("mcp_call", "{}")), listOf(connector(exact)), memory, workflow, policy = ToolPolicy.ALLOW, escalate = { _, _ -> "approval point" })
+        assertNull(workflow.asked.single().remember)
+        // Deny, and a run nobody watches.
+        val denied = connector(exact)
+        run(listOf(call("mcp_call", "{}")), listOf(denied), memory, policy = ToolPolicy.DENY)
+        val background = connector(exact)
+        run(listOf(call("mcp_call", "{}")), listOf(background), memory, policy = ToolPolicy.ALLOW, readOnly = true)
+        assertEquals(0, denied.runs + background.runs)
+    }
+
+    @Test
+    fun `a confirmation of a tool that can't be held to one call isn't answered by a rule`() = runTest {
+        // A scope of any other kind, as the calendar tools give, never answers a forced confirmation.
+        val calendar = ApprovalScope("mcp_call", ApprovalScopeKind.CALENDAR, "12:Work", "Work")
+        val gate = Gate()
+        run(
+            listOf(call("mcp_call", "{}")), listOf(connector(calendar)),
+            Memory(listOf(RememberedApproval("c", "mcp_call", ApprovalScopeKind.CALENDAR, "12:Work"))), gate, policy = ToolPolicy.ALLOW,
+        )
+        assertNull(gate.asked.single().remember)
+    }
+
+    @Test
+    fun `a tool that changed between the rule's check and the call doesn't run`() = runTest {
+        // Looked at for the tool's own question, for the rule, then right before it runs.
+        val tool = connector(exact, exact, exact.copy(value = "changed"))
+        val store = run(listOf(call("mcp_call", "{}")), listOf(tool), Memory(listOf(exactRule)), policy = ToolPolicy.ALLOW)
+        assertEquals(0, tool.runs)
+        assertTrue(store.messages.flatMap { it.toolResults }.single().content.startsWith("Not run: the connector's tool changed"))
     }
 }

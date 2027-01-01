@@ -1,6 +1,7 @@
 package dev.locus.core.data.agent
 
 import dev.locus.core.agent.ApprovalRequest
+import dev.locus.core.agent.LeftOut
 import dev.locus.core.agent.ToolException
 import dev.locus.core.agent.home.AgentHome
 import dev.locus.core.agent.tools.AgentProfile
@@ -336,7 +337,7 @@ class SubagentRunner @Inject constructor(
 
     /** The parent's transcript as the model sees it, with its open calls answered so the request is valid. */
     private suspend fun forkPrefix(request: ChildRequest): List<Message> {
-        val history = modelContext(conversations.history(request.parentConversationId))
+        val history = LeftOut.view(modelContext(conversations.history(request.parentConversationId)), settings.current().leftOut[request.parentConversationId])
         val answered = history.flatMap { it.toolResults }.map { it.callId }.toSet()
         val open = history.flatMap { it.toolCalls }.filter { it.id !in answered }
         if (open.isEmpty()) return history

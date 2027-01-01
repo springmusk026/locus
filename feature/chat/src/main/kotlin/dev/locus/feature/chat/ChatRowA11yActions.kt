@@ -11,7 +11,7 @@ import dev.locus.core.designsystem.Tone
 /**
  * TalkBack's Actions menu for a chat row. Mirrors [ChatRowMenuItems], same items, same order, same handlers: Pin or
  * Unpin, Add to home screen (only where the launcher can take it, as the menu's item is enabled only then), Rename
- * (not for a hidden chat), Lock or Unlock, Select, Delete. Delete goes through [RowActions.delete], so the Undo flow
+ * (not for a hidden chat), Mute or Unmute, Lock or Unlock, Select, Delete. Delete goes through [RowActions.delete], so the Undo flow
  * is the menu's. Empty when the row has no menu to reach ([selecting]: the row is then a checkbox).
  */
 @Composable
@@ -21,6 +21,7 @@ internal fun chatRowCustomActions(row: ConversationRow, actions: RowActions, sel
     val pin = stringResource(if (row.conversation.pinned) R.string.chat_home_unpin else R.string.chat_home_pin)
     val homeLabel = stringResource(R.string.chat_home_screen_add)
     val rename = stringResource(R.string.chat_home_rename)
+    val mute = stringResource(if (row.muted) R.string.chat_mute_remove else R.string.chat_mute_add)
     val lock = stringResource(if (row.locked) R.string.chat_lock_remove else R.string.chat_lock_add)
     val select = stringResource(R.string.chat_select_action)
     val delete = stringResource(R.string.chat_home_delete)
@@ -39,6 +40,7 @@ internal fun chatRowCustomActions(row: ConversationRow, actions: RowActions, sel
             )
         }
         if (!row.redacted) add(CustomAccessibilityAction(rename) { actions.rename(row); true })
+        actions.mute?.takeIf { row.canMute }?.let { onMute -> add(CustomAccessibilityAction(mute) { onMute(row); true }) }
         if (actions.lockAvailable || row.locked) add(CustomAccessibilityAction(lock) { actions.lock(row); true })
         actions.select?.let { onSelect -> add(CustomAccessibilityAction(select) { onSelect(row); true }) }
         add(CustomAccessibilityAction(delete) { actions.delete(row); true })

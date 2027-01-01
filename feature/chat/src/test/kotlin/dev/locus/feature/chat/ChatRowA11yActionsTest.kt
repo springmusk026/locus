@@ -1,5 +1,8 @@
 package dev.locus.feature.chat
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import dev.locus.core.data.shortcuts.PinRequest
 import dev.locus.core.model.Conversation
@@ -24,9 +27,9 @@ class ChatRowA11yActionsTest {
 
     @After fun tearDown() = host.close()
 
-    private fun row(pinned: Boolean = false, locked: Boolean = false, redacted: Boolean = false) = ConversationRow(
+    private fun row(pinned: Boolean = false, locked: Boolean = false, redacted: Boolean = false, muted: Boolean = false) = ConversationRow(
         Conversation("c1", if (redacted) "" else "Trip to Lisbon", "a", "", 0, 1, pinned = pinned),
-        running = false, needsApproval = false, locked = locked, redacted = redacted,
+        running = false, needsApproval = false, locked = locked, redacted = redacted, muted = muted,
     )
 
     private fun actions(
@@ -63,6 +66,19 @@ class ChatRowA11yActionsTest {
     fun `Lock chat and Select appear only where the menu has them, in the menu's order`() {
         host.show { ConversationRowItem(row(), actions(lockAvailable = true, select = true)) }
         assertEquals(listOf("Pin to top", "Rename", "Lock this chat", "Select", "Delete"), host.labels())
+    }
+
+    @Test
+    fun `Mute stands between Rename and Lock, and says Unmute on a muted chat`() {
+        val asked = mutableListOf<String>()
+        val muting = actions(lockAvailable = true).copy(mute = { asked += it.conversation.id })
+        var muted by mutableStateOf(false)
+        host.show { ConversationRowItem(row(muted = muted), muting) }
+        assertEquals(listOf("Pin to top", "Rename", "Mute this chat", "Lock this chat", "Delete"), host.labels())
+        muted = true
+        compose.waitForIdle()
+        host.invoke("Unmute this chat")
+        assertEquals(listOf("c1"), asked)
     }
 
     @Test

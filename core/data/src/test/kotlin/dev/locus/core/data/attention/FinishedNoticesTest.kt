@@ -78,6 +78,16 @@ class FinishedNoticesTest {
     }
 
     @Test
+    fun `a muted chat's notice makes no sound, also while the chat is locked`() {
+        for (lock in listOf(open, AskLock.of(AppLockSettings(lockedChats = setOf("c1"))))) {
+            FinishedNotices.chat(context, "c1", done.copy(quiet = true), lock)
+            assertEquals(Notification.GROUP_ALERT_SUMMARY, posted("c1").groupAlertBehavior)
+            FinishedNotices.chat(context, "c2", done, lock)
+            assertEquals(Notification.GROUP_ALERT_ALL, posted("c2").groupAlertBehavior)
+        }
+    }
+
+    @Test
     fun `with Lock Locus on the lock screen shows none of it, and there's no Reply`() {
         FinishedNotices.chat(context, "c1", done, AskLock.of(AppLockSettings(enabled = true)))
         val n = posted("c1")

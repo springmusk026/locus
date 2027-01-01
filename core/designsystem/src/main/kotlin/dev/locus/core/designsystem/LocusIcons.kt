@@ -348,6 +348,17 @@ object LocusIcons {
         moveTo(15f, 12f); arcTo(3f, 3f, 0f, true, true, 9f, 12f); arcTo(3f, 3f, 0f, true, true, 15f, 12f)
         moveTo(4f, 4f); lineTo(20f, 20f)
     }
+    /** A bell: a chat's notifications make a sound again. */
+    val Bell = icon("bell") {
+        moveTo(6f, 16.5f); lineTo(6f, 11f); arcTo(6f, 6f, 0f, false, true, 18f, 11f); lineTo(18f, 16.5f); lineTo(19.5f, 18f); lineTo(4.5f, 18f); close()
+        moveTo(10f, 21f); lineTo(14f, 21f)
+    }
+    /** A bell struck through: a muted chat. */
+    val BellOff = icon("bell_off") {
+        moveTo(6f, 16.5f); lineTo(6f, 11f); arcTo(6f, 6f, 0f, false, true, 18f, 11f); lineTo(18f, 16.5f); lineTo(19.5f, 18f); lineTo(4.5f, 18f); close()
+        moveTo(10f, 21f); lineTo(14f, 21f)
+        moveTo(4f, 4f); lineTo(20f, 20f)
+    }
     /** Two quotation marks: a passage quoted from a reply (docs/design/quote-reply.md). */
     val Quote = icon("quote") {
         moveTo(9.7f, 14.5f); arcTo(2.2f, 2.2f, 0f, true, true, 5.3f, 14.5f); arcTo(2.2f, 2.2f, 0f, true, true, 9.7f, 14.5f)

@@ -330,7 +330,7 @@ interface Tool {
     /**
      * A "don't ask again" scope this tool works out from more than its arguments, when
      * [ApprovalScopes.derive] has none: the calendar tools' "this calendar", read from Settings → Phone
-     * (docs/design/phone-integrations.md). Null: nothing beyond [ApprovalScopes] can be remembered.
+     * (docs/design/phone-integrations.md), and a connector call with exactly these values. Null: nothing beyond [ApprovalScopes] can be remembered.
      */
     suspend fun rememberScope(args: JsonObject): ApprovalScope? = null
 

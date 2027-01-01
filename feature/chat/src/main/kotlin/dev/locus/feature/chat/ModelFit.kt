@@ -3,6 +3,8 @@ package dev.locus.feature.chat
 import dev.locus.core.ui.providerName
 import android.content.res.Resources
 import androidx.annotation.StringRes
+import dev.locus.core.agent.Compaction
+import dev.locus.core.agent.LeftOut
 import dev.locus.core.data.repository.ModelList
 import dev.locus.core.llm.ChatRequest
 import dev.locus.core.llm.Fit
@@ -13,6 +15,7 @@ import dev.locus.core.llm.ModelRequirements
 import dev.locus.core.llm.Need
 import dev.locus.core.llm.Support
 import dev.locus.core.model.Effort
+import dev.locus.core.model.LeftOutMessages
 import dev.locus.core.model.Message
 import dev.locus.core.model.ModelRef
 import dev.locus.core.model.Part
@@ -25,8 +28,8 @@ import dev.locus.core.model.Part
  * thinking effort of its own. [messages] is the shown branch; only what's after the last compaction
  * checkpoint is sent. A chat-only chat needs no tools at all (the caller clears it).
  */
-internal fun chatNeeds(messages: List<Message>, pending: List<Part> = emptyList(), chosenEffort: Effort? = null): ModelRequirements {
-    val sent = dev.locus.core.agent.Compaction.modelContext(messages)
+internal fun chatNeeds(messages: List<Message>, pending: List<Part> = emptyList(), chosenEffort: Effort? = null, leftOut: LeftOutMessages? = null): ModelRequirements {
+    val sent = LeftOut.view(Compaction.modelContext(messages), leftOut)
     return ModelRequirements.of(
         ChatRequest(system = "", messages = sent, tools = emptyList()),
         reasoning = chosenEffort != null && chosenEffort != Effort.OFF,
